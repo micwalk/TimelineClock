@@ -113,7 +113,7 @@ export function NowTag() {
 
 export function CursorTag() {
   // Shown for the free cursor and while the cursor sits on a focused instant (then in the "on an instant" colour); never in Now or move mode.
-  const freeCursor = useView(s => s.viewFocusMode === 'cursor' && !s.moveMode)
+  const freeCursor = useView(s => s.viewFocusMode === 'cursor' && !s.moveMode && !s.movePending)
   const focusedId = useView(s => (s.viewFocusMode === 'instant' && !s.moveMode ? s.focusedInstantId : null))
   const focusedInst = useEntities(s => (focusedId ? s.instants.find(i => i.id === focusedId) : undefined))
   const visible = freeCursor || !!focusedInst

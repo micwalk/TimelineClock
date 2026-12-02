@@ -69,7 +69,8 @@ Spans are drawn as boxes (docs/prd_spans.md, phase 1).
   inside (facing the axis): the right end of a lane to the cursor or Now, the start of the lane
   between the selected instants. The chip keeps its height.
 - Move is in a selected instant's tools; it used to wait until the instant was focused (a
-  double-tap). The view glides to the instant as the move starts. No tool waits for focus now. A
+  double-tap). The view glides to the instant first, the instant staying where it is on the
+  timeline, and the move starts as it arrives. No tool waits for focus now. A
   double-tap on the cursor lane's chip types how far from the selected instant the cursor goes.
 - A chip with a box open (typing a time or a length) draws over a focused todo's plan bar.
 - Moving a todo takes its plan with it.

@@ -463,7 +463,11 @@ export function clearSelection() {
 export function escape() {
   const s = v()
   if (s.moveMode) cancelMove()
-  else view.deselect()
+  else {
+    // A move still gliding in doesn't start.
+    if (s.movePending) { moveSeq++; view.setMovePending(false) }
+    view.deselect()
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -890,12 +894,31 @@ export function enterMove(id: string) {
   const inst = entities.getInstant(id)
   // A sunrise, sunset or clock change is where the world puts it: it never moves.
   if (!inst || isFixedTime(inst)) return
-  const f = frame()
-  view.setMoveMode({ instantId: id, originalCenter: f.center })
-  // From a plain selection it may be far from the cursor: the view glides there.
+  startMoveAfterGlide(inst.tsEpochMs, { instantId: id, originalCenter: frame().center })
+}
+
+/** Bumped by each move started and by Escape: a glide that ends after either starts no move. */
+let moveSeq = 0
+
+/**
+ * Starts a move: the view glides to the instant (it may be far from the cursor, a move starting
+ * from a plain selection), and only once it arrives does move mode start, so the instant never
+ * rides the gliding center: only the view moves (owner 2026-12-01). A drag during the glide ends
+ * it and the move starts at once.
+ */
+function startMoveAfterGlide(ts: number, mm: MoveMode) {
+  const seq = ++moveSeq
+  // The Cursor's ＋ stays away during the glide, so it never pushes the instant aside on the way.
+  view.setMovePending(true)
   engine.beginTransition()
-  view.setTimeCenter(inst.tsEpochMs)
+  view.setTimeCenter(ts)
   view.setFocus('cursor')
+  engine.afterTransition(() => {
+    if (seq !== moveSeq) return
+    view.setMovePending(false)
+    if (v().moveMode || v().viewFocusMode !== 'cursor') return
+    view.setMoveMode(mm)
+  })
 }
 
 /**
@@ -914,10 +937,7 @@ export function enterSpanMove(spanId: string) {
   if (chain.some(isFixedTime)) return
   // The start rides like the rest (offset 0): the span is what moves, not its start (its chip shows no instant move tools).
   const riders = Object.fromEntries(chain.map(i => [i.id, i.tsEpochMs - lead.tsEpochMs]))
-  view.setMoveMode({ instantId: lead.id, originalCenter: frame().center, riders, spanId })
-  engine.beginTransition()
-  view.setTimeCenter(lead.tsEpochMs)
-  view.setFocus('cursor')
+  startMoveAfterGlide(lead.tsEpochMs, { instantId: lead.id, originalCenter: frame().center, riders, spanId })
 }
 
 /** Whether a span can be moved: it ends at an instant, and nothing chained to it is a fixed time. */

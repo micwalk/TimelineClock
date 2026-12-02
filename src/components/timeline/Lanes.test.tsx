@@ -191,7 +191,7 @@ describe('moving an instant', () => {
     const act$ = await import('../../store/actions.ts')
     const now = engine.getFrame().now
     const id = entities.createInstant(now - 60 * MINUTE, 'Rice')
-    act(() => act$.enterMove(id))
+    act(() => { act$.enterMove(id); engine.cancelTransition() })
     const inst = entities.getInstant(id)!
     render(<BottomLanes lanes={[{ key: 'implied-move', kind: 'moving', selected: inst, a: inst.tsEpochMs, b: 'center', top: 10, index: 0 }]} />)
     fireEvent.doubleClick(screen.getByRole('button', { name: /How far Rice moved/ }))
@@ -211,7 +211,7 @@ describe('moving a span', () => {
     const act$ = await import('../../store/actions.ts')
     const { lane, spanId } = savedLane('Thing')
     act(() => useView.setState({ selectedSpanId: spanId }))
-    act(() => act$.enterSpanMove(spanId))
+    act(() => { act$.enterSpanMove(spanId); engine.cancelTransition() })
     const { container } = render(<BottomLanes lanes={[{ ...lane, kind: 'saved', box: true } as BottomLane]} />)
     expect(container.querySelector('.tl-lane--cursor.tl-lane--box')).not.toBeNull()
     // Its chip says which span; the bar is only the move's tools.
@@ -226,7 +226,7 @@ describe('moving a span', () => {
     const { fireEvent } = await import('@testing-library/react')
     const act$ = await import('../../store/actions.ts')
     const { lane, spanId } = savedLane('Thing')
-    act(() => act$.enterSpanMove(spanId))
+    act(() => { act$.enterSpanMove(spanId); engine.cancelTransition() })
     render(<BottomLanes lanes={[{ ...lane, kind: 'saved', box: true } as BottomLane]} />)
     fireEvent.click(screen.getByRole('button', { name: 'Type how far to move it' }))
     expect(screen.getByLabelText(/Offset from where it was/)).toBeInTheDocument()

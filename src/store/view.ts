@@ -29,6 +29,8 @@ export interface ViewState extends TargetInputs, FocusHistory {
   timeIncrement: TimeIncrement
   // Transient (not persisted)
   moveMode: MoveMode | null
+  /** A move is starting: the view is gliding to its instant (act.enterMove); the Cursor's ＋ stays away meanwhile. */
+  movePending: boolean
   editingInstantId: string | null
   editingSpanId: string | null
 }
@@ -64,6 +66,7 @@ const defaults: ViewState = {
   showImpliedSelectedPrev: true,
   timeIncrement: '30m',
   moveMode: null,
+  movePending: false,
   editingInstantId: null,
   editingSpanId: null,
 }
@@ -162,6 +165,7 @@ export const view = {
   editSpan: (id: string | null) => set({ editingSpanId: id }),
 
   setMoveMode: (moveMode: MoveMode | null) => set({ moveMode }),
+  setMovePending: (movePending: boolean) => set({ movePending }),
 
   /** Clears references to a deleted instant. */
   forgetInstant(id: string) {

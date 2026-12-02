@@ -174,6 +174,7 @@ describe('typing the time while moving an instant', () => {
   it('puts the instant at an offset from Now and finishes the move', () => {
     const id = entities.createInstant(Date.now() - HOUR, 'Leave')
     act.enterMove(id)
+    engine.cancelTransition()
     act.moveInstantFromNow(30 * MINUTE)
     expect(Math.abs(instant(id).tsEpochMs - (engine.sample().now + 30 * MINUTE))).toBeLessThan(1000)
     expect(view()).toMatchObject({ moveMode: null, viewFocusMode: 'instant', focusedInstantId: id })
@@ -183,6 +184,7 @@ describe('typing the time while moving an instant', () => {
     const day = new Date(Date.now() + 2 * HOUR)
     const id = entities.createInstant(day.getTime(), 'Leave')
     act.enterMove(id)
+    engine.cancelTransition()
     act.moveInstantToClock(9, 15, 0)
     const d = new Date(instant(id).tsEpochMs)
     expect([d.getDate(), d.getHours(), d.getMinutes()]).toEqual([day.getDate(), 9, 15])
@@ -702,6 +704,7 @@ describe('move mode', () => {
     const lap1 = entities.createSpan(st, l1, 'Lap 1', { visible: true })
     entities.createSpan(l1, sp, 'Lap 2', { visible: true })
     act.enterSpanMove(lap1)
+    engine.cancelTransition()
     expect(view().moveMode).toMatchObject({ instantId: st, spanId: lap1, riders: { [st]: 0, [l1]: 6 * MINUTE, [sp]: 20 * MINUTE } })
     act.moveInstantBy(30 * MINUTE)
     // Typed, the cursor goes there and the move goes on; nothing moves until it lands.
@@ -723,6 +726,7 @@ describe('move mode', () => {
     const s1 = entities.createSpan(a, b, '', { visible: true })
     expect(act.canMoveSpan(s1)).toBe(false)
     act.enterSpanMove(s1)
+    engine.cancelTransition()
     expect(view().moveMode).toBeNull()
   })
 
@@ -730,7 +734,8 @@ describe('move mode', () => {
     const t = Date.now() - HOUR
     const id = entities.createInstant(t, 'Move me')
     act.enterMove(id)
-    // The view glides to the instant (a move can start from a plain selection); skip the glide.
+    // The view glides to the instant first; move mode starts as it arrives (here: the glide skipped).
+    expect(view().moveMode).toBeNull()
     engine.cancelTransition()
     expect(view()).toMatchObject({ viewFocusMode: 'cursor', moveMode: { instantId: id } })
     act.moveCursorBy(10 * MINUTE)
@@ -745,6 +750,7 @@ describe('move mode', () => {
     entities.answerAlarms(id, [atId], 'snoozed')
     entities.addAlarm(id, { offsetMs: -4 * MINUTE, snoozeOf: atId })
     act.enterMove(id)
+    engine.cancelTransition()
     act.moveInstantTo(Date.now() + HOUR)
     expect(instant(id).alarms).toEqual([{ id: atId, offsetMs: 0 }])
   })
@@ -753,6 +759,7 @@ describe('move mode', () => {
     const t = Date.now() - HOUR
     const id = entities.createInstant(t, 'Stay')
     act.enterMove(id)
+    engine.cancelTransition()
     act.moveCursorBy(10 * MINUTE)
     act.cancelMove()
     expect(instant(id).tsEpochMs).toBe(t)
@@ -1202,6 +1209,7 @@ describe('virtual instants (#11): held while selected, real once changed', () =>
     const v = sunset()
     const id = act.materializeOccurrence(v.id)!
     act.enterMove(id)
+    engine.cancelTransition()
     expect(view().moveMode).toBeNull()
     const start = entities.createInstant(v.tsEpochMs - HOUR, 'Walk')
     const span = entities.createSpan(start, id)
