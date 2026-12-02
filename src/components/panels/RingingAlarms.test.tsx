@@ -1,7 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { RingingAlarms } from './RingingAlarms.tsx'
 import { useAlarms } from '../../store/alarms.ts'
+import { entities, useEntities } from '../../store/entities.ts'
+import { initialViewState, useView } from '../../store/view.ts'
+import { useSettings } from '../../store/settings.ts'
+import { DEFAULT_RING_DEFAULTS } from '../../domain/alarmPicker.ts'
+import { MINUTE } from '../../domain/time.ts'
+import { engine } from '../../engine/viewportEngine.ts'
+import * as act from '../../store/actions.ts'
 
 const chime = { instantId: 'i1', alarmId: 'a1', label: 'Tea', tsEpochMs: Date.now(), triggeredAt: Date.now() }
 
@@ -16,5 +23,71 @@ describe('RingingAlarms', () => {
     fireEvent.click(screen.getByRole('button', { name: 'OK' }))
     expect(useAlarms.getState().chimes).toHaveLength(0)
     expect(screen.queryByRole('status')).toBeNull()
+  })
+})
+
+describe('the snooze box', () => {
+  // 8:00 PM local, so typed times read the same in any time zone.
+  const NOW = new Date(2026, 10, 26, 20, 0).getTime()
+  const local = (h: number, m = 0) => new Date(2026, 10, 26, h, m).getTime()
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+    engine.cancelTransition()
+    useEntities.setState({ instants: [], spans: [], groups: [], todos: [] })
+    useView.setState(initialViewState())
+    useAlarms.setState({ ringing: [], chimes: [] })
+    useSettings.setState({ alarmRings: DEFAULT_RING_DEFAULTS })
+  })
+  afterEach(() => { vi.useRealTimers(); useAlarms.setState({ ringing: [], chimes: [] }) })
+
+  /** A todo at `ts`, the alarm `offsetMs` before it ringing now (a warning when > 0). */
+  function ringingTodo(ts: number, offsetMs = 0) {
+    const id = act.addTodo('Sprouts prep')!
+    act.scheduleTodo(id, ts)
+    const at = useEntities.getState().instants.find(i => i.todo?.id === id && i.todo.role === 'at')!
+    const alarmId = offsetMs > 0 ? entities.addAlarm(at.id, { offsetMs }) : at.alarms![0].id
+    useAlarms.setState({ ringing: [{ instantId: at.id, alarmId, label: 'Sprouts prep', tsEpochMs: ts, triggeredAt: NOW }] })
+    return at.id
+  }
+  const type = (text: string) => {
+    render(<RingingAlarms />)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: text } })
+    const go = document.querySelector<HTMLButtonElement>('.snooze-row__go')!
+    const label = go.textContent
+    fireEvent.click(go)
+    return label
+  }
+  const snoozes = (id: string) => entities.getInstant(id)!.alarms!.filter(a => a.snoozeOf)
+
+  it('on a todo’s card at its time, a typed time moves the todo there', () => {
+    const id = ringingTodo(NOW)
+    expect(type('9:15p')).toContain('9:15')
+    expect(entities.getInstant(id)!.tsEpochMs).toBe(local(21, 15))
+    expect(snoozes(id)).toEqual([])
+  })
+
+  it('on a todo’s warning, typed to its time or later, the todo moves (no reminder after its time)', () => {
+    const id = ringingTodo(NOW + 10 * MINUTE, 15 * MINUTE)
+    type('9:15p')
+    expect(entities.getInstant(id)!.tsEpochMs).toBe(local(21, 15))
+    expect(snoozes(id)).toEqual([])
+  })
+
+  it('on a todo’s warning, typed to land before its time, it is a reminder and the todo stays', () => {
+    const id = ringingTodo(NOW + 10 * MINUTE, 15 * MINUTE)
+    type('5')
+    expect(entities.getInstant(id)!.tsEpochMs).toBe(NOW + 10 * MINUTE)
+    expect(snoozes(id)).toHaveLength(1)
+  })
+
+  it('on a plain alarm’s card, a typed time snoozes it until then', () => {
+    const id = entities.createInstant(NOW, 'Tea')
+    const alarmId = entities.addAlarm(id)
+    useAlarms.setState({ ringing: [{ instantId: id, alarmId, label: 'Tea', tsEpochMs: NOW, triggeredAt: NOW }] })
+    expect(screen.queryByRole('textbox')).toBeNull()
+    type('9:15p')
+    const [snooze] = snoozes(id)
+    expect(NOW - snooze.offsetMs).toBe(local(21, 15))
+    expect(entities.getInstant(id)!.tsEpochMs).toBe(NOW)
   })
 })

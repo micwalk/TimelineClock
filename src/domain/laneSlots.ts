@@ -31,8 +31,9 @@ const contains = (a: SlotRange, b: SlotRange) => a.lo <= b.lo && a.hi >= b.hi &&
 /**
  * Packs lanes into slots: lanes whose time ranges don't overlap may share a slot (a
  * stopwatch's laps run along one track), touching ends allowed. A span that contains others
- * sits further out (a lower slot: nearer the right edge in vertical, the axis in horizontal),
- * so a stopwatch's whole run is outside its laps.
+ * sits further from the axis than they do, so its box holds theirs and a stopwatch's whole run
+ * is outside its laps: `outer` 'low' puts it in a lower slot (vertical, where slot 0 is the right
+ * edge), 'high' in a higher one (horizontal, where slot 0 is nearest the chips).
  *
  * Like stableSlots, a lane keeps its slot from `prev` while it still fits there (and stays
  * outside what it contains); others join the track of a lane they continue (touching ends),
@@ -43,6 +44,7 @@ export function packSlots(
   prev: Readonly<Record<string, number>>,
   keys: readonly string[],
   ranges: Readonly<Record<string, SlotRange | undefined>>,
+  outer: 'low' | 'high' = 'low',
 ): Record<string, number> {
   const out: Record<string, number> = {}
   const bySlot = new Map<number, SlotRange[]>()
@@ -55,13 +57,13 @@ export function packSlots(
     if (out[k] !== undefined || busy.has(k)) return
     busy.add(k)
     const range = ranges[k]
-    // Whatever contains this lane goes first (strict containment can't loop), and this lane
-    // goes outside-in: below none of them.
+    // The lanes that must sit nearer the edge slot 0 is at go first (strict containment can't
+    // loop): whatever contains this lane ('low'), or whatever it contains ('high').
     let min = 0
     if (range) {
       for (const c of order) {
         const rc = ranges[c]
-        if (c === k || !rc || !contains(rc, range)) continue
+        if (c === k || !rc || !(outer === 'low' ? contains(rc, range) : contains(range, rc))) continue
         place(c)
         if (out[c] !== undefined) min = Math.max(min, out[c] + 1)
       }
@@ -79,5 +81,30 @@ export function packSlots(
     bySlot.set(slot, [...(bySlot.get(slot) ?? []), r])
   }
   for (const k of order) place(k)
+  return out
+}
+
+/**
+ * How far each box is inset from the axis (docs/prd_spans.md §1): the number of other boxes it
+ * overlaps in time whose bar is further out (their slot beyond its own, in `outer`'s direction),
+ * so two boxes' edges never coincide. Touching spans in one slot don't overlap: depth 0 both.
+ */
+export function boxDepths(
+  slots: Readonly<Record<string, number>>,
+  ranges: Readonly<Record<string, SlotRange | undefined>>,
+  boxes: readonly string[],
+  outer: 'low' | 'high' = 'low',
+): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const k of boxes) {
+    const r = ranges[k]
+    let d = 0
+    if (r) for (const o of boxes) {
+      const ro = ranges[o]
+      if (o === k || !ro || !overlaps(r, ro)) continue
+      if (outer === 'low' ? slots[o] < slots[k] : slots[o] > slots[k]) d++
+    }
+    out[k] = d
+  }
   return out
 }

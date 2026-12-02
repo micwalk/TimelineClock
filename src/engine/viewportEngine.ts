@@ -156,6 +156,29 @@ class ViewportEngine {
     if (!this.transition) return
     this.displayedWidth = this.sample().width
     this.transition = null
+    this.flushTransitionDone(true)
+  }
+
+  private transitionDone: (() => void)[] = []
+
+  /**
+   * Runs `cb` once the view has arrived: when the transition in flight ends (or is cancelled, a
+   * drag taking over), at once when there is none. Move mode starts this way, after the glide to
+   * the instant, so the instant never rides the gliding center (act.enterMove).
+   */
+  afterTransition(cb: () => void) {
+    if (!this.transition || this.transition.duration <= 0) { cb(); return }
+    this.transitionDone.push(cb)
+  }
+
+  private flushTransitionDone(now = false) {
+    const cbs = this.transitionDone
+    if (cbs.length === 0) return
+    this.transitionDone = []
+    const run = () => { for (const cb of cbs) cb() }
+    // From the frame computation, after it: the callbacks change state.
+    if (now) run()
+    else queueMicrotask(run)
   }
 
   invalidate = () => {
@@ -194,7 +217,7 @@ class ViewportEngine {
       center = lerp(tr.fromCenter, target.center, k)
       width = Math.exp(lerp(Math.log(tr.fromWidth), Math.log(target.width), k))
       if (advance) {
-        if (p >= 1) this.transition = null
+        if (p >= 1) { this.transition = null; this.flushTransitionDone() }
         this.displayedWidth = width
       }
       animating = p < 1

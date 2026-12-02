@@ -20,8 +20,8 @@ import { formatClockCompact } from '../../domain/format.ts'
 import { useView, view } from '../../store/view.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import { TimeEntry } from '../timeline/TimeEntryPopover.tsx'
-import { useEntities } from '../../store/entities.ts'
-import { endpointName } from '../../domain/spans.ts'
+import { useEntities, useSpanNames } from '../../store/entities.ts'
+import { referenceName } from '../../domain/spanNames.ts'
 import { openAlarms } from '../../domain/alarms.ts'
 import { useLayout } from '../../store/layout.ts'
 import * as act from '../../store/actions.ts'
@@ -132,9 +132,10 @@ function ActionButton() {
   const mode = useView(s => s.viewFocusMode)
   const focusedId = useView(s => (s.viewFocusMode === 'instant' ? s.focusedInstantId : null))
   const inst = useEntities(s => (focusedId ? s.instants.find(i => i.id === focusedId) : undefined))
+  const names = useSpanNames()
   const press = useLongPress(() => { if (inst) act.showInAgenda(inst.id) }, () => { if (inst) view.editInstant(inst.id) })
   if (inst) {
-    const name = endpointName(inst)
+    const name = referenceName(names, inst)
     return (
       <CtlButton className="ctl-instant" label={`Rename ${name} (long-press: show in the Agenda)`} {...press}>
         <span className="ctl-instant__name">{name}</span>

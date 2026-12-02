@@ -13,8 +13,8 @@ import { YEAR_ZOOM_MS, formatClockCompact, formatDayLabel, formatRelativeShort }
 import type { CursorUnit } from '../../domain/cursorPrecision.ts'
 import { cursorClock, cursorCoarseDate, cursorOffset, cursorUnit, nowName, showsClock } from '../../domain/cursorPrecision.ts'
 import { getTunables } from '../../store/settings.ts'
-import { endpointName } from '../../domain/spans.ts'
-import { useEntities } from '../../store/entities.ts'
+import { useEntities, useSpanNames } from '../../store/entities.ts'
+import { referenceName } from '../../domain/spanNames.ts'
 import { useView } from '../../store/view.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
@@ -113,13 +113,14 @@ export function NowTag() {
 
 export function CursorTag() {
   // Shown for the free cursor and while the cursor sits on a focused instant (then in the "on an instant" colour); never in Now or move mode.
-  const freeCursor = useView(s => s.viewFocusMode === 'cursor' && !s.moveMode)
+  const freeCursor = useView(s => s.viewFocusMode === 'cursor' && !s.moveMode && !s.movePending)
   const focusedId = useView(s => (s.viewFocusMode === 'instant' && !s.moveMode ? s.focusedInstantId : null))
   const focusedInst = useEntities(s => (focusedId ? s.instants.find(i => i.id === focusedId) : undefined))
   const visible = freeCursor || !!focusedInst
   const locked = useView(s => s.cursorLocked)
   const selectedId = useView(s => s.currentSelectedInstantId)
   const selected = useEntities(s => s.instants.find(i => i.id === selectedId))
+  const names = useSpanNames()
   const menuOpen = useUi(s => s.tagMenu === 'cursor')
   const timeInput = useUi(s => s.timeInput)
   /** The time the tag shows: where the cursor would land (an instant it is about to land on), else the cursor's. */
@@ -198,7 +199,7 @@ export function CursorTag() {
   }
   if (!visible) return null
 
-  const name = selected ? shortName(endpointName(selected)) : ''
+  const name = selected ? shortName(referenceName(names, selected)) : ''
   const onInstant = !freeCursor && focusedInst ? focusedInst : null
   const items: TagMenuItem[] = onInstant ? [
     { label: 'Save span to Now', icon: MapPinIcon, onSelect: () => act.saveSpanRefs(onInstant.tsEpochMs, 'now') },

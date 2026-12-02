@@ -4,7 +4,7 @@ import { NOW_SENTINEL, sanitizeInstants } from './entities.ts'
 import type { TodoRecord, TodoRole } from './todos.ts'
 import {
   addExtra, MAX_EXTRA_MS, parsePlaceTime, countingInstant, doneFolds, instantsByTodo, makeTodo, nextOrder, nextPassTime, nowCount, parseTodoInput, passedTodos, plannedBlocks, quickChoices,
-  sanitizeTodos, todoActual, todoInputAt, todoOccurrences, todoReading, todoSections, todoSnoozed, todoState, todoStretches,
+  readWhen, sanitizeTodos, todoActual, todoInputAt, todoOccurrences, todoReading, todoSections, todoSnoozed, todoState, todoStretches, typedSnoozeMoves,
 } from './todos.ts'
 import type { SeriesRecord } from './series.ts'
 import { formatDurationShort } from './format.ts'
@@ -216,6 +216,28 @@ describe('a typed when', () => {
     expect(parseWhen('tomorrow 10a', NOW)).toBe(at(10, 0, 22))
     expect(parseWhen('soon', NOW)).toBeNull()
     expect(parseWhen('', NOW)).toBeNull()
+  })
+
+  it('says whether it read a length or a time (the snooze box names it "for" or "until")', () => {
+    expect(readWhen('20', NOW)).toEqual({ ts: NOW + 20 * MINUTE, length: true })
+    expect(readWhen('1h30', NOW)).toEqual({ ts: NOW + 90 * MINUTE, length: true })
+    expect(readWhen('3p', NOW)).toEqual({ ts: at(15), length: false })
+    // "15:30" is a time here, not 15m 30s.
+    expect(readWhen('15:30', NOW)).toEqual({ ts: at(15, 30), length: false })
+    expect(readWhen('tomorrow', NOW)).toEqual({ ts: at(9, 0, 22), length: false })
+  })
+})
+
+describe('typedSnoozeMoves', () => {
+  const plan = inst('at', at(13), { todo: { id: 't', role: 'at' }, alarms: [{ id: 'on', offsetMs: 0 }, { id: 'warn', offsetMs: 15 * MINUTE }] })
+  it('moves the todo from its alarm at its time, wherever it lands', () => {
+    expect(typedSnoozeMoves(plan, 'on', at(12, 10))).toBe(true)
+    expect(typedSnoozeMoves(plan, 'on', at(16))).toBe(true)
+  })
+  it('from a warning, a reminder while it lands before its time; the todo moves once it reaches it', () => {
+    expect(typedSnoozeMoves(plan, 'warn', at(12, 55))).toBe(false)
+    expect(typedSnoozeMoves(plan, 'warn', at(13))).toBe(true)
+    expect(typedSnoozeMoves(plan, 'warn', at(16))).toBe(true)
   })
 })
 

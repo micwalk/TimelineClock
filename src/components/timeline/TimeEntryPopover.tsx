@@ -6,6 +6,7 @@
 import { useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { usePopoverDismiss } from '../../hooks/usePopoverDismiss.ts'
+import { useKeepOnScreen } from '../../hooks/useKeepOnScreen.ts'
 import type { DigitMode, TimeParts } from '../../domain/timeDigits.ts'
 import { cleanDigits, clockFromParts, digitDisplay, digitsToParts, msToParts, partsDisplay, partsToMs } from '../../domain/timeDigits.ts'
 import { DAY } from '../../domain/time.ts'
@@ -122,6 +123,8 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
   const startAbs = Math.abs(offset?.initialMs ?? 0)
   const [days, setDays] = useState(String(Math.floor(startAbs / DAY)))
   usePopoverDismiss(ref, onCancel)
+  // Beside a chip near an edge (a span's chip at the right edge in vertical), nudged back on screen.
+  useKeepOnScreen(ref, true)
 
   const initial = mode === 'clock' && startClock ? startClock.parts : msToParts(startAbs % DAY)
   const switchTo = (m: Mode) => { setMode(m); setDigits(''); setInvalid(false) }

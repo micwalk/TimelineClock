@@ -17,9 +17,11 @@ const LINE_MARGIN_PX = 24
 /** The ghost line of an instant being moved (where it was). */
 const GHOST = '\u0000ghost'
 
-interface LineNode { el: HTMLDivElement; x: number; cls: string; op: string }
+interface LineNode { el: HTMLDivElement; x: number; cls: string; op: string; end: string }
 
-export function InstantLines({ instants, lineClass, movingId, ghostTs }: {
+const NO_ENDS: Readonly<Record<string, number>> = {}
+
+export function InstantLines({ instants, lineClass, movingId, ghostTs, lineEnds = NO_ENDS, riders = NO_ENDS }: {
   instants: readonly InstantRecord[]
   /** State class per instant id (is-selected, is-focused, ...); absent = plain. */
   lineClass: Readonly<Record<string, string>>
@@ -27,6 +29,10 @@ export function InstantLines({ instants, lineClass, movingId, ghostTs }: {
   movingId: string | null
   /** Where the moving instant was: a faint line stays there. */
   ghostTs: number | null
+  /** Vertical: the end of a span box stops its line at the box's bar, this many px in from the right edge (the outermost bar it reaches). */
+  lineEnds?: Readonly<Record<string, number>>
+  /** Moving a span: instants riding along, each this far (ms) from the cursor. */
+  riders?: Readonly<Record<string, number>>
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const byId = useMemo(() => new Map(instants.map(i => [i.id, i])), [instants])
@@ -64,7 +70,7 @@ export function InstantLines({ instants, lineClass, movingId, ghostTs }: {
     }
 
     const seen = new Set<string>()
-    const place = (key: string, x: number, cls: string, op = '') => {
+    const place = (key: string, x: number, cls: string, op = '', end = '') => {
       seen.add(key)
       let n = s.nodes.get(key)
       if (!n) {
@@ -77,24 +83,27 @@ export function InstantLines({ instants, lineClass, movingId, ghostTs }: {
         hit.setAttribute('role', 'button')
         hit.setAttribute('aria-label', 'Show this instant')
         world.appendChild(el)
-        n = { el, x: NaN, cls: '\u0000', op: '' }
+        n = { el, x: NaN, cls: '\u0000', op: '', end: '' }
         s.nodes.set(key, n)
       }
       if (cls !== n.cls) { n.cls = cls; n.el.className = `tl-col tl-col--line${cls ? ` ${cls}` : ''}` }
       if (op !== n.op) { n.op = op; n.el.style.opacity = op }
+      if (end !== n.end) { n.end = end; n.el.style.setProperty('--line-end', end) }
       if (Math.abs(x - n.x) > 0.01 || Number.isNaN(n.x)) { n.x = x; placeAlong(n.el, f.orientation, x) }
     }
     const layout = savedLayoutAt(f)
     for (const id of layout.visibleIds) {
       const inst = byId.get(id)
       if (!inst) continue
-      const x = id === movingId ? f.mainSize / 2 - base : (inst.tsEpochMs - s.origin) * k
+      const ride = riders[id]
+      const x = id === movingId ? f.mainSize / 2 - base : ride !== undefined ? (f.center + ride - s.origin) * k : (inst.tsEpochMs - s.origin) * k
       // Off screen: no line (a zoom would rewrite it every frame for nothing).
       if (base + x < -LINE_MARGIN_PX || base + x > f.mainSize + LINE_MARGIN_PX) continue
       // A mark (past its Label zoom: domain/displayGroups): a short tapered line from the axis, fading before it is Hidden.
       const mark = !!layout.marks[id]
       const fade = mark ? layout.markFade[id] : undefined
-      place(id, x, `${mark ? 'is-mark' : lineClass[id] ?? ''}${morphClass.get(id) ?? ' is-morph'}`, fade === undefined ? '' : String(fade))
+      const end = !mark && f.orientation === 'vertical' && lineEnds[id] !== undefined ? `${lineEnds[id]}px` : ''
+      place(id, x, `${mark ? 'is-mark' : lineClass[id] ?? ''}${morphClass.get(id) ?? ' is-morph'}${end ? ' is-box-line' : ''}`, fade === undefined ? '' : String(fade), end)
     }
     if (ghostTs !== null) place(GHOST, (ghostTs - s.origin) * k, 'is-ghost')
     for (const [key, n] of s.nodes) {

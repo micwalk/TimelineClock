@@ -174,6 +174,7 @@ describe('typing the time while moving an instant', () => {
   it('puts the instant at an offset from Now and finishes the move', () => {
     const id = entities.createInstant(Date.now() - HOUR, 'Leave')
     act.enterMove(id)
+    engine.cancelTransition()
     act.moveInstantFromNow(30 * MINUTE)
     expect(Math.abs(instant(id).tsEpochMs - (engine.sample().now + 30 * MINUTE))).toBeLessThan(1000)
     expect(view()).toMatchObject({ moveMode: null, viewFocusMode: 'instant', focusedInstantId: id })
@@ -183,6 +184,7 @@ describe('typing the time while moving an instant', () => {
     const day = new Date(Date.now() + 2 * HOUR)
     const id = entities.createInstant(day.getTime(), 'Leave')
     act.enterMove(id)
+    engine.cancelTransition()
     act.moveInstantToClock(9, 15, 0)
     const d = new Date(instant(id).tsEpochMs)
     expect([d.getDate(), d.getHours(), d.getMinutes()]).toEqual([day.getDate(), 9, 15])
@@ -692,10 +694,82 @@ describe('saving spans', () => {
 })
 
 describe('move mode', () => {
+  it('moving a span moves both ends and everything chained to them, every length kept', () => {
+    const t = Date.now() - 3 * HOUR
+    const st = entities.createInstant(t, '')
+    const l1 = entities.createInstant(t + 6 * MINUTE, '')
+    const sp = entities.createInstant(t + 20 * MINUTE, '')
+    const other = entities.createInstant(t + 2 * HOUR, 'Not chained')
+    entities.createSpan(st, sp, 'Stopwatch', { visible: true })
+    const lap1 = entities.createSpan(st, l1, 'Lap 1', { visible: true })
+    entities.createSpan(l1, sp, 'Lap 2', { visible: true })
+    act.enterSpanMove(lap1)
+    engine.cancelTransition()
+    expect(view().moveMode).toMatchObject({ instantId: st, spanId: lap1, riders: { [st]: 0, [l1]: 6 * MINUTE, [sp]: 20 * MINUTE } })
+    act.moveInstantBy(30 * MINUTE)
+    // Typed, the cursor goes there and the move goes on; nothing moves until it lands.
+    expect(view()).toMatchObject({ timeCenter: t + 30 * MINUTE, moveMode: { spanId: lap1 } })
+    expect(instant(st).tsEpochMs).toBe(t)
+    act.confirmMove()
+    expect(instant(st).tsEpochMs).toBe(t + 30 * MINUTE)
+    expect(instant(l1).tsEpochMs).toBe(t + 36 * MINUTE)
+    expect(instant(sp).tsEpochMs).toBe(t + 50 * MINUTE)
+    expect(instant(other).tsEpochMs).toBe(t + 2 * HOUR)
+    expect(view()).toMatchObject({ moveMode: null, viewFocusMode: 'span', focusedSpanId: lap1 })
+  })
+
+  it('typing the length of a span being moved moves its end and keeps the move going', () => {
+    const t = Date.now() - 3 * HOUR
+    const st = entities.createInstant(t, '')
+    const l1 = entities.createInstant(t + 6 * MINUTE, '')
+    const sp = entities.createInstant(t + 20 * MINUTE, '')
+    const lap1 = entities.createSpan(st, l1, 'Lap 1', { visible: true })
+    entities.createSpan(l1, sp, 'Lap 2', { visible: true })
+    act.enterSpanMove(lap1)
+    engine.cancelTransition()
+    act.setMovingSpanLength(10 * MINUTE)
+    expect(instant(l1).tsEpochMs).toBe(t + 10 * MINUTE)
+    expect(view().moveMode).toMatchObject({ spanId: lap1, riders: { [st]: 0, [l1]: 10 * MINUTE, [sp]: 20 * MINUTE } })
+    act.moveInstantBy(30 * MINUTE)
+    act.confirmMove()
+    expect([instant(st).tsEpochMs, instant(l1).tsEpochMs, instant(sp).tsEpochMs]).toEqual([t + 30 * MINUTE, t + 40 * MINUTE, t + 50 * MINUTE])
+  })
+
+  it('typing when a moving span starts moves it there; when it ends sets its length', () => {
+    const t = new Date(2026, 5, 10, 9, 0).getTime()
+    const a = entities.createInstant(t, 'Meeting')
+    const b = entities.createInstant(t + HOUR, '')
+    const sp = entities.createSpan(a, b, 'Meeting', { visible: true })
+    act.enterSpanMove(sp)
+    engine.cancelTransition()
+    act.setMovingSpanEnd('start', 14, 0, 0, t)
+    engine.cancelTransition()
+    expect(view().timeCenter).toBe(new Date(2026, 5, 10, 14, 0).getTime())
+    act.setMovingSpanEnd('end', 14, 45, 0, t)
+    expect(view().moveMode?.riders?.[b]).toBe(45 * MINUTE)
+    act.confirmMove()
+    expect([instant(a).tsEpochMs, instant(b).tsEpochMs]).toEqual([new Date(2026, 5, 10, 14, 0).getTime(), new Date(2026, 5, 10, 14, 45).getTime()])
+  })
+
+  it('a span chained to a fixed time (a sunset) can’t be moved', () => {
+    const sunset = nextSunEvent(Date.now(), { lat: 37.77, lon: -122.42 }, 'sunset')!
+    const a = entities.createInstant(sunset - 20 * MINUTE, 'Walk')
+    const b = entities.createInstant(sunset, 'Sunset')
+    useEntities.setState(st => ({ instants: st.instants.map(i => (i.id === b ? { ...i, sun: { event: 'sunset', lat: 37.77, lon: -122.42 } } : i)) }))
+    const s1 = entities.createSpan(a, b, '', { visible: true })
+    expect(act.canMoveSpan(s1)).toBe(false)
+    act.enterSpanMove(s1)
+    engine.cancelTransition()
+    expect(view().moveMode).toBeNull()
+  })
+
   it('moves the instant to where the cursor ends up', () => {
     const t = Date.now() - HOUR
     const id = entities.createInstant(t, 'Move me')
     act.enterMove(id)
+    // The view glides to the instant first; move mode starts as it arrives (here: the glide skipped).
+    expect(view().moveMode).toBeNull()
+    engine.cancelTransition()
     expect(view()).toMatchObject({ viewFocusMode: 'cursor', moveMode: { instantId: id } })
     act.moveCursorBy(10 * MINUTE)
     act.confirmMove()
@@ -709,6 +783,7 @@ describe('move mode', () => {
     entities.answerAlarms(id, [atId], 'snoozed')
     entities.addAlarm(id, { offsetMs: -4 * MINUTE, snoozeOf: atId })
     act.enterMove(id)
+    engine.cancelTransition()
     act.moveInstantTo(Date.now() + HOUR)
     expect(instant(id).alarms).toEqual([{ id: atId, offsetMs: 0 }])
   })
@@ -717,6 +792,7 @@ describe('move mode', () => {
     const t = Date.now() - HOUR
     const id = entities.createInstant(t, 'Stay')
     act.enterMove(id)
+    engine.cancelTransition()
     act.moveCursorBy(10 * MINUTE)
     act.cancelMove()
     expect(instant(id).tsEpochMs).toBe(t)
@@ -829,6 +905,7 @@ describe('tick snap', () => {
     const id = entities.createInstant(t - 2 * HOUR, 'Rice')
     entities.createInstant(t + 1000, 'Tea')
     act.enterMove(id)
+    engine.cancelTransition()
     useView.setState({ timeCenter: t })
     act.endPan({ land: null })
     expect(view().timeCenter).toBe(tick)
@@ -1165,6 +1242,7 @@ describe('virtual instants (#11): held while selected, real once changed', () =>
     const v = sunset()
     const id = act.materializeOccurrence(v.id)!
     act.enterMove(id)
+    engine.cancelTransition()
     expect(view().moveMode).toBeNull()
     const start = entities.createInstant(v.tsEpochMs - HOUR, 'Walk')
     const span = entities.createSpan(start, id)
@@ -1180,5 +1258,17 @@ describe('virtual instants (#11): held while selected, real once changed', () =>
     act.clearSelection()
     expect(instant(v.id)).toMatchObject({ hidden: true })
     expect(virtualSunEvents(SF, useEntities.getState().instants, v.tsEpochMs - HOUR, v.tsEpochMs + HOUR)).toEqual([])
+  })
+})
+
+describe('one selection’s tools at a time', () => {
+  it('tapping an instant (its start too) takes the selection off a selected span', () => {
+    const t = Date.now() - HOUR
+    const a = entities.createInstant(t, 'Turkey out')
+    const b = entities.createInstant(t + 40 * MINUTE, 'Carve')
+    const sp = entities.createSpan(a, b, 'Turkey rests', { visible: true })
+    act.selectSpan(sp)
+    act.selectInstant(a)
+    expect(view()).toMatchObject({ selectedSpanId: null, currentSelectedInstantId: a })
   })
 })

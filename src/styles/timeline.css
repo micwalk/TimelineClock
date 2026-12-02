@@ -123,7 +123,9 @@
 .tl-col--label:hover { z-index: calc(var(--z-chips) + 8); }
 .tl-col.is-secondary { --accent: var(--c-secondary); --halo: var(--c-secondary); }
 .tl-col--label.is-secondary { z-index: calc(var(--z-chips) + 4); }
-.tl-col.is-span-end { --accent: var(--c-span); --halo: var(--c-span); }
+/* The focused span's ends (its brighter green), or the selected span's (the selection colour). */
+.tl-col.is-span-end { --accent: var(--c-span-focused); --halo: var(--c-span-focused); }
+.tl-col.is-span-end.is-span-sel { --accent: var(--c-selected); --halo: var(--c-selected); }
 .tl-col--label.is-span-end { z-index: calc(var(--z-chips) + 5); }
 .tl-col.is-selected { --accent: var(--c-selected); --halo: var(--c-selected); }
 .tl-col--label.is-selected { z-index: calc(var(--z-chips) + 6); }
@@ -218,6 +220,11 @@
 }
 .chip__time { font: 700 14px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
 .chip__rel { font: 600 12px/1 var(--font-ui); color: var(--ink-dim); }
+/* A todo's plan folded into its chip (savedLayout planFolded): "⏱ 15m" after its time, in the plan's colour. */
+.chip__plan { display: inline-flex; align-items: center; gap: 2px; font: 600 12px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--c-planned); white-space: nowrap; }
+/* Moving a span: the clock right of its start's and end's chips (type that end's time); backed, so pulled over a chip's end it still reads. */
+.chip__move-time { position: relative; z-index: 1; display: grid; border-radius: 50%; background: var(--box-bg-strong); }
+.chip__plan-icon { width: 13px; height: 13px; flex: none; filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-planned)); }
 /* A focused chip: its time, and under it how far it is from Now. */
 .chip__when { display: inline-grid; justify-items: start; gap: 3px; }
 /* Tools hang off the chip's right edge, so a selected chip stays centered on its line and the layout measures the chip alone. */
@@ -264,6 +271,10 @@
 /* A selected bell's tools (the bell at the chip's start): under the bell, in its colour. */
 .tl-col__below--bell { --accent: var(--c-alarm); --halo: var(--c-alarm); }
 .timeline[data-orientation='vertical'] .tl-col__below--bell .tl-col__tools { margin-left: 0; }
+/* A moving chip (vertical): its badge, then the move's tools, from the chip's left edge (always on screen). */
+.timeline[data-orientation='vertical'] .tl-col__below--start { min-width: 0; }
+.timeline[data-orientation='vertical'] .tl-col__below--start .tl-col__tools { margin-left: 0; }
+.tl-col__below .tl-col__badge--inline { position: static; transform: none; }
 /* While renaming, the input is the one box: the chip around it draws nothing, hovered or not
    (a tap leaves a sticky hover on phones). Doubled class: .chip's rules come later. */
 .chip.chip--editing,
@@ -596,7 +607,7 @@
 .tl-tag {
   position: absolute;
   left: 0;
-  bottom: calc(100% - var(--tl-axis) + var(--tl-tag-arrow) - 1px);
+  bottom: calc(100% - var(--tl-axis) + var(--tl-tag-arrow) + var(--tl-tag-lift, 0px) - 1px);
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -759,6 +770,8 @@
 .tl-lane--secondary { --accent: var(--c-secondary); }
 .tl-lane--focused { --accent: var(--c-focused); }
 .tl-lane--span { --accent: var(--c-span); }
+/* The focused span keeps the span's green, a brighter shade (its ends' chips match). */
+.tl-lane--span.is-emphasis { --accent: var(--c-span-focused); }
 
 .tl-lane__line {
   position: absolute;
@@ -853,7 +866,7 @@
 /* The stop (or a todo's ✓) at the right end: the chip makes room for it. The lap (or ⏸) sits
    inside, left of the time, so the two are apart. */
 .span-chip.has-end { padding-right: 32px; }
-.span-chip__text > .span-chip__end-btn { flex: none; margin: 0 1px; }
+.span-chip__text > .span-chip__end-btn { flex: none; margin: -4px 1px; }
 .tl-lane__chip-end { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; }
 .span-chip__end-btn {
   display: grid;
@@ -878,6 +891,112 @@
 .tl-lane__hit { position: absolute; left: 0; right: 0; top: -7px; bottom: -7px; pointer-events: auto; cursor: pointer; }
 .timeline[data-orientation='vertical'] .tl-lane__hit { top: 0; bottom: 0; left: -7px; right: -7px; }
 @media (prefers-reduced-motion: reduce) { .tl-lane__anchor { transition: none; } }
+
+/* Span boxes (docs/prd_spans.md §1): a saved span between two instants is a box from the axis to
+   its bar, between its two ends' lines: a wash and an outline in the lines layer, under every chip.
+   Taps pass through it; the bar (.tl-lane__hit) and its label select the span. A box inside
+   another is inset from the axis by --depth steps, so two boxes' edges never meet. Its far edge is
+   its bar, so it has no border there. Horizontal: from just under the axis down to its bar (the
+   lane's center, --lane-top); vertical: from just right of the axis to its bar near the right edge. */
+.tl-lane__box {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 0;
+  height: max(0px, calc(var(--lane-top, 0px) - var(--tl-axis) - var(--span-box-axis-gap) - var(--depth, 0) * var(--span-box-inset)));
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--accent) var(--span-box-fill), transparent);
+  border: 1.5px solid color-mix(in srgb, var(--accent) var(--span-box-line), transparent);
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  pointer-events: none;
+}
+.timeline[data-orientation='vertical'] .tl-lane__box {
+  left: auto;
+  right: 0;
+  top: 0;
+  bottom: auto;
+  height: 0;
+  width: max(0px, calc(var(--tl-width, 0px) - var(--tl-lane-edge) - var(--i, 0) * var(--tl-lane-gap) - var(--tl-axis) - var(--span-box-axis-gap) - var(--depth, 0) * var(--span-box-inset)));
+  border: 1.5px solid color-mix(in srgb, var(--accent) var(--span-box-line), transparent);
+  border-right: 0;
+  border-radius: 3px 0 0 3px;
+}
+/* A box's bar is thicker, and stops short of its ends' lines (they show through between half stars). */
+.tl-lane--box .tl-lane__line {
+  top: -2px;
+  height: 4px;
+  border-radius: 0;
+  background: linear-gradient(to right, transparent var(--span-cap-gap), var(--accent) var(--span-cap-gap) calc(100% - var(--span-cap-gap)), transparent calc(100% - var(--span-cap-gap)));
+}
+.tl-lane--box.is-emphasis .tl-lane__line { top: -3px; height: 6px; }
+.timeline[data-orientation='vertical'] .tl-lane--box .tl-lane__line {
+  left: -2px;
+  top: 0;
+  width: 4px;
+  background: linear-gradient(to bottom, transparent var(--span-cap-gap), var(--accent) var(--span-cap-gap) calc(100% - var(--span-cap-gap)), transparent calc(100% - var(--span-cap-gap)));
+}
+.timeline[data-orientation='vertical'] .tl-lane--box.is-emphasis .tl-lane__line { left: -3px; width: 6px; }
+/* Half a 4-point star at each end: its side points along the end's line, its long point into the
+   span, a gap from the line, which crosses the bar between (::after, in the instant colour). Two
+   spans that touch make a whole star with the line through it. An end off screen has none. The cap
+   is a real box around both (28 × 20, centered on the end) so its glow isn't clipped. */
+.tl-lane__cap {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 28px;
+  height: 20px;
+  margin: -10px 0 0 -14px;
+  pointer-events: none;
+  filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--accent));
+}
+.tl-lane__cap--hi { left: 100%; }
+.tl-lane__cap::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  width: 11px;
+  height: 14px;
+  background: var(--accent);
+}
+.tl-lane__cap--lo::before { left: calc(14px + var(--span-cap-gap)); clip-path: path('M0,0 Q1.3,5.7 11,7 Q1.3,8.3 0,14 Z'); }
+.tl-lane__cap--hi::before { right: calc(14px + var(--span-cap-gap)); clip-path: path('M11,0 Q9.7,5.7 0,7 Q9.7,8.3 11,14 Z'); }
+.tl-lane__cap::after {
+  content: '';
+  position: absolute;
+  left: 13.25px;
+  top: 0;
+  width: 1.5px;
+  height: 20px;
+  border-radius: 1px;
+  background: var(--c-instant);
+}
+.tl-lane__line[data-cut-lo] .tl-lane__cap--lo,
+.tl-lane__line[data-cut-hi] .tl-lane__cap--hi { display: none; }
+.timeline[data-orientation='vertical'] .tl-lane__cap { top: 0; left: 50%; width: 20px; height: 28px; margin: -14px 0 0 -10px; }
+.timeline[data-orientation='vertical'] .tl-lane__cap--hi { top: 100%; }
+.timeline[data-orientation='vertical'] .tl-lane__cap::before { left: 3px; right: auto; width: 14px; height: 11px; }
+.timeline[data-orientation='vertical'] .tl-lane__cap--lo::before { top: calc(14px + var(--span-cap-gap)); clip-path: path('M0,0 Q5.7,1.3 7,11 Q8.3,1.3 14,0 Z'); }
+.timeline[data-orientation='vertical'] .tl-lane__cap--hi::before { top: auto; bottom: calc(14px + var(--span-cap-gap)); clip-path: path('M0,11 Q5.7,9.7 7,0 Q8.3,9.7 14,11 Z'); }
+.timeline[data-orientation='vertical'] .tl-lane__cap::after { left: 0; top: 13.25px; width: 20px; height: 1.5px; }
+
+/* Borrowed names (domain/spanNames): an unnamed start says its span's name, in italics and the
+   span colour, so it never reads as a name you typed. A box's ends' chips take the span colour
+   (unless their own state colours them). */
+/* Vertical: a box's ends' lines stop at its bar (InstantLines lineEnds, --line-end px in from the
+   right edge), solid to the end, so the instant line meets the bar between its half stars. */
+.timeline[data-orientation='vertical'] .tl-col--line.is-box-line:not(.is-mark) .tl-col__line {
+  right: var(--line-end);
+  background: linear-gradient(to right, transparent 0, var(--accent) 18px);
+}
+/* A span's label showing its start's name while that chip is off screen (SpanReading useSpanLabel). */
+.span-read__name.is-implied { font-style: italic; }
+.chip__name--borrowed { font-style: italic; color: color-mix(in srgb, var(--c-span) 80%, var(--ink)); }
+.tl-col--label.is-box-end:not(.is-selected):not(.is-focused):not(.is-moving):not(.is-capture):not(.is-span-end):not(.is-secondary):not(.is-cursor) .chip--saved {
+  --accent: color-mix(in srgb, var(--c-span) 75%, transparent);
+  --halo: var(--c-span);
+}
 
 /* --- Popovers ----------------------------------------------------------- */
 
@@ -1102,6 +1221,12 @@
   border-radius: 8px 0 0 8px;
   background: var(--box-bg-strong);
 }
+/* A saved-side chip with a button at its end (an implied lane's pin): room for it, a smaller ring
+   inside the smaller chip (out of the flow, so the chip keeps its height). */
+.tl-lane:not(.tl-lane--live) .span-chip.has-end,
+.timeline[data-orientation='vertical'] .tl-lane:not(.tl-lane--live) .span-chip.has-end { padding-right: 28px; }
+.tl-lane:not(.tl-lane--live) .span-chip__end-btn { width: 22px; height: 22px; }
+.tl-lane:not(.tl-lane--live) .tl-lane__chip-end { right: 3px; }
 .timeline[data-orientation='vertical'] .tl-lane__tools { right: 0; left: auto; transform: none; margin: 0; }
 .timeline[data-orientation='vertical'] .tl-lane__tools--left { top: auto; bottom: 100%; margin-bottom: 4px; flex-direction: row-reverse; }
 .timeline[data-orientation='vertical'] .tl-lane__tools--right { top: 100%; margin-top: 4px; }
@@ -1233,7 +1358,7 @@
      arrow and the axis glow. Its inline translate holds it in place while the tag leans onto an
      instant or moves out of Now's way. */
   left: 50%;
-  top: calc(100% + 2 * var(--tl-tag-arrow) + 4px);
+  top: calc(100% + 2 * var(--tl-tag-arrow) + var(--tl-tag-lift, 0px) + 4px);
   transform: translateX(-50%);
   z-index: 2;
   width: 30px;
@@ -1262,6 +1387,8 @@
 /* The move-mode time entry opens under the moving chip in both orientations. */
 .popover--chip { z-index: 70; }
 .tl-col--label:has(.popover--chip) .tl-col__badge { display: none; }
+/* A chip with a box open (type a time, a length…) sits over everything on the timeline, a focused todo's plan bar included. */
+.tl-col--label:has(.popover--chip) { z-index: var(--z-popovers); }
 .timeline[data-orientation='vertical'] .popover--chip { left: 0; top: calc(100% + 8px); }
 
 /* Now flags (vertical): a box at the Now line for each saved span that contains Now. Its right
@@ -1308,7 +1435,7 @@
 @keyframes tools-in {
   from { opacity: 0; scale: 0.8; }
 }
-.tl-col__tools, .tl-lane__tools > *, .tl-lane__end > *, .chip__name-hint, .chip__todo-hint { animation: tools-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.tl-col__tools, .tl-lane__tools > *, .tl-lane__end > *, .chip__name-hint { animation: tools-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
 .timeline:not([data-orientation='vertical']) { transition: height 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 
 /* Rainbow road: stars behind the sky, and the axis as a shimmering rainbow road. */
@@ -1354,6 +1481,26 @@
 
 /* An instant's Visibility (its eye): a zoom strip, Auto, Hide everywhere */
 .visibility-menu { width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; }
+/* A span being moved: one backed bar in the cursor colour, "Moving span" then its tools (type how
+   far, confirm, cancel), so it reads apart from the chips and bars it draws over. */
+.span-move-bar {
+  --accent: var(--c-cursor);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  background: var(--box-bg-strong);
+  white-space: nowrap;
+}
+/* A span's eye: Box | Line (pictured, one segmented choice), then Hide span. */
+.span-show-menu { width: max-content; display: flex; flex-direction: column; gap: 8px; }
+.span-look { display: flex; overflow: hidden; border: 1.5px solid color-mix(in srgb, var(--c-span) 55%, transparent); border-radius: 12px; }
+.span-look__opt { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 84px; height: 40px; padding: 0 12px; border: 0; color: var(--ink-dim); font: 700 14px/1 var(--font-ui); background: rgba(0, 0, 0, 0.35); cursor: pointer; }
+.span-look__opt + .span-look__opt { border-left: 1px solid color-mix(in srgb, var(--c-span) 40%, transparent); }
+.span-look__opt.is-on { color: #fff; background: color-mix(in srgb, var(--c-span) 35%, transparent); }
+.span-look__opt:focus-visible { outline: 2px solid var(--c-span); outline-offset: -3px; }
+.span-look__icon { width: 20px; height: 20px; color: var(--c-span); }
 .visibility-menu .zoom-strip { padding-left: 18px; padding-right: 18px; }
 
 /* A mark's hit area (InstantLines): a band along its stub, so a tap selects it (then it is a Label). */
@@ -1418,23 +1565,32 @@
   background: repeating-linear-gradient(180deg, color-mix(in srgb, var(--accent) 70%, transparent) 0 8px, transparent 8px 13px);
 }
 .tl-lane--planned .span-chip { border-style: dashed; background: var(--box-bg); color: var(--ink-dim); }
+/* A plan follows its todo's chip: while that is a Mark or hidden, the plan isn't drawn (laneChipLayout, rightSideLayout `hidden`; SpanLane sets data-hidden). */
+.tl-lane[data-hidden] { opacity: 0; pointer-events: none; }
+.tl-lane[data-hidden] * { pointer-events: none; }
+.tl-lane--planned { transition: opacity 180ms ease; }
+@media (prefers-reduced-motion: reduce) { .tl-lane--planned { transition: none; } }
+/* Its todo focused (not just selected): the plan's bar draws over the chips, the focused one too. */
+.tl-lane--lines.is-over { z-index: calc(var(--z-popovers) - 1); }
+/* A plan is a box too (docs/prd_spans.md §3), dashed and hatched: planned, not something that
+   happened; a stretch worked is a solid box beside it. Its end is computed, not an instant: its
+   half star has no instant line through it. Its todo focused, only its bar rises over the chips:
+   the layer stops being a stacking context, the bar takes the high z-index, the box stays under
+   the chips (so it still shows, without washing over them). */
+.tl-lane--planned .tl-lane__box {
+  border-style: dashed;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) var(--span-box-fill), transparent) 0 5px, transparent 5px 10px);
+}
+.tl-lane--planned .tl-lane__cap--hi::after { display: none; }
+.tl-lane--lines.is-over.tl-lane--box { z-index: auto; }
+.tl-lane--lines.is-over.tl-lane--box .tl-lane__line { z-index: calc(var(--z-popovers) - 1); }
+.tl-lane--lines.is-over.tl-lane--box .tl-lane__box { z-index: var(--z-lines); }
 
 /* A todo's ☐ / ✓ / ↷ / – before its name. */
 .chip__todo { flex: none; width: 18px; height: 18px; margin-right: 1px; color: var(--c-todo); filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-todo)); }
 .chip.is-todo-done .chip__todo { color: var(--c-ok); filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-ok)); }
 .chip.is-todo-passed .chip__todo, .chip.is-todo-dropped .chip__todo { color: var(--ink-faint); filter: none; }
-/* Make it a todo: a faint ☐ on a selected chip that isn't one (a bigger touch target than the glyph). */
-.chip__todo-hint {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  padding: 0 1px 0 4px;
-  color: color-mix(in srgb, var(--c-todo) 50%, transparent);
-  cursor: pointer;
-}
-.chip__todo-hint > svg { width: 18px; height: 18px; }
-.chip__todo-hint::after, .chip__todo-btn::after { content: ''; position: absolute; inset: -6px -3px; }
+.chip__todo-btn::after { content: ''; position: absolute; inset: -6px -3px; }
 /* A selected open todo's box: its Done (it turns green under the pointer). */
 .chip__todo-btn {
   position: relative;
@@ -1453,7 +1609,6 @@
 }
 .chip__todo-btn:focus-visible { color: var(--c-ok); }
 .chip__todo-btn { -webkit-touch-callout: none; user-select: none; touch-action: manipulation; }
-.chip__todo-hint:hover, .chip__todo-hint:focus-visible { color: var(--c-todo); filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-todo)); }
 
 /* A toast (components/common/Toast): over the bottom of the timeline, one choice, gone by itself. */
 .toast {

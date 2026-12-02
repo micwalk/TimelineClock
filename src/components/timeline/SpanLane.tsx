@@ -63,6 +63,13 @@ export interface SpanLaneProps {
   onBarDoubleClick?: () => void
   /** What the bar's tap does, for its title. */
   barLabel?: string
+  /** Its bar draws over the chips (a focused todo's plan). */
+  over?: boolean
+  /**
+   * Drawn as a box (docs/prd_spans.md §1): a wash from the axis to its bar, between its two ends'
+   * lines, inset from the axis by `depth` nesting steps; a thicker bar with half stars at its ends.
+   */
+  box?: { depth: number }
 }
 
 /** An endpoint arrow's center stays this far from the screen's ends (half its 26px button, and a margin). */
@@ -83,9 +90,10 @@ function arrowFor(target: EndTarget | undefined, side: 'left' | 'right', vertica
 }
 
 export function SpanLane(props: SpanLaneProps) {
-  const { top, barOnly, live, toolsOpen, onDismissTools, index = 0, variant, a, b, aTarget, bTarget, arrows, emphasis, hot, chip, onChipClick, onChipDoubleClick, chipLabel, tools, below, chipEnd, selected, layoutKey, onBarClick, onBarDoubleClick, barLabel } = props
+  const { top, barOnly, live, toolsOpen, onDismissTools, index = 0, variant, a, b, aTarget, bTarget, arrows, emphasis, hot, chip, onChipClick, onChipDoubleClick, chipLabel, tools, below, chipEnd, selected, layoutKey, onBarClick, onBarDoubleClick, barLabel, over, box } = props
   const vertical = useLayout(s => s.orientation === 'vertical')
   const lineRef = useRef<HTMLDivElement>(null)
+  const boxRef = useRef<HTMLDivElement>(null)
   const leftChevRef = useRef<HTMLDivElement>(null)
   const rightChevRef = useRef<HTMLDivElement>(null)
   const anchorRef = useRef<HTMLDivElement>(null)
@@ -96,7 +104,7 @@ export function SpanLane(props: SpanLaneProps) {
   const linesLayerRef = useRef<HTMLDivElement>(null)
   const showTools = !live || !!toolsOpen
   usePopoverDismiss(labelsRef, () => onDismissTools?.(), !!live && !!toolsOpen)
-  const last = useRef({ left: NaN, width: NaN, mid: NaN, l: false, r: false, on: true, o: 'horizontal' as 'horizontal' | 'vertical', anchor: null as HTMLDivElement | null, folded: false, compact: false })
+  const last = useRef({ left: NaN, width: NaN, mid: NaN, l: false, r: false, on: true, o: 'horizontal' as 'horizontal' | 'vertical', anchor: null as HTMLDivElement | null, boxEl: null as HTMLDivElement | null, folded: false, compact: false, hidden: false })
 
   useFrameListener(f => {
     const pa = f.pos(resolveTimeRef(a, f.now, f.center))
@@ -108,36 +116,59 @@ export function SpanLane(props: SpanLaneProps) {
       // Orientation switched: forget what was written along the other axis.
       s.o = f.orientation
       s.left = s.width = s.mid = NaN
-      if (lineRef.current) { lineRef.current.style.width = ''; lineRef.current.style.height = '' }
+      for (const el of [lineRef.current, boxRef.current]) if (el) { el.style.width = ''; el.style.height = '' }
     }
     if (g.onScreen !== s.on) {
       s.on = g.onScreen
       const display = g.onScreen ? '' : 'none'
       if (lineRef.current) lineRef.current.style.display = display
+      if (boxRef.current) boxRef.current.style.display = display
       if (anchorRef.current) anchorRef.current.style.display = display
       if (startEndRef.current) startEndRef.current.style.display = display
       if (finishEndRef.current) finishEndRef.current.style.display = display
     }
     if (!g.onScreen) return
     const width = g.right - g.left
-    if (lineRef.current && (g.left !== s.left || width !== s.width)) {
+    if (lineRef.current && (g.left !== s.left || width !== s.width || boxRef.current !== s.boxEl)) {
+      s.boxEl = boxRef.current
       s.left = g.left
       s.width = width
-      lineRef.current.style.transform = v ? `translate3d(0,${g.left}px,0)` : `translate3d(${g.left}px,0,0)`
+      const transform = v ? `translate3d(0,${g.left}px,0)` : `translate3d(${g.left}px,0,0)`
+      lineRef.current.style.transform = transform
       lineRef.current.style[v ? 'height' : 'width'] = `${width}px`
+      // A box spans the same stretch of time as its bar.
+      if (boxRef.current) {
+        boxRef.current.style.transform = transform
+        boxRef.current.style[v ? 'height' : 'width'] = `${width}px`
+      }
     }
     // Lane chips take their spot from a shared layout, so they never overlap each other: vertical,
     // clear of every other chip; horizontal (saved side), on their span along their lane, where a
-    // chip with no room is left off (its bar shows alone: laneChipLayout).
+    // chip with no room is left off (its bar shows alone: laneChipLayout). In vertical a block's
+    // chip (a todo's plan) steps down the same way (rightSideLayout).
     let mid = g.mid
     let folded = false
     let compact = false
-    if (layoutKey && v) mid = rightSideLayout(f).chips[layoutKey] ?? g.mid
-    else if (layoutKey && !live) {
+    // A todo's plan follows its todo's chip: not drawn while that is a Mark (fading, both layers).
+    let hidden = false
+    if (layoutKey && v) {
+      const placed = rightSideLayout(f)
+      hidden = !!placed.hidden[layoutKey]
+      folded = hidden || !!placed.bare[layoutKey]
+      compact = !!placed.compact[layoutKey]
+      mid = placed.chips[layoutKey] ?? (folded ? s.mid : g.mid)
+    } else if (layoutKey && !live) {
       const placed = laneChipLayout(f)
-      folded = !!placed.bare[layoutKey]
+      hidden = !!placed.hidden[layoutKey]
+      folded = hidden || !!placed.bare[layoutKey]
       compact = !!placed.compact[layoutKey]
       mid = placed.shown[layoutKey] ?? (folded ? s.mid : g.mid)
+    }
+    // An attribute, not a class: React rewrites className when the lane re-renders.
+    if (hidden !== s.hidden) {
+      s.hidden = hidden
+      linesLayerRef.current?.toggleAttribute('data-hidden', hidden)
+      labelsRef.current?.toggleAttribute('data-hidden', hidden)
     }
     if (anchorRef.current && (folded !== s.folded || anchorRef.current !== s.anchor)) {
       s.folded = folded
@@ -161,8 +192,17 @@ export function SpanLane(props: SpanLaneProps) {
     }
     place(startEndRef.current, g.left)
     place(finishEndRef.current, g.right)
-    if (g.leftOffscreen !== s.l) { s.l = g.leftOffscreen; leftChevRef.current?.classList.toggle('is-visible', s.l) }
-    if (g.rightOffscreen !== s.r) { s.r = g.rightOffscreen; rightChevRef.current?.classList.toggle('is-visible', s.r) }
+    if (g.leftOffscreen !== s.l) {
+      s.l = g.leftOffscreen
+      leftChevRef.current?.classList.toggle('is-visible', s.l)
+      // An end off screen has no half star (the bar runs on past the edge).
+      lineRef.current?.toggleAttribute('data-cut-lo', s.l)
+    }
+    if (g.rightOffscreen !== s.r) {
+      s.r = g.rightOffscreen
+      rightChevRef.current?.classList.toggle('is-visible', s.r)
+      lineRef.current?.toggleAttribute('data-cut-hi', s.r)
+    }
   })
 
   // The shared lane layout needs this chip's width (vertical) to tell what it would touch.
@@ -188,15 +228,22 @@ export function SpanLane(props: SpanLaneProps) {
   const leftTarget = aIsLeft ? aTarget : bTarget
   const rightTarget = aIsLeft ? bTarget : aTarget
 
-  const laneClass = `tl-lane tl-lane--${variant}${live ? ' tl-lane--live' : ''}${emphasis ? ' is-emphasis' : ''}${hot ? ' is-hot' : ''}`
+  const laneClass = `tl-lane tl-lane--${variant}${live ? ' tl-lane--live' : ''}${box ? ' tl-lane--box' : ''}${emphasis ? ' is-emphasis' : ''}${hot ? ' is-hot' : ''}`
   const showArrows = !!arrows && showTools && !(vertical && barOnly)
-  const laneStyle = vertical ? ({ '--i': index } as CSSProperties) : { top }
+  const depth = box?.depth ?? 0
+  const laneStyle = vertical
+    ? ({ '--i': index, '--depth': depth } as CSSProperties)
+    : ({ top, '--depth': depth, ...(typeof top === 'number' ? { '--lane-top': `${top}px` } : {}) } as CSSProperties)
 
   // Two sibling layers: the bar and chevrons sit below every label; the chip and tools above them.
   return (
     <>
-      <div ref={linesLayerRef} className={`${laneClass} tl-lane--lines`} style={laneStyle} aria-hidden>
+      <div ref={linesLayerRef} className={`${laneClass} tl-lane--lines${over ? ' is-over' : ''}`} style={laneStyle} aria-hidden>
+        {/* Under the bar: the box's wash and outline (taps pass through it). */}
+        {box && <div ref={boxRef} className="tl-lane__box" />}
         <div ref={lineRef} className="tl-lane__line">
+          {/* Half stars where its ends' lines cross the bar, each instant's line showing between. */}
+          {box && <><i className="tl-lane__cap tl-lane__cap--lo" /><i className="tl-lane__cap tl-lane__cap--hi" /></>}
           {/* A band along the bar: anything drawn over it (chips, tags) still takes its own taps. */}
           {onBarClick && <div className="tl-lane__hit" role="button" title={barLabel}
             onClick={onBarClick} onDoubleClick={onBarDoubleClick} />}

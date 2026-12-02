@@ -7,9 +7,11 @@ import { truncateText } from '../../domain/format.ts'
 import type { TimeRef } from '../../domain/spans.ts'
 import { spanReadingTicks, spanReadingTotal, spanReadingValue } from '../../domain/spans.ts'
 
-export function SpanReading({ name, nameMax = 14, a, b, nameSlot, onValueDoubleClick }: {
+export function SpanReading({ name, implied, nameMax = 14, a, b, nameSlot, onValueDoubleClick }: {
   /** The span's name ('' for none). */
   name: string
+  /** The name is its start's, borrowed while that chip is off screen (useSpanLabel): in italics. */
+  implied?: boolean
   /** Truncate the name to this many characters (the same on label boxes and chips). */
   nameMax?: number
   a: TimeRef
@@ -22,7 +24,7 @@ export function SpanReading({ name, nameMax = 14, a, b, nameSlot, onValueDoubleC
   const shown = truncateText(name, nameMax)
   return (
     <>
-      {nameSlot ?? (name && <span className="span-read__name" title={shown !== name ? name : undefined}>{shown}</span>)}
+      {nameSlot ?? (name && <span className={`span-read__name${implied ? ' is-implied' : ''}`} title={shown !== name ? name : undefined}>{shown}</span>)}
       <span
         className="span-read__time"
         onDoubleClick={onValueDoubleClick && (e => { e.stopPropagation(); onValueDoubleClick() })}

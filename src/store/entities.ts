@@ -14,6 +14,8 @@ import { DEFAULT_COLLECTION, groupHiddenTest, sanitizeCollections } from '../dom
 import type { TodoLink, TodoRecord } from '../domain/todos.ts'
 import { sanitizeTodos } from '../domain/todos.ts'
 import { loadJson, saveJson } from './storage.ts'
+import type { SpanNames } from '../domain/spanNames.ts'
+import { spanNamesOf } from '../domain/spanNames.ts'
 
 const INSTANTS_KEY = 'timeline.saved.v1'
 const SPANS_KEY = 'timeline.spans.v1'
@@ -73,6 +75,13 @@ export function useShownInstants(): InstantRecord[] {
   const groups = useEntities(s => s.groups)
   const collections = useEntities(s => s.collections)
   return useMemo(() => shownInstants({ instants, spans: [], groups, collections, todos: [] }), [instants, groups, collections])
+}
+
+/** Borrowed names (domain/spanNames) for the instants shown: what unnamed ends say on chips and in references. */
+export function useSpanNames(): SpanNames {
+  const instants = useShownInstants()
+  const spans = useEntities(s => s.spans)
+  return spanNamesOf(instants, spans)
 }
 
 const set = useEntities.setState
@@ -281,5 +290,7 @@ export const entities = {
   setInstantTodo: (id: string, link: TodoLink | null) => patchInstant(id, () => ({ todo: link ?? undefined })),
   setSpanLabel: (id: string, label: string) => patchSpan(id, { label }),
   setSpanVisible: (id: string, visible: boolean) => patchSpan(id, { visible }),
+  /** Box (the default: the field is dropped) or line (docs/prd_spans.md). */
+  setSpanLook: (id: string, look: 'box' | 'line') => patchSpan(id, { look: look === 'line' ? 'line' : undefined }),
 
 }

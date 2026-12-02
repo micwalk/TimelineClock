@@ -35,7 +35,8 @@ import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
 import { IconButton } from '../common/IconButton.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
-import { NotTodoIcon, ScheduleIcon, StopwatchIcon, TodoBoxIcon } from '../common/TodoIcons.tsx'
+import { NotTodoIcon, ScheduleIcon, TodoBoxIcon } from '../common/TodoIcons.tsx'
+import { HourglassIcon } from '../common/HourglassIcon.tsx'
 import { PhraseBox } from '../common/PhraseBox.tsx'
 import { TodoImportPreview } from './TodoImportPreview.tsx'
 import { useImportRows } from '../../hooks/useImportRows.ts'
@@ -58,10 +59,10 @@ function go(todoId: string) {
   if (useLayout.getState().agendaPlacement === 'drawer') ui.closeAgenda()
 }
 
-/** How long it takes: a stopwatch and the length ("⏱ 20m"). */
+/** How long it takes: an hourglass and the length ("⌛ 20m"). */
 function Duration({ ms, exact }: { ms: number; exact?: boolean }) {
   const text = exact ? formatDuration(ms, { exact: true }) : length(ms)
-  return <span className="todo-dur" aria-label={`takes ${text}`}><StopwatchIcon aria-hidden className="todo-dur__icon" />{text}</span>
+  return <span className="todo-dur" aria-label={`takes ${text}`}><HourglassIcon aria-hidden className="todo-dur__icon" />{text}</span>
 }
 
 /** Parts of a line, " · " between them. */
@@ -194,7 +195,7 @@ function LengthPick({ todoId, current, onClose }: { todoId: string; current: num
   const custom = current !== null && !TODO_DURATIONS_MIN.some(m => m * MINUTE === current)
   return (
     <div className="todo-dur-pick" role="group" aria-labelledby={`dur-${todoId}`}>
-      <span className="todo-dur-pick__label" id={`dur-${todoId}`}><StopwatchIcon aria-hidden className="todo-dur__icon" />{TODO_UI.duration}</span>
+      <span className="todo-dur-pick__label" id={`dur-${todoId}`}><HourglassIcon aria-hidden className="todo-dur__icon" />{TODO_UI.duration}</span>
       <div className="todo-when__line">
         <button type="button" className={`alarm-link glow-box${current === null ? ' is-on' : ''}`} aria-pressed={current === null}
           aria-label={TODO_UI.noDuration} title={TODO_UI.noDuration} onClick={() => setLength(null)}>—</button>
@@ -291,7 +292,7 @@ function WorkedPick({ todoId, extraMs }: { todoId: string; extraMs: number }) {
   const place = (at: { start: number } | { end: number }) => { if (act.placeTodoExtra(todoId, at)) { setPicking(false); leave() } }
   return (
     <div className="todo-dur-pick todo-worked-pick" role="group" aria-labelledby={`worked-${todoId}`}>
-      <span className="todo-dur-pick__label" id={`worked-${todoId}`}><StopwatchIcon aria-hidden className="todo-dur__icon" />{TODO_UI.workedHead}</span>
+      <span className="todo-dur-pick__label" id={`worked-${todoId}`}><HourglassIcon aria-hidden className="todo-dur__icon" />{TODO_UI.workedHead}</span>
       <div className="todo-when__line">
         {WORKED_MIN.map(min => (
           <button key={min} type="button" className="alarm-link glow-box" title={TODO_UI.workedAddTitle(length(min * MINUTE))}

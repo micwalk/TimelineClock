@@ -1,6 +1,6 @@
 // A pasted list or dictation, read (docs/prd_todo_import_widgets.md §1–2; domain/todoImport):
 // a row per todo it found, each ticked to add, its text editable (read again as you type), and
-// what it read under it ("Tomorrow 3:00p · ⏱ 20m · ⟳ daily", "done"). Nothing is made until
+// what it read under it ("Tomorrow 3:00p · ⌛ 20m · ⟳ daily", "done"). Nothing is made until
 // Add N todos (act.addTodoRows).
 import { TODO_UI } from '../../config/labels.ts'
 import type { useImportRows } from '../../hooks/useImportRows.ts'

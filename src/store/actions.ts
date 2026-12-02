@@ -7,11 +7,12 @@ import type { NavTarget } from '../domain/navigation.ts'
 import { findAdjacent, stepFocusHistory } from '../domain/navigation.ts'
 import { panCenterByPixels, widthToShow, zoomToFitRange } from '../domain/viewport.ts'
 import type { TimeRef } from '../domain/spans.ts'
-import { resolveTimeRef } from '../domain/spans.ts'
+import { resolveTimeRef, spanChain } from '../domain/spans.ts'
 import { DAY, MINUTE, SECOND, TIME_INCREMENT_OPTIONS, incrementOption } from '../domain/time.ts'
 import { atClockTimeOnDay, formatClockCompact, parseDurationInput, to24h } from '../domain/format.ts'
 import { entities, shownInstants, useEntities } from './entities.ts'
 import { useView, view } from './view.ts'
+import type { MoveMode } from './view.ts'
 import { agendaFromSettings, recomputeLayout, useLayout } from './layout.ts'
 import { resolveOrientation } from '../domain/layoutMode.ts'
 import type { SettingsState } from './settings.ts'
@@ -40,7 +41,7 @@ import type { TodoRecord } from '../domain/todos.ts'
 import type { ImportRow } from '../domain/todoImport.ts'
 import type { DoneOrigin } from '../domain/doneBurst.ts'
 import {
-  addExtra, countingInstant, todoStretches, hasStretches, firstOrder, makeTodo, newTodoId, nextOrder, parseTodoInput, passedTodos, todoAt, todoInputAt, todoOccurrences, todoSnoozed,
+  addExtra, countingInstant, todoStretches, hasStretches, firstOrder, makeTodo, newTodoId, nextOrder, parseTodoInput, passedTodos, todoAt, todoInputAt, todoOccurrences, todoSnoozed, typedSnoozeMoves,
 } from '../domain/todos.ts'
 import { TODO_COPY } from '../config/labels.ts'
 import type { RingingChoices, SnoozeLanding } from '../domain/alarms.ts'
@@ -440,6 +441,8 @@ export function toggleCursorLock() {
 /** Selects an instant; if it's under the free cursor (shown), the cursor lands on it instead. */
 export function selectInstant(id: string) {
   const inst = entities.getInstant(id)
+  // Tapping an instant moves the selection off a selected span (its tools go; one selection's tools at a time).
+  if (v().selectedSpanId) view.selectSpan(null)
   const s = v()
   if (inst && s.viewFocusMode === 'cursor' && !s.moveMode && !useUi.getState().cursorHidden) {
     const f = frame()
@@ -460,7 +463,11 @@ export function clearSelection() {
 export function escape() {
   const s = v()
   if (s.moveMode) cancelMove()
-  else view.deselect()
+  else {
+    // A move still gliding in doesn't start.
+    if (s.movePending) { moveSeq++; view.setMovePending(false) }
+    view.deselect()
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -887,20 +894,81 @@ export function enterMove(id: string) {
   const inst = entities.getInstant(id)
   // A sunrise, sunset or clock change is where the world puts it: it never moves.
   if (!inst || isFixedTime(inst)) return
-  const f = frame()
-  view.setMoveMode({ instantId: id, originalCenter: f.center })
-  view.setTimeCenter(inst.tsEpochMs)
+  startMoveAfterGlide(inst.tsEpochMs, { instantId: id, originalCenter: frame().center })
+}
+
+/** Bumped by each move started and by Escape: a glide that ends after either starts no move. */
+let moveSeq = 0
+
+/**
+ * Starts a move: the view glides to the instant (it may be far from the cursor, a move starting
+ * from a plain selection), and only once it arrives does move mode start, so the instant never
+ * rides the gliding center: only the view moves (owner 2026-12-01). A drag during the glide ends
+ * it and the move starts at once.
+ */
+function startMoveAfterGlide(ts: number, mm: MoveMode) {
+  const seq = ++moveSeq
+  // The Cursor's ＋ stays away during the glide, so it never pushes the instant aside on the way.
+  view.setMovePending(true)
+  engine.beginTransition()
+  view.setTimeCenter(ts)
   view.setFocus('cursor')
+  engine.afterTransition(() => {
+    if (seq !== moveSeq) return
+    view.setMovePending(false)
+    if (v().moveMode || v().viewFocusMode !== 'cursor') return
+    view.setMoveMode(mm)
+  })
+}
+
+/**
+ * Moves a span (its tools' Move): both ends move together and keep every length, so whatever is
+ * chained to them through saved spans rides along too (domain/spans spanChain; owner 2026-12-01).
+ * Its start leads (it follows the cursor); the rest keep their distance from it. Not when anything
+ * in the chain is a sunrise, sunset, clock change or season (they never move).
+ */
+export function enterSpanMove(spanId: string) {
+  const sp = entities.getSpan(spanId)
+  const lead = sp && !sp.endIsNow ? entities.getInstant(sp.startInstantId) : undefined
+  if (!sp || !lead) return
+  const chain = [...spanChain(useEntities.getState().spans, [sp.startInstantId, sp.endInstantId])]
+    .map(id => entities.getInstant(id))
+    .filter((i): i is InstantRecord => !!i)
+  if (chain.some(isFixedTime)) return
+  // The start rides like the rest (offset 0): the span is what moves, not its start (its chip shows no instant move tools).
+  const riders = Object.fromEntries(chain.map(i => [i.id, i.tsEpochMs - lead.tsEpochMs]))
+  startMoveAfterGlide(lead.tsEpochMs, { instantId: lead.id, originalCenter: frame().center, riders, spanId })
+}
+
+/** Whether a span can be moved: it ends at an instant, and nothing chained to it is a fixed time. */
+export function canMoveSpan(spanId: string): boolean {
+  const sp = entities.getSpan(spanId)
+  if (!sp || sp.endIsNow) return false
+  return ![...spanChain(useEntities.getState().spans, [sp.startInstantId, sp.endInstantId])].some(id => {
+    const i = entities.getInstant(id)
+    return !!i && isFixedTime(i)
+  })
+}
+
+/** Ends a move at `ts`: the moving instant goes there and its riders keep their distance. */
+function landMove(mm: MoveMode, ts: number) {
+  setInstantTime(mm.instantId, ts)
+  touchOccurrence(mm.instantId)
+  for (const [id, off] of Object.entries(mm.riders ?? {})) {
+    if (id === mm.instantId) continue
+    setInstantTime(id, ts + off)
+    touchOccurrence(id)
+  }
+  view.setMoveMode(null)
 }
 
 export function confirmMove() {
   const mm = v().moveMode
   if (!mm) return
   // Where the view is headed (a tick snap may still be easing there), not where this frame is.
-  setInstantTime(mm.instantId, v().timeCenter)
-  touchOccurrence(mm.instantId)
-  view.setMoveMode(null)
-  focusInstant(mm.instantId, false)
+  landMove(mm, v().timeCenter)
+  if (mm.spanId && entities.getSpan(mm.spanId)) focusSpan(mm.spanId, false)
+  else focusInstant(mm.instantId, false)
 }
 
 /** Move mode, typed: put the moving instant at `ts` and finish the move. */
@@ -908,16 +976,28 @@ export function moveInstantTo(ts: number) {
   const mm = v().moveMode
   if (!mm) return
   view.setTimeCenter(ts)
-  setInstantTime(mm.instantId, ts)
-  touchOccurrence(mm.instantId)
-  view.setMoveMode(null)
-  focusInstant(mm.instantId)
+  landMove(mm, ts)
+  if (mm.spanId && entities.getSpan(mm.spanId)) focusSpan(mm.spanId, false)
+  else focusInstant(mm.instantId)
 }
 
 /** Move mode, typed as a clock time: same day as where the instant is being moved to. */
 /** Move mode, typed as a clock time on a day (`dayTs`: any time that day; default the cursor's). */
 export function moveInstantToClock(hours24: number, minutes: number, seconds: number, dayTs = frame().center) {
   moveInstantTo(atClockTimeOnDay(dayTs, hours24, minutes, seconds))
+}
+
+/**
+ * Move mode, typed as an offset from where it was (the move lane's chip, a moving span's clock):
+ * the cursor glides there and the move goes on, so the offset can be typed again or the timeline
+ * dragged; ✓ or Enter lands it. The moving instant's record keeps where it was until then.
+ */
+export function moveInstantBy(offsetMs: number) {
+  const mm = v().moveMode
+  const inst = mm && entities.getInstant(mm.instantId)
+  if (!inst) return
+  engine.beginTransition()
+  view.setTimeCenter(inst.tsEpochMs + offsetMs)
 }
 
 /** Move mode, typed as an offset from Now. */
@@ -968,6 +1048,11 @@ export function deleteSpan(id: string) {
   entities.deleteSpan(id)
 }
 
+/** A saved span drawn as a box (the default) or a line (its tools' toggle). */
+export function setSpanLook(id: string, look: 'box' | 'line') {
+  entities.setSpanLook(id, look)
+}
+
 export function toggleSpanVisible(id: string) {
   const sp = entities.getSpan(id)
   if (!sp) return
@@ -991,6 +1076,39 @@ export function setSpanLength(spanId: string, ms: number) {
   const dir = end.tsEpochMs >= start.tsEpochMs ? 1 : -1
   setInstantTime(end.id, start.tsEpochMs + dir * Math.max(0, ms))
   if (v().viewFocusMode === 'span' && v().focusedSpanId === spanId) focusSpan(spanId)
+}
+
+/**
+ * Types the length of the span being moved (its move bar's clock; owner 2026-12-01): its end goes
+ * that far from its start, as setSpanLength does, and the move goes on with the end riding at its
+ * new distance. Whatever else is chained keeps its place in the move.
+ */
+export function setMovingSpanLength(ms: number) {
+  const mm = v().moveMode
+  const sp = mm?.spanId ? entities.getSpan(mm.spanId) : undefined
+  if (!mm || !sp || !mm.riders) return
+  setSpanLength(sp.id, ms)
+  const lead = entities.getInstant(mm.instantId)
+  const end = entities.getInstant(sp.endInstantId)
+  if (!lead || !end) return
+  view.setMoveMode({ ...mm, riders: { ...mm.riders, [end.id]: end.tsEpochMs - lead.tsEpochMs } })
+}
+
+/**
+ * Moving a span, typed as a clock time (the clocks right of its start's and end's chips): its
+ * start there (the whole move goes there, every length kept), or its end there (its length, from
+ * where its start now is). The move goes on either way.
+ */
+export function setMovingSpanEnd(which: 'start' | 'end', hours24: number, minutes: number, seconds: number, dayTs: number) {
+  const mm = v().moveMode
+  if (!mm?.spanId) return
+  const ts = atClockTimeOnDay(dayTs, hours24, minutes, seconds)
+  if (which === 'start') {
+    engine.beginTransition()
+    view.setTimeCenter(ts)
+    return
+  }
+  setMovingSpanLength(Math.max(0, ts - v().timeCenter))
 }
 
 export function activateSpan(id: string) {
@@ -1835,7 +1953,19 @@ export function snoozeElsewhere(key: string, at = Date.now() + SNOOZE_MINUTES * 
   return moved && next ? ringKey(moved.id, next.id) : undefined
 }
 
-/** A todo's ringing card's box (a length, a time, "tomorrow"): it moves there, shown with Now as a snooze is. */
+/**
+ * A todo's ringing card's box (a length, a time, "tomorrow"), by ring key: the todo moves there
+ * (snoozeTodoUntil), except from a warning landing before its time, which stays a reminder, exactly
+ * as typed (domain/todos typedSnoozeMoves).
+ */
+export function snoozeTodoTyped(key: string, ts: number) {
+  const inst = entities.getInstant(parseRingKey(key).instantId)
+  const todo = openTodoOf(inst)
+  if (inst && todo && typedSnoozeMoves(inst, parseRingKey(key).alarmId, ts)) snoozeTodoUntil(todo.id, ts)
+  else snoozeAlarmUntil(key, ts, true)
+}
+
+/** A todo's ringing card's box at its time: it moves there, shown with Now as a snooze is. */
 export function snoozeTodoUntil(todoId: string, ts: number) {
   rescheduleTodo(todoId, ts)
   const at = todoAt(todoInstants(todoId))

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { BottomLanes } from './Lanes.tsx'
 import { isLiveLane, liveLaneVariant, partitionLanes, placeLanes, useVisibleLanes } from './useBottomLanes.ts'
 import type { BottomLane } from './useBottomLanes.ts'
-import { GEOMETRY, LIVE_LANES, geometryStyleFor, lanesTop, liveBandHeight, verticalLiveLaneX } from './geometry.ts'
+import { GEOMETRY, LIVE_LANES, geometryStyleFor, lanesTop, liveBandHeight, liveBandPush, verticalLiveLaneX } from './geometry.ts'
 import { engine } from '../../engine/viewportEngine.ts'
 import { entities, useEntities } from '../../store/entities.ts'
 import { initialViewState, useView } from '../../store/view.ts'
@@ -55,6 +55,19 @@ describe('live and saved lanes', () => {
     expect(partitionLanes(result.current).live.map(l => l.kind)).toEqual(['selected-now'])
   })
 
+  it('a todo being moved takes its plan with it', () => {
+    const now = engine.getFrame().now
+    const at = entities.createInstant(now + 10 * MINUTE, 'Laundry')
+    useEntities.setState(st => ({
+      instants: st.instants.map(i => (i.id === at ? { ...i, todo: { id: 't1', role: 'at' } } : i)),
+      todos: [{ id: 't1', label: 'Laundry', createdAt: now, status: 'open', order: 0, durationMs: 20 * MINUTE }],
+    }))
+    useView.setState({ moveMode: { instantId: at, originalCenter: now } })
+    const { result } = renderHook(() => useVisibleLanes())
+    const plan = result.current.find(l => l.kind === 'block')!
+    expect(plan).toMatchObject({ a: { center: 0 }, b: { center: 20 * MINUTE } })
+  })
+
   it('keeps a span whose endpoint is the moving instant on the saved side', () => {
     const now = engine.getFrame().now
     const a = entities.createInstant(now - 30 * MINUTE, 'A')
@@ -62,9 +75,14 @@ describe('live and saved lanes', () => {
     entities.createSpan(a, b, '', { visible: true })
     useView.setState({ moveMode: { instantId: b, originalCenter: now } })
     const { result } = renderHook(() => useVisibleLanes())
-    expect(result.current).toHaveLength(1)
-    expect(result.current[0]).toMatchObject({ b: 'center' })
-    expect(isLiveLane(result.current[0])).toBe(false)
+    const saved = result.current.filter(l => l.kind === 'saved')
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatchObject({ b: 'center' })
+    expect(isLiveLane(saved[0])).toBe(false)
+    // And move mode's own lane, from where it was to the cursor, is live.
+    const move = result.current.find(l => l.kind === 'moving')!
+    expect(move).toMatchObject({ a: now - 20 * MINUTE, b: 'center' })
+    expect(isLiveLane(move)).toBe(true)
   })
 
   it('colours live lanes: Now red for spans to Now, the cursor accent for Selected→Cursor', () => {
@@ -187,34 +205,69 @@ describe('live lane placement', () => {
     expect(idx.run).toBeLessThan(idx.l2)
   })
 
-  it('horizontal geometry: the axis offset grows with the live-lane count and equals today\'s with none', () => {
+  it('horizontal: a span that contains others sits further from the axis (a higher slot), so its box holds theirs', () => {
+    const lane = (k: string, a: number, b: number): BottomLane => ({ ...secondaryLane, key: k, a, b })
+    const { lanes } = placeLanes([lane('run', 0, 20), lane('l1', 0, 10), lane('l2', 10, 20)], 1, 'horizontal')
+    const idx = Object.fromEntries(lanes.map(l => [l.key, l.index]))
+    expect(idx.l1).toBe(0)
+    expect(idx.l2).toBe(0)
+    expect(idx.run).toBe(1)
+  })
+
+  it('boxes nested in a box are inset one step; touching boxes alike', () => {
+    const run = { ...secondaryLane, kind: 'saved', box: true } as unknown as BottomLane
+    const box = (k: string, a: number, b: number): BottomLane => ({ ...run, key: k, a, b })
+    const { lanes } = placeLanes([box('run', 0, 20), box('l1', 0, 10), box('l2', 10, 20), box('far', 50, 60)], 1, 'vertical')
+    expect(Object.fromEntries(lanes.map(l => [l.key, l.depth]))).toEqual({ run: 0, l1: 1, l2: 1, far: 0 })
+  })
+
+  it('a todo plan is a box: a stretch worked inside it is inset', () => {
+    const plan = { ...secondaryLane, kind: 'block', key: 'plan', a: 0, b: 40 } as unknown as BottomLane
+    const stretch = { ...secondaryLane, kind: 'saved', box: true, key: 'stretch', a: 0, b: 18 } as unknown as BottomLane
+    const { lanes } = placeLanes([plan, stretch], 1, 'vertical')
+    expect(Object.fromEntries(lanes.map(l => [l.key, l.depth]))).toEqual({ plan: 0, stretch: 1 })
+  })
+
+  it('slots from the other orientation are not kept (nesting runs the other way)', () => {
+    const lane = (k: string, a: number, b: number): BottomLane => ({ ...secondaryLane, key: k, a, b })
+    const all = [lane('run', 0, 20), lane('l1', 0, 10), lane('l2', 10, 20)]
+    const vertical = placeLanes(all, 1, 'vertical')
+    const horizontal = placeLanes(all, 1, 'horizontal', vertical.slots)
+    expect(Object.fromEntries(horizontal.lanes.map(l => [l.key, l.index]))).toEqual({ run: 1, l1: 0, l2: 0 })
+  })
+
+  it('horizontal geometry: one live lane fits above the tags; more push the axis down', () => {
     expect(liveBandHeight(0)).toBe(0)
     expect(liveBandHeight(2)).toBeGreaterThan(liveBandHeight(1))
     expect(liveBandHeight(1)).toBe(LIVE_LANES.gap + LIVE_LANES.pitch)
+    expect(liveBandPush(1)).toBe(0)
+    expect(liveBandPush(2)).toBe(liveBandHeight(2) - LIVE_LANES.free)
+    expect(liveBandPush(3) - liveBandPush(2)).toBe(LIVE_LANES.pitch)
     expect(geometryStyleFor('horizontal', 0)).toMatchObject({ '--tl-axis': `${GEOMETRY.axis}px`, '--tl-chip-top': `${GEOMETRY.chipTop}px` })
+    expect(geometryStyleFor('horizontal', 1)).toMatchObject({ '--tl-axis': `${GEOMETRY.axis}px` })
     expect(geometryStyleFor('horizontal', 2)).toMatchObject({
-      '--tl-axis': `${GEOMETRY.axis + liveBandHeight(2)}px`,
-      '--tl-chip-top': `${GEOMETRY.chipTop + liveBandHeight(2)}px`,
+      '--tl-axis': `${GEOMETRY.axis + liveBandPush(2)}px`,
+      '--tl-chip-top': `${GEOMETRY.chipTop + liveBandPush(2)}px`,
     })
     expect(lanesTop(1, 0)).toBe(GEOMETRY.chipTop + GEOMETRY.chipRow + 14)
-    expect(lanesTop(1, 2)).toBe(lanesTop(1, 0) + liveBandHeight(2))
+    expect(lanesTop(1, 2)).toBe(lanesTop(1, 0) + liveBandPush(2))
   })
 })
 
 describe('live lane tools', () => {
-  it('stay hidden until the chip is tapped, then close on an outside tap', () => {
+  it('stay hidden until the chip is tapped (the cursor lane’s pin shows anyway), then close on an outside tap', () => {
     scene()
     const { result } = renderHook(() => useVisibleLanes())
     const lane = partitionLanes(result.current).live.find(l => l.kind === 'selected-cursor')!
     render(<BottomLanes lanes={[{ ...lane, top: 10, index: 0 }]} />)
-    expect(screen.queryByRole('button', { name: 'Save this span' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Focus endpoint' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /Salad to Cursor/ }))
+    // Its pin is on its chip from the start (owner 2026-12-01); the arrows wait for a tap.
     expect(screen.getByRole('button', { name: 'Save this span' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Focus endpoint' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Salad to the cursor/ }))
     expect(screen.getByRole('button', { name: 'Focus endpoint' })).toBeInTheDocument()
     fireEvent.pointerDown(document.body)
     expect(useUi.getState().laneTools).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Save this span' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Focus endpoint' })).toBeNull()
   })
 
   it('show a saved live span\'s rename and delete only after a tap', () => {

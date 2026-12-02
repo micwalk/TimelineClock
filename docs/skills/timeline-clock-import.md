@@ -175,6 +175,7 @@ A span is the stretch between two instants, both in the same file:
 | `label` | string | recommended | Its name. `""` shows its length alone. |
 | `visible` | boolean | recommended | `true`: its lane always shows. Without it, the lane shows only while one of its ends is selected. Write `true`. |
 | `endIsNow` | `true` | favorites only | It runs to Now (see below). Leave it out otherwise. |
+| `look` | string | optional | How it is drawn: leave it out for a box from the axis to its lane (the default), or `"line"` for a thin bar. |
 
 - The app drops a span when either of its instants is missing from the file.
 - Spans may overlap and nest. The app stacks them in lanes, with a long span outside the shorter
@@ -404,7 +405,7 @@ The times, in the example's zone (EST, UTC−5):
 ignore it.*
 
 This file describes what the app's import accepts: backup format version 1, checked against app
-version 0.9.10. Update it in the same change as anything that alters a backup:
+version 0.10.0. Update it in the same change as anything that alters a backup:
 
 - the envelope (src/domain/backup.ts);
 - the sanitizers that read each record (src/domain/entities.ts for instants, alarms and spans;

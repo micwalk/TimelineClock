@@ -107,3 +107,174 @@ describe('layering', () => {
     expect(labels.querySelector('.tl-lane__line')).toBeNull()
   })
 })
+
+describe('span boxes (docs/prd_spans.md)', () => {
+  it('a box lane draws its box under the bar, and half stars at its ends', () => {
+    const { lane } = savedLane('Cooking')
+    const { container } = render(<BottomLanes lanes={[{ ...lane, kind: 'saved', box: true, depth: 1 } as BottomLane]} />)
+    expect(container.querySelector('.tl-lane--box .tl-lane__box')).not.toBeNull()
+    expect(container.querySelectorAll('.tl-lane__cap')).toHaveLength(2)
+    expect((container.querySelector('.tl-lane--box.tl-lane--lines') as HTMLElement).style.getPropertyValue('--depth')).toBe('1')
+  })
+
+  it('a line lane draws no box', () => {
+    const { lane } = savedLane('Cooking')
+    const { container } = render(<BottomLanes lanes={[lane]} />)
+    expect(container.querySelector('.tl-lane__box')).toBeNull()
+  })
+
+  it('a span whose start borrowed its name shows only its length', () => {
+    const now = engine.getFrame().now
+    const a = entities.createInstant(now - 30 * MINUTE, '')
+    const b = entities.createInstant(now - 4 * MINUTE, '')
+    const spanId = entities.createSpan(a, b, 'Turkey reheat', { visible: true })
+    const byId = new Map(useEntities.getState().instants.map(i => [i.id, i]))
+    const r = resolveSpan(entities.getSpan(spanId)!, byId)!
+    render(<BottomLanes lanes={[{ key: spanId, kind: 'saved', box: true, span: { ...r, priority: 2, focused: false }, a: r.start.tsEpochMs, b: r.end!.tsEpochMs, top: 200, index: 0 }]} />)
+    expect(screen.queryByText('Turkey reheat')).toBeNull()
+  })
+
+  it('its eye switches it between a box and a line, and hides it', () => {
+    const { lane, spanId } = savedLane('Cooking')
+    act(() => useView.setState({ selectedSpanId: spanId }))
+    render(<BottomLanes lanes={[{ ...lane, kind: 'saved', box: true } as BottomLane]} />)
+    // Its eye opens how it shows: Box | Line, and Hide.
+    act(() => screen.getByRole('button', { name: 'How it shows' }).click())
+    expect(screen.getByRole('radio', { name: /Box/ })).toHaveAttribute('aria-checked', 'true')
+    act(() => screen.getByRole('radio', { name: /Line/ }).click())
+    expect(entities.getSpan(spanId)?.look).toBe('line')
+    act(() => screen.getByRole('button', { name: 'Hide span' }).click())
+    expect(entities.getSpan(spanId)?.visible).toBe(false)
+  })
+})
+
+describe('todo plans (docs/prd_spans.md §3)', () => {
+  it('draw as a box, inset by their depth', () => {
+    const now = engine.getFrame().now
+    const block = { key: 'plan:t', start: now - 10 * MINUTE, end: now + 10 * MINUTE, label: 'Laundry', look: 'planned' as const }
+    const { container } = render(<BottomLanes lanes={[{ key: block.key, kind: 'block', block, a: block.start, b: block.end, top: 200, index: 0, depth: 1 }]} />)
+    expect(container.querySelector('.tl-lane--planned.tl-lane--box .tl-lane__box')).not.toBeNull()
+  })
+})
+
+describe('a span label whose start is off screen', () => {
+  const lane = (startLabel: string, spanLabel: string): BottomLane => {
+    const now = engine.getFrame().now
+    const a = entities.createInstant(now - 7 * 24 * 60 * MINUTE, startLabel)
+    const b = entities.createInstant(now - 4 * MINUTE, '')
+    const spanId = entities.createSpan(a, b, spanLabel, { visible: true })
+    const byId = new Map(useEntities.getState().instants.map(i => [i.id, i]))
+    const r = resolveSpan(entities.getSpan(spanId)!, byId)!
+    return { key: spanId, kind: 'saved', box: true, span: { ...r, priority: 2, focused: false }, a: r.start.tsEpochMs, b: r.end!.tsEpochMs, top: 200, index: 0 }
+  }
+
+  it('an unnamed span says its start’s name, in italics', () => {
+    const { container } = render(<BottomLanes lanes={[lane('Oven on', '')]} />)
+    expect(screen.getByText('Oven on')).toBeInTheDocument()
+    expect(container.querySelector('.span-read__name.is-implied')).not.toBeNull()
+  })
+
+  it('a named span whose start borrowed its name says it again', () => {
+    render(<BottomLanes lanes={[lane('', 'Turkey reheat')]} />)
+    expect(screen.getByText('Turkey reheat')).toBeInTheDocument()
+  })
+
+  it('with no names at all, says where it started ("from 8:15p"), in italics', () => {
+    const { container } = render(<BottomLanes lanes={[lane('', '')]} />)
+    expect(container.querySelector('.span-read__name.is-implied')?.textContent).toMatch(/^from \d{1,2}:\d{2}[ap]$/)
+  })
+})
+
+describe('moving an instant', () => {
+  it('a lane from where it was to the cursor; a double-tap on its chip types how far, the cursor goes there and ✓ lands it', async () => {
+    const { fireEvent } = await import('@testing-library/react')
+    const act$ = await import('../../store/actions.ts')
+    const now = engine.getFrame().now
+    const id = entities.createInstant(now - 60 * MINUTE, 'Rice')
+    act(() => { act$.enterMove(id); engine.cancelTransition() })
+    const inst = entities.getInstant(id)!
+    render(<BottomLanes lanes={[{ key: 'implied-move', kind: 'moving', selected: inst, a: inst.tsEpochMs, b: 'center', top: 10, index: 0 }]} />)
+    fireEvent.doubleClick(screen.getByRole('button', { name: /How far Rice moved/ }))
+    expect(screen.getByLabelText(/Offset from where it was/)).toBeInTheDocument()
+    // Typed, the cursor goes there and the move goes on; ✓ lands it.
+    act(() => act$.moveInstantBy(20 * MINUTE))
+    expect(useView.getState().timeCenter).toBe(now - 40 * MINUTE)
+    expect(useView.getState().moveMode).not.toBeNull()
+    act(() => act$.confirmMove())
+    expect(entities.getInstant(id)?.tsEpochMs).toBe(now - 40 * MINUTE)
+    expect(useView.getState().moveMode).toBeNull()
+  })
+})
+
+describe('moving a span', () => {
+  it('its lane is in the cursor colour and its tools give way to the move’s', async () => {
+    const act$ = await import('../../store/actions.ts')
+    const { lane, spanId } = savedLane('Thing')
+    act(() => useView.setState({ selectedSpanId: spanId }))
+    act(() => { act$.enterSpanMove(spanId); engine.cancelTransition() })
+    const { container } = render(<BottomLanes lanes={[{ ...lane, kind: 'saved', box: true } as BottomLane]} />)
+    expect(container.querySelector('.tl-lane--cursor.tl-lane--box')).not.toBeNull()
+    // Its chip says which span; the bar is only the move's tools.
+    expect(screen.getByRole('toolbar', { name: 'Moving span' })).toBeInTheDocument()
+    expect(screen.queryByText('Moving span')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Confirm move' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Rename span' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Move span' })).toBeNull()
+  })
+
+  it('its clock types its length and the move goes on', async () => {
+    const { fireEvent } = await import('@testing-library/react')
+    const act$ = await import('../../store/actions.ts')
+    const { lane, spanId } = savedLane('Thing')
+    act(() => { act$.enterSpanMove(spanId); engine.cancelTransition() })
+    render(<BottomLanes lanes={[{ ...lane, kind: 'saved', box: true } as BottomLane]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Type the length' }))
+    expect(screen.getByRole('dialog', { name: 'Length of Thing' })).toBeInTheDocument()
+  })
+})
+
+describe('a span ending at the selected instant', () => {
+  it('takes the selection colour but shows no tools (only the selected or focused span has them)', () => {
+    const { lane } = savedLane('Thing')
+    const saved = lane as Extract<BottomLane, { kind: 'saved' }>
+    const { container } = render(<BottomLanes lanes={[{ ...saved, box: true, span: { ...saved.span, priority: 1 } } as BottomLane]} />)
+    expect(container.querySelector('.tl-lane--selected.tl-lane--box')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete span' })).toBeNull()
+  })
+})
+
+describe('a selected span', () => {
+  it('takes the selection colour; focused, it keeps the span colour', () => {
+    const { lane, spanId } = savedLane('Thing')
+    act(() => useView.setState({ selectedSpanId: spanId }))
+    const { container, rerender } = render(<BottomLanes lanes={[{ ...lane, kind: 'saved', box: true } as BottomLane]} />)
+    expect(container.querySelector('.tl-lane--selected.tl-lane--box')).not.toBeNull()
+    const saved = lane as Extract<BottomLane, { kind: 'saved' }>
+    const focused = { ...saved, box: true, span: { ...saved.span, focused: true } } as BottomLane
+    rerender(<BottomLanes lanes={[focused]} />)
+    expect(container.querySelector('.tl-lane--span.is-emphasis.tl-lane--box')).not.toBeNull()
+  })
+})
+
+describe('the Selected→Cursor lane', () => {
+  it('shows its pin without a tap, and a double-tap on its chip types where the cursor goes', async () => {
+    const { fireEvent } = await import('@testing-library/react')
+    const now = engine.getFrame().now
+    const inst = entities.getInstant(entities.createInstant(now - 20 * MINUTE, 'Rice'))!
+    render(<BottomLanes lanes={[{ key: 'implied-cursor', kind: 'selected-cursor', selected: inst, a: inst.tsEpochMs, b: 'center', top: 10, index: 0 }]} />)
+    expect(screen.getByRole('button', { name: 'Save this span' })).toBeInTheDocument()
+    fireEvent.doubleClick(screen.getByRole('button', { name: /Rice to the cursor/ }))
+    expect(screen.getByLabelText(/Offset from Rice/)).toBeInTheDocument()
+  })
+})
+
+describe('a todo’s plan', () => {
+  it('a double-tap on its length types how long it takes', async () => {
+    const { fireEvent } = await import('@testing-library/react')
+    const now = engine.getFrame().now
+    const at = entities.createInstant(now + 10 * MINUTE, 'Laundry')
+    render(<BottomLanes lanes={[{ key: 'plan:t1', kind: 'block', block: { key: 'plan:t1', start: now + 10 * MINUTE, end: now + 30 * MINUTE, label: 'Laundry', look: 'planned', instantId: at }, a: now + 10 * MINUTE, b: now + 30 * MINUTE, top: 200, index: 0 }]} />)
+    fireEvent.doubleClick(screen.getByRole('button', { name: /Planned: Laundry, 20m/ }))
+    expect(screen.getByRole('dialog', { name: 'How long Laundry takes' })).toBeInTheDocument()
+  })
+})

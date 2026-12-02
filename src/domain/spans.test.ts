@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InstantRecord, SpanRecord } from './entities.ts'
-import { canStopNowSpan, resolveSpan, savedSpanLanes, spanGeometry, spanHeader } from './spans.ts'
+import { canStopNowSpan, resolveSpan, resolveTimeRef, savedSpanLanes, spanChain, spanGeometry, spanHeader } from './spans.ts'
 import { HOUR } from './time.ts'
 
 describe('spanGeometry', () => {
@@ -83,3 +83,18 @@ describe('savedSpanLanes', () => {
   })
 })
 
+
+describe('spanChain', () => {
+  const sp = (id: string, a: string, b: string, endIsNow = false): SpanRecord => ({ id, startInstantId: a, endInstantId: b, label: '', endIsNow })
+  it('reaches everything chained through saved spans, not through spans to Now', () => {
+    const spans = [sp('1', 'a', 'b'), sp('2', 'b', 'c'), sp('3', 'x', 'y'), sp('4', 'c', '__NOW__', true), sp('5', 'z', 'c')]
+    expect([...spanChain(spans, ['a', 'b'])].sort()).toEqual(['a', 'b', 'c', 'z'])
+  })
+})
+
+describe('resolveTimeRef', () => {
+  it('a rider is that far from the cursor', () => {
+    expect(resolveTimeRef({ center: 5 }, 100, 1000)).toBe(1005)
+    expect(resolveTimeRef('center', 100, 1000)).toBe(1000)
+  })
+})

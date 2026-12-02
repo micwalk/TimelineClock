@@ -14,6 +14,10 @@ export interface MoveMode {
   instantId: string
   /** View center before the move started; restored on cancel. */
   originalCenter: number
+  /** Moving a span: every instant that rides along (its start, at 0, included), each this far (ms) from `instantId` (domain/spans spanChain). */
+  riders?: Readonly<Record<string, number>>
+  /** Moving a span: which one (focused when the move ends). */
+  spanId?: string
 }
 
 export interface ViewState extends TargetInputs, FocusHistory {
@@ -25,6 +29,8 @@ export interface ViewState extends TargetInputs, FocusHistory {
   timeIncrement: TimeIncrement
   // Transient (not persisted)
   moveMode: MoveMode | null
+  /** A move is starting: the view is gliding to its instant (act.enterMove); the Cursor's ＋ stays away meanwhile. */
+  movePending: boolean
   editingInstantId: string | null
   editingSpanId: string | null
 }
@@ -60,6 +66,7 @@ const defaults: ViewState = {
   showImpliedSelectedPrev: true,
   timeIncrement: '30m',
   moveMode: null,
+  movePending: false,
   editingInstantId: null,
   editingSpanId: null,
 }
@@ -158,6 +165,7 @@ export const view = {
   editSpan: (id: string | null) => set({ editingSpanId: id }),
 
   setMoveMode: (moveMode: MoveMode | null) => set({ moveMode }),
+  setMovePending: (movePending: boolean) => set({ movePending }),
 
   /** Clears references to a deleted instant. */
   forgetInstant(id: string) {

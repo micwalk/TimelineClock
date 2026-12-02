@@ -97,6 +97,8 @@ export interface SpanRecord {
   label: string
   visible?: boolean
   endIsNow?: boolean
+  /** How it is drawn (docs/prd_spans.md): absent = a box (the default); 'line' = a thin bar. Spans to Now are always lines. */
+  look?: 'box' | 'line'
 }
 
 const randomId = () => Math.random().toString(36).slice(2, 11)
@@ -155,7 +157,12 @@ export function sanitizeSpans(data: unknown): SpanRecord[] {
   if (!Array.isArray(data)) return []
   return data
     .filter((x): x is SpanRecord => !!x && typeof x.id === 'string' && typeof x.startInstantId === 'string' && typeof x.endInstantId === 'string')
-    .map(x => ({ ...x, label: typeof x.label === 'string' ? x.label : '' }))
+    .map(x => {
+      const out: SpanRecord = { ...x, label: typeof x.label === 'string' ? x.label : '' }
+      // Only the styles there are; anything else reads as the default (a box).
+      if (out.look !== undefined && out.look !== 'box' && out.look !== 'line') delete out.look
+      return out
+    })
 }
 
 /**

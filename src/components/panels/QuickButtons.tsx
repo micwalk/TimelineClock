@@ -3,7 +3,7 @@
 // Todo: the Todos tab (a badge counts those that rang and aren't done).
 import { useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
-import { ArrowPathIcon, BellAlertIcon, ClockIcon, FlagIcon, StopIcon } from '@heroicons/react/20/solid'
+import { ArrowPathIcon, BellAlertIcon, FlagIcon, StopIcon } from '@heroicons/react/20/solid'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { durationStep, formatDurationTo } from '../../domain/format.ts'
 import { SECOND } from '../../domain/time.ts'
@@ -14,7 +14,7 @@ import { useQuick } from '../../store/quick.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
 import { useTodoNowCount } from '../../hooks/useTodos.ts'
-import { TodoIcon } from '../common/TodoIcons.tsx'
+import { StopwatchIcon, TodoIcon } from '../common/TodoIcons.tsx'
 import { CtlButton } from './CtlButton.tsx'
 
 /** Todo: goes to the Agenda's Todos tab (act.openTodos); N adds one from anywhere. */
@@ -54,7 +54,7 @@ export function StopwatchButton({ style }: { style?: CSSProperties }) {
 
   if (phase === 'idle' || startTs === null || lastTs === null) {
     return (
-      <CtlButton icon={ClockIcon} className="ctl-btn--quick" label="Start a stopwatch" title="Stopwatch: start" style={style} onClick={act.startStopwatch}>
+      <CtlButton icon={StopwatchIcon} className="ctl-btn--quick" label="Start a stopwatch" title="Stopwatch: start" style={style} onClick={act.startStopwatch}>
         Stopwatch
       </CtlButton>
     )

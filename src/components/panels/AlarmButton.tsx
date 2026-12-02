@@ -42,7 +42,8 @@ import * as act from '../../store/actions.ts'
 import { useAnchoredMenu } from '../../hooks/useAnchoredMenu.ts'
 import { RepeatPicker } from '../common/RepeatPicker.tsx'
 import { SoundChips, SoundSettingsButton } from '../common/SoundPicker.tsx'
-import { StopwatchIcon, TodoBoxIcon } from '../common/TodoIcons.tsx'
+import { TodoBoxIcon } from '../common/TodoIcons.tsx'
+import { HourglassIcon } from '../common/HourglassIcon.tsx'
 import type { AlarmSound } from '../../domain/sounds.ts'
 import { CtlButton } from './CtlButton.tsx'
 
@@ -315,7 +316,7 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
             title="A todo asks Done when it rings; dismissed, it counts until you tap ✓"><TodoBoxIcon aria-hidden className="alarm-pick__todo-box" /> Todo</button>
           {todo && (
             <label className="alarm-pick__takes">
-              <StopwatchIcon aria-hidden className="todo-dur__icon" />
+              <HourglassIcon aria-hidden className="todo-dur__icon" />
               <input className={`repeat-chip alarm-pick__other mono${takes && takesMs === null ? ' is-invalid' : ''}`} aria-label="Duration (optional: 20, 1h30)"
                 placeholder="20m" value={takes} onChange={e => setTakes(e.target.value)} autoComplete="off" />
             </label>

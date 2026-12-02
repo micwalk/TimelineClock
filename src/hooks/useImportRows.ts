@@ -21,7 +21,7 @@ export function rowReading(r: ImportRow, now: number): string {
   if (r.done) return TODO_UI.importDone
   return [
     r.at !== null ? whenText(r.at, now) : '',
-    r.durationMs ? `⏱ ${formatDurationShort(r.durationMs)}` : '',
+    r.durationMs ? `${MARKS.length} ${formatDurationShort(r.durationMs)}` : '',
     r.repeat ? `${MARKS.repeat} ${describeRepeatShort(r.repeat)}` : '',
   ].filter(Boolean).join(' · ')
 }

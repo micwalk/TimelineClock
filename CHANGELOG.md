@@ -7,6 +7,111 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.10.0 — 2026-12-01
+
+**Android app:** web only.
+
+Spans are drawn as boxes (docs/prd_spans.md, phase 1).
+
+- A span between two instants is now a box: a soft wash from the axis to its bar, between its two
+  ends' lines. Whatever happened during it sits inside, and a span inside another (a stopwatch's
+  laps inside the whole run) sits inside its box. Spans that overlap are offset, never split.
+- The bar is thicker, with half a four-pointed star at each end. Where two spans meet, the two
+  halves make a whole star with the instant's line through it.
+- An instant you didn't name at the start of a named span says the span's name, in italics:
+  "Turkey reheat", or "Stopwatch, Lap 1" where several spans start. Tap **name…** to name it
+  yourself. An unnamed end still shows its time. The span's label then shows only its length,
+  so the name isn't said twice. A box's end chips take the span's colour.
+- In vertical, a box's end instants' lines stop at its bar instead of running to the screen's
+  edge (the outermost bar, for an instant that bounds several).
+- When a span's start is off screen, its label says the name again: the span's own, or for a span
+  with no name of its own, its start's (in italics).
+- Elsewhere (the Agenda, the Alarms tab, the Cursor tag, alarms) those instants read "start of
+  Turkey reheat" and "end of Turkey reheat" instead of a bare time.
+- A todo's plan (its length) is a box too: dashed and hatched in the todo colour, so the time you
+  actually worked, a solid box, sits beside it, inside the plan where they overlap.
+- A selected span's eye opens how it shows: **Draw as** Box or Line (the old look), and Hide span.
+  Spans to Now stay lines.
+- In horizontal, a span that holds others now sits further from the chips, so its box holds
+  theirs (it used to sit nearer).
+- Moving an instant: a lane in the cursor colour runs from where it was to where it is going,
+  saying how far ("+20m"). Double-tap its chip to type how far to move it.
+- Move a span (the arrows in a selected span's tools): both ends move together, and so does
+  everything chained to them through other spans (a stopwatch's laps move as one), so no length
+  changes. Not when the chain holds a sunrise, sunset, clock change or season. While it moves, the
+  span turns the cursor colour and its tools give way to one bar: its clock types the span's
+  length (the move goes on, its end at the new distance), ✓ and ✗ (Enter and Esc too); how far it
+  has moved is typed on the move lane's chip ("+20m"). Its start chip just rides along like the
+  rest; a clock right of its start's and end's chips types when it starts (the span goes there)
+  or ends (its length).
+- Lengths have an hourglass icon everywhere (a span's or todo's length, how long before a bell
+  rings, how far a move goes, "⌛ 15m" on a todo); the clock is for a time of day, and the
+  Stopwatch button now shows a stopwatch.
+- Typing how far to move an instant (double-tap the lane's "+20m") moves the cursor there and
+  keeps moving too; ✓ or Enter lands it.
+- A selected span turns the selection blue, and so do its two ends' chips and lines. A focused
+  span keeps its green, in a brighter shade, its ends too.
+- Tapping an instant takes the selection off a selected span, so the span's tools go. Spans that
+  only start or end at the selected instant turn blue but keep their plain label: they no longer
+  each show a full set of tools.
+- Tools no longer take room in vertical: a span's chip stays at its spot instead of stepping
+  aside for the selected instant's tools (or making room for its own); tools draw over what is
+  under them, as the instants' do.
+- A span with no name whose unnamed start is off screen says where it started ("from 8:15p").
+- A selected chip no longer has the faint box before its name for making it a todo: a bell's
+  box tool (or the Alarm button's Todo switch) does that.
+- Horizontal: the Now and Cursor tags sit higher, clear of the minor ticks and their labels; their
+  arrowheads stay on the axis, the tag's line running between.
+- Horizontal: a live lane (a favorite's count, a timer) no longer pushes the whole timeline down,
+  leaving a gap under it: the first one fits above the Now and Cursor tags, and only each lane
+  past that makes room for itself. The Cursor tag arcing over Now may pass over the top lane.
+- Vertical: a moving chip's Moving badge and its ⏱ ✓ ✗ now sit in one row from the chip's left
+  edge; with a wide chip, ✗ (cancel) used to end up off the screen.
+- A todo's length can be set from the timeline: ⏱ in its selected chip's tools, or a double-tap
+  on its plan's length ("15m"), opens the length box (0 clears it).
+- Every implied lane (between the two selected instants, to the cursor, to Now) shows its pin
+  (save it) on its chip without a tap first, ringed like a stopwatch's stop, on the chip's
+  inside (facing the axis): the right end of a lane to the cursor or Now, the start of the lane
+  between the selected instants. The chip keeps its height.
+- Move is in a selected instant's tools; it used to wait until the instant was focused (a
+  double-tap). The view glides to the instant first, the instant staying where it is on the
+  timeline, and the move starts as it arrives. No tool waits for focus now. A
+  double-tap on the cursor lane's chip types how far from the selected instant the cursor goes.
+- A chip with a box open (typing a time or a length) draws over a focused todo's plan bar.
+- Moving a todo takes its plan with it.
+- A span's length box (double-tap its length, or its clock tool) opened off the screen's edge in
+  vertical; it is nudged back on screen, as the chip's other boxes are.
+- Backups keep a span's look (`look: "line"`); the import skill says so.
+
+## 0.9.12 — 2026-11-26
+
+**Android app:** web only.
+
+- A todo's warning (an alarm before its time): typing in its card's Snooze box a time or a
+  length that reaches the todo's time now moves the todo there, as the card at its time does.
+  It used to add a snooze after the todo, leaving the todo where it was. Typed to land before the
+  todo's time it is still a reminder.
+- The Snooze box takes a time on every card ("4p", "15:30", "tomorrow"), as its hint says; a
+  warning's and a plain alarm's box took only lengths, and "9:45" there meant 9 minutes 45
+  seconds. "15:30" now reads "Snooze until", not "Snooze for".
+
+## 0.9.11 — 2026-11-26
+
+**Android app:** web only.
+
+- A todo's plan (the dashed bar of a todo with a length) says only its length: "15m", never the
+  todo's name again (the todo's chip names it).
+- Close to its todo, the length becomes part of the todo's chip: "Sprouts prep 8:45p ⏱15m", and
+  the plan draws its bar alone. In vertical this is always so; in horizontal once the plan is
+  shorter on screen than Settings › Advanced › Todos "A todo’s plan folds…" (56px).
+- A plan follows its todo's chip: while that chip is a Mark (zoomed out or crowded) the plan
+  isn't drawn, so no dashed bar floats among other chips with nothing naming it.
+- A focused todo's plan bar draws over the other chips (only focused, not selected).
+- In vertical, a plan's own chip (its todo off screen) stays on its span, as span label boxes do;
+  several plans close together no longer push each other half an hour or more off their times.
+- In vertical, a crowded span label box (its length alone) stays at its span's middle instead of
+  the end nearest Now.
+
 ## 0.9.10 — 2026-11-26
 
 **Android app:** web only.

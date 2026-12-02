@@ -1,9 +1,10 @@
 // Todo marks drawn as icons (they scale and take the theme's colour, unlike the text glyphs in
-// config/labels MARKS, which stay for names and text): a stopwatch for a todo's duration, and the
-// todo's box: open (empty), done (checked), passed (an arrow on), dropped (a dash).
+// config/labels MARKS, which stay for names and text): a stopwatch (the Stopwatch button: something
+// counting; a length is an hourglass, HourglassIcon), and the todo's box: open (empty), done
+// (checked), passed (an arrow on), dropped (a dash).
 import type { SVGProps } from 'react'
 
-/** A stopwatch: how long a todo takes ("⏱ 20m"). */
+/** A stopwatch: something counting (the Stopwatch button). */
 export function StopwatchIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" {...props}>
