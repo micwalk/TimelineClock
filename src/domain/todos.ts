@@ -595,15 +595,31 @@ export function parseClockSetting(text: unknown): { h: number; m: number } | nul
  * "1h30", "45m"). Null when it is none of those or isn't ahead.
  */
 export function parseWhen(text: string, now: number, times: TodoTimes = DEFAULT_TODO_TIMES): number | null {
+  return readWhen(text, now, times)?.ts ?? null
+}
+
+/** parseWhen, and whether it read a length from now ("20m", "1h30") rather than a time or a day ("4p", "15:30", "tomorrow"). */
+export function readWhen(text: string, now: number, times: TodoTimes = DEFAULT_TODO_TIMES): { ts: number; length: boolean } | null {
   const t = text.trim()
   if (!t) return null
   const asLength = parseTimerInput(t)
-  if (asLength !== null && !/[ap:]/i.test(t.replace(/m(in(ute)?s?)?$/i, ''))) return now + asLength
+  if (asLength !== null && !/[ap:]/i.test(t.replace(/m(in(ute)?s?)?$/i, ''))) return { ts: now + asLength, length: true }
   const input = parseTodoInput(`_ ${t}`)
   if (input.label !== '_') return null
   if (input.time || input.day) {
     const ts = todoInputAt(input, now, times)
-    return ts !== null && ts > now ? ts : null
+    return ts !== null && ts > now ? { ts, length: false } : null
   }
-  return input.durationMs ? now + input.durationMs : null
+  return input.durationMs ? { ts: now + input.durationMs, length: true } : null
+}
+
+/**
+ * Whether a snooze typed on a todo's ringing card until `ts` moves the todo there (owner,
+ * 2026-11-22: snoozing a todo and moving it are one thing) rather than adding a reminder: always
+ * for its alarm at (or after) its time; for a warning before it, once `ts` reaches its time, since
+ * a reminder after a todo's time rings for a plan that isn't there any more.
+ */
+export function typedSnoozeMoves(inst: InstantRecord, alarmId: string, ts: number): boolean {
+  const alarm = inst.alarms?.find(a => a.id === alarmId)
+  return !alarm || alarm.offsetMs <= 0 || ts >= inst.tsEpochMs
 }

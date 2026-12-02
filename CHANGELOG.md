@@ -7,6 +7,18 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.9.12 — 2026-11-26
+
+**Android app:** web only.
+
+- A todo's warning (an alarm before its time): typing in its card's Snooze box a time or a
+  length that reaches the todo's time now moves the todo there, as the card at its time does.
+  It used to add a snooze after the todo, leaving the todo where it was. Typed to land before the
+  todo's time it is still a reminder.
+- The Snooze box takes a time on every card ("4p", "15:30", "tomorrow"), as its hint says; a
+  warning's and a plain alarm's box took only lengths, and "9:45" there meant 9 minutes 45
+  seconds. "15:30" now reads "Snooze until", not "Snooze for".
+
 ## 0.9.11 — 2026-11-26
 
 **Android app:** web only.

@@ -8,8 +8,8 @@
 //   Until start · 10:24   ·   Dismiss all 3
 // Snooze 5m shows for a warning only while it still lands before the instant; Until start only
 // for a warning (it then takes the quick snooze's place if 5m doesn't fit); Dismiss all only when
-// the instant has other alarms to answer. The box beside Snooze takes a length ("10", "1h30"),
-// showing where it lands as its submit.
+// the instant has other alarms to answer. The box beside Snooze takes a length ("10", "1h30") or a
+// time ("4p", "15:30"), showing where it lands as its submit.
 // A chime that just sounded (it needs no answer) is a quieter card of its own with an OK, gone by
 // itself after the alarms' "Ring for" time.
 //
@@ -20,7 +20,8 @@
 // Now, not started), Unschedule and Won't do, quieter boxes. A todo's chime shows the same card,
 // without Ignore (it goes by itself after the Ring for time). A warning before it ("in 10m · get
 // ready") asks ▶ Start now (the plan moves to Now and counts) or OK (it rings again at its time)
-// instead; Done is a quiet link there. Making an alarm a todo is in its bell's tools, before it
+// instead; Done is a quiet link there. Its Snooze is a reminder before its time, and so is its box
+// while what's typed lands before it; typed to its time or later, the todo moves there. Making an alarm a todo is in its bell's tools, before it
 // rings (owner, 2026-11-22: on the card it comes too late).
 import { BellAlertIcon, BellIcon, SpeakerXMarkIcon } from '@heroicons/react/24/solid'
 import { EyeSlashIcon, PlayIcon } from '@heroicons/react/20/solid'
@@ -29,14 +30,13 @@ import { formatClockCompact, formatRelativeShort } from '../../domain/format.ts'
 import type { RingingAlarm } from '../../domain/alarms.ts'
 import { ringKey } from '../../domain/alarms.ts'
 import { displayName } from '../../domain/entities.ts'
-import { parseTimerInput } from '../../domain/quickCreate.ts'
 import { MINUTE } from '../../domain/time.ts'
 import { SNOOZE_MINUTES } from '../../services/AlarmScheduler.ts'
 import { useAlarms } from '../../store/alarms.ts'
 import { useEntities } from '../../store/entities.ts'
 import { getTodoTimes } from '../../store/settings.ts'
 import * as act from '../../store/actions.ts'
-import { parseWhen } from '../../domain/todos.ts'
+import { readWhen } from '../../domain/todos.ts'
 import { ALARM_UI, MARKS, TODO_COPY, TODO_UI } from '../../config/labels.ts'
 import type { SnoozeQuick, SnoozeTyped } from './SnoozeRow.tsx'
 import { SnoozeRow } from './SnoozeRow.tsx'
@@ -59,10 +59,10 @@ function AlarmCard({ alarm }: { alarm: RingingAlarm }) {
   return <PlainAlarmCard alarm={alarm} />
 }
 
-/** A typed snooze length, as the box reads it ("10" is minutes, "1h30"). */
-const typedLength = (now: number) => (text: string): SnoozeTyped | null => {
-  const ms = parseTimerInput(text)
-  return ms !== null ? { ts: now + ms, kind: 'for' } : null
+/** What the snooze box reads: a length ("10" is minutes, "1h30"), a time ("4p", "15:30") or "tomorrow". */
+const typedWhen = (now: number) => (text: string): SnoozeTyped | null => {
+  const w = readWhen(text, now, getTodoTimes())
+  return w ? { ts: w.ts, kind: w.length ? 'for' : 'until' } : null
 }
 
 /**
@@ -78,8 +78,9 @@ function TodoCard({ alarm, todoId, chime = false }: { alarm: RingingAlarm; todoI
   const now = act.nowTime()
   // A warning: it isn't time yet ("in 10m · get ready").
   const warning = (inst?.alarms?.find(a => a.id === alarm.alarmId)?.offsetMs ?? 0) > 0
-  // At its time, Snooze moves the todo itself (and its box takes a length, a time or "tomorrow");
-  // a warning's snoozes are reminders before it (its box, a length).
+  // At its time, Snooze moves the todo itself; a warning's Snooze is a reminder before it. The box
+  // (a length, a time or "tomorrow") moves the todo, unless a warning's lands before its time
+  // (act.snoozeTodoTyped).
   const snooze: SnoozeQuick | null = !warning
     ? { text: ALARM_UI.snooze(SNOOZE_MINUTES), at: now + SNOOZE_MINUTES * MINUTE, run: () => act.snoozeTodo(key) }
     : chime ? null
@@ -88,13 +89,8 @@ function TodoCard({ alarm, todoId, chime = false }: { alarm: RingingAlarm; todoI
     : choices?.untilStart
       ? { text: ALARM_UI.untilStart, at: choices.untilStart.ringTs, run: () => act.snoozeAlarmUntil(key, choices.untilStart!.ringTs) }
       : null
-  const parse = !warning
-    ? (text: string): SnoozeTyped | null => {
-      const at = parseWhen(text, now, getTodoTimes())
-      return at === null ? null : { ts: at, kind: parseTimerInput(text) !== null ? 'for' : 'until' }
-    }
-    : typedLength(now)
-  const onTyped = (at: number) => (!warning ? act.snoozeTodoUntil(todoId, at) : act.snoozeAlarmUntil(key, at, true))
+  const parse = typedWhen(now)
+  const onTyped = (at: number) => act.snoozeTodoTyped(key, at)
   // OK on a warning: it rings again at its time (a chime's card just goes).
   const ok = () => (chime ? act.clearChime(key) : act.dismissAlarm(key))
 
@@ -143,11 +139,11 @@ function PlainAlarmCard({ alarm }: { alarm: RingingAlarm }) {
   const ts = inst?.tsEpochMs ?? alarm.tsEpochMs
   const name = displayName(inst?.label, clock(ts))
   const now = act.nowTime()
-  // A typed length is taken as said: no landing on the instant (where it lands is the box's submit).
+  // What's typed is taken as said: no landing on the instant (where it lands is the box's submit).
   const parse = (text: string): SnoozeTyped | null => {
-    const typed = typedLength(now)(text)
+    const typed = typedWhen(now)(text)
     const landing = typed ? act.snoozeLandingFor(key, typed.ts, true) : null
-    return typed && landing ? { ts: landing.ringTs, kind: 'for' } : null
+    return typed && landing ? { ts: landing.ringTs, kind: typed.kind } : null
   }
   const quick: SnoozeQuick | null = choices?.snooze
     ? { text: ALARM_UI.snooze(SNOOZE_MINUTES), at: choices.snooze.ringTs, run: () => act.snoozeAlarm(key, SNOOZE_MINUTES) }

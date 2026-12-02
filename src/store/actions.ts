@@ -40,7 +40,7 @@ import type { TodoRecord } from '../domain/todos.ts'
 import type { ImportRow } from '../domain/todoImport.ts'
 import type { DoneOrigin } from '../domain/doneBurst.ts'
 import {
-  addExtra, countingInstant, todoStretches, hasStretches, firstOrder, makeTodo, newTodoId, nextOrder, parseTodoInput, passedTodos, todoAt, todoInputAt, todoOccurrences, todoSnoozed,
+  addExtra, countingInstant, todoStretches, hasStretches, firstOrder, makeTodo, newTodoId, nextOrder, parseTodoInput, passedTodos, todoAt, todoInputAt, todoOccurrences, todoSnoozed, typedSnoozeMoves,
 } from '../domain/todos.ts'
 import { TODO_COPY } from '../config/labels.ts'
 import type { RingingChoices, SnoozeLanding } from '../domain/alarms.ts'
@@ -1835,7 +1835,19 @@ export function snoozeElsewhere(key: string, at = Date.now() + SNOOZE_MINUTES * 
   return moved && next ? ringKey(moved.id, next.id) : undefined
 }
 
-/** A todo's ringing card's box (a length, a time, "tomorrow"): it moves there, shown with Now as a snooze is. */
+/**
+ * A todo's ringing card's box (a length, a time, "tomorrow"), by ring key: the todo moves there
+ * (snoozeTodoUntil), except from a warning landing before its time, which stays a reminder, exactly
+ * as typed (domain/todos typedSnoozeMoves).
+ */
+export function snoozeTodoTyped(key: string, ts: number) {
+  const inst = entities.getInstant(parseRingKey(key).instantId)
+  const todo = openTodoOf(inst)
+  if (inst && todo && typedSnoozeMoves(inst, parseRingKey(key).alarmId, ts)) snoozeTodoUntil(todo.id, ts)
+  else snoozeAlarmUntil(key, ts, true)
+}
+
+/** A todo's ringing card's box at its time: it moves there, shown with Now as a snooze is. */
 export function snoozeTodoUntil(todoId: string, ts: number) {
   rescheduleTodo(todoId, ts)
   const at = todoAt(todoInstants(todoId))
