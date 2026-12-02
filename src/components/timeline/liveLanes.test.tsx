@@ -255,19 +255,19 @@ describe('live lane placement', () => {
 })
 
 describe('live lane tools', () => {
-  it('stay hidden until the chip is tapped, then close on an outside tap', () => {
+  it('stay hidden until the chip is tapped (the cursor lane’s pin shows anyway), then close on an outside tap', () => {
     scene()
     const { result } = renderHook(() => useVisibleLanes())
     const lane = partitionLanes(result.current).live.find(l => l.kind === 'selected-cursor')!
     render(<BottomLanes lanes={[{ ...lane, top: 10, index: 0 }]} />)
-    expect(screen.queryByRole('button', { name: 'Save this span' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Focus endpoint' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /Salad to Cursor/ }))
+    // Its pin is on its chip from the start (owner 2026-12-01); the arrows wait for a tap.
     expect(screen.getByRole('button', { name: 'Save this span' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Focus endpoint' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Salad to the cursor/ }))
     expect(screen.getByRole('button', { name: 'Focus endpoint' })).toBeInTheDocument()
     fireEvent.pointerDown(document.body)
     expect(useUi.getState().laneTools).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Save this span' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Focus endpoint' })).toBeNull()
   })
 
   it('show a saved live span\'s rename and delete only after a tap', () => {

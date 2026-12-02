@@ -117,6 +117,10 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   const openTodo = todoStatus === 'open' ? inst.todo!.id : null
   // Counting already (its `at`, or a ▶ start, a favorite): no ▶ Start.
   // Worked on (a stretch saved, or counting now): it can't stop being a todo.
+  // Its length (the planned block), typed from its ⏱ tool while selected.
+  const todoLength = useEntities(s => (openTodo ? s.todos?.find(t => t.id === openTodo)?.durationMs : undefined))
+  const [typingLength, setTypingLength] = useState(false)
+  if (typingLength && (!selected || !openTodo || moving)) setTypingLength(false)
   const todoWorked = useEntities(s => !!openTodo && hasStretches(s.instants.filter(i => i.todo?.id === openTodo), s.spans, Date.now(), s.todos?.find(t => t.id === openTodo)?.startedId))
   const doneFoldTs = useEntities(s => (doneFolded ? s.instants.find(i => i.id === doneFolded)?.tsEpochMs : undefined))
   const celebrating = useUi(s => s.celebrating?.instantId === inst.id || (!!doneFolded && s.celebrating?.instantId === doneFolded))
@@ -203,6 +207,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
     <>
       {/* A todo: Not a todo (its box is its Done; Start is in the Todos tab, a long-press on the box away), not once it was worked on. */}
       {openTodo && !todoWorked && <IconButton icon={NotTodoIcon} label={`${TODO_UI.notTodo}: keep it as a plain instant`} color="var(--c-todo)" bare onClick={() => act.untodo(inst.id)} />}
+      {/* How long it takes (its plan's length): typed, as a span's length is. */}
+      {openTodo && <IconButton icon={StopwatchIcon} label={TODO_UI.lengthTool} color="var(--c-planned)" bare pressed={typingLength} onClick={() => setTypingLength(true)} />}
       {!inst.favorite && <IconButton icon={StarOutline} label="Favorite" color={starColor} bare onClick={() => act.toggleFavorite(inst.id)} />}
       {!isPast && <IconButton icon={BellOutline} label={atInstant.length > 0 ? 'Add another alarm' : 'Set alarm'} color={bellColor} bare onClick={() => act.addAlarm(inst.id)} />}
       {openAlarms(inst).length > 0 && <CancelTool inst={inst} />}
@@ -327,12 +333,22 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
         </button>
       )}
       {(editing || toolsBelow) && (
-        <div ref={belowRef} className={`tl-col__below${bellTools ? ' tl-col__below--bell' : ''}`}>
+        <div ref={belowRef} className={`tl-col__below${bellTools ? ' tl-col__below--bell' : ''}${moving ? ' tl-col__below--start' : ''}`}>
           {editing && <span className="chip__time">{formatClockCompact(ts, true)}</span>}
+          {/* Vertical, moving: the badge leads the move's tools, from the chip's left edge, so a wide chip never pushes ✗ off screen. */}
+          {moving && <span className="tl-col__badge tl-col__badge--inline glow-box glow-text">Moving</span>}
           {toolsBelow && tools}
         </div>
       )}
       {!toolsBelow && tools}
+      {typingLength && openTodo && (
+        <TimeEntry
+          title={TODO_UI.lengthTitle(displayName(inst.label, 'todo'))}
+          className="popover--chip"
+          offset={{ initialMs: todoLength ?? 0, from: displayName(inst.label, 'todo'), unsigned: true, onSubmit: ms => { act.setTodoLength(openTodo, ms); setTypingLength(false) } }}
+          onCancel={() => setTypingLength(false)}
+        />
+      )}
       {moving && typing && (
         <TimeEntry
           title={`Move ${displayName(inst.label, 'instant')} to`}
@@ -685,6 +701,7 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
   const stateClass = `${moving ? 'is-moving' : focused ? 'is-focused' : captured ? 'is-capture' : selected ? 'is-selected' : spanEnd ? spanEndClass(spanEnd) : secondary ? 'is-secondary' : ''}${dropped ? ' is-dropped' : ''}${morphTarget ? ' is-morph-target' : ''}`
   const ref = useRef<HTMLDivElement>(null)
   const belowRef = useRef<HTMLDivElement>(null)
+  const vertical = useLayout(s => s.orientation === 'vertical')
   // Vertical: a chip wider than the room runs off the right edge; pull its tools row back on screen.
   const chipWidth = useChipWidths(s => s.widths[inst.id])
   const alarmStubRef = useRef<HTMLDivElement>(null)
@@ -705,8 +722,8 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
   const pullTools = (f: Frame, target: ChipOffsets) => {
     const el = belowRef.current
     if (!el) return
-    // A bell's tools start at the chip's left edge, so they never need pulling back.
-    const pull = f.orientation === 'vertical' && chipWidth && !el.classList.contains('tl-col__below--bell')
+    // A bell's tools and a moving chip's start at the chip's left edge, so they never need pulling back.
+    const pull = f.orientation === 'vertical' && chipWidth && !el.classList.contains('tl-col__below--bell') && !el.classList.contains('tl-col__below--start')
       ?Math.max(0, GEOMETRY_VERTICAL.chipStart + target.cross + chipWidth - (f.crossSize - TOOLS_EDGE)) : 0
     const transform = pull > 0 ? `translateX(${-pull}px)` : ''
     if (el.style.transform !== transform) el.style.transform = transform
@@ -720,7 +737,8 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
       {linked && <div ref={alarmStubRef} className="tl-col__alarm-stub" aria-hidden />}
       <SavedChip inst={inst} borrowed={borrowed} ride={ride} foldCount={foldCount} foldedIds={foldedIds} bellFolded={bellFolded} doneFolded={doneFolded} planFolded={planFolded} belowRef={belowRef}
         selected={selected} focused={focused} editing={editing} moving={moving} fineSeconds={fineSeconds} leaving={leaving} />
-      {moving && <div className="tl-col__badge glow-box glow-text">Moving</div>}
+      {/* Horizontal: under the chip, its tools beside it (vertical: in the row under it, SavedChip). */}
+      {moving && !vertical && <div className="tl-col__badge glow-box glow-text">Moving</div>}
     </div>
   )
 })

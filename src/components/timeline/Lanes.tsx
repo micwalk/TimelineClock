@@ -477,6 +477,94 @@ function MoveLane({ lane, toolsOpen }: { lane: Extract<BottomLane, { kind: 'movi
   )
 }
 
+/**
+ * The implied Selected→Cursor lane: its pin is always on its chip (one tap saves it, before the
+ * length), and a double-tap on the chip types where the cursor goes, as an offset from the
+ * selected instant (act.applyOffset).
+ */
+function CursorLane({ lane, toolsOpen, from }: { lane: Extract<BottomLane, { kind: 'selected-cursor' }>; toolsOpen: boolean; from: string }) {
+  const [typing, setTyping] = useState(false)
+  const s = lane.selected
+  const pinLabel = 'Save this span'
+  return (
+    <SpanLane
+      top={lane.top}
+      index={lane.index}
+      variant={liveLaneVariant(lane)}
+      layoutKey={lane.key}
+      live
+      toolsOpen={toolsOpen || typing}
+      onDismissTools={ui.closeLaneTools}
+      a={lane.a}
+      b={lane.b}
+      aTarget={instantTarget(s)}
+      bTarget={{ kind: 'cursor' }}
+      arrows
+      chip={
+        <span className="span-chip__text">
+          <button type="button" className="span-chip__end-btn" aria-label={pinLabel} title={pinLabel}
+            onClick={e => { e.stopPropagation(); act.saveSpanRefs(lane.a, lane.b) }}
+            onDoubleClick={e => e.stopPropagation()}>
+            <MapPinIcon className="span-chip__stop" aria-hidden />
+          </button>
+          <span className="sr-only">{`${from} to Cursor `}</span>
+          <Duration a={lane.a} b={lane.b} />
+        </span>
+      }
+      chipLabel={`${from} to the cursor: double-tap to type how far`}
+      onChipClick={() => ui.toggleLaneTools(lane.key)}
+      onChipDoubleClick={() => setTyping(true)}
+      below={typing ? (
+        <TimeEntry
+          title={`Cursor from ${from}`}
+          className="popover--chip"
+          offset={{ initialMs: engine.getFrame().center - s.tsEpochMs, from, onSubmit: ms => { setTyping(false); act.applyOffset(ms, 'selected') } }}
+          onCancel={() => setTyping(false)}
+        />
+      ) : undefined}
+    />
+  )
+}
+
+/**
+ * A todo's plan (a block lane): a tap selects its `at`; a double-tap on its length types how long
+ * it takes (act.setTodoLength, as a span's length is typed), on its bar goes to it. Focused, its
+ * bar draws over the chips (`over`).
+ */
+function PlanLane({ lane, over }: { lane: Extract<BottomLane, { kind: 'block' }>; over: boolean }) {
+  const b = lane.block
+  const todoId = b.key.startsWith('plan:') ? b.key.slice('plan:'.length) : null
+  const [typing, setTyping] = useState(false)
+  const select = b.instantId ? () => act.selectInstant(b.instantId!) : undefined
+  return (
+    <SpanLane
+      top={lane.top}
+      index={lane.index}
+      variant="planned"
+      layoutKey={lane.key}
+      box={{ depth: lane.depth ?? 0 }}
+      a={lane.a}
+      b={lane.b}
+      chip={<BlockChip block={b} />}
+      chipLabel={`Planned: ${b.label}, ${formatDuration(b.end - b.start, { exact: true })}. Double-tap to type how long it takes`}
+      onChipClick={select}
+      onChipDoubleClick={todoId ? () => setTyping(true) : undefined}
+      onBarClick={select}
+      onBarDoubleClick={b.instantId ? () => act.focusInstant(b.instantId!) : undefined}
+      barLabel={`Planned: ${b.label}`}
+      over={over}
+      below={typing && todoId ? (
+        <TimeEntry
+          title={TODO_UI.lengthTitle(b.label)}
+          className="popover--chip"
+          offset={{ initialMs: b.end - b.start, from: b.label, unsigned: true, onSubmit: ms => { act.setTodoLength(todoId, ms); setTyping(false) } }}
+          onCancel={() => setTyping(false)}
+        />
+      ) : undefined}
+    />
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Bottom lanes
 
@@ -497,10 +585,11 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
         const live = isLiveLane(lane)
         const toolsOpen = laneTools === lane.key
         if (lane.kind === 'moving') return <MoveLane key={lane.key} lane={lane} toolsOpen={toolsOpen} />
-        if (lane.kind === 'selected-now' || lane.kind === 'selected-cursor') {
-          // Live: a thin lane on the live side with a short chip in the Now (red) or cursor accent; the pin shows after a tap.
+        if (lane.kind === 'selected-cursor') return <CursorLane key={lane.key} lane={lane} toolsOpen={toolsOpen} from={referenceName(names, lane.selected)} />
+        if (lane.kind === 'selected-now') {
+          // Live: a thin lane on the live side with a short chip in red; the pin shows after a tap.
           const s = lane.selected
-          const to = lane.kind === 'selected-now' ? 'Now' : 'Cursor'
+          const to = 'Now'
           return (
             <SpanLane
               key={lane.key}
@@ -514,7 +603,7 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
               a={lane.a}
               b={lane.b}
               aTarget={instantTarget(s)}
-              bTarget={lane.kind === 'selected-now' ? { kind: 'now' } : { kind: 'cursor' }}
+              bTarget={{ kind: 'now' }}
               arrows
               chip={<LiveImpliedChip from={referenceName(names, s)} to={to} a={lane.a} b={lane.b} />}
               onChipClick={() => ui.toggleLaneTools(lane.key)}
@@ -542,30 +631,7 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
             />
           )
         }
-        if (lane.kind === 'block') {
-          // A todo's plan: a tap selects its `at`, a double-tap goes to it; its todo focused, its bar draws over the chips.
-          const b = lane.block
-          return (
-            <SpanLane
-              key={lane.key}
-              top={lane.top}
-              index={lane.index}
-              variant="planned"
-              layoutKey={lane.key}
-              box={{ depth: lane.depth ?? 0 }}
-              a={lane.a}
-              b={lane.b}
-              chip={<BlockChip block={b} />}
-              chipLabel={`Planned: ${b.label}, ${formatDuration(b.end - b.start, { exact: true })}`}
-              onChipClick={b.instantId ? () => act.selectInstant(b.instantId!) : undefined}
-              onChipDoubleClick={b.instantId ? () => act.focusInstant(b.instantId!) : undefined}
-              onBarClick={b.instantId ? () => act.selectInstant(b.instantId!) : undefined}
-              onBarDoubleClick={b.instantId ? () => act.focusInstant(b.instantId!) : undefined}
-              barLabel={`Planned: ${b.label}`}
-              over={!!b.instantId && b.instantId === focusedInstantId}
-            />
-          )
-        }
+        if (lane.kind === 'block') return <PlanLane key={lane.key} lane={lane} over={!!lane.block.instantId && lane.block.instantId === focusedInstantId} />
         const r = lane.span
         const variant: LaneVariant = live ? 'now' : savedLaneVariant(r)
         const controls = live || laneHasControls(lane, selectedSpanId)

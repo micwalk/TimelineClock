@@ -255,3 +255,26 @@ describe('a selected span', () => {
     expect(container.querySelector('.tl-lane--span.is-emphasis.tl-lane--box')).not.toBeNull()
   })
 })
+
+describe('the Selected→Cursor lane', () => {
+  it('shows its pin without a tap, and a double-tap on its chip types where the cursor goes', async () => {
+    const { fireEvent } = await import('@testing-library/react')
+    const now = engine.getFrame().now
+    const inst = entities.getInstant(entities.createInstant(now - 20 * MINUTE, 'Rice'))!
+    render(<BottomLanes lanes={[{ key: 'implied-cursor', kind: 'selected-cursor', selected: inst, a: inst.tsEpochMs, b: 'center', top: 10, index: 0 }]} />)
+    expect(screen.getByRole('button', { name: 'Save this span' })).toBeInTheDocument()
+    fireEvent.doubleClick(screen.getByRole('button', { name: /Rice to the cursor/ }))
+    expect(screen.getByLabelText(/Offset from Rice/)).toBeInTheDocument()
+  })
+})
+
+describe('a todo’s plan', () => {
+  it('a double-tap on its length types how long it takes', async () => {
+    const { fireEvent } = await import('@testing-library/react')
+    const now = engine.getFrame().now
+    const at = entities.createInstant(now + 10 * MINUTE, 'Laundry')
+    render(<BottomLanes lanes={[{ key: 'plan:t1', kind: 'block', block: { key: 'plan:t1', start: now + 10 * MINUTE, end: now + 30 * MINUTE, label: 'Laundry', look: 'planned', instantId: at }, a: now + 10 * MINUTE, b: now + 30 * MINUTE, top: 200, index: 0 }]} />)
+    fireEvent.doubleClick(screen.getByRole('button', { name: /Planned: Laundry, 20m/ }))
+    expect(screen.getByRole('dialog', { name: 'How long Laundry takes' })).toBeInTheDocument()
+  })
+})

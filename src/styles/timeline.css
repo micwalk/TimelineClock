@@ -269,6 +269,10 @@
 /* A selected bell's tools (the bell at the chip's start): under the bell, in its colour. */
 .tl-col__below--bell { --accent: var(--c-alarm); --halo: var(--c-alarm); }
 .timeline[data-orientation='vertical'] .tl-col__below--bell .tl-col__tools { margin-left: 0; }
+/* A moving chip (vertical): its badge, then the move's tools, from the chip's left edge (always on screen). */
+.timeline[data-orientation='vertical'] .tl-col__below--start { min-width: 0; }
+.timeline[data-orientation='vertical'] .tl-col__below--start .tl-col__tools { margin-left: 0; }
+.tl-col__below .tl-col__badge--inline { position: static; transform: none; }
 /* While renaming, the input is the one box: the chip around it draws nothing, hovered or not
    (a tap leaves a sticky hover on phones). Doubled class: .chip's rules come later. */
 .chip.chip--editing,
@@ -1375,6 +1379,8 @@
 /* The move-mode time entry opens under the moving chip in both orientations. */
 .popover--chip { z-index: 70; }
 .tl-col--label:has(.popover--chip) .tl-col__badge { display: none; }
+/* A chip with a box open (type a time, a length…) sits over everything on the timeline, a focused todo's plan bar included. */
+.tl-col--label:has(.popover--chip) { z-index: var(--z-popovers); }
 .timeline[data-orientation='vertical'] .popover--chip { left: 0; top: calc(100% + 8px); }
 
 /* Now flags (vertical): a box at the Now line for each saved span that contains Now. Its right

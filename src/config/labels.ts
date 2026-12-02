@@ -96,6 +96,9 @@ export const TODO_UI = {
   whenGoLabel: (verb: string, at: string) => `${verb}: ${at}`,
   /** The panel's length box: "Takes [25m]". */
   takes: 'Takes',
+  /** A selected todo chip's ⏱ tool, and a double-tap on its plan's length: type how long it takes (0 clears it). */
+  lengthTool: 'How long it takes',
+  lengthTitle: (name: string) => `How long ${name} takes`,
   lengthPlaceholder: '25m, 1h15',
   lengthGo: (len: string) => `→ ${len}`,
   lengthGoLabel: (len: string) => `Takes ${len}`,
