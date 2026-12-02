@@ -730,6 +730,8 @@ describe('move mode', () => {
     const t = Date.now() - HOUR
     const id = entities.createInstant(t, 'Move me')
     act.enterMove(id)
+    // The view glides to the instant (a move can start from a plain selection); skip the glide.
+    engine.cancelTransition()
     expect(view()).toMatchObject({ viewFocusMode: 'cursor', moveMode: { instantId: id } })
     act.moveCursorBy(10 * MINUTE)
     act.confirmMove()
@@ -863,6 +865,7 @@ describe('tick snap', () => {
     const id = entities.createInstant(t - 2 * HOUR, 'Rice')
     entities.createInstant(t + 1000, 'Tea')
     act.enterMove(id)
+    engine.cancelTransition()
     useView.setState({ timeCenter: t })
     act.endPan({ land: null })
     expect(view().timeCenter).toBe(tick)

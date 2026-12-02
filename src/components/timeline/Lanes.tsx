@@ -66,6 +66,7 @@ const instantEnd = (names: SpanNames, i: InstantRecord, ref: TimeRef): Endpoint 
 function ImpliedChip({ a, b }: { a: Endpoint; b: Endpoint }) {
   return (
     <span className="span-chip__text">
+      <PinInChip a={a.ref} b={b.ref} />
       <LiveText
         className="span-chip__name"
         compute={f => {
@@ -90,9 +91,10 @@ function LiveImpliedChip({ from, to, a, b }: { from: string; to: string; a: Time
 }
 
 /**
- * An implied lane's pin (save it as a span): always on its chip, at its right end where a live
- * chip's ■ stop sits (`chipEnd`: out of the flow, so the chip keeps its height), ringed like it
- * (owner 2026-12-01), the same on every implied lane.
+ * An implied lane's pin (save it as a span): always on its chip, ringed like a live chip's ■
+ * stop, on the chip's inside, the side facing the axis (owner 2026-12-01): a live lane's (to the
+ * cursor, to Now) at its right end where the stop sits (`chipEnd`, out of the flow); the saved
+ * side's (between the selected instants) leading its chip. Neither makes the chip taller.
  */
 function PinInChip({ a, b }: { a: TimeRef; b: TimeRef }) {
   const label = 'Save this span'
@@ -634,7 +636,6 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
               bTarget={instantTarget(s)}
               arrows
               chip={<ImpliedChip a={instantEnd(names, p, lane.a)} b={instantEnd(names, s, lane.b)} />}
-              chipEnd={<PinInChip a={lane.a} b={lane.b} />}
             />
           )
         }

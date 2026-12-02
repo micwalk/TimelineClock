@@ -892,6 +892,8 @@ export function enterMove(id: string) {
   if (!inst || isFixedTime(inst)) return
   const f = frame()
   view.setMoveMode({ instantId: id, originalCenter: f.center })
+  // From a plain selection it may be far from the cursor: the view glides there.
+  engine.beginTransition()
   view.setTimeCenter(inst.tsEpochMs)
   view.setFocus('cursor')
 }
@@ -913,6 +915,7 @@ export function enterSpanMove(spanId: string) {
   // The start rides like the rest (offset 0): the span is what moves, not its start (its chip shows no instant move tools).
   const riders = Object.fromEntries(chain.map(i => [i.id, i.tsEpochMs - lead.tsEpochMs]))
   view.setMoveMode({ instantId: lead.id, originalCenter: frame().center, riders, spanId })
+  engine.beginTransition()
   view.setTimeCenter(lead.tsEpochMs)
   view.setFocus('cursor')
 }
