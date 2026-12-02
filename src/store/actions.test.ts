@@ -718,6 +718,23 @@ describe('move mode', () => {
     expect(view()).toMatchObject({ moveMode: null, viewFocusMode: 'span', focusedSpanId: lap1 })
   })
 
+  it('typing the length of a span being moved moves its end and keeps the move going', () => {
+    const t = Date.now() - 3 * HOUR
+    const st = entities.createInstant(t, '')
+    const l1 = entities.createInstant(t + 6 * MINUTE, '')
+    const sp = entities.createInstant(t + 20 * MINUTE, '')
+    const lap1 = entities.createSpan(st, l1, 'Lap 1', { visible: true })
+    entities.createSpan(l1, sp, 'Lap 2', { visible: true })
+    act.enterSpanMove(lap1)
+    engine.cancelTransition()
+    act.setMovingSpanLength(10 * MINUTE)
+    expect(instant(l1).tsEpochMs).toBe(t + 10 * MINUTE)
+    expect(view().moveMode).toMatchObject({ spanId: lap1, riders: { [st]: 0, [l1]: 10 * MINUTE, [sp]: 20 * MINUTE } })
+    act.moveInstantBy(30 * MINUTE)
+    act.confirmMove()
+    expect([instant(st).tsEpochMs, instant(l1).tsEpochMs, instant(sp).tsEpochMs]).toEqual([t + 30 * MINUTE, t + 40 * MINUTE, t + 50 * MINUTE])
+  })
+
   it('a span chained to a fixed time (a sunset) can’t be moved', () => {
     const sunset = nextSunEvent(Date.now(), { lat: 37.77, lon: -122.42 }, 'sunset')!
     const a = entities.createInstant(sunset - 20 * MINUTE, 'Walk')

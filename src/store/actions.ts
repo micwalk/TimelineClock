@@ -1078,6 +1078,22 @@ export function setSpanLength(spanId: string, ms: number) {
   if (v().viewFocusMode === 'span' && v().focusedSpanId === spanId) focusSpan(spanId)
 }
 
+/**
+ * Types the length of the span being moved (its move bar's clock; owner 2026-12-01): its end goes
+ * that far from its start, as setSpanLength does, and the move goes on with the end riding at its
+ * new distance. Whatever else is chained keeps its place in the move.
+ */
+export function setMovingSpanLength(ms: number) {
+  const mm = v().moveMode
+  const sp = mm?.spanId ? entities.getSpan(mm.spanId) : undefined
+  if (!mm || !sp || !mm.riders) return
+  setSpanLength(sp.id, ms)
+  const lead = entities.getInstant(mm.instantId)
+  const end = entities.getInstant(sp.endInstantId)
+  if (!lead || !end) return
+  view.setMoveMode({ ...mm, riders: { ...mm.riders, [end.id]: end.tsEpochMs - lead.tsEpochMs } })
+}
+
 export function activateSpan(id: string) {
   const s = v()
   if (s.viewFocusMode === 'span' && s.focusedSpanId === id) view.editSpan(id)

@@ -195,13 +195,14 @@ function SavedSpanTools({ spanId, visible, onTypeLength, favoriteOf, look }: {
 
 /**
  * A span being moved (act.enterSpanMove): the span is what moves, so its own tools give way to the
- * move's (its chip, in the cursor colour, already says which span): type how far (the move goes
- * on), confirm, cancel (Enter and Esc too).
+ * move's (its chip, in the cursor colour, already says which span): type its length (the move
+ * goes on; how far it has moved is typed on the move lane's chip), confirm, cancel (Enter and Esc
+ * too).
  */
-function MoveSpanTools({ onType }: { onType: () => void }) {
+function MoveSpanTools({ onType }: { onType?: () => void }) {
   return (
     <div className="span-move-bar glow-box" role="toolbar" aria-label={SPAN_NAMES.moving}>
-      <IconButton icon={ClockIcon} label="Type how far to move it" color="var(--c-cursor)" bare onClick={onType} />
+      {onType && <IconButton icon={ClockIcon} label="Type the length" color="var(--c-cursor)" bare onClick={onType} />}
       <IconButton icon={CheckIcon} label="Confirm move" color="var(--c-ok)" bare onClick={act.confirmMove} />
       <IconButton icon={XMarkIcon} label="Cancel move" color="var(--c-danger)" bare onClick={act.cancelMove} />
     </div>
@@ -402,11 +403,17 @@ function SavedSpanLane({ r, laneKey, top, index, variant, controls, emphasis, li
       onCancel={() => setTypingLength(false)}
     />
   ) : undefined
-  const moveEntry = typingMove ? (
+  // Moving, its clock types its length (the move goes on, its end riding at the new distance).
+  const moveEntry = typingMove && r.end ? (
     <TimeEntry
-      title={`Move ${spanHeader(r) ?? 'span'} by`}
+      title={`Length of ${spanHeader(r) ?? 'span'}`}
       className="popover--chip"
-      offset={{ initialMs: engine.getFrame().center - r.start.tsEpochMs, from: 'where it was', onSubmit: ms => { setTypingMove(false); act.moveInstantBy(ms) } }}
+      offset={{
+        initialMs: Math.abs(r.end.tsEpochMs - r.start.tsEpochMs),
+        from: endpointName(r.start),
+        unsigned: true,
+        onSubmit: ms => { setTypingMove(false); act.setMovingSpanLength(ms) },
+      }}
       onCancel={() => setTypingMove(false)}
     />
   ) : undefined
@@ -438,7 +445,7 @@ function SavedSpanLane({ r, laneKey, top, index, variant, controls, emphasis, li
       onBarClick={live ? undefined : () => act.selectSpan(r.span.id)}
       onBarDoubleClick={live ? undefined : () => act.activateSpan(r.span.id)}
       barLabel={live ? undefined : `${spanHeader(r) ?? `${endpointName(r.start)} → ${r.end ? endpointName(r.end) : 'Now'}`}: tap to select`}
-      tools={moving ? () => ({ right: <MoveSpanTools onType={() => setTypingMove(true)} /> })
+      tools={moving ? () => ({ right: <MoveSpanTools onType={lengthTypable ? () => setTypingMove(true) : undefined} /> })
         : controls ? () => ({ right: <SavedSpanTools spanId={r.span.id} visible={r.span.visible !== false} onTypeLength={typeLength}
         favoriteOf={isFavoriteNowSpan(r) ? r.start : undefined} look={r.end && !live ? spanLook(r.span) : undefined} /> }) : undefined}
       below={moveEntry ?? lengthEntry}

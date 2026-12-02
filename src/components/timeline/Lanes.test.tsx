@@ -222,14 +222,14 @@ describe('moving a span', () => {
     expect(screen.queryByRole('button', { name: 'Move span' })).toBeNull()
   })
 
-  it('its clock types how far and the move goes on', async () => {
+  it('its clock types its length and the move goes on', async () => {
     const { fireEvent } = await import('@testing-library/react')
     const act$ = await import('../../store/actions.ts')
     const { lane, spanId } = savedLane('Thing')
     act(() => { act$.enterSpanMove(spanId); engine.cancelTransition() })
     render(<BottomLanes lanes={[{ ...lane, kind: 'saved', box: true } as BottomLane]} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Type how far to move it' }))
-    expect(screen.getByLabelText(/Offset from where it was/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Type the length' }))
+    expect(screen.getByRole('dialog', { name: 'Length of Thing' })).toBeInTheDocument()
   })
 })
 
