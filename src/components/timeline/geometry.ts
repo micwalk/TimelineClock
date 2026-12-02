@@ -6,8 +6,14 @@ import type { CSSProperties } from 'react'
 export const GEOMETRY = {
   /** The axis line. */
   axis: 150,
-  /** Arrowhead height; live tag boxes sit just above it. */
+  /** Arrowhead height. */
   tagArrow: 14,
+  /**
+   * Horizontal: the live tags' boxes sit this far above their arrowhead, clear of the minor ticks
+   * and their labels (a labeled minor tick's label reaches 33px above the axis: domain/ticks,
+   * tickPaint); the tag's line runs through the gap. Vertical has none (--tl-tag-lift unset).
+   */
+  tagLift: 22,
   /** Top of the first saved chip row, and the row pitch. */
   chipTop: 166,
   chipRow: 34,

@@ -55,6 +55,8 @@ Spans are drawn as boxes (docs/prd_spans.md, phase 1).
 - A span with no name whose unnamed start is off screen says where it started ("from 8:15p").
 - A selected chip no longer has the faint box before its name for making it a todo: a bell's
   box tool (or the Alarm button's Todo switch) does that.
+- Horizontal: the Now and Cursor tags sit higher, clear of the minor ticks and their labels; their
+  arrowheads stay on the axis, the tag's line running between.
 - Moving a todo takes its plan with it.
 - A span's length box (double-tap its length, or its clock tool) opened off the screen's edge in
   vertical; it is nudged back on screen, as the chip's other boxes are.
