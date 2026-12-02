@@ -27,10 +27,19 @@ export const LIVE_LANES = {
   pitch: 32,
   /** Room under the last lane before the live tags may start. */
   gap: 8,
+  /**
+   * How much of the band fits in the room above the resting Now and Cursor tags (that room is
+   * only for the Cursor tag arcing over Now, which may pass over a lane): one lane fits; each lane
+   * past that pushes the axis down (owner 2026-12-01: no empty gap under the Now bar).
+   */
+  free: 56,
 } as const
 
-/** Height of the live-lane band, which pushes the axis and everything under it down. 0 without live lanes. */
+/** Height of the live-lane band. 0 without live lanes. */
 export const liveBandHeight = (liveCount: number): number => (liveCount > 0 ? LIVE_LANES.gap + liveCount * LIVE_LANES.pitch : 0)
+
+/** How far the live lanes push the axis and everything under it down: the band, less what fits above the tags. */
+export const liveBandPush = (liveCount: number): number => Math.max(0, liveBandHeight(liveCount) - LIVE_LANES.free)
 
 /** y of live lane `index`'s center (horizontal). */
 export const liveLaneTop = (index: number): number => LIVE_LANES.top + index * LIVE_LANES.pitch
@@ -80,8 +89,8 @@ const horizontalStyles = new Map<number, CSSProperties>([[0, geometryStyle]])
 function horizontalStyle(liveCount: number): CSSProperties {
   let style = horizontalStyles.get(liveCount)
   if (!style) {
-    const band = liveBandHeight(liveCount)
-    style = toStyle({ ...GEOMETRY, axis: GEOMETRY.axis + band, chipTop: GEOMETRY.chipTop + band, liveBand: band })
+    const push = liveBandPush(liveCount)
+    style = toStyle({ ...GEOMETRY, axis: GEOMETRY.axis + push, chipTop: GEOMETRY.chipTop + push, liveBand: liveBandHeight(liveCount) })
     horizontalStyles.set(liveCount, style)
   }
   return style
@@ -91,6 +100,6 @@ function horizontalStyle(liveCount: number): CSSProperties {
 export const geometryStyleFor = (orientation: 'horizontal' | 'vertical', liveCount = 0): CSSProperties =>
   orientation === 'vertical' ? verticalStyle : horizontalStyle(liveCount)
 
-/** Where saved lanes start: below the chip rows in use (at least one), plus a gap, and below the live-lane band. */
+/** Where saved lanes start: below the chip rows in use (at least one), plus a gap, and as far down as the live lanes push. */
 export const lanesTop = (rows: number, liveCount = 0): number =>
-  liveBandHeight(liveCount) + GEOMETRY.chipTop + Math.max(1, rows) * GEOMETRY.chipRow + 14
+  liveBandPush(liveCount) + GEOMETRY.chipTop + Math.max(1, rows) * GEOMETRY.chipRow + 14

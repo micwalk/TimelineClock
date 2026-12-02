@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { BottomLanes } from './Lanes.tsx'
 import { isLiveLane, liveLaneVariant, partitionLanes, placeLanes, useVisibleLanes } from './useBottomLanes.ts'
 import type { BottomLane } from './useBottomLanes.ts'
-import { GEOMETRY, LIVE_LANES, geometryStyleFor, lanesTop, liveBandHeight, verticalLiveLaneX } from './geometry.ts'
+import { GEOMETRY, LIVE_LANES, geometryStyleFor, lanesTop, liveBandHeight, liveBandPush, verticalLiveLaneX } from './geometry.ts'
 import { engine } from '../../engine/viewportEngine.ts'
 import { entities, useEntities } from '../../store/entities.ts'
 import { initialViewState, useView } from '../../store/view.ts'
@@ -236,17 +236,21 @@ describe('live lane placement', () => {
     expect(Object.fromEntries(horizontal.lanes.map(l => [l.key, l.index]))).toEqual({ run: 1, l1: 0, l2: 0 })
   })
 
-  it('horizontal geometry: the axis offset grows with the live-lane count and equals today\'s with none', () => {
+  it('horizontal geometry: one live lane fits above the tags; more push the axis down', () => {
     expect(liveBandHeight(0)).toBe(0)
     expect(liveBandHeight(2)).toBeGreaterThan(liveBandHeight(1))
     expect(liveBandHeight(1)).toBe(LIVE_LANES.gap + LIVE_LANES.pitch)
+    expect(liveBandPush(1)).toBe(0)
+    expect(liveBandPush(2)).toBe(liveBandHeight(2) - LIVE_LANES.free)
+    expect(liveBandPush(3) - liveBandPush(2)).toBe(LIVE_LANES.pitch)
     expect(geometryStyleFor('horizontal', 0)).toMatchObject({ '--tl-axis': `${GEOMETRY.axis}px`, '--tl-chip-top': `${GEOMETRY.chipTop}px` })
+    expect(geometryStyleFor('horizontal', 1)).toMatchObject({ '--tl-axis': `${GEOMETRY.axis}px` })
     expect(geometryStyleFor('horizontal', 2)).toMatchObject({
-      '--tl-axis': `${GEOMETRY.axis + liveBandHeight(2)}px`,
-      '--tl-chip-top': `${GEOMETRY.chipTop + liveBandHeight(2)}px`,
+      '--tl-axis': `${GEOMETRY.axis + liveBandPush(2)}px`,
+      '--tl-chip-top': `${GEOMETRY.chipTop + liveBandPush(2)}px`,
     })
     expect(lanesTop(1, 0)).toBe(GEOMETRY.chipTop + GEOMETRY.chipRow + 14)
-    expect(lanesTop(1, 2)).toBe(lanesTop(1, 0) + liveBandHeight(2))
+    expect(lanesTop(1, 2)).toBe(lanesTop(1, 0) + liveBandPush(2))
   })
 })
 

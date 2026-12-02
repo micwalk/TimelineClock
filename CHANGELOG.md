@@ -57,6 +57,9 @@ Spans are drawn as boxes (docs/prd_spans.md, phase 1).
   box tool (or the Alarm button's Todo switch) does that.
 - Horizontal: the Now and Cursor tags sit higher, clear of the minor ticks and their labels; their
   arrowheads stay on the axis, the tag's line running between.
+- Horizontal: a live lane (a favorite's count, a timer) no longer pushes the whole timeline down,
+  leaving a gap under it: the first one fits above the Now and Cursor tags, and only each lane
+  past that makes room for itself. The Cursor tag arcing over Now may pass over the top lane.
 - Moving a todo takes its plan with it.
 - A span's length box (double-tap its length, or its clock tool) opened off the screen's edge in
   vertical; it is nudged back on screen, as the chip's other boxes are.
