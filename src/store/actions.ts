@@ -441,6 +441,8 @@ export function toggleCursorLock() {
 /** Selects an instant; if it's under the free cursor (shown), the cursor lands on it instead. */
 export function selectInstant(id: string) {
   const inst = entities.getInstant(id)
+  // Tapping an instant moves the selection off a selected span (its tools go; one selection's tools at a time).
+  if (v().selectedSpanId) view.selectSpan(null)
   const s = v()
   if (inst && s.viewFocusMode === 'cursor' && !s.moveMode && !useUi.getState().cursorHidden) {
     const f = frame()

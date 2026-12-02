@@ -29,9 +29,8 @@ import { planLook } from '../../domain/blocks.ts'
 /** A flag's height and the gap kept around boxes, px. */
 export const FLAG_SIZE = 26
 const GAP = 4
-/** A lane chip with its tools above and/or below it, px along the time axis. */
+/** A lane chip, px along the time axis. Its tools take no room: they draw over what is under them. */
 const LANE_CHIP_SIZE = 32
-const LANE_TOOLS_SIZE = 36
 /** A flag's width before it has been measured, px: with its name, and its reading alone. */
 const FLAG_WIDTH_GUESS = 150
 const COMPACT_FLAG_WIDTH_GUESS = 56
@@ -251,7 +250,8 @@ export function rightSideLayout(f: Frame): RightSidePlacement {
   // axis too. A chip stays on its span (covering a span shorter than itself); only where the
   // selected instant's chip or another lane chip leaves it no room there does it step past its
   // span's end, to the nearest free spot (escape).
-  const chipSize = LANE_CHIP_SIZE + 2 * LANE_TOOLS_SIZE
+  // Tools (a lane chip's, the selected instant's) take no room: they draw over (owner 2026-11-22, 2026-12-01).
+  const chipSize = LANE_CHIP_SIZE
   const cover = getTunables().chipLineInsetPx
   const chips = layoutNowFlags(chipItems, nowPos, chipSize, GAP, onTop, { escape: true, cover })
   const chipBoxes: Interval[] = chipItems.map(it => ({ lo: chips[it.key] - chipSize / 2, hi: chips[it.key] + chipSize / 2, xlo: it.xlo, xhi: it.xhi }))

@@ -178,6 +178,11 @@ describe('a span label whose start is off screen', () => {
     render(<BottomLanes lanes={[lane('', 'Turkey reheat')]} />)
     expect(screen.getByText('Turkey reheat')).toBeInTheDocument()
   })
+
+  it('with no names at all, says where it started ("from 8:15p"), in italics', () => {
+    const { container } = render(<BottomLanes lanes={[lane('', '')]} />)
+    expect(container.querySelector('.span-read__name.is-implied')?.textContent).toMatch(/^from \d{1,2}:\d{2}[ap]$/)
+  })
 })
 
 describe('moving an instant', () => {
@@ -225,6 +230,16 @@ describe('moving a span', () => {
     render(<BottomLanes lanes={[{ ...lane, kind: 'saved', box: true } as BottomLane]} />)
     fireEvent.click(screen.getByRole('button', { name: 'Type how far to move it' }))
     expect(screen.getByLabelText(/Offset from where it was/)).toBeInTheDocument()
+  })
+})
+
+describe('a span ending at the selected instant', () => {
+  it('takes the selection colour but shows no tools (only the selected or focused span has them)', () => {
+    const { lane } = savedLane('Thing')
+    const saved = lane as Extract<BottomLane, { kind: 'saved' }>
+    const { container } = render(<BottomLanes lanes={[{ ...saved, box: true, span: { ...saved.span, priority: 1 } } as BottomLane]} />)
+    expect(container.querySelector('.tl-lane--selected.tl-lane--box')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete span' })).toBeNull()
   })
 })
 

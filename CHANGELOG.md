@@ -46,6 +46,13 @@ Spans are drawn as boxes (docs/prd_spans.md, phase 1).
   keeps moving too; ✓ or Enter lands it.
 - A selected span turns the selection blue, and so do its two ends' chips and lines. A focused
   span keeps its green, in a brighter shade, its ends too.
+- Tapping an instant takes the selection off a selected span, so the span's tools go. Spans that
+  only start or end at the selected instant turn blue but keep their plain label: they no longer
+  each show a full set of tools.
+- Tools no longer take room in vertical: a span's chip stays at its spot instead of stepping
+  aside for the selected instant's tools (or making room for its own); tools draw over what is
+  under them, as the instants' do.
+- A span with no name whose unnamed start is off screen says where it started ("from 8:15p").
 - Moving a todo takes its plan with it.
 - A span's length box (double-tap its length, or its clock tool) opened off the screen's edge in
   vertical; it is nudged back on screen, as the chip's other boxes are.

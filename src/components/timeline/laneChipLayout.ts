@@ -4,7 +4,7 @@
 // nearest the middle of what shows of it. Crowded, it shows its reading alone (`compact`: the
 // length, no name); with no room even for that, it is left off and its span shows its bar alone
 // (`bare`: a span's smaller states, as a mark is an instant's; a tap on the bar selects it). A
-// selected or focused span's chip (with its tools) always shows whole; the others keep off it.
+// selected or focused span's chip always shows whole; the others keep off it (not its tools: they draw over).
 // Longer spans go first. A block (a todo's plan) follows its todo's chip: while that is a Mark or
 // hidden, the plan isn't drawn (`hidden`); folded into it (savedLayout planFolded), its bar
 // draws alone; otherwise its chip, its length alone, sits on its bar like any span's.
@@ -23,8 +23,6 @@ import { planLook } from '../../domain/blocks.ts'
 /** A chip's width before it has been measured, px: whole, and its reading alone. */
 const CHIP_WIDTH_GUESS = 150
 const COMPACT_WIDTH_GUESS = 60
-/** A pinned chip's tools, each side, px (the pin; pencil, clock, eye, trash). */
-const TOOLS_EACH_SIDE = 130
 /** Least room between chips on a lane, px. */
 export const LANE_CHIP_GAP = 8
 
@@ -82,7 +80,7 @@ export function laneChipLayout(f: Frame): LaneChipPlacement {
     const pin = laneHasControls(lane, inputs.selectedSpanId)
     const width = laneChipWidth(lane.key) ?? CHIP_WIDTH_GUESS
     // Chips meet only on their own track (lane slot): a track is a band across the axis.
-    const item = { key: lane.key, lo: g.left, hi: g.right, prefer: g.mid, size: width + (pin ? 2 * TOOLS_EACH_SIDE : 0), xlo: lane.index, xhi: lane.index + 0.5 }
+    const item = { key: lane.key, lo: g.left, hi: g.right, prefer: g.mid, size: width, xlo: lane.index, xhi: lane.index + 0.5 }
     if (pin) pinned.push(item)
     else others.push({ ...item, length: Math.abs(pb - pa), short: laneChipWidth(lane.key, true) ?? COMPACT_WIDTH_GUESS })
   }

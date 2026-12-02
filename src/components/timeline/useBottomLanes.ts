@@ -206,9 +206,13 @@ export function savedLaneVariant(r: LaneSpan): 'span' | 'focused' | 'selected' {
   return r.focused ? 'span' : r.priority === 0 ? 'focused' : r.priority === 1 ? 'selected' : 'span'
 }
 
-/** Lanes with controls (focused, selected, or an implied selection span) show a chip and tools; the rest draw only their bar in vertical. */
+/**
+ * Lanes with controls show a chip with tools: the focused span, the selected span, an implied
+ * selection span (its pin saves it). A saved span that only ends at the selected or focused
+ * instant takes its colour but keeps its label (owner 2026-12-01: one selection's tools at a time).
+ */
 export const laneHasControls = (lane: BottomLane, selectedSpanId: string | null): boolean =>
-  lane.kind === 'block' ? false : lane.kind !== 'saved' || lane.span.focused || lane.span.priority <= 1 || selectedSpanId === lane.span.span.id
+  lane.kind === 'block' ? false : lane.kind !== 'saved' || lane.span.focused || selectedSpanId === lane.span.span.id
 
 /** What a lane is called where its own chip isn't shown (an "N spans" chip's list). */
 export function laneName(lane: BottomLane): string {

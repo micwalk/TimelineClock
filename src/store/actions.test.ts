@@ -1216,3 +1216,15 @@ describe('virtual instants (#11): held while selected, real once changed', () =>
     expect(virtualSunEvents(SF, useEntities.getState().instants, v.tsEpochMs - HOUR, v.tsEpochMs + HOUR)).toEqual([])
   })
 })
+
+describe('one selection’s tools at a time', () => {
+  it('tapping an instant (its start too) takes the selection off a selected span', () => {
+    const t = Date.now() - HOUR
+    const a = entities.createInstant(t, 'Turkey out')
+    const b = entities.createInstant(t + 40 * MINUTE, 'Carve')
+    const sp = entities.createSpan(a, b, 'Turkey rests', { visible: true })
+    act.selectSpan(sp)
+    act.selectInstant(a)
+    expect(view()).toMatchObject({ selectedSpanId: null, currentSelectedInstantId: a })
+  })
+})

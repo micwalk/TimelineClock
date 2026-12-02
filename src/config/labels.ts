@@ -191,6 +191,8 @@ export const SPAN_NAMES = {
   join: ', ',
   startOf: (span: string) => `start of ${span}`,
   endOf: (span: string) => `end of ${span}`,
+  /** An unnamed span whose unnamed start is off screen: its label says where it started ("from 8:15p"). */
+  from: (start: string) => `from ${start}`,
   /** A span being moved: the move bar's name (for screen readers; the span's chip says which). */
   moving: 'Moving span',
   /** The span's eye: how it is drawn (SpanShowTool). */
