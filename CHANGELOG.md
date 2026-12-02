@@ -65,7 +65,8 @@ Spans are drawn as boxes (docs/prd_spans.md, phase 1).
 - A todo's length can be set from the timeline: ⏱ in its selected chip's tools, or a double-tap
   on its plan's length ("15m"), opens the length box (0 clears it).
 - Every implied lane (between the two selected instants, to the cursor, to Now) shows its pin
-  (save it) on its chip, leading, ringed like a stopwatch's stop, without a tap first. A
+  (save it) at its chip's right end, ringed like a stopwatch's stop, without a tap first; the
+  chip keeps its height. A
   double-tap on the cursor lane's chip types how far from the selected instant the cursor goes.
 - A chip with a box open (typing a time or a length) draws over a focused todo's plan bar.
 - Moving a todo takes its plan with it.

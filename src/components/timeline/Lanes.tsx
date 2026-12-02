@@ -66,7 +66,6 @@ const instantEnd = (names: SpanNames, i: InstantRecord, ref: TimeRef): Endpoint 
 function ImpliedChip({ a, b }: { a: Endpoint; b: Endpoint }) {
   return (
     <span className="span-chip__text">
-      <PinInChip a={a.ref} b={b.ref} />
       <LiveText
         className="span-chip__name"
         compute={f => {
@@ -84,7 +83,6 @@ function ImpliedChip({ a, b }: { a: Endpoint; b: Endpoint }) {
 function LiveImpliedChip({ from, to, a, b }: { from: string; to: string; a: TimeRef; b: TimeRef }) {
   return (
     <span className="span-chip__text">
-      <PinInChip a={a} b={b} />
       <span className="sr-only">{`${from} to ${to} `}</span>
       <Duration a={a} b={b} />
     </span>
@@ -92,8 +90,9 @@ function LiveImpliedChip({ from, to, a, b }: { from: string; to: string; a: Time
 }
 
 /**
- * An implied lane's pin (save it as a span): always on its chip, leading, ringed like a live
- * chip's ■ stop and lap (owner 2026-12-01), the same on every implied lane.
+ * An implied lane's pin (save it as a span): always on its chip, at its right end where a live
+ * chip's ■ stop sits (`chipEnd`: out of the flow, so the chip keeps its height), ringed like it
+ * (owner 2026-12-01), the same on every implied lane.
  */
 function PinInChip({ a, b }: { a: TimeRef; b: TimeRef }) {
   const label = 'Save this span'
@@ -514,11 +513,11 @@ function CursorLane({ lane, toolsOpen, from }: { lane: Extract<BottomLane, { kin
       arrows
       chip={
         <span className="span-chip__text">
-          <PinInChip a={lane.a} b={lane.b} />
           <span className="sr-only">{`${from} to Cursor `}</span>
           <Duration a={lane.a} b={lane.b} />
         </span>
       }
+      chipEnd={<PinInChip a={lane.a} b={lane.b} />}
       chipLabel={`${from} to the cursor: double-tap to type how far`}
       onChipClick={() => ui.toggleLaneTools(lane.key)}
       onChipDoubleClick={() => setTyping(true)}
@@ -614,6 +613,7 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
               bTarget={{ kind: 'now' }}
               arrows
               chip={<LiveImpliedChip from={referenceName(names, s)} to={to} a={lane.a} b={lane.b} />}
+              chipEnd={<PinInChip a={lane.a} b={lane.b} />}
               onChipClick={() => ui.toggleLaneTools(lane.key)}
             />
           )
@@ -634,6 +634,7 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
               bTarget={instantTarget(s)}
               arrows
               chip={<ImpliedChip a={instantEnd(names, p, lane.a)} b={instantEnd(names, s, lane.b)} />}
+              chipEnd={<PinInChip a={lane.a} b={lane.b} />}
             />
           )
         }
