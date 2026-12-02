@@ -272,12 +272,6 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
           <>
           {/* A selected open todo's box is its Done, as on its Todos row; a long-press finds it there. */}
           {selected && openTodo && !moving && <TodoBoxButton todoId={openTodo} name={displayName(inst.label, 'todo')} />}
-          {/* Make it a todo: a faint ☐ while selected; a tap lights it (the chip's own ☐ from then on). */}
-          {selected && !inst.todo && !fixed && !moving && (
-            <button type="button" className="chip__todo-hint" aria-label={TODO_COPY.makeTodo(inst.seriesId ? displayName(inst.label, 'occurrence') : null)}
-              title={TODO_COPY.makeTodo(inst.seriesId ? displayName(inst.label, 'occurrence') : null)}
-              onClick={() => act.makeInstantTodo(inst.id, { name: true })}><TodoBoxIcon aria-hidden /></button>
-          )}
           {unnamed && selected && (
             <button type="button" className="chip__name-hint" aria-label="Name this instant" onClick={() => view.editInstant(inst.id)}>name…</button>
           )}
