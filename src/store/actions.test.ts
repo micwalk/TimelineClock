@@ -702,8 +702,12 @@ describe('move mode', () => {
     const lap1 = entities.createSpan(st, l1, 'Lap 1', { visible: true })
     entities.createSpan(l1, sp, 'Lap 2', { visible: true })
     act.enterSpanMove(lap1)
-    expect(view().moveMode).toMatchObject({ instantId: st, spanId: lap1, riders: { [l1]: 6 * MINUTE, [sp]: 20 * MINUTE } })
+    expect(view().moveMode).toMatchObject({ instantId: st, spanId: lap1, riders: { [st]: 0, [l1]: 6 * MINUTE, [sp]: 20 * MINUTE } })
     act.moveInstantBy(30 * MINUTE)
+    // Typed, the cursor goes there and the move goes on; nothing moves until it lands.
+    expect(view()).toMatchObject({ timeCenter: t + 30 * MINUTE, moveMode: { spanId: lap1 } })
+    expect(instant(st).tsEpochMs).toBe(t)
+    act.confirmMove()
     expect(instant(st).tsEpochMs).toBe(t + 30 * MINUTE)
     expect(instant(l1).tsEpochMs).toBe(t + 36 * MINUTE)
     expect(instant(sp).tsEpochMs).toBe(t + 50 * MINUTE)

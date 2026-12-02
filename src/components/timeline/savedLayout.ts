@@ -402,7 +402,7 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
     // Cheap probe: walk the instants once against the cached visible set, allocating nothing.
     // A zoom step too small to matter (the tail of zoom smoothing) reuses the layout too: chips
     // glide to their spots anyway, so being off by a pixel or two for a frame doesn't show.
-    if (prev && prev.inputs === c && c.moving === null && !c.draggingBell && prev.bells === bellKey && Math.abs(f.pxPerMs / prev.pxPerMs - 1) < ZOOM_REUSE && prev.crossSize === f.crossSize) {
+    if (prev && prev.inputs === c && c.moving === null && !c.riders && !c.draggingBell && prev.bells === bellKey && Math.abs(f.pxPerMs / prev.pxPerMs - 1) < ZOOM_REUSE && prev.crossSize === f.crossSize) {
       let n = 0
       let same = true
       for (const i of c.instants) {
@@ -693,7 +693,7 @@ export function useSavedLayoutSource(laneCount = 0): number {
     selected: s.currentSelectedInstantId,
     secondary: s.secondarySelectedInstantId,
     editing: s.editingInstantId,
-    moving: s.moveMode?.instantId ?? null,
+    moving: s.moveMode && !s.moveMode.spanId ? s.moveMode.instantId : null,
     riders: s.moveMode?.riders,
   })))
   // The selected or focused span's endpoints, so hidden ones show with it.

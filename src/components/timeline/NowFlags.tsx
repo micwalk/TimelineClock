@@ -29,7 +29,7 @@ function FlagReading({ r, carried, a, b }: { r: ResolvedSpan; carried: boolean; 
 
 export function NowFlags({ lanes }: { lanes: BottomLane[] }) {
   const selectedSpanId = useView(s => s.selectedSpanId)
-  const moving = useView(s => s.moveMode?.instantId ?? null)
+  const moving = useView(s => (s.moveMode && !s.moveMode.spanId ? s.moveMode.instantId : null))
   const riders = useView(s => s.moveMode?.riders)
   const selectedInstantId = useView(s => s.currentSelectedInstantId)
   const focusedInstantId = useView(s => (s.viewFocusMode === 'instant' ? s.focusedInstantId : null))

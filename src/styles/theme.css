@@ -42,6 +42,8 @@
   --c-selected: #3b82f6;
   --c-secondary: #a78bfa;
   --c-span: #34d399;
+  /** The focused span and its ends: the span's green, brighter. */
+  --c-span-focused: #86efac;
   /* Span boxes (docs/prd_spans.md): the wash and outline strength (of the lane's accent), the gap
      from the axis, the inset per nesting step, and the gap either side of an end's line where the
      bar and its half star stop. */

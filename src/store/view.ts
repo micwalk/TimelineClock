@@ -14,7 +14,7 @@ export interface MoveMode {
   instantId: string
   /** View center before the move started; restored on cancel. */
   originalCenter: number
-  /** Moving a span: the other instants that ride along, each this far (ms) from `instantId` (domain/spans spanChain). */
+  /** Moving a span: every instant that rides along (its start, at 0, included), each this far (ms) from `instantId` (domain/spans spanChain). */
   riders?: Readonly<Record<string, number>>
   /** Moving a span: which one (focused when the move ends). */
   spanId?: string

@@ -908,7 +908,8 @@ export function enterSpanMove(spanId: string) {
     .map(id => entities.getInstant(id))
     .filter((i): i is InstantRecord => !!i)
   if (chain.some(isFixedTime)) return
-  const riders = Object.fromEntries(chain.filter(i => i.id !== lead.id).map(i => [i.id, i.tsEpochMs - lead.tsEpochMs]))
+  // The start rides like the rest (offset 0): the span is what moves, not its start (its chip shows no instant move tools).
+  const riders = Object.fromEntries(chain.map(i => [i.id, i.tsEpochMs - lead.tsEpochMs]))
   view.setMoveMode({ instantId: lead.id, originalCenter: frame().center, riders, spanId })
   view.setTimeCenter(lead.tsEpochMs)
   view.setFocus('cursor')
@@ -929,6 +930,7 @@ function landMove(mm: MoveMode, ts: number) {
   setInstantTime(mm.instantId, ts)
   touchOccurrence(mm.instantId)
   for (const [id, off] of Object.entries(mm.riders ?? {})) {
+    if (id === mm.instantId) continue
     setInstantTime(id, ts + off)
     touchOccurrence(id)
   }
@@ -960,11 +962,17 @@ export function moveInstantToClock(hours24: number, minutes: number, seconds: nu
   moveInstantTo(atClockTimeOnDay(dayTs, hours24, minutes, seconds))
 }
 
-/** Move mode, typed as an offset from where the instant was (its chip on the move lane). */
+/**
+ * Move mode, typed as an offset from where it was (the move lane's chip, a moving span's clock):
+ * the cursor glides there and the move goes on, so the offset can be typed again or the timeline
+ * dragged; ✓ or Enter lands it. The moving instant's record keeps where it was until then.
+ */
 export function moveInstantBy(offsetMs: number) {
   const mm = v().moveMode
   const inst = mm && entities.getInstant(mm.instantId)
-  if (inst) moveInstantTo(inst.tsEpochMs + offsetMs)
+  if (!inst) return
+  engine.beginTransition()
+  view.setTimeCenter(inst.tsEpochMs + offsetMs)
 }
 
 /** Move mode, typed as an offset from Now. */

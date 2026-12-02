@@ -123,7 +123,9 @@
 .tl-col--label:hover { z-index: calc(var(--z-chips) + 8); }
 .tl-col.is-secondary { --accent: var(--c-secondary); --halo: var(--c-secondary); }
 .tl-col--label.is-secondary { z-index: calc(var(--z-chips) + 4); }
-.tl-col.is-span-end { --accent: var(--c-span); --halo: var(--c-span); }
+/* The focused span's ends (its brighter green), or the selected span's (the selection colour). */
+.tl-col.is-span-end { --accent: var(--c-span-focused); --halo: var(--c-span-focused); }
+.tl-col.is-span-end.is-span-sel { --accent: var(--c-selected); --halo: var(--c-selected); }
 .tl-col--label.is-span-end { z-index: calc(var(--z-chips) + 5); }
 .tl-col.is-selected { --accent: var(--c-selected); --halo: var(--c-selected); }
 .tl-col--label.is-selected { z-index: calc(var(--z-chips) + 6); }
@@ -762,6 +764,8 @@
 .tl-lane--secondary { --accent: var(--c-secondary); }
 .tl-lane--focused { --accent: var(--c-focused); }
 .tl-lane--span { --accent: var(--c-span); }
+/* The focused span keeps the span's green, a brighter shade (its ends' chips match). */
+.tl-lane--span.is-emphasis { --accent: var(--c-span-focused); }
 
 .tl-lane__line {
   position: absolute;
@@ -1463,6 +1467,18 @@
 
 /* An instant's Visibility (its eye): a zoom strip, Auto, Hide everywhere */
 .visibility-menu { width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; }
+/* A span being moved: one backed bar in the cursor colour, "Moving span" then its tools (type how
+   far, confirm, cancel), so it reads apart from the chips and bars it draws over. */
+.span-move-bar {
+  --accent: var(--c-cursor);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  background: var(--box-bg-strong);
+  white-space: nowrap;
+}
 /* A span's eye: Box | Line (pictured, one segmented choice), then Hide span. */
 .span-show-menu { width: max-content; display: flex; flex-direction: column; gap: 8px; }
 .span-look { display: flex; overflow: hidden; border: 1.5px solid color-mix(in srgb, var(--c-span) 55%, transparent); border-radius: 12px; }

@@ -38,7 +38,14 @@ Spans are drawn as boxes (docs/prd_spans.md, phase 1).
   saying how far ("+20m"). Double-tap its chip to type how far to move it.
 - Move a span (the arrows in a selected span's tools): both ends move together, and so does
   everything chained to them through other spans (a stopwatch's laps move as one), so no length
-  changes. Not when the chain holds a sunrise, sunset, clock change or season.
+  changes. Not when the chain holds a sunrise, sunset, clock change or season. While it moves, the
+  span turns the cursor colour and its tools give way to one bar: type how far (the cursor goes
+  there and the move goes on, to adjust or confirm), ✓ and ✗ (Enter and Esc too); its start chip
+  just rides along like the rest.
+- Typing how far to move an instant (double-tap the lane's "+20m") moves the cursor there and
+  keeps moving too; ✓ or Enter lands it.
+- A selected span turns the selection blue, and so do its two ends' chips and lines. A focused
+  span keeps its green, in a brighter shade, its ends too.
 - Moving a todo takes its plan with it.
 - A span's length box (double-tap its length, or its clock tool) opened off the screen's edge in
   vertical; it is nudged back on screen, as the chip's other boxes are.

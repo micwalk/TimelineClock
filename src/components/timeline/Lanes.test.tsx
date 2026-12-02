@@ -181,7 +181,7 @@ describe('a span label whose start is off screen', () => {
 })
 
 describe('moving an instant', () => {
-  it('a lane from where it was to the cursor; a double-tap on its chip types how far, and the move lands there', async () => {
+  it('a lane from where it was to the cursor; a double-tap on its chip types how far, the cursor goes there and ✓ lands it', async () => {
     const { fireEvent } = await import('@testing-library/react')
     const act$ = await import('../../store/actions.ts')
     const now = engine.getFrame().now
@@ -191,8 +191,52 @@ describe('moving an instant', () => {
     render(<BottomLanes lanes={[{ key: 'implied-move', kind: 'moving', selected: inst, a: inst.tsEpochMs, b: 'center', top: 10, index: 0 }]} />)
     fireEvent.doubleClick(screen.getByRole('button', { name: /How far Rice moved/ }))
     expect(screen.getByLabelText(/Offset from where it was/)).toBeInTheDocument()
+    // Typed, the cursor goes there and the move goes on; ✓ lands it.
     act(() => act$.moveInstantBy(20 * MINUTE))
+    expect(useView.getState().timeCenter).toBe(now - 40 * MINUTE)
+    expect(useView.getState().moveMode).not.toBeNull()
+    act(() => act$.confirmMove())
     expect(entities.getInstant(id)?.tsEpochMs).toBe(now - 40 * MINUTE)
     expect(useView.getState().moveMode).toBeNull()
+  })
+})
+
+describe('moving a span', () => {
+  it('its lane is in the cursor colour and its tools give way to the move’s', async () => {
+    const act$ = await import('../../store/actions.ts')
+    const { lane, spanId } = savedLane('Thing')
+    act(() => useView.setState({ selectedSpanId: spanId }))
+    act(() => act$.enterSpanMove(spanId))
+    const { container } = render(<BottomLanes lanes={[{ ...lane, kind: 'saved', box: true } as BottomLane]} />)
+    expect(container.querySelector('.tl-lane--cursor.tl-lane--box')).not.toBeNull()
+    // Its chip says which span; the bar is only the move's tools.
+    expect(screen.getByRole('toolbar', { name: 'Moving span' })).toBeInTheDocument()
+    expect(screen.queryByText('Moving span')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Confirm move' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Rename span' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Move span' })).toBeNull()
+  })
+
+  it('its clock types how far and the move goes on', async () => {
+    const { fireEvent } = await import('@testing-library/react')
+    const act$ = await import('../../store/actions.ts')
+    const { lane, spanId } = savedLane('Thing')
+    act(() => act$.enterSpanMove(spanId))
+    render(<BottomLanes lanes={[{ ...lane, kind: 'saved', box: true } as BottomLane]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Type how far to move it' }))
+    expect(screen.getByLabelText(/Offset from where it was/)).toBeInTheDocument()
+  })
+})
+
+describe('a selected span', () => {
+  it('takes the selection colour; focused, it keeps the span colour', () => {
+    const { lane, spanId } = savedLane('Thing')
+    act(() => useView.setState({ selectedSpanId: spanId }))
+    const { container, rerender } = render(<BottomLanes lanes={[{ ...lane, kind: 'saved', box: true } as BottomLane]} />)
+    expect(container.querySelector('.tl-lane--selected.tl-lane--box')).not.toBeNull()
+    const saved = lane as Extract<BottomLane, { kind: 'saved' }>
+    const focused = { ...saved, box: true, span: { ...saved.span, focused: true } } as BottomLane
+    rerender(<BottomLanes lanes={[focused]} />)
+    expect(container.querySelector('.tl-lane--span.is-emphasis.tl-lane--box')).not.toBeNull()
   })
 })

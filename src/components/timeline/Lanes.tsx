@@ -3,7 +3,7 @@ import { isFixedTime } from '../../domain/dst.ts'
 import { useLayoutEffect, useRef, useState, type ReactNode, type SVGProps } from 'react'
 import { usePopoverDismiss } from '../../hooks/usePopoverDismiss.ts'
 import { useKeepOnScreen } from '../../hooks/useKeepOnScreen.ts'
-import { ArrowsRightLeftIcon, ClockIcon, EyeIcon, EyeSlashIcon, MapPinIcon, PencilIcon, TrashIcon } from '@heroicons/react/20/solid'
+import { ArrowsRightLeftIcon, CheckIcon, ClockIcon, EyeIcon, EyeSlashIcon, MapPinIcon, PencilIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import { PauseIcon, StarIcon as StarSolid, StopIcon } from '@heroicons/react/24/solid'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
@@ -179,6 +179,21 @@ function SavedSpanTools({ spanId, visible, onTypeLength, favoriteOf, look }: {
   )
 }
 
+/**
+ * A span being moved (act.enterSpanMove): the span is what moves, so its own tools give way to the
+ * move's (its chip, in the cursor colour, already says which span): type how far (the move goes
+ * on), confirm, cancel (Enter and Esc too).
+ */
+function MoveSpanTools({ onType }: { onType: () => void }) {
+  return (
+    <div className="span-move-bar glow-box" role="toolbar" aria-label={SPAN_NAMES.moving}>
+      <IconButton icon={ClockIcon} label="Type how far to move it" color="var(--c-cursor)" bare onClick={onType} />
+      <IconButton icon={CheckIcon} label="Confirm move" color="var(--c-ok)" bare onClick={act.confirmMove} />
+      <IconButton icon={XMarkIcon} label="Cancel move" color="var(--c-danger)" bare onClick={act.cancelMove} />
+    </div>
+  )
+}
+
 function SavedSpanChip({ r, a, b, editing, short, onLengthDoubleClick, beforeLength, carried }: {
   r: ResolvedSpan
   a: TimeRef
@@ -343,6 +358,10 @@ function SavedSpanLane({ r, laneKey, top, index, variant, controls, emphasis, li
   const editing = useView(s => s.editingSpanId === r.span.id)
   const isSelected = useView(s => s.selectedSpanId === r.span.id)
   const focused = useView(s => s.viewFocusMode === 'span' && s.focusedSpanId === r.span.id)
+  // Being moved (its tools' arrows): drawn in the cursor colour, its chip and the move's tools always showing.
+  const moving = useView(s => s.moveMode?.spanId === r.span.id)
+  const [typingMove, setTypingMove] = useState(false)
+  if (typingMove && !moving) setTypingMove(false)
   // A span between two instants can have its length typed (its end moves): a tool, or a double-tap on the length once focused.
   const [typingLength, setTypingLength] = useState(false)
   // Not when its end is a sunrise, sunset or clock change (they never move).
@@ -369,13 +388,23 @@ function SavedSpanLane({ r, laneKey, top, index, variant, controls, emphasis, li
       onCancel={() => setTypingLength(false)}
     />
   ) : undefined
+  const moveEntry = typingMove ? (
+    <TimeEntry
+      title={`Move ${spanHeader(r) ?? 'span'} by`}
+      className="popover--chip"
+      offset={{ initialMs: engine.getFrame().center - r.start.tsEpochMs, from: 'where it was', onSubmit: ms => { setTypingMove(false); act.moveInstantBy(ms) } }}
+      onCancel={() => setTypingMove(false)}
+    />
+  ) : undefined
+  const withControls = controls || moving
   return (
     <SpanLane
       top={top}
       index={index}
-      variant={variant}
-      emphasis={emphasis}
-      selected={isSelected || !!emphasis}
+      // Selected (not focused): the selection colour, as its ends' chips; focused keeps the span's green, a brighter shade (CSS).
+      variant={moving ? 'cursor' : isSelected && !emphasis && !live ? 'selected' : variant}
+      emphasis={emphasis || moving}
+      selected={isSelected || !!emphasis || moving}
       layoutKey={laneKey}
       live={live}
       toolsOpen={toolsOpen}
@@ -384,8 +413,8 @@ function SavedSpanLane({ r, laneKey, top, index, variant, controls, emphasis, li
       b={b}
       aTarget={instantTarget(r.start)}
       bTarget={r.end ? instantTarget(r.end) : { kind: 'now' }}
-      arrows={controls}
-      barOnly={!controls}
+      arrows={controls && !moving}
+      barOnly={!withControls}
       box={box}
       chip={<SavedSpanChip r={r} a={a} b={b} editing={editing} short={live} carried={carried} onLengthDoubleClick={focused ? typeLength : undefined}
         beforeLength={stoppable ? (todoName !== null ? <PauseButton instant={r.start} name={todoName} /> : <LapButton instant={r.start} />) : undefined} />}
@@ -395,9 +424,10 @@ function SavedSpanLane({ r, laneKey, top, index, variant, controls, emphasis, li
       onBarClick={live ? undefined : () => act.selectSpan(r.span.id)}
       onBarDoubleClick={live ? undefined : () => act.activateSpan(r.span.id)}
       barLabel={live ? undefined : `${spanHeader(r) ?? `${endpointName(r.start)} → ${r.end ? endpointName(r.end) : 'Now'}`}: tap to select`}
-      tools={controls ? () => ({ right: <SavedSpanTools spanId={r.span.id} visible={r.span.visible !== false} onTypeLength={typeLength}
+      tools={moving ? () => ({ right: <MoveSpanTools onType={() => setTypingMove(true)} /> })
+        : controls ? () => ({ right: <SavedSpanTools spanId={r.span.id} visible={r.span.visible !== false} onTypeLength={typeLength}
         favoriteOf={isFavoriteNowSpan(r) ? r.start : undefined} look={r.end && !live ? spanLook(r.span) : undefined} /> }) : undefined}
-      below={lengthEntry}
+      below={moveEntry ?? lengthEntry}
     />
   )
 }

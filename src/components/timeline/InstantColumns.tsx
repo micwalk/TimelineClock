@@ -69,11 +69,15 @@ const bellColor = 'var(--c-alarm)'
 // ---------------------------------------------------------------------------
 // Saved instants: a line plus one compact chip ("Take Meds 6:00p · 20m ago").
 
+type SpanEndState = 'focused' | 'selected' | null
+const spanEndClass = (e: SpanEndState) => (e === 'selected' ? 'is-span-end is-span-sel' : 'is-span-end')
+
 interface SavedFlags {
   selected: boolean
   focused: boolean
   secondary: boolean
-  spanEnd: boolean
+  /** An end of the focused span, or of the selected one (its chip and line take the span's colour). */
+  spanEnd: SpanEndState
   editing: boolean
   moving: boolean
   /** Zoomed in far enough that every chip shows seconds. */
@@ -684,7 +688,7 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
   const dropped = useUi(s => s.droppedId === inst.id)
   // The Cursor tag's ＋ is still growing into this chip: the chip shows once it arrives.
   const morphTarget = useUi(s => s.plusMorph?.id === inst.id && s.plusMorph.phase === 'in')
-  const stateClass = `${moving ? 'is-moving' : focused ? 'is-focused' : captured ? 'is-capture' : selected ? 'is-selected' : spanEnd ? 'is-span-end' : secondary ? 'is-secondary' : ''}${dropped ? ' is-dropped' : ''}${morphTarget ? ' is-morph-target' : ''}`
+  const stateClass = `${moving ? 'is-moving' : focused ? 'is-focused' : captured ? 'is-capture' : selected ? 'is-selected' : spanEnd ? spanEndClass(spanEnd) : secondary ? 'is-secondary' : ''}${dropped ? ' is-dropped' : ''}${morphTarget ? ' is-morph-target' : ''}`
   const ref = useRef<HTMLDivElement>(null)
   const belowRef = useRef<HTMLDivElement>(null)
   // Vertical: a chip wider than the room runs off the right edge; pull its tools row back on screen.
@@ -761,25 +765,36 @@ export function SavedInstantColumns({ lineEnds }: { lineEnds?: Readonly<Record<s
     mode: s.viewFocusMode,
     focusedInstantId: s.focusedInstantId,
     focusedSpanId: s.focusedSpanId,
+    selectedSpanId: s.selectedSpanId,
     selected: s.currentSelectedInstantId,
     secondary: s.secondarySelectedInstantId,
     editing: s.editingInstantId,
-    moving: s.moveMode?.instantId ?? null,
+    // Moving a span, its start rides along like the rest: no instant is "moving" (no badge or move tools).
+    moving: s.moveMode && !s.moveMode.spanId ? s.moveMode.instantId : null,
+    movedFrom: s.moveMode?.instantId ?? null,
     riders: s.moveMode?.riders,
   })))
 
   const fineSeconds = useFrameValue(f => showsSeconds(pickTickTiers(f.pxPerMs, labelSpacingPx(f.orientation))[0].ms, getTunables().secondsBelowTickMs))
 
+  // The selected span's ends, then the focused span's (focus wins where they share one).
   const spanEnds = useMemo(() => {
-    if (v.mode !== 'span' || !v.focusedSpanId) return new Set<string>()
-    const sp = spans.find(s => s.id === v.focusedSpanId)
-    return new Set(sp ? [sp.startInstantId, sp.endInstantId] : [])
-  }, [spans, v.mode, v.focusedSpanId])
+    const out = new Map<string, Exclude<SpanEndState, null>>()
+    const mark = (id: string | null, state: Exclude<SpanEndState, null>) => {
+      const sp = id ? spans.find(s => s.id === id) : undefined
+      if (!sp) return
+      out.set(sp.startInstantId, state)
+      if (!sp.endIsNow) out.set(sp.endInstantId, state)
+    }
+    mark(v.selectedSpanId, 'selected')
+    if (v.mode === 'span') mark(v.focusedSpanId, 'focused')
+    return out
+  }, [spans, v.mode, v.focusedSpanId, v.selectedSpanId])
 
   const byId = useMemo(() => new Map(instants.map(i => [i.id, i])), [instants])
   // Borrowed names (an unnamed start says its span's name) and box ends (their chips take its colour).
   const names = useSpanNames()
-  const moving = v.moving ? byId.get(v.moving) : undefined
+  const moving = v.movedFrom ? byId.get(v.movedFrom) : undefined
   const focusedId = v.mode === 'instant' ? v.focusedInstantId : null
   // The instant a held drag is about to land on (it lights up like a focused one).
   const capturedId = useFrameValue(f => { const c = captureAt(f); return c?.preview ? c.id : null })
@@ -787,7 +802,7 @@ export function SavedInstantColumns({ lineEnds }: { lineEnds?: Readonly<Record<s
   // Line colours, by state (the same order of precedence as the chips).
   const lineClass = useMemo(() => {
     const out: Record<string, string> = {}
-    for (const id of spanEnds) out[id] = 'is-span-end'
+    for (const [id, state] of spanEnds) out[id] = spanEndClass(state)
     if (v.secondary) out[v.secondary] = 'is-secondary'
     // Riding along with a moved span: in the moving colour.
     for (const id of Object.keys(v.riders ?? {})) out[id] = 'is-moving'
@@ -853,7 +868,7 @@ export function SavedInstantColumns({ lineEnds }: { lineEnds?: Readonly<Record<s
             selected={v.selected === id}
             focused={focusedId === id}
             secondary={v.secondary === id}
-            spanEnd={spanEnds.has(id)}
+            spanEnd={spanEnds.get(id) ?? null}
             editing={v.editing === id}
             moving={v.moving === id}
             fineSeconds={fineSeconds}
