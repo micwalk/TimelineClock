@@ -66,6 +66,7 @@ const instantEnd = (names: SpanNames, i: InstantRecord, ref: TimeRef): Endpoint 
 function ImpliedChip({ a, b }: { a: Endpoint; b: Endpoint }) {
   return (
     <span className="span-chip__text">
+      <PinInChip a={a.ref} b={b.ref} />
       <LiveText
         className="span-chip__name"
         compute={f => {
@@ -83,14 +84,26 @@ function ImpliedChip({ a, b }: { a: Endpoint; b: Endpoint }) {
 function LiveImpliedChip({ from, to, a, b }: { from: string; to: string; a: TimeRef; b: TimeRef }) {
   return (
     <span className="span-chip__text">
+      <PinInChip a={a} b={b} />
       <span className="sr-only">{`${from} to ${to} `}</span>
       <Duration a={a} b={b} />
     </span>
   )
 }
 
-function PinButton({ a, b }: { a: TimeRef; b: TimeRef }) {
-  return <IconButton icon={MapPinIcon} label="Save this span" className="glow-box" onClick={() => act.saveSpanRefs(a, b)} />
+/**
+ * An implied lane's pin (save it as a span): always on its chip, leading, ringed like a live
+ * chip's ■ stop and lap (owner 2026-12-01), the same on every implied lane.
+ */
+function PinInChip({ a, b }: { a: TimeRef; b: TimeRef }) {
+  const label = 'Save this span'
+  return (
+    <button type="button" className="span-chip__end-btn" aria-label={label} title={label}
+      onClick={e => { e.stopPropagation(); act.saveSpanRefs(a, b) }}
+      onDoubleClick={e => e.stopPropagation()}>
+      <MapPinIcon className="span-chip__stop" aria-hidden />
+    </button>
+  )
 }
 
 /** A box (a wash with its bar along one side): the draw style toggle's picture. */
@@ -485,7 +498,6 @@ function MoveLane({ lane, toolsOpen }: { lane: Extract<BottomLane, { kind: 'movi
 function CursorLane({ lane, toolsOpen, from }: { lane: Extract<BottomLane, { kind: 'selected-cursor' }>; toolsOpen: boolean; from: string }) {
   const [typing, setTyping] = useState(false)
   const s = lane.selected
-  const pinLabel = 'Save this span'
   return (
     <SpanLane
       top={lane.top}
@@ -502,11 +514,7 @@ function CursorLane({ lane, toolsOpen, from }: { lane: Extract<BottomLane, { kin
       arrows
       chip={
         <span className="span-chip__text">
-          <button type="button" className="span-chip__end-btn" aria-label={pinLabel} title={pinLabel}
-            onClick={e => { e.stopPropagation(); act.saveSpanRefs(lane.a, lane.b) }}
-            onDoubleClick={e => e.stopPropagation()}>
-            <MapPinIcon className="span-chip__stop" aria-hidden />
-          </button>
+          <PinInChip a={lane.a} b={lane.b} />
           <span className="sr-only">{`${from} to Cursor `}</span>
           <Duration a={lane.a} b={lane.b} />
         </span>
@@ -587,7 +595,7 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
         if (lane.kind === 'moving') return <MoveLane key={lane.key} lane={lane} toolsOpen={toolsOpen} />
         if (lane.kind === 'selected-cursor') return <CursorLane key={lane.key} lane={lane} toolsOpen={toolsOpen} from={referenceName(names, lane.selected)} />
         if (lane.kind === 'selected-now') {
-          // Live: a thin lane on the live side with a short chip in red; the pin shows after a tap.
+          // Live: a thin lane on the live side with a short chip in red, its pin on the chip.
           const s = lane.selected
           const to = 'Now'
           return (
@@ -607,7 +615,6 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
               arrows
               chip={<LiveImpliedChip from={referenceName(names, s)} to={to} a={lane.a} b={lane.b} />}
               onChipClick={() => ui.toggleLaneTools(lane.key)}
-              tools={() => ({ left: <PinButton a={lane.a} b={lane.b} /> })}
             />
           )
         }
@@ -627,7 +634,6 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
               bTarget={instantTarget(s)}
               arrows
               chip={<ImpliedChip a={instantEnd(names, p, lane.a)} b={instantEnd(names, s, lane.b)} />}
-              tools={() => ({ left: <PinButton a={lane.a} b={lane.b} /> })}
             />
           )
         }
