@@ -735,6 +735,22 @@ describe('move mode', () => {
     expect([instant(st).tsEpochMs, instant(l1).tsEpochMs, instant(sp).tsEpochMs]).toEqual([t + 30 * MINUTE, t + 40 * MINUTE, t + 50 * MINUTE])
   })
 
+  it('typing when a moving span starts moves it there; when it ends sets its length', () => {
+    const t = new Date(2026, 5, 10, 9, 0).getTime()
+    const a = entities.createInstant(t, 'Meeting')
+    const b = entities.createInstant(t + HOUR, '')
+    const sp = entities.createSpan(a, b, 'Meeting', { visible: true })
+    act.enterSpanMove(sp)
+    engine.cancelTransition()
+    act.setMovingSpanEnd('start', 14, 0, 0, t)
+    engine.cancelTransition()
+    expect(view().timeCenter).toBe(new Date(2026, 5, 10, 14, 0).getTime())
+    act.setMovingSpanEnd('end', 14, 45, 0, t)
+    expect(view().moveMode?.riders?.[b]).toBe(45 * MINUTE)
+    act.confirmMove()
+    expect([instant(a).tsEpochMs, instant(b).tsEpochMs]).toEqual([new Date(2026, 5, 10, 14, 0).getTime(), new Date(2026, 5, 10, 14, 45).getTime()])
+  })
+
   it('a span chained to a fixed time (a sunset) can’t be moved', () => {
     const sunset = nextSunEvent(Date.now(), { lat: 37.77, lon: -122.42 }, 'sunset')!
     const a = entities.createInstant(sunset - 20 * MINUTE, 'Walk')

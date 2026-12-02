@@ -22,7 +22,7 @@ export interface TimeBlock {
 
 /**
  * A plan close to its start folds its length into its instant's chip (a todo's `at`: "☐ Laundry
- * 4:00p · ⏱ 20m"), as a ✓ or a bell folds into its chip; its bar then draws alone. Instant id →
+ * 4:00p · ⌛ 20m"), as a ✓ or a bell folds into its chip; its bar then draws alone. Instant id →
  * the plan's length, ms. `always` (vertical: the plan's chip would sit at the screen's edge,
  * right where its instant's chip runs): every plan; else those shorter on screen than `maxPx`.
  */

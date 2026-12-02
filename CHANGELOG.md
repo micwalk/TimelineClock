@@ -42,7 +42,11 @@ Spans are drawn as boxes (docs/prd_spans.md, phase 1).
   span turns the cursor colour and its tools give way to one bar: its clock types the span's
   length (the move goes on, its end at the new distance), ✓ and ✗ (Enter and Esc too); how far it
   has moved is typed on the move lane's chip ("+20m"). Its start chip just rides along like the
-  rest.
+  rest; a clock right of its start's and end's chips types when it starts (the span goes there)
+  or ends (its length).
+- Lengths have an hourglass icon everywhere (a span's or todo's length, how long before a bell
+  rings, how far a move goes, "⌛ 15m" on a todo); the clock is for a time of day, and the
+  Stopwatch button now shows a stopwatch.
 - Typing how far to move an instant (double-tap the lane's "+20m") moves the cursor there and
   keeps moving too; ✓ or Enter lands it.
 - A selected span turns the selection blue, and so do its two ends' chips and lines. A focused

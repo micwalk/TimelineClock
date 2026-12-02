@@ -222,6 +222,8 @@
 .chip__rel { font: 600 12px/1 var(--font-ui); color: var(--ink-dim); }
 /* A todo's plan folded into its chip (savedLayout planFolded): "⏱ 15m" after its time, in the plan's colour. */
 .chip__plan { display: inline-flex; align-items: center; gap: 2px; font: 600 12px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--c-planned); white-space: nowrap; }
+/* Moving a span: the clock right of its start's and end's chips (type that end's time); backed, so pulled over a chip's end it still reads. */
+.chip__move-time { position: relative; z-index: 1; display: grid; border-radius: 50%; background: var(--box-bg-strong); }
 .chip__plan-icon { width: 13px; height: 13px; flex: none; filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-planned)); }
 /* A focused chip: its time, and under it how far it is from Now. */
 .chip__when { display: inline-grid; justify-items: start; gap: 3px; }

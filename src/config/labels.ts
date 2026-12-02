@@ -18,6 +18,8 @@ export const MARKS = {
   todoStart: '▶',
   /** Where a todo was paused (its ⏸ instant: "⏸ Laundry"). */
   todoPause: '⏸',
+  /** A length in text (an import preview's "⌛ 20m"); drawn as HourglassIcon elsewhere. */
+  length: '⌛',
 } as const
 
 /**
@@ -96,7 +98,7 @@ export const TODO_UI = {
   whenGoLabel: (verb: string, at: string) => `${verb}: ${at}`,
   /** The panel's length box: "Takes [25m]". */
   takes: 'Takes',
-  /** A selected todo chip's ⏱ tool, and a double-tap on its plan's length: type how long it takes (0 clears it). */
+  /** A selected todo chip's ⌛ tool, and a double-tap on its plan's length: type how long it takes (0 clears it). */
   lengthTool: 'How long it takes',
   lengthTitle: (name: string) => `How long ${name} takes`,
   lengthPlaceholder: '25m, 1h15',
@@ -110,7 +112,7 @@ export const TODO_UI = {
   workedGoLabel: (len: string) => `Add ${len} worked`,
   workedAdd: (len: string) => `+${len}`,
   workedAddTitle: (len: string) => `Add ${len} worked, not on the timeline`,
-  /** Its extra time, after its length: "⏱ 25m not on the timeline". */
+  /** Its extra time, after its length: "⌛ 25m not on the timeline". */
   extra: 'not on the timeline',
   extraClear: 'Clear the time not on the timeline',
   /** Putting it on the timeline: ending at the cursor, or from a typed time. */
@@ -198,6 +200,9 @@ export const SPAN_NAMES = {
   from: (start: string) => `from ${start}`,
   /** A span being moved: the move bar's name (for screen readers; the span's chip says which). */
   moving: 'Moving span',
+  /** Moving a span, the clocks right of its start's and end's chips: type when it starts (the span goes there) or ends (its length). */
+  typeStart: 'Type when it starts',
+  typeEnd: 'Type when it ends',
   /** The span's eye: how it is drawn (SpanShowTool). */
   drawAs: 'Draw as',
   box: 'Box',

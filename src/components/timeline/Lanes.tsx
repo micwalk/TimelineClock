@@ -3,7 +3,7 @@ import { isFixedTime } from '../../domain/dst.ts'
 import { useLayoutEffect, useRef, useState, type ReactNode, type SVGProps } from 'react'
 import { usePopoverDismiss } from '../../hooks/usePopoverDismiss.ts'
 import { useKeepOnScreen } from '../../hooks/useKeepOnScreen.ts'
-import { ArrowsRightLeftIcon, CheckIcon, ClockIcon, EyeIcon, EyeSlashIcon, MapPinIcon, PencilIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
+import { ArrowsRightLeftIcon, CheckIcon, EyeIcon, EyeSlashIcon, MapPinIcon, PencilIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import { PauseIcon, StarIcon as StarSolid, StopIcon } from '@heroicons/react/24/solid'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
@@ -21,6 +21,7 @@ import { useView, view } from '../../store/view.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
 import { IconButton } from '../common/IconButton.tsx'
+import { HourglassIcon } from '../common/HourglassIcon.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
 import { doneOrigin } from '../common/doneOrigin.ts'
 import type { EndTarget, LaneVariant } from './SpanLane.tsx'
@@ -178,7 +179,7 @@ function SavedSpanTools({ spanId, visible, onTypeLength, favoriteOf, look }: {
   return (
     <>
       <IconButton icon={PencilIcon} label="Rename span" color="#a3e635" bare onClick={() => view.editSpan(spanId)} />
-      {onTypeLength && <IconButton icon={ClockIcon} label="Type the length" color="var(--c-cursor)" bare onClick={onTypeLength} />}
+      {onTypeLength && <IconButton icon={HourglassIcon} label="Type the length" color="var(--c-cursor)" bare onClick={onTypeLength} />}
       {/* Both ends move together, and whatever is chained to them (act.enterSpanMove). */}
       {look && act.canMoveSpan(spanId) && <IconButton icon={ArrowsRightLeftIcon} label="Move span" color="var(--c-cursor)" bare onClick={() => act.enterSpanMove(spanId)} />}
       {favoriteOf
@@ -202,7 +203,7 @@ function SavedSpanTools({ spanId, visible, onTypeLength, favoriteOf, look }: {
 function MoveSpanTools({ onType }: { onType?: () => void }) {
   return (
     <div className="span-move-bar glow-box" role="toolbar" aria-label={SPAN_NAMES.moving}>
-      {onType && <IconButton icon={ClockIcon} label="Type the length" color="var(--c-cursor)" bare onClick={onType} />}
+      {onType && <IconButton icon={HourglassIcon} label="Type the length" color="var(--c-cursor)" bare onClick={onType} />}
       <IconButton icon={CheckIcon} label="Confirm move" color="var(--c-ok)" bare onClick={act.confirmMove} />
       <IconButton icon={XMarkIcon} label="Cancel move" color="var(--c-danger)" bare onClick={act.cancelMove} />
     </div>
@@ -485,7 +486,7 @@ function MoveLane({ lane, toolsOpen }: { lane: Extract<BottomLane, { kind: 'movi
       chipLabel={`How far ${name} moved: double-tap to type it`}
       onChipClick={() => ui.toggleLaneTools(lane.key)}
       onChipDoubleClick={() => setTyping(true)}
-      tools={() => ({ left: <IconButton icon={ClockIcon} label="Type how far to move it" color="var(--c-cursor)" bare onClick={() => setTyping(true)} /> })}
+      tools={() => ({ left: <IconButton icon={HourglassIcon} label="Type how far to move it" color="var(--c-cursor)" bare onClick={() => setTyping(true)} /> })}
       below={typing ? (
         <TimeEntry
           title={`Move ${name} by`}

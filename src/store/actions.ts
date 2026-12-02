@@ -1094,6 +1094,23 @@ export function setMovingSpanLength(ms: number) {
   view.setMoveMode({ ...mm, riders: { ...mm.riders, [end.id]: end.tsEpochMs - lead.tsEpochMs } })
 }
 
+/**
+ * Moving a span, typed as a clock time (the clocks right of its start's and end's chips): its
+ * start there (the whole move goes there, every length kept), or its end there (its length, from
+ * where its start now is). The move goes on either way.
+ */
+export function setMovingSpanEnd(which: 'start' | 'end', hours24: number, minutes: number, seconds: number, dayTs: number) {
+  const mm = v().moveMode
+  if (!mm?.spanId) return
+  const ts = atClockTimeOnDay(dayTs, hours24, minutes, seconds)
+  if (which === 'start') {
+    engine.beginTransition()
+    view.setTimeCenter(ts)
+    return
+  }
+  setMovingSpanLength(Math.max(0, ts - v().timeCenter))
+}
+
 export function activateSpan(id: string) {
   const s = v()
   if (s.viewFocusMode === 'span' && s.focusedSpanId === id) view.editSpan(id)
