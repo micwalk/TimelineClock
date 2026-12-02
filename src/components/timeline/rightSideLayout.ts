@@ -119,6 +119,8 @@ export interface RightSideInputs {
   /** Chips taller than CHIP_HEIGHT (a focused chip's wrapped name). Absent = none. */
   heights?: Readonly<Record<string, number>>
   moving: string | null
+  /** Moving a span: instants riding along, each this far (ms) from the cursor. */
+  riders?: Readonly<Record<string, number>>
   /** The selected and focused instants: their chips (and tools) draw over the lanes, so lane chips keep clear of them. */
   selectedInstantId?: string | null
   focusedInstantId?: string | null
@@ -169,7 +171,8 @@ export function rightSideLayout(f: Frame): RightSidePlacement {
   const byId = new Map(c.instants.map(i => [i.id, i]))
   const posOf = (id: string) => {
     const i = byId.get(id)
-    return !i ? null : id === c.moving ? f.mainSize / 2 : f.pos(i.tsEpochMs)
+    const ride = c.riders?.[id]
+    return !i ? null : id === c.moving ? f.mainSize / 2 : ride !== undefined ? f.pos(f.center + ride) : f.pos(i.tsEpochMs)
   }
   for (const id of saved.visibleIds) {
     if (saved.rows[id] === undefined) continue

@@ -3,11 +3,35 @@ import type { InstantRecord, SpanRecord } from './entities.ts'
 import { chipName, durationStep, formatClockCompact, formatDuration } from './format.ts'
 import { SECOND } from './time.ts'
 
-/** A time that may be fixed or follow the live clock / the view center (cursor). */
-export type TimeRef = number | 'now' | 'center'
+/**
+ * A time that may be fixed or follow the live clock / the view center (cursor). `{ center }`: that
+ * far from the cursor (an instant riding along with one being moved: MoveMode riders).
+ */
+export type TimeRef = number | 'now' | 'center' | { center: number }
 
 export function resolveTimeRef(ref: TimeRef, now: number, center: number): number {
-  return ref === 'now' ? now : ref === 'center' ? center : ref
+  return ref === 'now' ? now : ref === 'center' ? center : typeof ref === 'object' ? center + ref.center : ref
+}
+
+/**
+ * Moving a span keeps every length (owner 2026-12-01, option 2): everything chained to its ends
+ * through saved spans moves with it (a stopwatch's laps move as one). Spans to Now don't chain.
+ * The instant ids reached from `from`, `from` included.
+ */
+export function spanChain(spans: readonly SpanRecord[], from: readonly string[]): Set<string> {
+  const next = new Map<string, string[]>()
+  const link = (a: string, b: string) => next.set(a, [...(next.get(a) ?? []), b])
+  for (const sp of spans) {
+    if (sp.endIsNow) continue
+    link(sp.startInstantId, sp.endInstantId)
+    link(sp.endInstantId, sp.startInstantId)
+  }
+  const seen = new Set<string>(from)
+  const queue = [...from]
+  while (queue.length > 0) {
+    for (const n of next.get(queue.pop()!) ?? []) if (!seen.has(n)) { seen.add(n); queue.push(n) }
+  }
+  return seen
 }
 
 export interface SpanGeometry {

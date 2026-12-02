@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { packSlots, stableSlots } from './laneSlots.ts'
+import { boxDepths, packSlots, stableSlots } from './laneSlots.ts'
 
 describe('stableSlots', () => {
   it('numbers new lanes in order', () => {
@@ -76,5 +76,34 @@ describe('packSlots nesting', () => {
       if (out[a] === out[b]) expect(ra.lo < rb.hi && rb.lo < ra.hi).toBe(false)
       if (ra.lo <= rb.lo && ra.hi >= rb.hi && ra.hi - ra.lo > rb.hi - rb.lo) expect(out[a]).toBeLessThan(out[b])
     }
+  })
+})
+
+describe('packSlots with the outer span high (horizontal)', () => {
+  it('puts the whole run beyond its laps, which share the track nearest the axis', () => {
+    const ranges = { l1: { lo: 0, hi: 10 }, l2: { lo: 10, hi: 20 }, l3: { lo: 20, hi: 25 }, run: { lo: 0, hi: 25 } }
+    expect(packSlots({}, ['run', 'l1', 'l2', 'l3'], ranges, 'high')).toEqual({ l1: 0, l2: 0, l3: 0, run: 1 })
+  })
+
+  it('keeps every container beyond what it contains', () => {
+    const keys = Array.from({ length: 120 }, (_, k) => `s${k}`)
+    const ranges = Object.fromEntries(keys.map((k, i) => [k, { lo: (i * 37) % 300, hi: ((i * 37) % 300) + 10 + (i % 70) }]))
+    const out = packSlots({}, keys, ranges, 'high')
+    for (const a of keys) for (const b of keys) {
+      if (a === b) continue
+      const ra = ranges[a], rb = ranges[b]
+      if (out[a] === out[b]) expect(ra.lo < rb.hi && rb.lo < ra.hi).toBe(false)
+      if (ra.lo <= rb.lo && ra.hi >= rb.hi && ra.hi - ra.lo > rb.hi - rb.lo) expect(out[a]).toBeGreaterThan(out[b])
+    }
+  })
+})
+
+describe('boxDepths', () => {
+  const ranges = { run: { lo: 0, hi: 120 }, l1: { lo: 0, hi: 26 }, l2: { lo: 26, hi: 61 }, other: { lo: 200, hi: 300 } }
+  it('insets the laps inside the run, and touching laps alike (vertical: slot 0 is outermost)', () => {
+    expect(boxDepths({ run: 0, l1: 1, l2: 1, other: 0 }, ranges, ['run', 'l1', 'l2', 'other'])).toEqual({ run: 0, l1: 1, l2: 1, other: 0 })
+  })
+  it('counts the other way when the outer span is high (horizontal)', () => {
+    expect(boxDepths({ run: 1, l1: 0, l2: 0, other: 0 }, ranges, ['run', 'l1', 'l2', 'other'], 'high')).toEqual({ run: 0, l1: 1, l2: 1, other: 0 })
   })
 })

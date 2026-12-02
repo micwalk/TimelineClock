@@ -17,7 +17,8 @@ import { hasArmedAlarm, openAlarms, ringKey, ringTime } from '../../domain/alarm
 import { bellItemId, isLiveAlarm } from '../../domain/bells.ts'
 import { displayName } from '../../domain/entities.ts'
 import { endpointName } from '../../domain/spans.ts'
-import { entities, useEntities } from '../../store/entities.ts'
+import { entities, useEntities, useSpanNames } from '../../store/entities.ts'
+import { referenceName } from '../../domain/spanNames.ts'
 import { useView, view } from '../../store/view.ts'
 import { useAlarms } from '../../store/alarms.ts'
 import { useLayout } from '../../store/layout.ts'
@@ -82,6 +83,10 @@ interface SavedFlags {
 }
 
 interface ChipProps {
+  /** An unnamed start's name borrowed from the span(s) it starts (domain/spanNames), or ''. */
+  borrowed?: string
+  /** Riding along with a moved span: this far (ms) from the cursor; its time reads where it is going. */
+  ride?: number
   inst: InstantRecord
   /** Snoozes folded into this chip, and their ids (comma-joined to keep props primitive). */
   foldCount: number
@@ -101,7 +106,7 @@ interface ChipProps {
   leaving?: boolean
 }
 
-function SavedChip({ inst, foldCount, foldedIds, bellFolded, doneFolded, planFolded, selected, focused, editing, moving, fineSeconds, leaving, belowRef }: ChipProps & { belowRef: React.RefObject<HTMLDivElement | null> }) {
+function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded, doneFolded, planFolded, selected, focused, editing, moving, fineSeconds, leaving, belowRef }: ChipProps & { belowRef: React.RefObject<HTMLDivElement | null> }) {
   const ts = inst.tsEpochMs
   // A todo's `at` leads with its state (☐ open, ✓ done, ↷ passed, – won't do: config/labels).
   const todoStatus = useEntities(s => (inst.todo?.role === 'at' ? s.todos?.find(t => t.id === inst.todo!.id)?.status : undefined))
@@ -246,7 +251,7 @@ function SavedChip({ inst, foldCount, foldedIds, bellFolded, doneFolded, planFol
           <AlarmBellIcon alarms={atInstant} />
         </button>
       )}
-      <div ref={chipRef} className={`chip chip--saved${editing ? ' chip--editing' : ' glow-box glow-text'}${focused && !editing ? ' chip--full' : ''}${inst.label ? '' : ' chip--empty'}${armed || ringingIds.length > 0 ? ' has-alarm' : ''}${todoStatus ? ` is-todo is-todo-${todoStatus}` : ''}${celebrating ? ' is-celebrating' : ''}${popping ? ' is-done-popping' : ''}`}>
+      <div ref={chipRef} className={`chip chip--saved${editing ? ' chip--editing' : ' glow-box glow-text'}${focused && !editing ? ' chip--full' : ''}${inst.label || borrowed ? '' : ' chip--empty'}${armed || ringingIds.length > 0 ? ' has-alarm' : ''}${todoStatus ? ` is-todo is-todo-${todoStatus}` : ''}${celebrating ? ' is-celebrating' : ''}${popping ? ' is-done-popping' : ''}`}>
         {inst.favorite && (
           <IconButton icon={StarSolid} label="Unfavorite" color={starColor} bare pressed onClick={() => act.toggleFavorite(inst.id)} />
         )}
@@ -281,7 +286,8 @@ function SavedChip({ inst, foldCount, foldedIds, bellFolded, doneFolded, planFol
           >
             {atSun && <SunIcon className="chip__sun" aria-label={`at ${sunEventName(inst.sun!.event).toLowerCase()}`} />}
             {todoStatus && !(selected && openTodo && !moving) && <TodoBoxIcon className="chip__todo" state={doneFolded && todoStatus === 'done' ? 'done' : todoStatus} role="img" aria-label={TODO_STATUS_TEXT[todoStatus]} />}
-            {!unnamed && <span className="chip__name">{name}</span>}
+            {!unnamed ? <span className="chip__name">{name}</span>
+              : borrowed && <span className="chip__name chip__name--borrowed" title={`${borrowed}: its span's name. Tap name… to name this instant`}>{borrowed}</span>}
             {inst.seriesId && <span className="chip__repeat" aria-label="repeats">{REPEAT_MARK}</span>}
             {focused && !moving ? (
               // Focused: how far it is from Now under its time ("20m ago", "in 1h 5m").
@@ -291,7 +297,9 @@ function SavedChip({ inst, foldCount, foldedIds, bellFolded, doneFolded, planFol
               </span>
             ) : (
               <span className="chip__time">
-                {moving ? <LiveText compute={f => formatChipTime(f.center, f.now, f.end - f.start, true)} /> : <LiveText watch={chipZoom} compute={f => formatChipTime(ts, f.now, f.end - f.start, withSeconds)} />}
+                {moving ? <LiveText compute={f => formatChipTime(f.center, f.now, f.end - f.start, true)} />
+                  : ride !== undefined ? <LiveText compute={f => formatChipTime(f.center + ride, f.now, f.end - f.start, true)} />
+                  : <LiveText watch={chipZoom} compute={f => formatChipTime(ts, f.now, f.end - f.start, withSeconds)} />}
               </span>
             )}
             {/* Its plan, folded in: how long it takes, right after when ("8:45p ⏱ 15m"); its bar draws alone. */}
@@ -615,7 +623,9 @@ const BellMarker = memo(function BellMarker({ inst, alarm, siblings, past, selec
       if (link.style[prop] !== size) { link.style.width = ''; link.style.height = ''; link.style[prop] = size }
     }
   })
-  const name = endpointName(inst)
+  // "15m before end of Drive to airport": an unnamed end is named by its span.
+  const spanNames = useSpanNames()
+  const name = referenceName(spanNames, inst)
   const key = ringKey(inst.id, alarm.id)
   const onTap = () => {
     if (consumeBellDragClick()) return
@@ -667,10 +677,10 @@ const BellMarker = memo(function BellMarker({ inst, alarm, siblings, past, selec
  * A chip that the layout placed: moved along the time axis to its line each frame, plus its
  * animated layout offsets. Its line is drawn by InstantLines (clustered and folded instants keep theirs).
  */
-const SavedMarker = memo(function SavedMarker({ inst, foldCount, foldedIds, bellFolded, doneFolded, planFolded, bellLinked, selected, focused, secondary, spanEnd, editing, moving, fineSeconds, captured, leaving }:
-  { inst: InstantRecord; foldCount: number; foldedIds: string; bellFolded: string; doneFolded: string; planFolded: number; bellLinked: boolean; captured: boolean } & SavedFlags) {
+const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, boxEnd, foldCount, foldedIds, bellFolded, doneFolded, planFolded, bellLinked, selected, focused, secondary, spanEnd, editing, moving, fineSeconds, captured, leaving }:
+  { inst: InstantRecord; ride?: number; borrowed: string; refName: string; boxEnd: boolean; foldCount: number; foldedIds: string; bellFolded: string; doneFolded: string; planFolded: number; bellLinked: boolean; captured: boolean } & SavedFlags) {
   const ts = inst.tsEpochMs
-  const name = endpointName(inst)
+  const name = refName
   const dropped = useUi(s => s.droppedId === inst.id)
   // The Cursor tag's ＋ is still growing into this chip: the chip shows once it arrives.
   const morphTarget = useUi(s => s.plusMorph?.id === inst.id && s.plusMorph.phase === 'in')
@@ -703,13 +713,14 @@ const SavedMarker = memo(function SavedMarker({ inst, foldCount, foldedIds, bell
     const transform = pull > 0 ? `translateX(${-pull}px)` : ''
     if (el.style.transform !== transform) el.style.transform = transform
   }
-  useChipPlacement(ref, inst.id, false, moving ? f => f.mainSize / 2 : f => f.pos(ts), onPlaced)
+  // A moving chip rides the cursor; one riding along with a moved span keeps its distance from it.
+  useChipPlacement(ref, inst.id, false, moving ? f => f.mainSize / 2 : ride !== undefined ? f => f.pos(f.center + ride) : f => f.pos(ts), onPlaced)
   const linked = bellLinked && !moving
 
   return (
-    <div ref={ref} className={`tl-col tl-col--label ${stateClass}${inst.virtual ? ' is-virtual' : ''}${leaving ? ' is-leaving' : ''}`} role="group" aria-label={`Instant ${name}`} aria-hidden={leaving || undefined} data-instant={inst.id}>
+    <div ref={ref} className={`tl-col tl-col--label ${stateClass}${boxEnd ? ' is-box-end' : ''}${inst.virtual ? ' is-virtual' : ''}${leaving ? ' is-leaving' : ''}`} role="group" aria-label={`Instant ${name}`} aria-hidden={leaving || undefined} data-instant={inst.id}>
       {linked && <div ref={alarmStubRef} className="tl-col__alarm-stub" aria-hidden />}
-      <SavedChip inst={inst} foldCount={foldCount} foldedIds={foldedIds} bellFolded={bellFolded} doneFolded={doneFolded} planFolded={planFolded} belowRef={belowRef}
+      <SavedChip inst={inst} borrowed={borrowed} ride={ride} foldCount={foldCount} foldedIds={foldedIds} bellFolded={bellFolded} doneFolded={doneFolded} planFolded={planFolded} belowRef={belowRef}
         selected={selected} focused={focused} editing={editing} moving={moving} fineSeconds={fineSeconds} leaving={leaving} />
       {moving && <div className="tl-col__badge glow-box glow-text">Moving</div>}
     </div>
@@ -741,7 +752,7 @@ function useCollapsingChips(chipIds: readonly string[], marks: Readonly<Record<s
   return track.leaving
 }
 
-export function SavedInstantColumns() {
+export function SavedInstantColumns({ lineEnds }: { lineEnds?: Readonly<Record<string, number>> } = {}) {
   const layout = useSavedLayoutStructure()
   const leaving = useCollapsingChips(layout.chipIds, layout.marks)
   const instants = useTimelineInstants()
@@ -754,6 +765,7 @@ export function SavedInstantColumns() {
     secondary: s.secondarySelectedInstantId,
     editing: s.editingInstantId,
     moving: s.moveMode?.instantId ?? null,
+    riders: s.moveMode?.riders,
   })))
 
   const fineSeconds = useFrameValue(f => showsSeconds(pickTickTiers(f.pxPerMs, labelSpacingPx(f.orientation))[0].ms, getTunables().secondsBelowTickMs))
@@ -765,6 +777,8 @@ export function SavedInstantColumns() {
   }, [spans, v.mode, v.focusedSpanId])
 
   const byId = useMemo(() => new Map(instants.map(i => [i.id, i])), [instants])
+  // Borrowed names (an unnamed start says its span's name) and box ends (their chips take its colour).
+  const names = useSpanNames()
   const moving = v.moving ? byId.get(v.moving) : undefined
   const focusedId = v.mode === 'instant' ? v.focusedInstantId : null
   // The instant a held drag is about to land on (it lights up like a focused one).
@@ -775,12 +789,14 @@ export function SavedInstantColumns() {
     const out: Record<string, string> = {}
     for (const id of spanEnds) out[id] = 'is-span-end'
     if (v.secondary) out[v.secondary] = 'is-secondary'
+    // Riding along with a moved span: in the moving colour.
+    for (const id of Object.keys(v.riders ?? {})) out[id] = 'is-moving'
     if (v.selected) out[v.selected] = 'is-selected'
     if (capturedId) out[capturedId] = 'is-focused'
     if (focusedId) out[focusedId] = 'is-focused'
     if (v.moving) out[v.moving] = 'is-moving'
     return out
-  }, [spanEnds, v.secondary, v.selected, capturedId, focusedId, v.moving])
+  }, [spanEnds, v.secondary, v.riders, v.selected, capturedId, focusedId, v.moving])
 
   // Alarms by id, for the bells before their instants.
   const alarmsById = useMemo(() => {
@@ -816,7 +832,7 @@ export function SavedInstantColumns() {
 
   return (
     <>
-      <InstantLines instants={instants} lineClass={lineClass} movingId={v.moving} ghostTs={moving ? moving.tsEpochMs : null} />
+      <InstantLines instants={instants} lineClass={lineClass} movingId={v.moving} ghostTs={moving ? moving.tsEpochMs : null} lineEnds={lineEnds} riders={v.riders} />
       {[...layout.chipIds, ...leaving].map(id => {
         const inst = byId.get(id)
         if (!inst) return null
@@ -824,6 +840,10 @@ export function SavedInstantColumns() {
           <SavedMarker
             key={id}
             inst={inst}
+            ride={v.riders?.[id]}
+            borrowed={names.borrowed.get(id) ?? ''}
+            refName={referenceName(names, inst)}
+            boxEnd={names.boxEnds.has(id)}
             foldCount={layout.foldCount[id] ?? 0}
             foldedIds={(foldedIds[id] ?? []).join(',')}
             bellFolded={layout.bellFolded[id] ?? ''}

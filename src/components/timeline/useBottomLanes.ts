@@ -11,7 +11,8 @@ import { useView } from '../../store/view.ts'
 import { useUi } from '../../store/ui.ts'
 import type { Orientation } from '../../domain/layoutMode.ts'
 import { lanesTop, liveLaneTop } from './geometry.ts'
-import { packSlots, stableSlots } from '../../domain/laneSlots.ts'
+import { boxDepths, packSlots, stableSlots } from '../../domain/laneSlots.ts'
+import { spanLook } from '../../domain/spanNames.ts'
 import type { TimeBlock } from '../../domain/blocks.ts'
 import { instantsByTodo, plannedBlocks } from '../../domain/todos.ts'
 
@@ -26,13 +27,18 @@ interface LaneBase {
   top: number
   /** Lane number within its side: from the bottom / right edge for saved lanes, from the top / left edge for live lanes; set once placed. */
   index: number
+  /** A box's inset from the axis, in nesting steps (domain/laneSlots boxDepths); set once placed. */
+  depth?: number
 }
 
 export type BottomLane = LaneBase & (
   | { kind: 'selected-now'; selected: InstantRecord }
   | { kind: 'selected-cursor'; selected: InstantRecord }
+  /** Move mode: from where the moving instant was (its ghost) to where it is going (the cursor). */
+  | { kind: 'moving'; selected: InstantRecord }
   | { kind: 'secondary'; selected: InstantRecord; secondary: InstantRecord }
-  | { kind: 'saved'; span: LaneSpan }
+  /** `box`: drawn as a box from the axis to its bar (docs/prd_spans.md): a span between two saved instants, unless its look is a line. */
+  | { kind: 'saved'; span: LaneSpan; box?: boolean }
   /** A block (domain/blocks): a todo's planned block, computed, never stored. */
   | { kind: 'block'; block: TimeBlock }
 )
@@ -56,14 +62,20 @@ export function useVisibleLanes(): BottomLane[] {
     showNow: s.showImpliedSelectedNow,
     showPrev: s.showImpliedSelectedPrev,
     moving: s.moveMode?.instantId ?? null,
+    riders: s.moveMode?.riders ?? null,
     inMove: !!s.moveMode,
   })))
 
   const cursorHidden = useUi(s => s.cursorHidden)
 
   const candidates = useMemo(() => {
-    // An instant being moved follows the cursor, and so do its spans.
-    const ref = (i: InstantRecord): TimeRef => (i.id === v.moving ? 'center' : i.tsEpochMs)
+    // An instant being moved follows the cursor, and so do its spans; a moved span's chain rides
+    // along at its distance (MoveMode riders).
+    const offsetOf = (id: string): number | undefined => (id === v.moving ? 0 : v.riders?.[id])
+    const ref = (i: InstantRecord): TimeRef => {
+      const off = offsetOf(i.id)
+      return off === undefined ? i.tsEpochMs : off === 0 ? 'center' : { center: off }
+    }
     const byId = new Map(instants.map(i => [i.id, i]))
     const resolved = spans.map(sp => resolveSpan(sp, byId)).filter((r): r is ResolvedSpan => !!r)
     const saved = savedSpanLanes({
@@ -93,11 +105,15 @@ export function useVisibleLanes(): BottomLane[] {
     if (selected && v.mode === 'cursor' && !v.inMove && !cursorHidden) {
       out.push({ key: 'implied-cursor', kind: 'selected-cursor', selected, a: ref(selected), b: 'center', top: 0, index: 0 })
     }
+    // Moving an instant: how far it has gone from where it was (typed from its chip, act.moveInstantBy).
+    const movingInst = v.moving ? byId.get(v.moving) : undefined
+    if (movingInst) out.push({ key: 'implied-move', kind: 'moving', selected: movingInst, a: movingInst.tsEpochMs, b: 'center', top: 0, index: 0 })
     for (const s of saved) {
       out.push({
         key: s.span.id,
         kind: 'saved',
         span: s,
+        box: !!s.end && spanLook(s.span) === 'box',
         a: ref(s.start),
         b: s.end ? ref(s.end) : 'now',
         top: 0,
@@ -107,7 +123,11 @@ export function useVisibleLanes(): BottomLane[] {
     // Todos' planned blocks (domain/todos): on the saved side, packed with the span lanes.
     if (todos && todos.length > 0) {
       for (const b of plannedBlocks(todos, instantsByTodo(instants), Date.now())) {
-        out.push({ key: b.key, kind: 'block', block: b, a: b.start, b: b.end, top: 0, index: 0 })
+        // A todo being moved takes its plan with it.
+        const off = b.instantId ? offsetOf(b.instantId) : undefined
+        const a: TimeRef = off === undefined ? b.start : { center: off }
+        const end: TimeRef = off === undefined ? b.end : { center: off + (b.end - b.start) }
+        out.push({ key: b.key, kind: 'block', block: b, a, b: end, top: 0, index: 0 })
       }
     }
     return out
@@ -128,10 +148,10 @@ export function useVisibleLanes(): BottomLane[] {
  * A span whose endpoint is merely the instant being moved (it rides the cursor) is not live: it stays on the saved side.
  */
 export const isLiveLane = (lane: BottomLane): boolean =>
-  lane.kind === 'selected-now' || lane.kind === 'selected-cursor' || (lane.kind === 'saved' && lane.b === 'now')
+  lane.kind === 'selected-now' || lane.kind === 'selected-cursor' || lane.kind === 'moving' || (lane.kind === 'saved' && lane.b === 'now')
 
 /** Live lanes take Now's accent (red) or the cursor's. */
-export const liveLaneVariant = (lane: BottomLane): 'now' | 'cursor' => (lane.kind === 'selected-cursor' ? 'cursor' : 'now')
+export const liveLaneVariant = (lane: BottomLane): 'now' | 'cursor' => (lane.kind === 'selected-cursor' || lane.kind === 'moving' ? 'cursor' : 'now')
 
 /** Splits lanes into the live side (endpoint at Now or the cursor) and the saved side (between saved instants), keeping order. */
 export function partitionLanes(lanes: BottomLane[]): { live: BottomLane[]; saved: BottomLane[] } {
@@ -141,8 +161,8 @@ export function partitionLanes(lanes: BottomLane[]): { live: BottomLane[]; saved
   return { live, saved }
 }
 
-/** The slots lanes held last time, per side, so placeLanes can keep them (domain/laneSlots). */
-export interface LaneSlots { live: Record<string, number>; saved: Record<string, number> }
+/** The slots lanes held last time, per side, so placeLanes can keep them (domain/laneSlots), and the orientation they were for. */
+export interface LaneSlots { live: Record<string, number>; saved: Record<string, number>; orientation?: Orientation }
 export const NO_LANE_SLOTS: LaneSlots = { live: {}, saved: {} }
 
 /**
@@ -152,9 +172,14 @@ export const NO_LANE_SLOTS: LaneSlots = { live: {}, saved: {} }
  * saved spans that don't overlap in time share a slot; a saved span that contains another moves outward past it.
  * `height` is the horizontal timeline's height; `liveCount` sizes the live band.
  */
-export function placeLanes(visible: BottomLane[], rowsUsed: number, orientation: Orientation, prev: LaneSlots = NO_LANE_SLOTS):
+export function placeLanes(visible: BottomLane[], rowsUsed: number, orientation: Orientation, prevSlots: LaneSlots = NO_LANE_SLOTS):
   { lanes: BottomLane[]; height: number | undefined; liveCount: number; slots: LaneSlots } {
   const { live, saved } = partitionLanes(visible)
+  // Slots from the other orientation mean nothing here (nesting runs the other way).
+  const prev = prevSlots.orientation && prevSlots.orientation !== orientation ? NO_LANE_SLOTS : prevSlots
+  // A span that holds others sits further from the axis, so its box holds theirs: a lower slot
+  // in vertical (slot 0 is the right edge), a higher one in horizontal (slot 0 is nearest the chips).
+  const outer = orientation === 'vertical' ? 'low' : 'high'
   // Saved lanes: stable and packed; a span containing another sits further out.
   const ranges = Object.fromEntries(saved.map(l => [l.key, typeof l.a === 'number' && typeof l.b === 'number'
     ? { lo: Math.min(l.a, l.b), hi: Math.max(l.a, l.b) } : undefined]))
@@ -162,13 +187,16 @@ export function placeLanes(visible: BottomLane[], rowsUsed: number, orientation:
     live: stableSlots(prev.live, live.map(l => l.key)),
     // Spans that don't overlap in time share a track (a stopwatch's laps), so many spans
     // don't mean many lanes.
-    saved: packSlots(prev.saved, saved.map(l => l.key), ranges),
+    saved: packSlots(prev.saved, saved.map(l => l.key), ranges, outer),
+    orientation,
   }
+  // Todos' plans are boxes too (dashed), so a plan and a stretch worked beside it are offset.
+  const depths = boxDepths(slots.saved, ranges, saved.filter(l => (l.kind === 'saved' && l.box) || l.kind === 'block').map(l => l.key), outer)
   const span = (m: Record<string, number>) => Math.max(0, ...Object.values(m).map(v => v + 1))
   const liveCount = orientation === 'vertical' ? 0 : span(slots.live)
   const placedLive = live.map(c => ({ ...c, index: slots.live[c.key], top: liveLaneTop(slots.live[c.key]) }))
   const y0 = lanesTop(rowsUsed, liveCount)
-  const placedSaved = saved.map(c => ({ ...c, index: slots.saved[c.key], top: y0 + slots.saved[c.key] * LANE_HEIGHT + LANE_HEIGHT / 2 }))
+  const placedSaved = saved.map(c => ({ ...c, index: slots.saved[c.key], top: y0 + slots.saved[c.key] * LANE_HEIGHT + LANE_HEIGHT / 2, depth: depths[c.key] ?? 0 }))
   const height = orientation === 'vertical' ? undefined : y0 + span(slots.saved) * LANE_HEIGHT + LANES_BOTTOM_PAD
   return { lanes: [...placedLive, ...placedSaved], height, liveCount, slots }
 }

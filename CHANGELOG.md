@@ -7,6 +7,43 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.10.0 — 2026-12-01
+
+**Android app:** web only.
+
+Spans are drawn as boxes (docs/prd_spans.md, phase 1).
+
+- A span between two instants is now a box: a soft wash from the axis to its bar, between its two
+  ends' lines. Whatever happened during it sits inside, and a span inside another (a stopwatch's
+  laps inside the whole run) sits inside its box. Spans that overlap are offset, never split.
+- The bar is thicker, with half a four-pointed star at each end. Where two spans meet, the two
+  halves make a whole star with the instant's line through it.
+- An instant you didn't name at the start of a named span says the span's name, in italics:
+  "Turkey reheat", or "Stopwatch, Lap 1" where several spans start. Tap **name…** to name it
+  yourself. An unnamed end still shows its time. The span's label then shows only its length,
+  so the name isn't said twice. A box's end chips take the span's colour.
+- In vertical, a box's end instants' lines stop at its bar instead of running to the screen's
+  edge (the outermost bar, for an instant that bounds several).
+- When a span's start is off screen, its label says the name again: the span's own, or for a span
+  with no name of its own, its start's (in italics).
+- Elsewhere (the Agenda, the Alarms tab, the Cursor tag, alarms) those instants read "start of
+  Turkey reheat" and "end of Turkey reheat" instead of a bare time.
+- A todo's plan (its length) is a box too: dashed and hatched in the todo colour, so the time you
+  actually worked, a solid box, sits beside it, inside the plan where they overlap.
+- A selected span's eye opens how it shows: **Draw as** Box or Line (the old look), and Hide span.
+  Spans to Now stay lines.
+- In horizontal, a span that holds others now sits further from the chips, so its box holds
+  theirs (it used to sit nearer).
+- Moving an instant: a lane in the cursor colour runs from where it was to where it is going,
+  saying how far ("+20m"). Double-tap its chip to type how far to move it.
+- Move a span (the arrows in a selected span's tools): both ends move together, and so does
+  everything chained to them through other spans (a stopwatch's laps move as one), so no length
+  changes. Not when the chain holds a sunrise, sunset, clock change or season.
+- Moving a todo takes its plan with it.
+- A span's length box (double-tap its length, or its clock tool) opened off the screen's edge in
+  vertical; it is nudged back on screen, as the chip's other boxes are.
+- Backups keep a span's look (`look: "line"`); the import skill says so.
+
 ## 0.9.12 — 2026-11-26
 
 **Android app:** web only.

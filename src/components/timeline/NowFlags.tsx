@@ -8,8 +8,10 @@ import { useLayoutEffect, useRef } from 'react'
 import type { CSSProperties } from 'react'
 import { useFrameListener } from '../../engine/hooks.ts'
 import { SpanReading } from './SpanReading.tsx'
+import { useSpanLabel } from './useSpanLabel.ts'
+import type { ResolvedSpan, TimeRef } from '../../domain/spans.ts'
 import { useView } from '../../store/view.ts'
-import { useEntities } from '../../store/entities.ts'
+import { useEntities, useSpanNames } from '../../store/entities.ts'
 import { useChipWidths } from './savedLayout.ts'
 import { FLAG_SIZE, observeFlag, rightSideLayout, setRightSideInputs } from './rightSideLayout.ts'
 import { engine } from '../../engine/viewportEngine.ts'
@@ -19,12 +21,21 @@ import { isLiveLane, savedLaneVariant } from './useBottomLanes.ts'
 
 type SavedLane = Extract<BottomLane, { kind: 'saved' }>
 
+/** A label box's reading: its name said once (useSpanLabel), then its length. */
+function FlagReading({ r, carried, a, b }: { r: ResolvedSpan; carried: boolean; a: TimeRef; b: TimeRef }) {
+  const label = useSpanLabel(r, carried)
+  return <SpanReading name={label.name} implied={label.implied} a={a} b={b} />
+}
+
 export function NowFlags({ lanes }: { lanes: BottomLane[] }) {
   const selectedSpanId = useView(s => s.selectedSpanId)
   const moving = useView(s => s.moveMode?.instantId ?? null)
+  const riders = useView(s => s.moveMode?.riders)
   const selectedInstantId = useView(s => s.currentSelectedInstantId)
   const focusedInstantId = useView(s => (s.viewFocusMode === 'instant' ? s.focusedInstantId : null))
   const instants = useEntities(s => s.instants)
+  // A name a chip already says (its start borrowed it) isn't said again: the box reads its length.
+  const names = useSpanNames()
   const widths = useChipWidths(s => s.widths)
   const heights = useChipWidths(s => s.heights)
   const saved = lanes.filter((l): l is SavedLane => l.kind === 'saved' && !isLiveLane(l))
@@ -58,9 +69,9 @@ export function NowFlags({ lanes }: { lanes: BottomLane[] }) {
   // Hand the lanes to the shared right-side layout (lane chips read it too); it reads the
   // saved chips' positions per frame.
   useLayoutEffect(() => {
-    setRightSideInputs({ lanes, selectedSpanId, instants, widths, heights, moving, selectedInstantId, focusedInstantId })
+    setRightSideInputs({ lanes, selectedSpanId, instants, widths, heights, moving, riders, selectedInstantId, focusedInstantId })
     engine.requestFrame()
-  }, [lanes, selectedSpanId, instants, widths, heights, moving, selectedInstantId, focusedInstantId])
+  }, [lanes, selectedSpanId, instants, widths, heights, moving, riders, selectedInstantId, focusedInstantId])
 
   useFrameListener(f => {
     if (f.orientation !== 'vertical') return
@@ -82,7 +93,6 @@ export function NowFlags({ lanes }: { lanes: BottomLane[] }) {
     <>
       {saved.map(lane => {
         const r = lane.span
-        const name = r.span.label
         return (
           <div key={lane.key} className={`tl-lane tl-lane--${savedLaneVariant(r)} tl-lane--labels tl-nowflag-lane`} style={{ '--i': lane.index } as CSSProperties}>
             <div
@@ -91,11 +101,11 @@ export function NowFlags({ lanes }: { lanes: BottomLane[] }) {
               style={{ display: 'none', height: FLAG_SIZE }}
               role="button"
               tabIndex={0}
-              aria-label={name || 'Span'}
+              aria-label={r.span.label || 'Span'}
               onClick={() => act.selectSpan(r.span.id)}
               onKeyDown={e => { if (e.key === 'Enter') act.selectSpan(r.span.id) }}
             >
-              <SpanReading name={name} a={lane.a} b={lane.b} />
+              <FlagReading r={r} carried={names.carried.has(r.span.id)} a={lane.a} b={lane.b} />
             </div>
           </div>
         )

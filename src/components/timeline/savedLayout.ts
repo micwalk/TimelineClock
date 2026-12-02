@@ -27,6 +27,7 @@ import { instantVisibility, longestSpans } from '../../domain/reach.ts'
 import { doneFolds, instantsByTodo, plannedBlocks } from '../../domain/todos.ts'
 import type { TimeBlock } from '../../domain/blocks.ts'
 import { planFolds } from '../../domain/blocks.ts'
+import { spanNamesOf } from '../../domain/spanNames.ts'
 import type { SpanRecord } from '../../domain/entities.ts'
 import { useUi } from '../../store/ui.ts'
 import { bellDragAt } from './bellDrag.ts'
@@ -165,6 +166,9 @@ export interface LayoutContext {
   focusedId: string | null
   editingId: string | null
   movingId: string | null
+  /** Moving a span: instants riding along, each this far (ms) from the cursor (`center`). */
+  riders?: Readonly<Record<string, number>>
+  center?: number
   ringingIds: ReadonlySet<string>
   /** The alarm whose bell is selected, when it is on its chip (at the instant, or folded in): its tools show under the chip. */
   selectedBell?: string | null
@@ -173,14 +177,18 @@ export interface LayoutContext {
   heights?: Readonly<Record<string, number>>
   /** Defaults to horizontal. Vertical swaps the chip's extents: its height runs along time. */
   orientation?: 'horizontal' | 'vertical'
+  /** Unnamed instants that say a name borrowed from their span (domain/spanNames): they hold their chips as named ones do. */
+  borrowed?: ReadonlySet<string> | ReadonlyMap<string, string>
 }
 
 /**
- * An instant that says least on its own: unnamed (a timer's start, a quick drop), or a todo's
- * ▶ start, ⏸ pause, ✓ done or earlier plan (its `at` chip and its stretch's lane tell its story).
- * Crowded, it is the first to become a mark.
+ * An instant that says least on its own: unnamed (a timer's start, a quick drop) unless it says
+ * its span's name (`borrowed`: a lap's start reads "Lap 2"), or a todo's ▶ start, ⏸ pause, ✓
+ * done or earlier plan (its `at` chip and its stretch's lane tell its story). Crowded, it is the
+ * first to become a mark.
  */
-export const isMinorInstant = (i: InstantRecord): boolean => !i.label || (!!i.todo && i.todo.role !== 'at')
+export const isMinorInstant = (i: InstantRecord, borrowed?: ReadonlySet<string> | ReadonlyMap<string, string>): boolean =>
+  (!i.label && !borrowed?.has(i.id)) || (!!i.todo && i.todo.role !== 'at')
 
 /** Layout items for the given instants. Priority: focused 0, selected 1, secondary 1.5, moving/editing 2, ringing 3, (bells 3.5), upcoming alarm 4, favorite 5, other 6, minor 6.5 (isMinorInstant). */
 export function layoutItems(instants: readonly InstantRecord[], c: LayoutContext): LabelItem[] {
@@ -195,14 +203,14 @@ export function layoutItems(instants: readonly InstantRecord[], c: LayoutContext
     const width = c.widths[i.id] ?? estimateChipWidth(i.label)
     const height = c.heights?.[i.id] ?? CHIP_HEIGHT
     const priority = focused ? 0 : selected ? 1 : secondary ? 1.5 : moving || editing ? 2 : ringing ? 3
-      : hasArmedAlarm(i, c.now) ? 4 : i.favorite ? 5 : isMinorInstant(i) ? 6.5 : 6
+      : hasArmedAlarm(i, c.now) ? 4 : i.favorite ? 5 : isMinorInstant(i, c.borrowed) ? 6.5 : 6
     // Its tools take room too, so neighbours keep clear of them.
     const { tail, below, toolsWidth } = chipToolsExtent(i, { selected, focused, moving, editing, now: c.now, vertical, selectedBell: c.selectedBell })
     const rowWidth = below > 0 ? toolsWidth : 0
     return {
       id: i.id,
       // A moving instant follows the cursor at the center of the view.
-      pos: moving ? c.mainSize / 2 : c.pos(i.tsEpochMs),
+      pos: moving ? c.mainSize / 2 : c.riders?.[i.id] !== undefined ? c.pos((c.center ?? 0) + c.riders[i.id]) : c.pos(i.tsEpochMs),
       mainExtent: vertical ? height : Math.max(width, rowWidth),
       crossExtent: vertical ? Math.max(width, toolsWidth) : height + below,
       ...(tail > 0 ? { tail } : {}),
@@ -294,6 +302,8 @@ export interface SavedLayoutInputs {
   secondary: string | null
   editing: string | null
   moving: string | null
+  /** Moving a span: instants riding along (MoveMode riders). Absent = none. */
+  riders?: Readonly<Record<string, number>>
   /** Ring keys of the ringing alarms. */
   ringing: readonly string[]
   /** The alarm whose bell is selected (its tools show) or dragged. */
@@ -314,7 +324,9 @@ export interface SavedLayoutInputs {
   plans?: readonly TimeBlock[]
 }
 
-type FrameLike = Pick<Frame, 'now' | 'pos' | 'start' | 'end' | 'pxPerMs' | 'mainSize' | 'crossSize'>
+type FrameLike = Pick<Frame, 'now' | 'pos' | 'start' | 'end' | 'pxPerMs' | 'mainSize' | 'crossSize'> & { center?: number }
+/** The cursor's time (the screen's middle). */
+const centerOf = (f: FrameLike) => f.center ?? (f.start + f.end) / 2
 
 interface CacheEntry {
   inputs: SavedLayoutInputs
@@ -326,6 +338,8 @@ interface CacheEntry {
   crossSize: number
   result: SavedLayout
 }
+
+const NO_SPANS: readonly SpanRecord[] = []
 
 /** The longest span each instant ends, per inputs (they change only when the data does). */
 const longestCache = new WeakMap<SavedLayoutInputs, Map<string, number>>()
@@ -355,6 +369,8 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
     // Hidden instants show only while you're working with them (selected, focused, editing,
     // moving) or with a span they end (selected or focused span).
     const revealed = (i: InstantRecord) => !!c.revealIds?.includes(i.id)
+    // Where an instant is drawn: riding along with a moved span, its distance from the cursor.
+    const tsOf = (i: InstantRecord) => { const r = c.riders?.[i.id]; return r === undefined ? i.tsEpochMs : centerOf(f) + r }
     // Every instant's stage at this zoom (domain/displayGroups): Label (its chip), Mark (a line from
     // the axis, no chip) or Hidden, by its own visibility, else its group's, else its reach
     // (domain/reach). Ringing ones keep their labels.
@@ -371,7 +387,7 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
     const zoomHidden = (i: InstantRecord) => stageOf(i) === 'hidden'
     const isVisible = (i: InstantRecord) =>
       i.id === c.selected || i.id === c.secondary || i.id === c.focusedInstantId || i.id === c.editing || i.id === c.moving ||
-      ((!i.hidden || revealed(i)) && i.tsEpochMs >= lo && i.tsEpochMs <= hi && !zoomHidden(i))
+      ((!i.hidden || revealed(i)) && tsOf(i) >= lo && tsOf(i) <= hi && !zoomHidden(i))
     const prev = cache
     const ringingKeys = new Set(c.ringing)
     const drag = c.draggingBell ? bellDragAt() : null
@@ -431,11 +447,14 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
       focusedId: c.mode === 'instant' ? c.focusedInstantId : null,
       editingId: c.editing,
       movingId: c.moving,
+      riders: c.riders,
+      center: centerOf(f),
       ringingIds,
       selectedBell: c.selectedBell && !bells.shown.some(b => b.alarm.id === c.selectedBell) ? c.selectedBell : null,
       widths: c.widths,
       heights: c.heights,
       orientation: c.orientation,
+      borrowed: spanNamesOf(c.instants, c.spans ?? NO_SPANS).borrowed,
     })
     // Bells before their instants share the chips' room. A live one is never hidden (pinned:
     // it always gets a place, never a "+N"); they sit next to the axis before ordinary chips.
@@ -630,7 +649,8 @@ function keepClearOfPlus(f: FrameLike, c: SavedLayoutInputs, l: SavedLayout): Sa
     })
     const h = c.heights?.[id] ?? CHIP_HEIGHT
     if (!inBand(offset, vertical ? Math.max(w, toolsWidth) : h)) continue
-    const at = (c.moving === id ? cursor : f.pos(inst.tsEpochMs)) + (l.shifts[id] ?? 0)
+    const ride = c.riders?.[id]
+    const at = (c.moving === id ? cursor : ride !== undefined ? f.pos(centerOf(f) + ride) : f.pos(inst.tsEpochMs)) + (l.shifts[id] ?? 0)
     const half = vertical ? h / 2 : (Math.max(w, below > 0 ? toolsWidth : 0) + (l.foldCount[id] ? FOLD_BADGE_WIDTH : 0)) / 2
     boxes.push({ id, at, lo: at - half, hi: at + half + tail })
   }
@@ -674,6 +694,7 @@ export function useSavedLayoutSource(laneCount = 0): number {
     secondary: s.secondarySelectedInstantId,
     editing: s.editingInstantId,
     moving: s.moveMode?.instantId ?? null,
+    riders: s.moveMode?.riders,
   })))
   // The selected or focused span's endpoints, so hidden ones show with it.
   const spanIds = useView(useShallow(s => [s.selectedSpanId, s.viewFocusMode === 'span' ? s.focusedSpanId : null]))

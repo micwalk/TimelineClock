@@ -1,14 +1,18 @@
 // Span lanes below the timeline: implied spans for the selection, then saved spans (the focused one first).
 import { isFixedTime } from '../../domain/dst.ts'
-import { useLayoutEffect, useState, type ReactNode } from 'react'
-import { ClockIcon, EyeIcon, EyeSlashIcon, MapPinIcon, PencilIcon, TrashIcon } from '@heroicons/react/20/solid'
+import { useLayoutEffect, useRef, useState, type ReactNode, type SVGProps } from 'react'
+import { usePopoverDismiss } from '../../hooks/usePopoverDismiss.ts'
+import { useKeepOnScreen } from '../../hooks/useKeepOnScreen.ts'
+import { ArrowsRightLeftIcon, ClockIcon, EyeIcon, EyeSlashIcon, MapPinIcon, PencilIcon, TrashIcon } from '@heroicons/react/20/solid'
 import { PauseIcon, StarIcon as StarSolid, StopIcon } from '@heroicons/react/24/solid'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
 import { durationStep, formatDuration, formatDurationTo, truncateText } from '../../domain/format.ts'
 import type { TimeBlock } from '../../domain/blocks.ts'
-import { MARKS, TODO_UI } from '../../config/labels.ts'
-import { useEntities } from '../../store/entities.ts'
+import { MARKS, SPAN_NAMES, TODO_UI } from '../../config/labels.ts'
+import { useEntities, useSpanNames } from '../../store/entities.ts'
+import type { SpanNames } from '../../domain/spanNames.ts'
+import { referenceName, spanLook } from '../../domain/spanNames.ts'
 import { SECOND } from '../../domain/time.ts'
 import type { InstantRecord } from '../../domain/entities.ts'
 import type { ResolvedSpan, TimeRef } from '../../domain/spans.ts'
@@ -23,6 +27,7 @@ import type { EndTarget, LaneVariant } from './SpanLane.tsx'
 import { SpanLane } from './SpanLane.tsx'
 import { TimeEntry } from './TimeEntryPopover.tsx'
 import { SpanReading } from './SpanReading.tsx'
+import { useSpanLabel } from './useSpanLabel.ts'
 import type { BottomLane } from './useBottomLanes.ts'
 import { isLiveLane, laneHasControls, liveLaneVariant, savedLaneVariant } from './useBottomLanes.ts'
 import { setLaneChipInputs } from './laneChipLayout.ts'
@@ -55,7 +60,7 @@ const LIVE_NAME_MAX = 12
 
 /** An implied lane's endpoint: where it is and what it is called. */
 interface Endpoint { ref: TimeRef; name: string }
-const instantEnd = (i: InstantRecord, ref: TimeRef): Endpoint => ({ ref, name: endpointName(i) })
+const instantEnd = (names: SpanNames, i: InstantRecord, ref: TimeRef): Endpoint => ({ ref, name: referenceName(names, i) })
 
 /** "Wake up → Sleep · 16:00:00": endpoint names in time order (live, since an endpoint may be the cursor or Now), then the length. */
 function ImpliedChip({ a, b }: { a: Endpoint; b: Endpoint }) {
@@ -88,24 +93,85 @@ function PinButton({ a, b }: { a: TimeRef; b: TimeRef }) {
   return <IconButton icon={MapPinIcon} label="Save this span" className="glow-box" onClick={() => act.saveSpanRefs(a, b)} />
 }
 
+/** A box (a wash with its bar along one side): the draw style toggle's picture. */
+function SpanBoxIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden {...props}>
+      <rect x="3" y="4" width="11" height="12" rx="1.5" strokeWidth="1.5" fill="currentColor" fillOpacity="0.2" />
+      <path d="M16.5 3v14" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** A thin bar: the other style. */
+function SpanLineIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden {...props}>
+      <path d="M10 3v14" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/**
+ * The eye on a saved span between two instants: how it shows. Its draw style (a box or a line,
+ * pictured) and whether it shows on the timeline at all (docs/prd_spans.md; zoom ranges, §5,
+ * will join it here).
+ */
+function SpanShowTool({ spanId, visible, look }: { spanId: string; visible: boolean; look: 'box' | 'line' }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  usePopoverDismiss(ref, () => setOpen(false), open)
+  useKeepOnScreen(menuRef, open)
+  const pick = (l: 'box' | 'line') => act.setSpanLook(spanId, l)
+  return (
+    <div ref={ref} className="skip-tool">
+      <IconButton icon={visible ? EyeIcon : EyeSlashIcon} label={visible ? 'How it shows' : 'How it shows (hidden)'} color="var(--ink)" bare
+        pressed={open || !visible} onClick={() => setOpen(o => !o)} />
+      {open && (
+        <div ref={menuRef} className="popover popover--chip span-show-menu glow-box" role="dialog" aria-label="How it shows" data-no-pan>
+          <div className="repeat-menu__title">{SPAN_NAMES.drawAs}</div>
+          <div className="span-look" role="radiogroup" aria-label={SPAN_NAMES.drawAs}>
+            {(['box', 'line'] as const).map(l => (
+              <button key={l} type="button" role="radio" aria-checked={look === l} className={`span-look__opt${look === l ? ' is-on' : ''}`} onClick={() => pick(l)}>
+                {l === 'box' ? <SpanBoxIcon className="span-look__icon" /> : <SpanLineIcon className="span-look__icon" />}
+                <span>{l === 'box' ? SPAN_NAMES.box : SPAN_NAMES.line}</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" className="alarm-link glow-box" onClick={() => act.toggleSpanVisible(spanId)}>
+            {visible ? 'Hide span' : 'Show span'}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /**
  * A saved span's tools. A favorite's span to Now has the star instead of the eye and the trash, as
  * on its instant's chip: unfavoriting stops tracking it (the lane goes, nothing is saved); the
  * chip's ■ stop ends it and keeps it.
  */
-function SavedSpanTools({ spanId, visible, onTypeLength, favoriteOf }: {
+function SavedSpanTools({ spanId, visible, onTypeLength, favoriteOf, look }: {
   spanId: string
   visible: boolean
   onTypeLength?: () => void
   favoriteOf?: InstantRecord
+  /** Between two saved instants: drawn as a box or a line (the toggle shows the other). */
+  look?: 'box' | 'line'
 }) {
   return (
     <>
       <IconButton icon={PencilIcon} label="Rename span" color="#a3e635" bare onClick={() => view.editSpan(spanId)} />
       {onTypeLength && <IconButton icon={ClockIcon} label="Type the length" color="var(--c-cursor)" bare onClick={onTypeLength} />}
+      {/* Both ends move together, and whatever is chained to them (act.enterSpanMove). */}
+      {look && act.canMoveSpan(spanId) && <IconButton icon={ArrowsRightLeftIcon} label="Move span" color="var(--c-cursor)" bare onClick={() => act.enterSpanMove(spanId)} />}
       {favoriteOf
         ? <IconButton icon={StarSolid} label={`Unfavorite ${endpointName(favoriteOf)}`} color="var(--c-favorite)" bare pressed
             onClick={() => act.setFavorite(favoriteOf.id, false)} />
+        : look
+        ? <SpanShowTool spanId={spanId} visible={visible} look={look} />
         : <IconButton icon={visible ? EyeIcon : EyeSlashIcon} label={visible ? 'Hide span' : 'Show span'} color="var(--ink)" bare
             pressed={visible} onClick={() => act.toggleSpanVisible(spanId)} />}
       {!favoriteOf && <IconButton icon={TrashIcon} label="Delete span" color="var(--c-danger)" bare onClick={() => act.deleteSpan(spanId)} />}
@@ -113,18 +179,21 @@ function SavedSpanTools({ spanId, visible, onTypeLength, favoriteOf }: {
   )
 }
 
-function SavedSpanChip({ r, a, b, editing, short, onLengthDoubleClick, beforeLength }: {
+function SavedSpanChip({ r, a, b, editing, short, onLengthDoubleClick, beforeLength, carried }: {
   r: ResolvedSpan
   a: TimeRef
   b: TimeRef
   editing: boolean
   short?: boolean
+  /** A chip already says its name (its start borrowed it, or repeats it): its length alone. */
+  carried?: boolean
   /** A live chip's lap (or a todo's ⏸): left of the time, apart from the stop at the right end. */
   beforeLength?: ReactNode
   /** Double-tap on the length (a focused span): type it, rather than rename the span. */
   onLengthDoubleClick?: () => void
 }) {
   const header = spanHeader(r)
+  const label = useSpanLabel(r, !!carried)
   const nameBox = editing ? (
     <InlineInput
       initial={r.span.label}
@@ -137,8 +206,8 @@ function SavedSpanChip({ r, a, b, editing, short, onLengthDoubleClick, beforeLen
   if (!short) {
     // Saved side: the same reading as the span's label box (name, time left and length, or length).
     return (
-      <span className="span-chip__text span-read" title={`${endpointName(r.start)} → ${spanEndName(r)}`}>
-        <SpanReading name={header ?? ''} a={a} b={b} nameSlot={nameBox} onValueDoubleClick={onLengthDoubleClick} />
+      <span className="span-chip__text span-read" title={`${header ?? endpointName(r.start)}: ${endpointName(r.start)} → ${spanEndName(r)}`}>
+        <SpanReading name={label.name} implied={label.implied} a={a} b={b} nameSlot={nameBox} onValueDoubleClick={onLengthDoubleClick} />
       </span>
     )
   }
@@ -253,8 +322,11 @@ function BlockChip({ block }: { block: TimeBlock }) {
   )
 }
 
-function SavedSpanLane({ r, laneKey, top, index, variant, controls, emphasis, live, toolsOpen, a = r.start.tsEpochMs, b = r.end ? r.end.tsEpochMs : 'now' }: {
+function SavedSpanLane({ r, laneKey, top, index, variant, controls, emphasis, live, toolsOpen, a = r.start.tsEpochMs, b = r.end ? r.end.tsEpochMs : 'now', box, carried }: {
   r: ResolvedSpan
+  /** Drawn as a box, inset this many nesting steps. */
+  box?: { depth: number }
+  carried?: boolean
   laneKey: string
   top: number | string
   index: number
@@ -314,7 +386,8 @@ function SavedSpanLane({ r, laneKey, top, index, variant, controls, emphasis, li
       bTarget={r.end ? instantTarget(r.end) : { kind: 'now' }}
       arrows={controls}
       barOnly={!controls}
-      chip={<SavedSpanChip r={r} a={a} b={b} editing={editing} short={live} onLengthDoubleClick={focused ? typeLength : undefined}
+      box={box}
+      chip={<SavedSpanChip r={r} a={a} b={b} editing={editing} short={live} carried={carried} onLengthDoubleClick={focused ? typeLength : undefined}
         beforeLength={stoppable ? (todoName !== null ? <PauseButton instant={r.start} name={todoName} /> : <LapButton instant={r.start} />) : undefined} />}
       chipEnd={stoppable ? (todoName !== null ? <DoneButton instant={r.start} name={todoName} /> : <StopButton instant={r.start} />) : undefined}
       onChipClick={() => (live ? ui.toggleLaneTools(laneKey) : act.selectSpan(r.span.id))}
@@ -323,8 +396,53 @@ function SavedSpanLane({ r, laneKey, top, index, variant, controls, emphasis, li
       onBarDoubleClick={live ? undefined : () => act.activateSpan(r.span.id)}
       barLabel={live ? undefined : `${spanHeader(r) ?? `${endpointName(r.start)} → ${r.end ? endpointName(r.end) : 'Now'}`}: tap to select`}
       tools={controls ? () => ({ right: <SavedSpanTools spanId={r.span.id} visible={r.span.visible !== false} onTypeLength={typeLength}
-        favoriteOf={isFavoriteNowSpan(r) ? r.start : undefined} /> }) : undefined}
+        favoriteOf={isFavoriteNowSpan(r) ? r.start : undefined} look={r.end && !live ? spanLook(r.span) : undefined} /> }) : undefined}
       below={lengthEntry}
+    />
+  )
+}
+
+/**
+ * Move mode's lane: from where the moving instant was to the cursor, its chip how far it has gone
+ * ("+20m", "−15m"). A double-tap on the chip (or its clock, after a tap) types how far instead.
+ */
+function MoveLane({ lane, toolsOpen }: { lane: Extract<BottomLane, { kind: 'moving' }>; toolsOpen: boolean }) {
+  const [typing, setTyping] = useState(false)
+  const from = typeof lane.a === 'number' ? lane.a : 0
+  const name = endpointName(lane.selected)
+  return (
+    <SpanLane
+      top={lane.top}
+      index={lane.index}
+      variant="cursor"
+      layoutKey={lane.key}
+      live
+      toolsOpen={toolsOpen || typing}
+      onDismissTools={ui.closeLaneTools}
+      a={lane.a}
+      b={lane.b}
+      chip={
+        <span className="span-chip__text">
+          <LiveText compute={(f, ctx) => {
+            const ms = f.center - from
+            const step = durationStep(Math.abs(ms), { msPerPx: 1 / f.pxPerMs })
+            if (step < SECOND) ctx.fast()
+            return `${ms < 0 ? '−' : '+'}${formatDurationTo(Math.abs(ms), step)}`
+          }} />
+        </span>
+      }
+      chipLabel={`How far ${name} moved: double-tap to type it`}
+      onChipClick={() => ui.toggleLaneTools(lane.key)}
+      onChipDoubleClick={() => setTyping(true)}
+      tools={() => ({ left: <IconButton icon={ClockIcon} label="Type how far to move it" color="var(--c-cursor)" bare onClick={() => setTyping(true)} /> })}
+      below={typing ? (
+        <TimeEntry
+          title={`Move ${name} by`}
+          className="popover--chip"
+          offset={{ initialMs: engine.getFrame().center - from, from: 'where it was', onSubmit: ms => { setTyping(false); act.moveInstantBy(ms) } }}
+          onCancel={() => setTyping(false)}
+        />
+      ) : undefined}
     />
   )
 }
@@ -337,6 +455,7 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
   // A focused todo's plan draws its bar over the chips (only focused: a selection doesn't).
   const focusedInstantId = useView(s => (s.viewFocusMode === 'instant' ? s.focusedInstantId : null))
   const laneTools = useUi(s => s.laneTools)
+  const names = useSpanNames()
   // Horizontal: the chips' shared layout (which fold into "N spans") reads the placed lanes.
   useLayoutEffect(() => {
     setLaneChipInputs({ lanes, selectedSpanId })
@@ -347,6 +466,7 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
       {lanes.map(lane => {
         const live = isLiveLane(lane)
         const toolsOpen = laneTools === lane.key
+        if (lane.kind === 'moving') return <MoveLane key={lane.key} lane={lane} toolsOpen={toolsOpen} />
         if (lane.kind === 'selected-now' || lane.kind === 'selected-cursor') {
           // Live: a thin lane on the live side with a short chip in the Now (red) or cursor accent; the pin shows after a tap.
           const s = lane.selected
@@ -366,7 +486,7 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
               aTarget={instantTarget(s)}
               bTarget={lane.kind === 'selected-now' ? { kind: 'now' } : { kind: 'cursor' }}
               arrows
-              chip={<LiveImpliedChip from={endpointName(s)} to={to} a={lane.a} b={lane.b} />}
+              chip={<LiveImpliedChip from={referenceName(names, s)} to={to} a={lane.a} b={lane.b} />}
               onChipClick={() => ui.toggleLaneTools(lane.key)}
               tools={() => ({ left: <PinButton a={lane.a} b={lane.b} /> })}
             />
@@ -387,7 +507,7 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
               aTarget={instantTarget(p)}
               bTarget={instantTarget(s)}
               arrows
-              chip={<ImpliedChip a={instantEnd(p, lane.a)} b={instantEnd(s, lane.b)} />}
+              chip={<ImpliedChip a={instantEnd(names, p, lane.a)} b={instantEnd(names, s, lane.b)} />}
               tools={() => ({ left: <PinButton a={lane.a} b={lane.b} /> })}
             />
           )
@@ -402,6 +522,7 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
               index={lane.index}
               variant="planned"
               layoutKey={lane.key}
+              box={{ depth: lane.depth ?? 0 }}
               a={lane.a}
               b={lane.b}
               chip={<BlockChip block={b} />}
@@ -420,7 +541,8 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
         const controls = live || laneHasControls(lane, selectedSpanId)
         return (
           <SavedSpanLane key={lane.key} laneKey={lane.key} r={r} a={lane.a} b={lane.b} top={lane.top} index={lane.index}
-            variant={variant} controls={controls} emphasis={r.focused} live={live} toolsOpen={toolsOpen} />
+            variant={variant} controls={controls} emphasis={r.focused} live={live} toolsOpen={toolsOpen}
+            box={lane.box && !live ? { depth: lane.depth ?? 0 } : undefined} carried={names.carried.has(r.span.id)} />
         )
       })}
     </>

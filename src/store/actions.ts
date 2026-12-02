@@ -7,11 +7,12 @@ import type { NavTarget } from '../domain/navigation.ts'
 import { findAdjacent, stepFocusHistory } from '../domain/navigation.ts'
 import { panCenterByPixels, widthToShow, zoomToFitRange } from '../domain/viewport.ts'
 import type { TimeRef } from '../domain/spans.ts'
-import { resolveTimeRef } from '../domain/spans.ts'
+import { resolveTimeRef, spanChain } from '../domain/spans.ts'
 import { DAY, MINUTE, SECOND, TIME_INCREMENT_OPTIONS, incrementOption } from '../domain/time.ts'
 import { atClockTimeOnDay, formatClockCompact, parseDurationInput, to24h } from '../domain/format.ts'
 import { entities, shownInstants, useEntities } from './entities.ts'
 import { useView, view } from './view.ts'
+import type { MoveMode } from './view.ts'
 import { agendaFromSettings, recomputeLayout, useLayout } from './layout.ts'
 import { resolveOrientation } from '../domain/layoutMode.ts'
 import type { SettingsState } from './settings.ts'
@@ -893,14 +894,54 @@ export function enterMove(id: string) {
   view.setFocus('cursor')
 }
 
+/**
+ * Moves a span (its tools' Move): both ends move together and keep every length, so whatever is
+ * chained to them through saved spans rides along too (domain/spans spanChain; owner 2026-12-01).
+ * Its start leads (it follows the cursor); the rest keep their distance from it. Not when anything
+ * in the chain is a sunrise, sunset, clock change or season (they never move).
+ */
+export function enterSpanMove(spanId: string) {
+  const sp = entities.getSpan(spanId)
+  const lead = sp && !sp.endIsNow ? entities.getInstant(sp.startInstantId) : undefined
+  if (!sp || !lead) return
+  const chain = [...spanChain(useEntities.getState().spans, [sp.startInstantId, sp.endInstantId])]
+    .map(id => entities.getInstant(id))
+    .filter((i): i is InstantRecord => !!i)
+  if (chain.some(isFixedTime)) return
+  const riders = Object.fromEntries(chain.filter(i => i.id !== lead.id).map(i => [i.id, i.tsEpochMs - lead.tsEpochMs]))
+  view.setMoveMode({ instantId: lead.id, originalCenter: frame().center, riders, spanId })
+  view.setTimeCenter(lead.tsEpochMs)
+  view.setFocus('cursor')
+}
+
+/** Whether a span can be moved: it ends at an instant, and nothing chained to it is a fixed time. */
+export function canMoveSpan(spanId: string): boolean {
+  const sp = entities.getSpan(spanId)
+  if (!sp || sp.endIsNow) return false
+  return ![...spanChain(useEntities.getState().spans, [sp.startInstantId, sp.endInstantId])].some(id => {
+    const i = entities.getInstant(id)
+    return !!i && isFixedTime(i)
+  })
+}
+
+/** Ends a move at `ts`: the moving instant goes there and its riders keep their distance. */
+function landMove(mm: MoveMode, ts: number) {
+  setInstantTime(mm.instantId, ts)
+  touchOccurrence(mm.instantId)
+  for (const [id, off] of Object.entries(mm.riders ?? {})) {
+    setInstantTime(id, ts + off)
+    touchOccurrence(id)
+  }
+  view.setMoveMode(null)
+}
+
 export function confirmMove() {
   const mm = v().moveMode
   if (!mm) return
   // Where the view is headed (a tick snap may still be easing there), not where this frame is.
-  setInstantTime(mm.instantId, v().timeCenter)
-  touchOccurrence(mm.instantId)
-  view.setMoveMode(null)
-  focusInstant(mm.instantId, false)
+  landMove(mm, v().timeCenter)
+  if (mm.spanId && entities.getSpan(mm.spanId)) focusSpan(mm.spanId, false)
+  else focusInstant(mm.instantId, false)
 }
 
 /** Move mode, typed: put the moving instant at `ts` and finish the move. */
@@ -908,16 +949,22 @@ export function moveInstantTo(ts: number) {
   const mm = v().moveMode
   if (!mm) return
   view.setTimeCenter(ts)
-  setInstantTime(mm.instantId, ts)
-  touchOccurrence(mm.instantId)
-  view.setMoveMode(null)
-  focusInstant(mm.instantId)
+  landMove(mm, ts)
+  if (mm.spanId && entities.getSpan(mm.spanId)) focusSpan(mm.spanId, false)
+  else focusInstant(mm.instantId)
 }
 
 /** Move mode, typed as a clock time: same day as where the instant is being moved to. */
 /** Move mode, typed as a clock time on a day (`dayTs`: any time that day; default the cursor's). */
 export function moveInstantToClock(hours24: number, minutes: number, seconds: number, dayTs = frame().center) {
   moveInstantTo(atClockTimeOnDay(dayTs, hours24, minutes, seconds))
+}
+
+/** Move mode, typed as an offset from where the instant was (its chip on the move lane). */
+export function moveInstantBy(offsetMs: number) {
+  const mm = v().moveMode
+  const inst = mm && entities.getInstant(mm.instantId)
+  if (inst) moveInstantTo(inst.tsEpochMs + offsetMs)
 }
 
 /** Move mode, typed as an offset from Now. */
@@ -966,6 +1013,11 @@ export function deleteSpan(id: string) {
   if (sp?.endIsNow) return setFavorite(sp.startInstantId, false)
   view.forgetSpan(id)
   entities.deleteSpan(id)
+}
+
+/** A saved span drawn as a box (the default) or a line (its tools' toggle). */
+export function setSpanLook(id: string, look: 'box' | 'line') {
+  entities.setSpanLook(id, look)
 }
 
 export function toggleSpanVisible(id: string) {

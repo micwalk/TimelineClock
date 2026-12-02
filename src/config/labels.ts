@@ -181,6 +181,22 @@ export const ALARM_UI = {
   mute: 'Mute',
 } as const
 
+/**
+ * Names an unnamed instant borrows from the spans it ends (domain/spanNames, docs/prd_spans.md §2):
+ * on its chip a start says its span's name; in references (the Agenda, the Cursor tag, alarms)
+ * both ends say which span they bound.
+ */
+export const SPAN_NAMES = {
+  /** A start shared by several spans names them all, longest first: "Stopwatch, Lap 1". */
+  join: ', ',
+  startOf: (span: string) => `start of ${span}`,
+  endOf: (span: string) => `end of ${span}`,
+  /** The span's eye: how it is drawn (SpanShowTool). */
+  drawAs: 'Draw as',
+  box: 'Box',
+  line: 'Line',
+} as const
+
 /** Names of instants the app computes. */
 export const LABELS = {
   sunrise: 'Sunrise',

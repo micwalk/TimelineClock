@@ -194,7 +194,18 @@ recent instant undo itself.
   `chipColumnsMax` (vertical) tunables.
 - **Lane packing and crowded spans.** Saved-side lanes are packed (`domain/laneSlots.packSlots`):
   spans that don't overlap in time share a slot, a span's containers are placed just before it
-  so it sits inside them, and a lane keeps its slot while it still fits. A span's chip (horizontal:
+  so it sits inside them, and a lane keeps its slot while it still fits. "Inside" means nearer the
+  axis, so a box (below) holds the boxes it contains: lower slots are further out in vertical
+  (`outer: 'low'`, slot 0 at the right edge) and higher ones in horizontal (`'high'`, slot 0 next
+  to the chips); slots from the other orientation are dropped (`LaneSlots.orientation`).
+- **Span boxes.** A saved span between two saved instants (unless its `look` is `'line'`) draws a
+  `.tl-lane__box` in its lane's lines layer, before the bar: a wash and outline from the axis to
+  the bar. Along time it takes the bar's transform and length (written in the same frame
+  listener); across, CSS: horizontal `--lane-top` minus `--tl-axis`, vertical `--tl-width` (the
+  Timeline writes it from its ResizeObserver) minus the lane's right offset and `--tl-axis`, both
+  less `--depth` (`laneSlots.boxDepths`) steps. The bar's two `.tl-lane__cap`s are the half stars
+  (clip-path) and the instant tick between; each is a real 28 × 20 box, because a filter on a
+  zero-size element clips its overflowing children. A span's chip (horizontal:
   `laneChipLayout.ts`, read per frame by `SpanLane`) or label box (vertical: `rightSideLayout.ts` /
   `NowFlags.tsx`) stays on its span (`domain/nowFlags`, `cover`); crowded, it shows its length
   alone (compact; `lookWidths.ts` measures a box's name apart, so both widths are known whichever

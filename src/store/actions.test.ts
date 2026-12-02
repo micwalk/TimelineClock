@@ -692,6 +692,36 @@ describe('saving spans', () => {
 })
 
 describe('move mode', () => {
+  it('moving a span moves both ends and everything chained to them, every length kept', () => {
+    const t = Date.now() - 3 * HOUR
+    const st = entities.createInstant(t, '')
+    const l1 = entities.createInstant(t + 6 * MINUTE, '')
+    const sp = entities.createInstant(t + 20 * MINUTE, '')
+    const other = entities.createInstant(t + 2 * HOUR, 'Not chained')
+    entities.createSpan(st, sp, 'Stopwatch', { visible: true })
+    const lap1 = entities.createSpan(st, l1, 'Lap 1', { visible: true })
+    entities.createSpan(l1, sp, 'Lap 2', { visible: true })
+    act.enterSpanMove(lap1)
+    expect(view().moveMode).toMatchObject({ instantId: st, spanId: lap1, riders: { [l1]: 6 * MINUTE, [sp]: 20 * MINUTE } })
+    act.moveInstantBy(30 * MINUTE)
+    expect(instant(st).tsEpochMs).toBe(t + 30 * MINUTE)
+    expect(instant(l1).tsEpochMs).toBe(t + 36 * MINUTE)
+    expect(instant(sp).tsEpochMs).toBe(t + 50 * MINUTE)
+    expect(instant(other).tsEpochMs).toBe(t + 2 * HOUR)
+    expect(view()).toMatchObject({ moveMode: null, viewFocusMode: 'span', focusedSpanId: lap1 })
+  })
+
+  it('a span chained to a fixed time (a sunset) can’t be moved', () => {
+    const sunset = nextSunEvent(Date.now(), { lat: 37.77, lon: -122.42 }, 'sunset')!
+    const a = entities.createInstant(sunset - 20 * MINUTE, 'Walk')
+    const b = entities.createInstant(sunset, 'Sunset')
+    useEntities.setState(st => ({ instants: st.instants.map(i => (i.id === b ? { ...i, sun: { event: 'sunset', lat: 37.77, lon: -122.42 } } : i)) }))
+    const s1 = entities.createSpan(a, b, '', { visible: true })
+    expect(act.canMoveSpan(s1)).toBe(false)
+    act.enterSpanMove(s1)
+    expect(view().moveMode).toBeNull()
+  })
+
   it('moves the instant to where the cursor ends up', () => {
     const t = Date.now() - HOUR
     const id = entities.createInstant(t, 'Move me')

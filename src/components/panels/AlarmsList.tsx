@@ -24,12 +24,12 @@ import { describeRepeat, occurrenceTs } from '../../domain/series.ts'
 import type { SunEvent } from '../../domain/sun.ts'
 import { SUN_EVENTS, sunEventName, sunRowTimes } from '../../domain/sun.ts'
 import { settings, useSettings } from '../../store/settings.ts'
-import { endpointName } from '../../domain/spans.ts'
 import { formatClockCompact, formatDuration, formatMonthDay, formatRelativeShort } from '../../domain/format.ts'
 import { describeShift, dstShifts } from '../../domain/dst.ts'
 import { nextSeasonEvent, seasonName } from '../../domain/seasons.ts'
 import { displayName, storedInstants } from '../../domain/entities.ts'
-import { useEntities } from '../../store/entities.ts'
+import { useEntities, useSpanNames } from '../../store/entities.ts'
+import { referenceName } from '../../domain/spanNames.ts'
 import { useLayout } from '../../store/layout.ts'
 import { ui } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
@@ -53,6 +53,7 @@ const warningsText = (offsets: readonly number[]) => {
 }
 
 export function AlarmsList() {
+  const names = useSpanNames()
   const instants = storedInstants(useEntities(s => s.instants))
   const groups = useEntities(s => s.groups ?? [])
   // The lists change as alarms come due; a minute is fine-grained enough (times are live below).
@@ -85,11 +86,11 @@ export function AlarmsList() {
           onClick={() => go(inst.id)} onKeyDown={e => { if (e.key === 'Enter') go(inst.id) }}>
           <span className="alarm-row__time mono">{formatClockCompact(inst.tsEpochMs, false)}</span>
           <span className="alarm-row__main">
-            <span className="alarm-row__name">{endpointName(inst)}</span>
+            <span className="alarm-row__name">{referenceName(names, inst)}</span>
             <span className="alarm-row__sub">{[count > 1 ? `${count} alarms` : '', warningsText((inst.alarms ?? []).filter(a => !a.answered).map(a => a.offsetMs))].filter(Boolean).join(' · ')}</span>
           </span>
           <span className="alarm-row__when"><LiveText watch={bySecond} compute={f => formatRelativeShort(nextRing - f.now)} /></span>
-          <IconButton icon={BellSlashIcon} label={`Cancel ${count > 1 ? `${count} alarms` : 'alarm'} for ${endpointName(inst)}`} color="var(--c-alarm)" bare
+          <IconButton icon={BellSlashIcon} label={`Cancel ${count > 1 ? `${count} alarms` : 'alarm'} for ${referenceName(names, inst)}`} color="var(--c-alarm)" bare
             onClick={() => act.cancelAlarms(inst.id)} />
         </div>
       ))}
@@ -100,7 +101,7 @@ export function AlarmsList() {
           onClick={() => go(inst.id)} onKeyDown={e => { if (e.key === 'Enter') go(inst.id) }}>
           <span className="alarm-row__time mono">{formatClockCompact(ringTs, false)}</span>
           <span className="alarm-row__main">
-            <span className="alarm-row__name">{endpointName(inst)}</span>
+            <span className="alarm-row__name">{referenceName(names, inst)}</span>
             <span className="alarm-row__sub">{ANSWER_TEXT[answered]}</span>
           </span>
           <span className="alarm-row__when"><LiveText watch={bySecond} compute={f => formatRelativeShort(ringTs - f.now)} /></span>
