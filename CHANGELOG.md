@@ -42,6 +42,12 @@ World clock, continued (#9).
   the phone's clock, which happened to give the right day but no longer had to. A computed
   sunset left over from a place you've since switched from can no longer be saved with the new
   place's coordinates.
+- **Type a time in another zone.** The time entry (G, the NOW button's long-press, a moving
+  chip's clock) has a row of zones when there is more than one: the timeline's first and picked,
+  then the second labels' and your places'. Pick NY and type 7 PM: the date is New York's and a
+  line under it says where that lands here ("= 4:00p LA").
+- **The Now tag says whose Now it is** while a second zone's labels show: "NOW (LA)". Not with
+  one zone or with Relative labels.
 - **A zone with no place uses its city.** Its sunrise and sunset come from the city the zone is
   named for, offline, so they show at once. Arriving there, the "where are you?" box says
   "Using Chicago for now". Closing it keeps that.

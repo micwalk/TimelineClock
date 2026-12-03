@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RELATIVE, addPlace, arrive, chooseTimelineZone, pickPlace, placeForZone, placeLocation, placeName, placesInZone, sanitizePlaces, sanitizeZones, setPlaceLocation, swapZones, timelineZone, withZoneLocation, zoneDefaultLocation, zoneShort, zoneSkyLocation } from './places.ts'
+import { RELATIVE, addPlace, arrive, chooseTimelineZone, pickPlace, placeForZone, placeLocation, placeName, placesInZone, sanitizePlaces, sanitizeZones, setPlaceLocation, swapZones, timelineZone, withZoneLocation, zoneChoices, zoneDefaultLocation, zoneShort, zoneSkyLocation } from './places.ts'
 import type { Place } from './places.ts'
 import { formatZoneClock } from './format.ts'
 import { relativeTickLabel, zoneTickLabels } from './ticks.ts'
@@ -133,5 +133,20 @@ describe('picking the zone the timeline reads in', () => {
   it('reads a picked zone back, dropping one that is the phone’s', () => {
     expect(sanitizeZones({ primary: LA, secondary: null, view: NY }, LA)).toEqual({ primary: LA, secondary: null, view: NY })
     expect(sanitizeZones({ primary: LA, secondary: null, view: LA }, LA)).toEqual({ primary: LA, secondary: null })
+  })
+})
+
+describe('zoneChoices', () => {
+  it('offers the timeline zone first, then the second labels, the phone and the places, once each', () => {
+    const places = [
+      { id: 'a', name: 'Los Angeles', short: 'LA', zone: 'America/Los_Angeles' },
+      { id: 'b', name: 'Seattle', short: 'SEA', zone: 'America/Los_Angeles' },
+      { id: 'c', name: 'London', short: 'LDN', zone: 'Europe/London' },
+    ]
+    expect(zoneChoices({ primary: 'America/New_York', secondary: 'America/Los_Angeles' }, places))
+      .toEqual(['America/New_York', 'America/Los_Angeles', 'Europe/London'])
+    expect(zoneChoices({ primary: 'America/New_York', secondary: RELATIVE, view: 'Europe/London' }, places))
+      .toEqual(['Europe/London', 'America/New_York', 'America/Los_Angeles'])
+    expect(zoneChoices({ primary: 'America/New_York', secondary: null }, [])).toEqual(['America/New_York'])
   })
 })

@@ -8,7 +8,7 @@
 import { useState } from 'react'
 import { MapPinIcon, TrashIcon } from '@heroicons/react/20/solid'
 import { settings, useSettings } from '../../store/settings.ts'
-import { RELATIVE, addPlace, pickPlace, placeForZone, placesInZone, setPlaceLocation, timelineZone, zoneDefaultLocation } from '../../domain/places.ts'
+import { RELATIVE, addPlace, pickPlace, placeForZone, placesInZone, setPlaceLocation, timelineZone, zoneChoices, zoneDefaultLocation } from '../../domain/places.ts'
 import type { Place } from '../../domain/places.ts'
 import { IconButton } from '../common/IconButton.tsx'
 import { offsetMin, zoneCity } from '../../domain/zones.ts'
@@ -38,12 +38,7 @@ export function PlacesSettings() {
   const reads = timelineZone(zones)
 
   const name = (zone: string) => placeForZone(places, zone)?.name ?? zoneCity(zone)
-  const zoneChoices: string[] = []
-  const add = (z: string | null | undefined) => { if (z && z !== RELATIVE && !zoneChoices.includes(z)) zoneChoices.push(z) }
-  add(zones.primary)
-  for (const p of places) add(p.zone)
-  add(zones.secondary)
-  add(zones.view)
+  const choices = zoneChoices(zones, places)
 
   const rows: Row[] = [
     ...(placeForZone(places, zones.primary) ? [] : [{ zone: zones.primary, place: undefined }]),
@@ -58,7 +53,7 @@ export function PlacesSettings() {
       <label className="settings__row">
         <span>Timeline reads</span>
         <select value={reads} onChange={e => settings.setTimelineZone(e.target.value)}>
-          {zoneChoices.map(z => <option key={z} value={z}>{z === zones.primary ? `The phone’s zone (${name(z)})` : `${name(z)} (${offsetFrom(zones.primary, z, now)})`}</option>)}
+          {choices.map(z => <option key={z} value={z}>{z === zones.primary ? `The phone’s zone (${name(z)})` : `${name(z)} (${offsetFrom(zones.primary, z, now)})`}</option>)}
         </select>
       </label>
       <label className="settings__row">
@@ -66,7 +61,7 @@ export function PlacesSettings() {
         <select value={zones.secondary ?? ''} onChange={e => settings.setSecondaryZone(e.target.value || null)}>
           <option value="">None</option>
           <option value={RELATIVE}>Relative to Now</option>
-          {zoneChoices.filter(z => z !== reads).map(z => <option key={z} value={z}>{name(z)} ({offsetFrom(reads, z, now)})</option>)}
+          {choices.filter(z => z !== reads).map(z => <option key={z} value={z}>{name(z)} ({offsetFrom(reads, z, now)})</option>)}
         </select>
       </label>
       <label className="settings__row">

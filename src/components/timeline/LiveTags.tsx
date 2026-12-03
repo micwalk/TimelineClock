@@ -10,7 +10,7 @@ import { useFrameValue } from '../../engine/hooks.ts'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { DAY, SECOND } from '../../domain/time.ts'
 import { YEAR_ZOOM_MS, formatClockCompact, formatDayLabel, formatRelativeShort, formatZoneClock } from '../../domain/format.ts'
-import { RELATIVE, zoneShort } from '../../domain/places.ts'
+import { RELATIVE, timelineZone, zoneShort } from '../../domain/places.ts'
 import type { CursorUnit } from '../../domain/cursorPrecision.ts'
 import { cursorClock, cursorCoarseDate, cursorOffset, cursorUnit, nowName, showsClock } from '../../domain/cursorPrecision.ts'
 import { getTunables, useSettings } from '../../store/settings.ts'
@@ -89,6 +89,17 @@ function SecondTime({ at }: { at: (f: Frame) => number }) {
   return <>{' '}<LiveText className="tl-tag__zone2" compute={f => formatZoneClock(at(f), zone, zoneShort(places, zone))} /></>
 }
 
+/**
+ * Whose Now it is, while the second labels are another zone's: "NOW (NY)" (the timeline's zone; the
+ * second time beside it names its own). Nothing with one zone or relative labels: there is no doubt.
+ */
+function NowZone() {
+  const zones = useSettings(s => s.zones)
+  const places = useSettings(s => s.places)
+  if (!zones.secondary || zones.secondary === RELATIVE) return null
+  return <span className="tl-tag__zone1"> ({zoneShort(places, timelineZone(zones))})</span>
+}
+
 export function NowTag() {
   const focused = useView(s => s.viewFocusMode === 'now')
   const menuOpen = useUi(s => s.tagMenu === 'now')
@@ -112,7 +123,7 @@ export function NowTag() {
         action={focused ? { label: 'Drop an instant at Now and name it', onClick: () => act.dropAndName(act.nowTime()) } : undefined}
       >
         {/* The spaces keep words apart in the accessible name; flex layout ignores them. */}
-        <span className="tl-tag__caption">NOW</span>{' '}
+        <span className="tl-tag__caption">NOW<NowZone /></span>{' '}
         {/* Always the time; zoomed out to days, the date too. */}
         <LiveText compute={f => formatClockCompact(f.now, true)} />
         <SecondTime at={f => f.now} />

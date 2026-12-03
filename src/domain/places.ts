@@ -116,6 +116,20 @@ export function swapZones(zones: ZoneSettings): ZoneSettings {
   return chooseTimelineZone(zones, second)
 }
 
+/**
+ * Every zone worth offering, once each: the timeline's first, then the second labels', the
+ * phone's, the saved places', any picked one (for the pill's menu, Settings and the time entry).
+ */
+export function zoneChoices(zones: ZoneSettings, places: readonly Place[]): string[] {
+  const out: string[] = []
+  const add = (z: string | null | undefined) => { if (z && z !== RELATIVE && !out.includes(z)) out.push(z) }
+  add(timelineZone(zones))
+  add(zones.secondary)
+  add(zones.primary)
+  for (const p of places) add(p.zone)
+  return out
+}
+
 /** The places in `zone`, in the order saved. */
 export const placesInZone = (places: readonly Place[], zone: string): Place[] => places.filter(p => p.zone === zone)
 

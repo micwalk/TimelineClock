@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { TimeEntry } from './TimeEntryPopover.tsx'
 import { DAY, HOUR, MINUTE } from '../../domain/time.ts'
+import { settings } from '../../store/settings.ts'
+import { dispParts } from '../../domain/zones.ts'
 
 /** The hh:mm:ss box (an offset also has a days box). */
 const field = () => screen.getByRole('textbox', { name: /hh:mm:ss/ })
@@ -32,7 +34,30 @@ describe('TimeEntry', () => {
     fireEvent.change(date, { target: { value: '2027-04-03' } })
     fireEvent.change(field(), { target: { value: '930' } })
     fireEvent.keyDown(field(), { key: 'Enter' })
-    expect(onSubmit).toHaveBeenCalledWith({ h: 9, m: 30, s: 0 }, new Date(2027, 3, 3, 12).getTime())
+    expect(onSubmit).toHaveBeenCalledWith({ h: 9, m: 30, s: 0 }, new Date(2027, 3, 3, 9, 30).getTime())
+  })
+
+  it('a clock time can be typed in another zone (the second labels, a place)', () => {
+    const onSubmit = vi.fn()
+    settings.setSecondaryZone('Asia/Tokyo')
+    try {
+      render(<TimeEntry title="t" clock={{ initialTs: Date.UTC(2026, 9, 19, 3, 0), onSubmit }} onCancel={() => {}} />)
+      const tokyo = screen.getByRole('radio', { name: 'Tokyo' })
+      expect(screen.getAllByRole('radio')[0]).toHaveAttribute('aria-checked', 'true')
+      fireEvent.click(tokyo)
+      expect(tokyo).toHaveAttribute('aria-checked', 'true')
+      // Untyped, the start time as Tokyo reads it, on Tokyo's date.
+      expect(shown()).toBe('12:00:00')
+      expect(screen.getByLabelText('Date')).toHaveValue('2026-10-19')
+      fireEvent.change(field(), { target: { value: '930' } })
+      fireEvent.keyDown(field(), { key: 'Enter' })
+      // 9:30 PM in Tokyo (UTC+9) is 12:30 UTC; the callers get it as the timeline's zone reads it.
+      const ts = Date.UTC(2026, 9, 19, 12, 30)
+      const d = dispParts(ts)
+      expect(onSubmit).toHaveBeenCalledWith({ h: d.hour, m: d.minute, s: 0 }, ts)
+    } finally {
+      settings.setSecondaryZone(null)
+    }
   })
 
   it('fills from the right as digits are typed', () => {
@@ -64,11 +89,11 @@ describe('TimeEntry', () => {
     expect(field().getAttribute('aria-invalid')).toBe('true')
     fireEvent.change(field(), { target: { value: '1730' } })
     fireEvent.keyDown(field(), { key: 'Enter' })
-    expect(onSubmit).toHaveBeenLastCalledWith({ h: 17, m: 30, s: 0 }, new Date(2026, 0, 1, 12).getTime())
+    expect(onSubmit).toHaveBeenLastCalledWith({ h: 17, m: 30, s: 0 }, new Date(2026, 0, 1, 17, 30).getTime())
     fireEvent.change(field(), { target: { value: '930' } })
     fireEvent.click(screen.getByRole('button', { name: 'Toggle AM/PM' }))
     fireEvent.keyDown(field(), { key: 'Enter' })
-    expect(onSubmit).toHaveBeenLastCalledWith({ h: 21, m: 30, s: 0 }, new Date(2026, 0, 1, 12).getTime())
+    expect(onSubmit).toHaveBeenLastCalledWith({ h: 21, m: 30, s: 0 }, new Date(2026, 0, 1, 21, 30).getTime())
   })
 
   it('switches between a time and an offset when given both', () => {

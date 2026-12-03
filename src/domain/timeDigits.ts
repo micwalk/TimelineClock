@@ -4,6 +4,7 @@
 // two digits are the hour ("9" → 9:00, "17" → 17:00; "93" → 9:30, as 93 isn't an hour).
 // Pure; the field is components/timeline/TimeEntryPopover.
 import { HOUR, MINUTE, SECOND } from './time.ts'
+import { dispParts, wallToEpoch } from './zones.ts'
 
 export const MAX_TIME_DIGITS = 6
 
@@ -63,4 +64,15 @@ export function clockFromParts(p: TimeParts, pm: boolean): TimeParts | null {
   if (p.m > 59 || p.s > 59 || p.h > 23) return null
   const h = p.h === 0 || p.h > 12 ? p.h : (p.h % 12) + (pm ? 12 : 0)
   return { h, m: p.m, s: p.s }
+}
+
+/**
+ * A clock time typed in `zone` on its date there (`year`-`month`-`day`), as the timeline's zone
+ * reads it: its 24-hour parts and the moment itself (any time on that day, for a `dayTs`), so the
+ * time entry's callers, which work in the timeline's zone, need no zone of their own.
+ */
+export function clockInZone(year: number, month: number, day: number, t: TimeParts, zone: string): { t: TimeParts; ts: number } {
+  const ts = wallToEpoch(year, month, day, t.h, t.m, t.s, 0, zone)
+  const d = dispParts(ts)
+  return { t: { h: d.hour, m: d.minute, s: d.second }, ts }
 }

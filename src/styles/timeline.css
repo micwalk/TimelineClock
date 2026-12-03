@@ -1525,6 +1525,11 @@
 }
 
 /* Time entry: a clock time's date (the phone's own picker) and an offset's days */
+.time-entry__zones { display: flex; justify-content: center; gap: 4px; margin-top: 8px; padding: 3px; border-radius: 9px; background: var(--surface); }
+.time-entry__zone { flex: 1; max-width: 72px; padding: 5px 8px; border-radius: 7px; font: 650 13px/1 var(--font-ui); color: var(--ink-dim); white-space: nowrap; }
+.time-entry__zone.is-on { color: #fff; background: color-mix(in srgb, var(--c-cursor) 40%, transparent); }
+.time-entry__landing { margin: 6px 0 0; text-align: center; font-size: 13px; color: var(--tick-label-zone2, var(--ink-dim)); }
+.tl-tag__zone1 { font-weight: 600; opacity: 0.85; }
 .time-entry__date { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; font: 700 12px/1 var(--font-ui); color: var(--ink-dim); }
 .time-entry__date input { padding: 5px 8px; border-radius: 7px; border: 1px solid rgba(148, 163, 184, 0.35); background: var(--surface-raised); color: var(--ink); font: 600 14px/1 var(--font-mono); color-scheme: dark; }
 /* The days, boxed like a pair of hh:mm:ss: the number over its unit. */

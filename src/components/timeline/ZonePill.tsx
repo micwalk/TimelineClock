@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { ArrowsRightLeftIcon, CheckIcon, ClockIcon, Cog6ToothIcon, DevicePhoneMobileIcon, MapPinIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import { settings, useSettings } from '../../store/settings.ts'
 import { ui } from '../../store/ui.ts'
-import { RELATIVE, placeForZone, timelineZone, zoneShort } from '../../domain/places.ts'
+import { RELATIVE, placeForZone, timelineZone, zoneChoices, zoneShort } from '../../domain/places.ts'
 import { zoneCity } from '../../domain/zones.ts'
 
 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
@@ -26,13 +26,7 @@ export function ZonePill() {
   const pickSecond = (secondary: string | null) => { settings.setSecondaryZone(secondary); close() }
   const pickReads = (zone: string) => { close(); settings.setTimelineZone(zone) }
 
-  // Every zone worth offering: the phone's, the saved places', the second labels'.
-  const choices: string[] = []
-  const add = (z: string | null | undefined) => { if (z && z !== RELATIVE && !choices.includes(z)) choices.push(z) }
-  add(zones.primary)
-  for (const p of places) add(p.zone)
-  add(zones.secondary)
-  add(zones.view)
+  const choices = zoneChoices(zones, places)
 
   const item = (key: string, checked: boolean, icon: typeof MapPinIcon, text: string, onClick: () => void, title?: string) => {
     const Icon = checked ? CheckIcon : icon

@@ -1,16 +1,21 @@
 // Time entry popovers: one hh:mm:ss box you type digits into (filling from the right; a clock
 // time starts with the hour; see domain/timeDigits), as a clock time, an offset, or either
 // with a switch between them. A clock time has a date too (the phone's own date picker), and an
-// offset or a length a days box, so either reaches months or years away.
+// offset or a length a days box, so either reaches months or years away. With more than one zone
+// about (second labels, saved places), a clock time can be typed in any of them (#9): a row of
+// their short names, the timeline's first and picked; another one says where it lands here.
 // Rendered inside the tag or chip it edits, so it moves with the timeline.
 import { useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { usePopoverDismiss } from '../../hooks/usePopoverDismiss.ts'
 import { useKeepOnScreen } from '../../hooks/useKeepOnScreen.ts'
 import type { DigitMode, TimeParts } from '../../domain/timeDigits.ts'
-import { cleanDigits, clockFromParts, digitDisplay, digitsToParts, msToParts, partsDisplay, partsToMs } from '../../domain/timeDigits.ts'
+import { cleanDigits, clockFromParts, clockInZone, digitDisplay, digitsToParts, msToParts, partsDisplay, partsToMs } from '../../domain/timeDigits.ts'
 import { DAY } from '../../domain/time.ts'
-import { dispParts, dispTime } from '../../domain/zones.ts'
+import { displayZone, wallParts, zoneCity, zoneFmt } from '../../domain/zones.ts'
+import { useSettings } from '../../store/settings.ts'
+import { placeForZone, timelineZone, zoneChoices, zoneShort } from '../../domain/places.ts'
+import { formatClockCompact } from '../../domain/format.ts'
 
 const UNITS = ['h', 'm', 's'] as const
 
@@ -79,29 +84,29 @@ const stopAll = {
   onWheel: (e: React.WheelEvent) => e.stopPropagation(),
 }
 
-/** 12-hour parts of a timestamp. */
-function clockParts(ts: number): { parts: TimeParts; pm: boolean } {
-  const d = dispParts(ts)
+/** 12-hour parts of a timestamp in `zone`. */
+function clockParts(ts: number, zone: string): { parts: TimeParts; pm: boolean } {
+  const d = wallParts(ts, zone)
   const h = d.hour
   return { parts: { h: h % 12 === 0 ? 12 : h % 12, m: d.minute, s: d.second }, pm: h >= 12 }
 }
 
 type Mode = 'clock' | 'offset'
 
-/** "YYYY-MM-DD" (display zone) for a date input. */
-const dateValue = (ts: number) => {
-  const d = dispParts(ts)
+/** "YYYY-MM-DD" in `zone` for a date input. */
+const dateValue = (ts: number, zone: string) => {
+  const d = wallParts(ts, zone)
   return `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`
 }
-/** Noon (display zone) of a date input's day (null when empty or malformed). */
-const dayOf = (value: string): number | null => {
+/** A date input's year, month and day (null when empty or malformed). */
+const dateParts = (value: string): [number, number, number] | null => {
   const m = /^(\d{4,})-(\d{2})-(\d{2})$/.exec(value)
-  return m ? dispTime(Number(m[1]), Number(m[2]), Number(m[3]), 12) : null
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
 }
 
 export interface TimeEntryProps {
   title: string
-  /** A wall-clock time on a day; `onSubmit` gets 24-hour parts and any time on the chosen day. */
+  /** A wall-clock time on a day; `onSubmit` gets 24-hour parts and the moment (both as the timeline's zone reads it, whatever zone it was typed in). */
   clock?: { initialTs: number; onSubmit: (t: TimeParts, dayTs: number) => void }
   /** A signed offset from `from` ("Now", an instant's name); `unsigned`: a length, with no before/after switch. */
   offset?: { initialMs: number; from: string; unsigned?: boolean; onSubmit: (ms: number) => void }
@@ -116,10 +121,18 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
   const [mode, setMode] = useState<Mode>(initialMode ?? (clock ? 'clock' : 'offset'))
   const [digits, setDigits] = useState('')
   const [invalid, setInvalid] = useState(false)
-  const startClock = clock ? clockParts(clock.initialTs) : null
+  // The zone a clock time is typed in: the timeline's unless another is picked.
+  const zones = useSettings(s => s.zones)
+  const places = useSettings(s => s.places)
+  const here = displayZone()
+  const choices = zoneChoices(zones, places)
+  const [zone, setZone] = useState(here)
+  const [dateTouched, setDateTouched] = useState(false)
+  const initialTs = clock?.initialTs ?? Date.now()
+  const startClock = clock ? clockParts(initialTs, zone) : null
   const [pm, setPm] = useState(startClock?.pm ?? false)
   const [negative, setNegative] = useState((offset?.initialMs ?? 0) < 0)
-  const [date, setDate] = useState(() => dateValue(clock?.initialTs ?? Date.now()))
+  const [date, setDate] = useState(() => dateValue(initialTs, here))
   // An offset's whole days, in their own box; the hh:mm:ss box takes the rest.
   const startAbs = Math.abs(offset?.initialMs ?? 0)
   const [days, setDays] = useState(String(Math.floor(startAbs / DAY)))
@@ -129,13 +142,25 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
 
   const initial = mode === 'clock' && startClock ? startClock.parts : msToParts(startAbs % DAY)
   const switchTo = (m: Mode) => { setMode(m); setDigits(''); setInvalid(false) }
+  /** Another zone picked: the time typed so far reads there (untyped, the start time in it). */
+  const pickZone = (z: string) => {
+    setZone(z)
+    setInvalid(false)
+    if (!dateTouched) setDate(dateValue(initialTs, z))
+    if (!digits) setPm(clockParts(initialTs, z).pm)
+  }
+  /** The clock time as typed, in the picked zone, as the timeline's zone reads it; null when invalid. */
+  const typedClock = (): { t: TimeParts; ts: number } | null => {
+    const t = clockFromParts(digits ? digitsToParts(digits, 'clock') : initial, pm)
+    const day = dateParts(date)
+    return t && day ? clockInZone(day[0], day[1], day[2], t, zone) : null
+  }
   const submit = () => {
     const parts = digits ? digitsToParts(digits, mode === 'clock' ? 'clock' : 'duration') : initial
     if (mode === 'clock' && clock) {
-      const t = clockFromParts(parts, pm)
-      const day = dayOf(date)
-      if (!t || day === null) { setInvalid(true); return }
-      clock.onSubmit(t, day)
+      const typed = typedClock()
+      if (!typed) { setInvalid(true); return }
+      clock.onSubmit(typed.t, typed.ts)
     } else if (offset) {
       const d = days.trim() === '' ? 0 : Number(days)
       if (!Number.isInteger(d) || d < 0) { setInvalid(true); return }
@@ -183,13 +208,23 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
           </button>
         )}
       </div>
+      {mode === 'clock' && clock && choices.length > 1 && (
+        <div className="time-entry__zones" role="radiogroup" aria-label="Time in">
+          {choices.map(z => (
+            <button key={z} type="button" role="radio" aria-checked={zone === z} aria-label={placeForZone(places, z)?.name ?? zoneCity(z)} className={`time-entry__zone${zone === z ? ' is-on' : ''}`} onClick={() => pickZone(z)}>
+              {zoneShort(places, z)}
+            </button>
+          ))}
+        </div>
+      )}
       {mode === 'clock' && clock && (
         <label className="time-entry__date">
           <span>Date</span>
-          <input type="date" value={date} onChange={e => { setDate(e.target.value); setInvalid(false) }}
+          <input type="date" value={date} onChange={e => { setDate(e.target.value); setDateTouched(true); setInvalid(false) }}
             onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); submit() } else if (e.key === 'Escape') { e.preventDefault(); onCancel() } }} />
         </label>
       )}
+      {mode === 'clock' && clock && zone !== here && <ZoneLanding typed={typedClock()} typedDay={dateParts(date)?.[2]} short={zoneShort(places, timelineZone(zones))} />}
       <p className="time-entry__hint">
         {mode === 'clock' ? '9 → 9:00 · 930 → 9:30 · 1730 → 5:30 PM · 6 digits add seconds' : '13 → 13 min · 130 → 1h 30m · 6 digits add seconds'}
       </p>
@@ -199,6 +234,13 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
       </div>
     </div>
   )
+}
+
+/** Where a time typed in another zone lands in the timeline's: "= 4:00p Fri LA". */
+function ZoneLanding({ typed, typedDay, short }: { typed: { t: TimeParts; ts: number } | null; typedDay: number | undefined; short: string }) {
+  if (!typed) return null
+  const day = wallParts(typed.ts).day !== typedDay ? ` ${zoneFmt('fmt.weekday', { weekday: 'short' }).format(typed.ts)}` : ''
+  return <p className="time-entry__landing mono">= {formatClockCompact(typed.ts, typed.t.s !== 0)}{day} {short}</p>
 }
 
 /** Signed offset editor (days and hh:mm:ss). `initialMs` seeds the fields; onSubmit gets ms. */

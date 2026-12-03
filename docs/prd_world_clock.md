@@ -242,6 +242,10 @@ interface SeriesRecord { …; zone?: string }   // IANA (fixed) or 'local' (foll
 
 ## 5. Typing times in a zone
 
+**Built (0.10.2):** the time entry's zone row (every zone about, not only the secondary; the date is
+the picked zone's; "= 4:00p LA" under it). Not yet: the Alarm picker, the Todos Add box, typed
+suffixes, `InstantRecord.zone`.
+
 - The time entry (TimeEntryPopover), the Alarm picker's time box and the Todos Add box get a **zone
   toggle** while a secondary place is shown: `[NY] LA`, the primary first and picked. Typed text can
   say it instead: "7p la", "7p PT", "7p pacific" (place short names, abbreviations;
