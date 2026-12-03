@@ -233,15 +233,18 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       {(inst.seriesId || (!atShift && !atSeason && (!atSun || openAlarms(inst).length > 0))) && <RepeatTool inst={inst} />}
       {/* The eye: how far out it stays (chip, mark, gone), or hidden everywhere. */}
       <VisibilityTool inst={inst} />
-      {/* A sunrise or sunset isn't deleted (the sun still sets): a saved one goes back to computed (↶).
+      {/* A sunrise or sunset isn't deleted (the sun still sets): a computed one is pinned (📌), a saved one goes back to computed (↶).
           A todo's schedule is deleted, not the todo: it goes back to the list, and a toast offers the rest. */}
       {openTodo && !inst.seriesId && inst.todo?.role === 'at'
-        ? <IconButton icon={TrashIcon} label="Delete the schedule: back to the todo list" color="var(--c-danger)" className="glow-box" onClick={() => act.deleteTodoSchedule(openTodo)} />
+        ? <IconButton icon={TrashIcon} label="Delete the schedule: back to the todo list" color="var(--c-danger)" bare onClick={() => act.deleteTodoSchedule(openTodo)} />
         : inst.seriesId
         ? <DeleteOccurrenceTool inst={inst} />
         : atSun && act.isSavedSun(inst)
         ? <RevertSunTool inst={inst} />
-        : !fixed && <IconButton icon={TrashIcon} label="Delete instant" color="var(--c-danger)" className="glow-box" onClick={() => act.deleteInstant(inst.id)} />}
+        // A computed one (a sunrise or sunset, a repeat's far occurrence): 📌 keeps it, as any change would.
+        : inst.virtual && !atShift && !atSeason
+        ? <IconButton icon={MapPinIcon} label="Pin: keep it on the timeline" color="var(--c-cursor)" bare onClick={() => act.materializeOccurrence(inst.id)} />
+        : !fixed && <IconButton icon={TrashIcon} label="Delete instant" color="var(--c-danger)" bare onClick={() => act.deleteInstant(inst.id)} />}
     </>
   ) : moving ? (
     <>
@@ -510,7 +513,7 @@ function RevertSunTool({ inst }: { inst: InstantRecord }) {
   const revert = () => { setOpen(false); act.revertToComputed(inst.id) }
   return (
     <div ref={ref} className="skip-tool">
-      <IconButton icon={ArrowUturnLeftIcon} label={lost ? `${label}…` : label} color="var(--c-danger)" className="glow-box" pressed={open} onClick={() => (lost ? setOpen(o => !o) : revert())} />
+      <IconButton icon={ArrowUturnLeftIcon} label={lost ? `${label}…` : label} color="var(--c-danger)" bare pressed={open} onClick={() => (lost ? setOpen(o => !o) : revert())} />
       {open && (
         <div ref={menuRef} className="popover popover--chip skip-menu skip-menu--danger glow-box" role="menu" aria-label={label}>
           <button type="button" role="menuitem" className="skip-menu__item" onClick={revert}>
@@ -531,7 +534,7 @@ function DeleteOccurrenceTool({ inst }: { inst: InstantRecord }) {
   useKeepOnScreen(menuRef, open)
   return (
     <div ref={ref} className="skip-tool">
-      <IconButton icon={TrashIcon} label="Delete…" color="var(--c-danger)" className="glow-box" pressed={open} onClick={() => setOpen(o => !o)} />
+      <IconButton icon={TrashIcon} label="Delete…" color="var(--c-danger)" bare pressed={open} onClick={() => setOpen(o => !o)} />
       {open && (
         <div ref={menuRef} className="popover popover--chip skip-menu glow-box" role="menu" aria-label="Delete">
           <button type="button" role="menuitem" className="skip-menu__item" onClick={() => { act.deleteOccurrences(inst.id, 'this'); setOpen(false) }}>
@@ -590,7 +593,7 @@ function BellTools({ inst, alarm }: { inst: InstantRecord; alarm: AlarmRecord })
       {!alarm.answered && <SoundTool inst={inst} alarm={alarm} />}
       {alarm.offsetMs !== 0 && <PinBellTool inst={inst} alarm={alarm} />}
       {canTodo && <IconButton icon={TodoBoxIcon} label={makeTodo} color="var(--c-todo)" bare onClick={() => act.makeInstantTodo(inst.id, { name: true })} />}
-      <IconButton icon={TrashIcon} label="Delete alarm" color="var(--c-danger)" className="glow-box" onClick={() => act.removeAlarm(inst.id, alarm.id)} />
+      <IconButton icon={TrashIcon} label="Delete alarm" color="var(--c-danger)" bare onClick={() => act.removeAlarm(inst.id, alarm.id)} />
       {typing && (
         <TimeEntry
           title={`When it rings, from ${displayName(inst.label, formatClockCompact(inst.tsEpochMs, false))}`}
@@ -742,7 +745,7 @@ const BellMarker = memo(function BellMarker({ inst, alarm, siblings, past, selec
             <div className="tl-col__below tl-col__below--bell">
               <div className="tl-col__tools">
                 {past
-                  ? <><PinBellTool inst={inst} alarm={alarm} /><IconButton icon={TrashIcon} label="Delete alarm" color="var(--c-danger)" className="glow-box" onClick={() => act.removeAlarm(inst.id, alarm.id)} /></>
+                  ? <><PinBellTool inst={inst} alarm={alarm} /><IconButton icon={TrashIcon} label="Delete alarm" color="var(--c-danger)" bare onClick={() => act.removeAlarm(inst.id, alarm.id)} /></>
                   : <BellTools inst={inst} alarm={alarm} />}
               </div>
             </div>
