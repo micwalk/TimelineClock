@@ -7,6 +7,31 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.11.0 — 2026-12-03
+
+**Android app:** web only.
+
+Undo and redo, and one Zoom button.
+
+- **Undo** and **Redo** sit side by side in the control bar as curved arrows (left of Previous;
+  in vertical, stacked at the left). They take back, or do again, the last change to your
+  instants, spans, todos and alarms: dropping, naming, deleting, moving, favoriting, hiding,
+  a span's length or look, an alarm added, dragged, given a sound or cancelled, a repeat set or
+  changed, a todo added, scheduled, started, paused, done, made from an instant or made a plain
+  instant again, groups, the stopwatch, and the rest. Up to 100 steps back. One tap is one step,
+  however much it made (a Timer's start, end, span and alarm), and dragging a bell or a
+  Visibility handle is one step too. Their names say what they would undo ("Undo Rename").
+- Keys: **Ctrl+Z** (or **U**) undoes; **Ctrl+Shift+Z**, **Ctrl+Y** (or **Shift+U**) redo.
+- After an undo, a note at the bottom says what was undone ("Undone: Delete instant"), with a
+  button to redo it (and the other way round).
+- Dismissing or snoozing an alarm is not undone, and an alarm that has rung never rings again
+  because of an undo. Where you are looking (pan, zoom, focus) is not part of it either. The
+  history lasts until the page reloads; importing a backup clears it.
+- **Zoom** replaces Zoom out and Zoom in: one magnifier button that opens a slider of how much
+  time is on screen, from a minute to a century. Slide it and the timeline zooms as you go; tap a
+  length (1h, 1d, 1w…) or use the arrow keys to ease to it. Pinch, the wheel and I / O still zoom,
+  and the slider follows them.
+
 ## 0.10.0 — 2026-12-01
 
 **Android app:** web only.

@@ -15,6 +15,12 @@ planned block (Phase 1) already shows a plan on the timeline; Phase 2 makes it t
 
 ### 2a. Undo (first, because 2d moves many things at once)
 
+**Built in 0.11.0** (owner 2026-12-03), with these differences: Undo and Redo are buttons in the
+control bar (curved arrows, always side by side), a toast after every undo or redo says what it
+was with the opposite as its button (no toast after the action itself yet), the stack is 100
+deep, and a step puts back only the fields it changed (a delta, not a snapshot), so an alarm
+answered since stays answered. Data only (question 6). See AGENTS.md "Undo and redo".
+
 A global **Undo**: every user operation in store/actions that changes data (instants, spans,
 alarms, series, todos, groups) can be taken back, most recent first.
 - A toast after anything that changed more than the one thing tapped ("Moved Laundry +30m and

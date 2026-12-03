@@ -10,10 +10,16 @@ const isTyping = (el: Element | null) =>
 export function useHotkeys() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return
+      // A text box keeps its own undo (Ctrl+Z in what is being typed).
       if (isTyping(document.activeElement)) return
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
       const run = (fn: () => void) => { e.preventDefault(); fn() }
+      // Undo / Redo (store/history): Ctrl+Z (⌘Z), Ctrl+Shift+Z or Ctrl+Y.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !useUi.getState().helpOpen) {
+        if (k === 'z') return run(e.shiftKey ? act.redo : act.undo)
+        if (k === 'y' && !e.shiftKey) return run(act.redo)
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return
       // While Help is open it is modal: only ? and Esc (which closes it) do anything.
       if (useUi.getState().helpOpen) {
         if (k === '?' || k === 'Escape') run(ui.closeHelp)
@@ -35,6 +41,7 @@ export function useHotkeys() {
         case 't': return run(() => ui.setTimerMenu(!useUi.getState().timerMenuOpen))
         case 'l': return run(() => ui.setAlarmMenu(!useUi.getState().alarmMenuOpen))
         case 'n': return run(act.openCapture)
+        case 'u': return run(e.shiftKey ? act.redo : act.undo)
         case 'q': return run(() => act.navigateFocusHistory(-1))
         case 'e': return run(() => act.navigateFocusHistory(1))
         case '?': return run(ui.openHelp)

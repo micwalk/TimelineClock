@@ -37,6 +37,7 @@
 .ctl-btn:hover { background: var(--surface-raised); transform: translateY(-1px); }
 .ctl-btn:active { transform: translateY(0) scale(0.98); }
 .ctl-btn__icon { width: 18px; height: 18px; }
+.ctl-btn:disabled { opacity: 0.4; cursor: default; transform: none; background: var(--surface); }
 .ctl-btn--now { --accent: var(--c-now); --halo: var(--c-now); color: var(--c-now); font-weight: 800; letter-spacing: 0.06em; }
 .ctl-btn--now[aria-pressed='true'] { background: color-mix(in srgb, var(--c-now) 22%, var(--surface)); }
 .ctl-btn--danger { --accent: var(--c-danger); --halo: var(--c-danger); background: color-mix(in srgb, var(--c-danger) 28%, var(--surface)); }
@@ -178,6 +179,10 @@
 }
 .controls__sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--ink-faint); opacity: 0.4; }
 .ctl-anchor { position: relative; display: inline-flex; }
+/* Undo and Redo (store/history): a pair that never splits, icons only (their names say what they would do). */
+.ctl-history { display: inline-flex; flex: none; gap: 6px; }
+.ctl-history__btn { padding: 0 10px; }
+.ctl-history__btn .ctl-btn__icon { width: 19px; height: 19px; }
 .ctl-pair { display: inline-flex; gap: 6px; }
 .ctl-btn--quick { --accent: var(--c-favorite); --halo: var(--c-favorite); }
 
@@ -937,17 +942,18 @@
 }
 
 /* Vertical timeline: the bar stays at the bottom as a two-row grid that follows the screen.
-   Row 1: zoom out, up, step up. Row 2: zoom in, down, step down. Column 4: NOW over ＋; then
-   Stopwatch over Timer, Alarm over Todo.
+   Column 1: Undo over Redo. Row 1: up, step up. Row 2: down, step down. Column 4: Zoom; column 5:
+   NOW over ＋; then Stopwatch over Timer, Alarm over Todo.
    Cells are placed inline (ControlBar.tsx); the screen is narrow, so labels are icons and compact steps. */
 .controls--vertical {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.5fr 1fr 1.6fr 1.2fr;
+  grid-template-columns: 0.75fr 0.85fr 1.55fr 0.7fr 1fr 1.6fr 1.2fr;
   grid-template-rows: repeat(2, minmax(44px, auto));
-  gap: 8px;
+  gap: 8px 6px;
   padding: 8px 12px 10px;
 }
 .controls--vertical > .ctl-btn { height: auto; min-height: 44px; min-width: 0; justify-content: center; padding: 0 6px; }
+.controls--vertical .ctl-zoom > .ctl-btn { padding: 0 2px; }
 .controls--vertical .ctl-btn__text { display: none; }
 .controls--vertical .ctl-btn--now .ctl-btn__text, .controls--vertical .ctl-split .ctl-btn__text { display: inline; }
 .controls--vertical .ctl-split { display: flex; min-width: 0; min-height: 44px; }
@@ -971,9 +977,35 @@
 .controls--vertical .ctl-anchor > .ctl-btn, .controls--vertical .ctl-pair > .ctl-btn,
 .controls--vertical .ctl-btn--quick { flex: 1 1 0; height: auto; min-height: 44px; min-width: 0; justify-content: center; padding: 0 4px; }
 .controls--vertical .ctl-pair .ctl-btn__text { display: none; }
+/* Undo over Redo, sharing column 1. */
+.controls--vertical .ctl-history { flex-direction: column; gap: 4px; min-width: 0; }
+.controls--vertical .ctl-history > .ctl-btn { flex: 1 1 0; height: auto; min-height: 0; min-width: 0; justify-content: center; padding: 0 4px; }
 
 /* The big red button is a ＋ while following Now (drop an instant) and NOW otherwise. */
 .ctl-btn__plus { font: 400 30px/1 var(--font-ui); }
+
+/* The Zoom button's slider (components/panels/ZoomButton): time on screen, 1m … 100y. */
+.zoom-menu { width: min(440px, calc(100vw - 24px)); padding: 0; }
+.zoom-slider { container: zoom-slider / inline-size; padding: 12px 20px 10px; touch-action: none; }
+.zoom-slider__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.zoom-slider__title { font: 700 11px/1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-dim); }
+.zoom-slider__value { font-size: 15px; font-weight: 700; color: var(--c-cursor); text-shadow: 0 0 calc(6px * var(--glow)) var(--c-cursor); }
+.zoom-slider__track { position: relative; height: 10px; margin: 0 0 4px; border-radius: 5px; cursor: pointer;
+  background: repeating-linear-gradient(90deg, var(--ink-faint) 0 1px, transparent 1px 6px); }
+/* A taller hit area than the drawn track. */
+.zoom-slider__track::before { content: ''; position: absolute; inset: -12px 0; }
+.zoom-slider__fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 5px; background: var(--c-instant-glow); box-shadow: 0 0 calc(6px * var(--glow)) var(--c-instant-glow); pointer-events: none; }
+.zoom-slider__handle { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
+  background: var(--c-cursor); box-shadow: 0 0 0 3px var(--box-bg-strong), 0 0 calc(10px * var(--glow)) var(--c-cursor); cursor: ew-resize; }
+.zoom-slider__handle:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.zoom-slider__labels { position: relative; height: 22px; margin-top: 10px; }
+.zoom-slider__labels button { position: absolute; transform: translateX(-50%); padding: 3px 2px; border-radius: 5px; font: 600 11px/1 var(--font-mono); color: var(--ink-dim); }
+.zoom-slider__labels button:hover { color: var(--ink); background: var(--surface-raised); }
+/* Narrow (a phone), the in-between stops keep their places but not their words. */
+@container zoom-slider (max-width: 380px) {
+  .zoom-slider__labels button.is-minor { font-size: 0; width: 12px; height: 12px; }
+  .zoom-slider__labels button.is-minor::after { content: ''; display: block; width: 3px; height: 3px; margin: auto; border-radius: 50%; background: var(--ink-faint); }
+}
 
 /* --- Help / About -------------------------------------------------------- */
 
