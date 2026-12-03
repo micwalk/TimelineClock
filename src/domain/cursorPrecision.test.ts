@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { CURSOR_DAY, CURSOR_MONTH, CURSOR_YEAR, calendarDays, calendarMonths, cursorClock, cursorCoarseDate, cursorOffset, cursorUnit } from './cursorPrecision.ts'
+import { CURSOR_DAY, CURSOR_MONTH, CURSOR_YEAR, calendarDays, calendarMonths, cursorClock, cursorCoarseDate, cursorOffset, cursorRound, cursorSeconds, cursorUnit } from './cursorPrecision.ts'
 import { DAY, HOUR, MINUTE, SECOND } from './time.ts'
+import { formatClockCompact } from './format.ts'
 
 const at = (y: number, mo: number, d: number, h = 0, m = 0, s = 0) => new Date(y, mo - 1, d, h, m, s).getTime()
 
@@ -71,5 +72,19 @@ describe('the cursor’s offsets', () => {
     expect(cursorOffset(now, at(2027, 2, 10), CURSOR_MONTH)).toBe('+3mo')
     expect(cursorOffset(now, at(2029, 5, 10), CURSOR_YEAR)).toBe('+2y')
     expect(cursorOffset(now, at(2040, 1, 1), CURSOR_MONTH)).toBe('+13y')
+  })
+})
+
+describe('the second zone’s clock (#9)', () => {
+  it('rounds the same moment to the same step as the cursor’s own', () => {
+    const ts = new Date(2026, 11, 5, 15, 41, 37).getTime()
+    for (const unit of [SECOND, 15 * SECOND, MINUTE, 15 * MINUTE, HOUR]) {
+      const r = cursorRound(ts, unit)
+      expect(cursorClock(ts, unit)).toBe(formatClockCompact(r, cursorSeconds(unit)))
+      // Another zone's clock names the same rounded moment, seconds as the cursor's have them.
+      expect(cursorClock(ts, unit, 'Asia/Kolkata')).toBe(formatClockCompact(r, cursorSeconds(unit), 'Asia/Kolkata'))
+    }
+    expect(cursorClock(ts, 15 * SECOND, 'UTC')).toMatch(/:41:30[ap]$/)
+    expect(cursorClock(ts, CURSOR_DAY, 'UTC')).toBe('')
   })
 })

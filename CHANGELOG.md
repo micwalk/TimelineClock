@@ -66,6 +66,9 @@ World clock, continued (#9).
   shows again in its place; another place's sun just goes. If alarms still to ring or spans to
   it would go too, it asks first.
 - **Delete tools on chips are plain red icons**, like everywhere else, no longer in a glowing box.
+- **The cursor's second time rounds as its own clock does**: the same moment, to the same step
+  (it read the minute down while the cursor's clock read the nearest 5 minutes). And the cursor
+  says a little more at each zoom: a step shows once it spans 3 pixels, not 4.
 - **A zone with no place uses its city.** Its sunrise and sunset come from the city the zone is
   named for, offline, so they show at once. Arriving there, the "where are you?" box says
   "Using Chicago for now". Closing it keeps that.

@@ -26,13 +26,13 @@ export function formatClockCompact(ts: number, withSeconds: boolean, zone?: stri
 
 /**
  * A time in a second zone, for the Now and Cursor tags (#9): "4:50p LA", with that zone's weekday
- * when its day isn't the phone's ("2:00a Sun NY").
+ * when its day isn't the phone's ("2:00a Sun NY"); `withSeconds` as the tag's own clock has them.
  */
-export function formatZoneClock(ts: number, zone: string, short: string): string {
+export function formatZoneClock(ts: number, zone: string, short: string, withSeconds = false): string {
   const there = wallParts(ts, zone)
   const here = wallParts(ts)
   const day = there.day !== here.day ? ` ${zoneFmt('fmt.weekday', { weekday: 'short' }, zone).format(ts)}` : ''
-  return `${formatClockCompact(ts, false, zone)}${day} ${short}`
+  return `${formatClockCompact(ts, withSeconds, zone)}${day} ${short}`
 }
 
 /**

@@ -38,12 +38,22 @@ function roundTo(ts: number, step: number): number {
   return base + Math.round((ts - base) / step) * step
 }
 
-/** The cursor's clock: "3:41:35p", "3:45p", "4:00p"; "" once hours aren't told apart (the date line says the day). */
-export function cursorClock(ts: number, unit: CursorUnit): string {
-  if (unit < MINUTE) return formatClockCompact(roundTo(ts, unit), true)
-  if (unit < HOUR) return formatClockCompact(roundTo(ts, unit), false)
-  if (unit < DAY) return formatClockCompact(roundTo(ts, HOUR), false)
-  return ''
+/**
+ * The moment the cursor's clock says at `unit`: `ts` rounded to it (to the hour from hours up).
+ * Rounded once, in the timeline's zone, so every zone's clock on the tag names the same moment.
+ */
+export const cursorRound = (ts: number, unit: CursorUnit): number => roundTo(ts, Math.min(unit, HOUR))
+
+/** Whether the cursor's clock shows seconds at `unit`. */
+export const cursorSeconds = (unit: CursorUnit) => unit < MINUTE
+
+/**
+ * The cursor's clock: "3:41:35p", "3:45p", "4:00p"; "" once hours aren't told apart (the date line
+ * says the day). In `zone` (a second zone's line), the same moment on that zone's clock.
+ */
+export function cursorClock(ts: number, unit: CursorUnit, zone?: string): string {
+  if (unit >= DAY) return ''
+  return formatClockCompact(cursorRound(ts, unit), cursorSeconds(unit), zone)
 }
 
 const monthYearFmt = () => zoneFmt('cp.monthYear', { month: 'short', year: 'numeric' })

@@ -12,7 +12,7 @@ import { DAY, SECOND } from '../../domain/time.ts'
 import { YEAR_ZOOM_MS, formatClockCompact, formatDayLabel, formatRelativeShort, formatZoneClock } from '../../domain/format.ts'
 import { RELATIVE, timelineZone, zoneShort } from '../../domain/places.ts'
 import type { CursorUnit } from '../../domain/cursorPrecision.ts'
-import { cursorClock, cursorCoarseDate, cursorOffset, cursorUnit, nowName, showsClock } from '../../domain/cursorPrecision.ts'
+import { cursorClock, cursorCoarseDate, cursorOffset, cursorRound, cursorSeconds, cursorUnit, nowName, showsClock } from '../../domain/cursorPrecision.ts'
 import { getTunables, useSettings } from '../../store/settings.ts'
 import { useEntities, useSpanNames } from '../../store/entities.ts'
 import { referenceName } from '../../domain/spanNames.ts'
@@ -80,13 +80,23 @@ function clockPopover(anchor: 'now' | 'cursor') {
   )
 }
 
-/** A tag's line in the second zone (#9; Settings › Places, on by default): "4:50p LA", "2:00a Sun NY". */
-function SecondTime({ at }: { at: (f: Frame) => number }) {
+/**
+ * A tag's line in the second zone (#9; Settings › Places, on by default): "4:50p LA", "2:00a Sun NY".
+ * The free cursor's (`unit`) is rounded exactly as its own clock is (domain/cursorPrecision
+ * `cursorRound`): the same moment, to the same step, seconds and all.
+ */
+function SecondTime({ at, unit }: { at: (f: Frame) => number; unit?: (f: Frame) => CursorUnit }) {
   const on = useSettings(s => s.tagsShowSecondary)
   const zone = useSettings(s => s.zones.secondary)
   const places = useSettings(s => s.places)
   if (!on || !zone || zone === RELATIVE) return null
-  return <>{' '}<LiveText className="tl-tag__zone2" compute={f => formatZoneClock(at(f), zone, zoneShort(places, zone))} /></>
+  const text = (f: Frame) => {
+    const u = unit?.(f)
+    return u === undefined
+      ? formatZoneClock(at(f), zone, zoneShort(places, zone))
+      : formatZoneClock(cursorRound(at(f), u), zone, zoneShort(places, zone), cursorSeconds(u))
+  }
+  return <>{' '}<LiveText className="tl-tag__zone2" compute={text} /></>
 }
 
 /**
@@ -305,7 +315,7 @@ export function CursorTag() {
           </>
         ) : (
           <>
-            {showsClock(unit) && <><LiveText compute={f => cursorClock(shownTime(f), unitAt(f))} /><SecondTime at={shownTime} />{' '}</>}
+            {showsClock(unit) && <><LiveText compute={f => cursorClock(shownTime(f), unitAt(f))} /><SecondTime at={shownTime} unit={unitAt} />{' '}</>}
             <LiveText className="tl-tag__sub" compute={f => offsetText(nowName(unitAt(f)), f.now, shownTime(f), unitAt(f))} />
           </>
         )}
