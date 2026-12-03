@@ -49,7 +49,7 @@ import type { RingingChoices, SnoozeLanding } from '../domain/alarms.ts'
 import { pickerOffsets } from '../domain/alarmPicker.ts'
 import type { SunEvent } from '../domain/sun.ts'
 import { sunEventName } from '../domain/sun.ts'
-import { isAtSun, parseSunVirtualId } from '../domain/sunEvents.ts'
+import { computedSunFor, isAtSun, parseSunVirtualId } from '../domain/sunEvents.ts'
 import { parseSeasonVirtualId, seasonName } from '../domain/seasons.ts'
 import { addCalendarDays, addCalendarMonths, describeShift, dstShifts, isFixedTime, parseDstVirtualId } from '../domain/dst.ts'
 import { findAlarm, hasArmedAlarm, isArmed, parseRingKey, rearmAfterMove, ringKey, ringingChoices, snoozeLanding, syncAlarmVisibility } from '../domain/alarms.ts'
@@ -815,6 +815,41 @@ export function deleteInstant(id: string) {
     if (inst) focusCursorAt(inst.tsEpochMs)
     else focusNow()
   }
+}
+
+/** A sunrise or sunset that was saved (changed: an alarm, a name, the eye), not a repeat's occurrence. */
+export const isSavedSun = (inst: InstantRecord) => !inst.virtual && !inst.seriesId && isAtSun(inst)
+
+/**
+ * A saved sunrise or sunset back to computed: the saved one goes, with what made it saved (its
+ * alarms, name, visibility; spans to it). The sky's own sun there shows again in its place, held
+ * and still selected or focused if it was (the same id when it was a computed one first, so
+ * nothing jumps); another place's sun just goes, as the rest of that place's do.
+ */
+export function revertToComputed(id: string) {
+  const inst = entities.getInstant(id)
+  if (!inst || !isSavedSun(inst)) return
+  const computed = computedSunFor(inst, useSettings.getState().skyLocation, useEntities.getState().instants)
+  const s = v()
+  const wasSelected = s.currentSelectedInstantId === id
+  const wasFocused = s.viewFocusMode === 'instant' && s.focusedInstantId === id
+  dismissInstant(id)
+  for (const sp of useEntities.getState().spans) {
+    if (sp.startInstantId === id || sp.endInstantId === id) view.forgetSpan(sp.id)
+  }
+  if (computed?.id === id) {
+    // The view keeps referring to the id: the computed one takes it over at once.
+    entities.deleteInstant(id)
+    entities.holdInstant(computed)
+    return
+  }
+  view.forgetInstant(id)
+  entities.deleteInstant(id)
+  if (computed) {
+    entities.holdInstant(computed)
+    if (wasFocused) focusInstant(computed.id, false)
+    if (wasSelected || wasFocused) selectInstant(computed.id)
+  } else if (wasFocused) focusCursorAt(inst.tsEpochMs)
 }
 
 // ---------------------------------------------------------------------------

@@ -50,6 +50,10 @@ World clock, continued (#9).
   the tag, or its clock badge, opens the time entry. A double-tap still goes to Now.
 - **The Now tag says whose Now it is** while a second zone's labels show: "NOW (LA)". Not with
   one zone or with Relative labels.
+- **A saved sunrise or sunset can go back to computed.** One you changed (an alarm, a name, a
+  favorite, hidden) has a red **↶** in its tools. It forgets the changes and the computed one
+  shows again in its place; another place's sun just goes. If alarms still to ring or spans to
+  it would go too, it asks first.
 - **A zone with no place uses its city.** Its sunrise and sunset come from the city the zone is
   named for, offline, so they show at once. Arriving there, the "where are you?" box says
   "Using Chicago for now". Closing it keeps that.

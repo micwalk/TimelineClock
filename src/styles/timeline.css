@@ -496,6 +496,7 @@
   text-align: left;
 }
 .skip-menu__item:hover { background: var(--box-bg-raised); }
+.popover.skip-menu--danger { --accent: var(--c-danger); }
 .skip-menu__note { color: var(--ink-dim); font: 600 12px/1.1 var(--font-ui); }
 /* A tint over the opaque box (--box-bg-strong is a gradient over a colour, so it can't go in color-mix): no line shows through. */
 .chip-bell.is-selected, .chip-bell.is-selected:hover { background: linear-gradient(color-mix(in srgb, var(--c-alarm) 32%, transparent), color-mix(in srgb, var(--c-alarm) 32%, transparent)), var(--box-bg-strong); box-shadow: 0 0 0 2px var(--c-alarm), 0 0 calc(10px * var(--glow)) var(--c-alarm); }

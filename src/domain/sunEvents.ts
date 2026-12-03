@@ -7,7 +7,7 @@
 import type { InstantRecord } from './entities.ts'
 import type { GeoPoint, SunEvent } from './sun.ts'
 import { SUN_EVENTS, sunEventName, sunEventNear, sunEventsBetween } from './sun.ts'
-import { MINUTE } from './time.ts'
+import { HOUR, MINUTE } from './time.ts'
 
 /** Where a time follows the sun: that day's sunrise or sunset at a place. */
 export interface SunAnchor extends GeoPoint {
@@ -59,4 +59,15 @@ export function virtualSunEvents(p: GeoPoint & { name?: string }, instants: read
     }
   }
   return out.sort((a, b) => a.tsEpochMs - b.tsEpochMs)
+}
+
+/**
+ * The computed sunrise or sunset a saved one stands in for, at `p` (the sky's place): what shows
+ * there once the saved one goes back to computed. Null when it is another place's sun (or not at
+ * its sun any more): then nothing computed takes its place.
+ */
+export function computedSunFor(inst: InstantRecord, p: (GeoPoint & { name?: string }) | null, others: readonly InstantRecord[]): InstantRecord | null {
+  if (!p || !inst.sun || !isAtSun(inst)) return null
+  const near = virtualSunEvents(p, others.filter(i => i.id !== inst.id), inst.tsEpochMs - HOUR, inst.tsEpochMs + HOUR, [inst.sun.event])
+  return near.find(c => Math.abs(c.tsEpochMs - inst.tsEpochMs) < MINUTE) ?? null
 }

@@ -1250,6 +1250,44 @@ describe('virtual instants (#11): held while selected, real once changed', () =>
     expect(instant(id).tsEpochMs).toBe(v.tsEpochMs)
   })
 
+  it('back to computed: a saved sunset goes, alarms, name and all; the computed one takes its place, still selected', () => {
+    const v = sunset()
+    act.holdVirtual(v)
+    act.selectInstant(v.id)
+    act.renameInstant(v.id, 'Beach')
+    act.setInstantHidden(v.id, true)
+    // Hiding lets go of the selection; selected again (it shows while selected), its ↶ is there.
+    act.selectInstant(v.id)
+    expect(act.isSavedSun(instant(v.id))).toBe(true)
+    act.revertToComputed(v.id)
+    expect(instant(v.id)).toMatchObject({ label: 'Sunset', virtual: true })
+    expect(instant(v.id).hidden).toBeUndefined()
+    expect(view().currentSelectedInstantId).toBe(v.id)
+    expect(saved().map(i => i.id)).not.toContain(v.id)
+    act.clearSelection()
+    expect(entities.getInstant(v.id)).toBeUndefined()
+    // Not saved (only held): nothing to go back from.
+    act.holdVirtual(v)
+    expect(act.isSavedSun(instant(v.id))).toBe(false)
+  })
+
+  it('back to computed: another place’s saved sunset just goes; an Alarm picker sunset gives way to the computed one', () => {
+    const LA = { lat: 34.05, lon: -118.24, name: 'Los Angeles' }
+    const ts = nextSunEvent(Date.now(), LA, 'sunset')!
+    entities.addInstants([{ id: sunVirtualId('sunset', ts), tsEpochMs: ts, label: 'Sunset', favorite: false, sun: { event: 'sunset', lat: LA.lat, lon: LA.lon, place: LA.name } }])
+    act.focusInstant(sunVirtualId('sunset', ts))
+    act.revertToComputed(sunVirtualId('sunset', ts))
+    expect(entities.getInstant(sunVirtualId('sunset', ts))).toBeUndefined()
+    expect(view().viewFocusMode).toBe('cursor')
+    const at = nextSunEvent(Date.now(), SF, 'sunset')!
+    const id = act.setAlarm({ time: '18:30', at, repeat: null, warnings: [30 * MINUTE], label: '', onTime: false, sun: 'sunset' })!
+    act.selectInstant(id)
+    act.revertToComputed(id)
+    expect(entities.getInstant(id)).toBeUndefined()
+    expect(view().currentSelectedInstantId).toBe(sunVirtualId('sunset', at))
+    expect(instant(sunVirtualId('sunset', at)).virtual).toBe(true)
+  })
+
   it('hiding a sunset keeps it, hidden, so its chip stays off the timeline', () => {
     const v = sunset()
     act.holdVirtual(v)

@@ -6,7 +6,7 @@ import type { CSSProperties } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { StarIcon as StarOutline, BellIcon as BellOutline, BellAlertIcon as BellAlertOutline } from '@heroicons/react/24/outline'
 import { StarIcon as StarSolid, BellAlertIcon, BellIcon as BellSolid } from '@heroicons/react/24/solid'
-import { ArrowPathIcon, ArrowsRightLeftIcon, SunIcon, BellSlashIcon, CheckIcon, ClockIcon, EyeIcon, EyeSlashIcon, MapPinIcon, MusicalNoteIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
+import { ArrowPathIcon, ArrowUturnLeftIcon, ArrowsRightLeftIcon, SunIcon, BellSlashIcon, CheckIcon, ClockIcon, EyeIcon, EyeSlashIcon, MapPinIcon, MusicalNoteIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import { useFrameValue, useFrameValueWhile } from '../../engine/hooks.ts'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { formatChipTime } from '../../domain/format.ts'
@@ -232,12 +232,14 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       {(inst.seriesId || (!atShift && !atSeason && (!atSun || openAlarms(inst).length > 0))) && <RepeatTool inst={inst} />}
       {/* The eye: how far out it stays (chip, mark, gone), or hidden everywhere. */}
       <VisibilityTool inst={inst} />
-      {/* A sunrise or sunset isn't deleted (the sun still sets): it is hidden, with the eye.
+      {/* A sunrise or sunset isn't deleted (the sun still sets): a saved one goes back to computed (↶).
           A todo's schedule is deleted, not the todo: it goes back to the list, and a toast offers the rest. */}
       {openTodo && !inst.seriesId && inst.todo?.role === 'at'
         ? <IconButton icon={TrashIcon} label="Delete the schedule: back to the todo list" color="var(--c-danger)" className="glow-box" onClick={() => act.deleteTodoSchedule(openTodo)} />
         : inst.seriesId
         ? <DeleteOccurrenceTool inst={inst} />
+        : atSun && act.isSavedSun(inst)
+        ? <RevertSunTool inst={inst} />
         : !fixed && <IconButton icon={TrashIcon} label="Delete instant" color="var(--c-danger)" className="glow-box" onClick={() => act.deleteInstant(inst.id)} />}
     </>
   ) : moving ? (
@@ -481,6 +483,38 @@ function RepeatTool({ inst }: { inst: InstantRecord }) {
               <button type="button" className="alarm-link alarm-link--all glow-box" onClick={() => { act.endSeries(series.id); setOpen(false) }}>End series</button>
             </div>
           )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * A saved sunrise or sunset back to computed (↶, red like a delete): at once when nothing is lost
+ * but the saving itself (a name, the eye); asks first when alarms still to ring or spans go too.
+ */
+function RevertSunTool({ inst }: { inst: InstantRecord }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const spans = useEntities(s => s.spans.filter(sp => sp.startInstantId === inst.id || sp.endInstantId === inst.id).length)
+  usePopoverDismiss(ref, () => setOpen(false), open)
+  useKeepOnScreen(menuRef, open)
+  const alarms = openAlarms(inst).length
+  const name = sunEventName(inst.sun!.event).toLowerCase()
+  const label = `Back to the computed ${name}`
+  const count = (n: number, what: string) => (n === 0 ? '' : n === 1 ? what : `${n} ${what}s`)
+  const lost = [count(alarms, 'alarm'), count(spans, 'span')].filter(Boolean).join(' and ')
+  const verb = alarms + spans > 1 ? 'go' : 'goes'
+  const revert = () => { setOpen(false); act.revertToComputed(inst.id) }
+  return (
+    <div ref={ref} className="skip-tool">
+      <IconButton icon={ArrowUturnLeftIcon} label={lost ? `${label}…` : label} color="var(--c-danger)" className="glow-box" pressed={open} onClick={() => (lost ? setOpen(o => !o) : revert())} />
+      {open && (
+        <div ref={menuRef} className="popover popover--chip skip-menu skip-menu--danger glow-box" role="menu" aria-label={label}>
+          <button type="button" role="menuitem" className="skip-menu__item" onClick={revert}>
+            Back to computed <span className="skip-menu__note">its {lost} {verb} too</span>
+          </button>
         </div>
       )}
     </div>
