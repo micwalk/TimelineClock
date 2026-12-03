@@ -1,9 +1,13 @@
 // Places and the zones the timeline reads in (#9, docs/prd_world_clock.md). Pure.
 //
-// A place is a name and a zone, with coordinates for its sky and sun times. The timeline's primary
-// zone is the phone's: when the phone changes zone (Android does on arrival), the zone it was in
-// becomes the secondary, shown as second tick labels, and the sky moves to the new zone's place
-// (none saved yet: no sun times until one is set, never the old place's sun).
+// A place is a name and a zone, with coordinates for its sky and sun times. Several may share a
+// zone (Seattle and Los Angeles): the zone's place is the one used last, else the one added last
+// (`placeForZone`). The timeline's primary zone is the phone's unless one is picked: when the
+// phone changes zone (Android does on arrival), the zone it was in becomes the secondary, shown
+// as second tick labels. The sky and sun times are for the timeline zone's place; a zone with no
+// place of its own takes its city's (tzdb's coordinates, `zoneDefaultLocation`) until you say
+// where you are, never the old place's sun.
+import { ZONE_COORDS, ZONE_LINKS } from '../config/zoneCoords.ts'
 import { isValidZone, shortPlaceName, zoneCity } from './zones.ts'
 
 /** Where the sun is computed for; coordinates rounded to two places (about a kilometre). */
@@ -36,6 +40,9 @@ export interface Place {
   /** For the sky and sun times; absent: none. */
   lat?: number
   lon?: number
+  /** When it was added and last picked as where you are (ms): the zone's place is the latest. */
+  addedAt?: number
+  usedAt?: number
 }
 
 /** Second labels: another zone's time, or the distance to Now. */
@@ -62,18 +69,19 @@ function sanitizePlace(raw: unknown): Place | null {
   const name = typeof r.name === 'string' && r.name.trim() ? r.name.trim().slice(0, 80) : zoneCity(r.zone)
   const short = typeof r.short === 'string' && r.short.trim() ? r.short.trim().slice(0, SHORT_MAX) : shortPlaceName(name).slice(0, SHORT_MAX)
   const loc = sanitizeSkyLocation(r)
-  return { id: r.id, name, short, zone: r.zone, ...(loc ? { lat: loc.lat, lon: loc.lon } : {}) }
+  const time = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined)
+  const addedAt = time(r.addedAt)
+  const usedAt = time(r.usedAt)
+  return { id: r.id, name, short, zone: r.zone, ...(loc ? { lat: loc.lat, lon: loc.lon } : {}), ...(addedAt ? { addedAt } : {}), ...(usedAt ? { usedAt } : {}) }
 }
 
-/** The well-formed places in untrusted JSON, one per zone (the first kept). */
+/** The well-formed places in untrusted JSON (several may share a zone). */
 export function sanitizePlaces(raw: unknown): Place[] {
   if (!Array.isArray(raw)) return []
-  const zones = new Set<string>()
   const ids = new Set<string>()
   return raw.flatMap(x => {
     const p = sanitizePlace(x)
-    if (!p || zones.has(p.zone) || ids.has(p.id)) return []
-    zones.add(p.zone)
+    if (!p || ids.has(p.id)) return []
     ids.add(p.id)
     return [p]
   })
@@ -108,8 +116,52 @@ export function swapZones(zones: ZoneSettings): ZoneSettings {
   return chooseTimelineZone(zones, second)
 }
 
-/** The saved place for a zone, if any. */
-export const placeForZone = (places: readonly Place[], zone: string): Place | undefined => places.find(p => p.zone === zone)
+/** The places in `zone`, in the order saved. */
+export const placesInZone = (places: readonly Place[], zone: string): Place[] => places.filter(p => p.zone === zone)
+
+/** How recently a place was picked or added: the zone's place is the highest (ties: the first). */
+const recency = (p: Place) => Math.max(p.usedAt ?? 0, p.addedAt ?? 0)
+
+/** The zone's place, if any: of several, the one used last, else the one added last. */
+export function placeForZone(places: readonly Place[], zone: string): Place | undefined {
+  let best: Place | undefined
+  for (const p of places) if (p.zone === zone && (!best || recency(p) > recency(best))) best = p
+  return best
+}
+
+/** Picks `placeId` as where you are in its zone (it becomes the zone's place). */
+export const pickPlace = (places: readonly Place[], placeId: string, now: number): Place[] =>
+  places.map(p => (p.id === placeId ? { ...p, usedAt: now } : p))
+
+/** A new place at `loc` in `zone` (named for `loc`, or the zone's city); the zone's place from now on. */
+export function addPlace(places: readonly Place[], zone: string, loc: SkyLocation, now: number, id: () => string = newPlaceId): Place[] {
+  const name = placeName(loc.name, zone)
+  return [...places, { id: id(), name, short: shortPlaceName(name).slice(0, SHORT_MAX), zone, lat: loc.lat, lon: loc.lon, addedAt: now }]
+}
+
+/** One place's coordinates set to `loc`. */
+export const setPlaceLocation = (places: readonly Place[], placeId: string, loc: SkyLocation): Place[] =>
+  places.map(p => (p.id === placeId ? { ...p, lat: loc.lat, lon: loc.lon } : p))
+
+let coords: Map<string, [number, number]> | null = null
+let links: Map<string, string> | null = null
+
+/**
+ * Where a zone's city is (tzdb, about a kilometre): the sky and sun times for a zone with no place
+ * of its own. Null for zones with no city ("UTC", "Etc/GMT+5").
+ */
+export function zoneDefaultLocation(zone: string): SkyLocation | null {
+  if (!coords || !links) {
+    coords = new Map(ZONE_COORDS.split('|').map(e => { const [z, a, b] = e.split(' '); return [z, [Number(a), Number(b)]] }))
+    links = new Map(ZONE_LINKS.split('|').map(e => e.split(' ') as [string, string]))
+  }
+  const c = coords.get(zone) ?? coords.get(links.get(zone) ?? '')
+  return c ? { lat: c[0], lon: c[1], name: zoneCity(links.get(zone) ?? zone) } : null
+}
+
+/** The sky's location for `zone`: its place's, else its city's. */
+export const zoneSkyLocation = (places: readonly Place[], zone: string): SkyLocation | null =>
+  placeLocation(placeForZone(places, zone)) ?? zoneDefaultLocation(zone)
 
 /** A place's sky location (its coordinates), or null. */
 export const placeLocation = (p: Place | undefined): SkyLocation | null =>
@@ -122,11 +174,12 @@ export function placeName(locName: string, zone: string): string {
 }
 
 /**
- * The places with `zone`'s place set to `loc` (made if missing, named for `loc` or the zone's
- * city), or with its coordinates dropped when `loc` is null.
+ * The places with `zone`'s place (`placeForZone`) set to `loc` (made if missing, named for `loc`
+ * or the zone's city), or with its coordinates dropped when `loc` is null.
  */
 export function withZoneLocation(places: readonly Place[], zone: string, loc: SkyLocation | null, id: () => string = newPlaceId): Place[] {
-  const at = places.findIndex(p => p.zone === zone)
+  const current = placeForZone(places, zone)
+  const at = current ? places.indexOf(current) : -1
   if (at < 0) {
     if (!loc) return [...places]
     const name = placeName(loc.name, zone)

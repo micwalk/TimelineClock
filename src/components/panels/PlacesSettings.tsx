@@ -1,13 +1,14 @@
 // Settings > Places and zones (#9, docs/prd_world_clock.md): which zone the timeline reads in (the
 // phone's by default, following it; or one picked), the second tick labels (another zone's time,
 // or the distance to Now), whether the Now and Cursor tags show the second time, and the saved
-// places: a name, a zone and where it is. This is the one place a location is set: the sky and
-// sun times take the location of the place for the phone's zone (Settings › Sky shows it). The
-// phone's zone always has a row, so its location is set here like any place's.
+// places: a name, a zone and where it is (several may share a zone: the one used last, else added
+// last, is in use; "Use" picks another). This is the one place a location is set: the sky and sun
+// times take the location of the place for the timeline's zone, else that zone's city (Settings ›
+// Sky shows it). The phone's zone always has a row, so its location is set here like any place's.
 import { useState } from 'react'
 import { MapPinIcon, TrashIcon } from '@heroicons/react/20/solid'
 import { settings, useSettings } from '../../store/settings.ts'
-import { RELATIVE, placeForZone, timelineZone, withZoneLocation } from '../../domain/places.ts'
+import { RELATIVE, addPlace, pickPlace, placeForZone, placesInZone, setPlaceLocation, timelineZone, zoneDefaultLocation } from '../../domain/places.ts'
 import type { Place } from '../../domain/places.ts'
 import { IconButton } from '../common/IconButton.tsx'
 import { offsetMin, zoneCity } from '../../domain/zones.ts'
@@ -74,36 +75,46 @@ export function PlacesSettings() {
       </label>
       <ul className="places-settings__list">
         {rows.map(({ zone, place: p }) => {
-          const here = zone === zones.primary
+          const key = p?.id ?? `zone:${zone}`
           const located = p?.lat !== undefined && p.lon !== undefined
+          const siblings = placesInZone(places, zone).length
+          const inUse = !p || placeForZone(places, zone)?.id === p.id
+          const label = p?.name ?? zoneCity(zone)
+          const city = zoneDefaultLocation(zone)?.name
+          // The zone's place: "here" on the phone's zone; "in use" among several in a zone.
+          const badge = inUse && zone === zones.primary ? 'here' : inUse && siblings > 1 ? 'in use' : null
           return (
-            <li key={p?.id ?? `zone:${zone}`} className="places-settings__item">
+            <li key={key} className="places-settings__item">
               <div className="places-settings__place">
                 {p
                   ? <input className="places-settings__short mono glow-box" value={p.short} maxLength={4} aria-label={`Short name for ${p.name}`} title="Short name, for labels" onChange={e => setShort(p, e.target.value)} />
                   : <span className="places-settings__short places-settings__short--none mono" aria-hidden>{zoneCity(zone).slice(0, 3)}</span>}
                 <span className="places-settings__name">
-                  <span className="places-settings__title">{p?.name ?? zoneCity(zone)}{here && <span className="places-settings__here">here</span>}</span>
+                  <span className="places-settings__title">
+                    {label}
+                    {badge && <span className="places-settings__here">{badge}</span>}
+                    {!inUse && p && <button type="button" className="places-settings__use" title={`Sunrise and sunset for ${p.name} while on ${zoneAbbrev(now, zone)}`} onClick={() => settings.setPlaces(pickPlace(places, p.id, Date.now()))}>Use</button>}
+                  </span>
                   <span className="places-settings__meta">
-                    {zoneAbbrev(now, zone)}{zone !== reads ? ` · ${offsetFrom(reads, zone, now)}` : ''} · {located ? formatLatLon(p.lat ?? 0, p.lon ?? 0) : here ? 'no location: the sun is drawn 6a–6p' : 'no location'}
+                    {zoneAbbrev(now, zone)}{zone !== reads ? ` · ${offsetFrom(reads, zone, now)}` : ''} · {located ? formatLatLon(p.lat ?? 0, p.lon ?? 0) : city ? `no location: ${city}’s sun` : 'no location'}
                   </span>
                 </span>
                 <span className="places-settings__tools">
-                  <IconButton icon={MapPinIcon} label={located ? `Change where ${p?.name ?? zoneCity(zone)} is` : `Set where ${p?.name ?? zoneCity(zone)} is`} bare pressed={finding === zone} onClick={() => setFinding(f => (f === zone ? null : zone))} />
+                  <IconButton icon={MapPinIcon} label={located ? `Change where ${label} is` : `Set where ${label} is`} bare pressed={finding === key} onClick={() => setFinding(f => (f === key ? null : key))} />
                   {p && <IconButton icon={TrashIcon} label={`Delete ${p.name}`} color="var(--c-danger)" bare onClick={() => remove(p)} />}
                 </span>
               </div>
-              {finding === zone && (
-                <LocationFinder autoFocus onChoose={g => { settings.setPlaces(withZoneLocation(places, zone, g)); setFinding(null) }} />
+              {finding === key && (
+                <LocationFinder autoFocus onChoose={g => { settings.setPlaces(p ? setPlaceLocation(places, p.id, g) : addPlace(places, zone, g, Date.now())); setFinding(null) }} />
               )}
             </li>
           )
         })}
       </ul>
       {finding === 'new'
-        ? <LocationFinder autoFocus onChoose={g => { settings.setPlaces(withZoneLocation(places, g.zone ?? zones.primary, g)); setFinding(null) }} />
+        ? <LocationFinder autoFocus onChoose={g => { settings.setPlaces(addPlace(places, g.zone ?? zones.primary, g, Date.now())); setFinding(null) }} />
         : <button type="button" className="settings__action settings__action--plain glow-box" onClick={() => setFinding('new')}>Add a place</button>}
-      <p className="sky-settings__note">Where a place is (a zip, a city or coordinates) gives the sky and sunrise and sunset there. The timeline reads in the phone’s zone unless you pick one; when the phone changes zone (it does by itself on arrival), the zone it left becomes the second labels.</p>
+      <p className="sky-settings__note">Where a place is (a zip, a city or coordinates) gives the sky and sunrise and sunset there, for the zone the timeline reads in; a zone with no place uses its city’s. Of several places in one zone, the one you used last is in use (in a new zone the app asks which). The timeline reads in the phone’s zone unless you pick one; when the phone changes zone (it does by itself on arrival), the zone it left becomes the second labels.</p>
     </>
   )
 }

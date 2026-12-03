@@ -14,7 +14,7 @@ import { sanitizeRingDefaults } from '../domain/alarmPicker.ts'
 import type { TodoTimes } from '../domain/todos.ts'
 import { DEFAULT_TODO_TIMES, parseClockSetting } from '../domain/todos.ts'
 import type { Place, SkyLocation, ZoneSettings } from '../domain/places.ts'
-import { arrive, chooseTimelineZone, placeForZone, placeLocation, sanitizePlaces, sanitizeSkyLocation, sanitizeZones, swapZones, withZoneLocation } from '../domain/places.ts'
+import { arrive, chooseTimelineZone, sanitizePlaces, sanitizeSkyLocation, sanitizeZones, swapZones, timelineZone, withZoneLocation, zoneSkyLocation } from '../domain/places.ts'
 import { phoneZone, setViewZone } from '../domain/zones.ts'
 
 export type VerticalDir = 'down' | 'up'
@@ -131,6 +131,17 @@ export const useSettings = create<SettingsState>(() => sanitizeSettings(loadJson
 setViewZone(useSettings.getState().zones.view ?? null)
 useSettings.subscribe(s => setViewZone(s.zones.view ?? null))
 
+// The sky and sun times are for the timeline zone's place, else that zone's city (#9): derived
+// from places and zones, kept in step here so every reader of `skyLocation` follows.
+const syncSky = () => {
+  const s = useSettings.getState()
+  const want = zoneSkyLocation(s.places, timelineZone(s.zones))
+  const have = s.skyLocation
+  if (want?.lat !== have?.lat || want?.lon !== have?.lon || want?.name !== have?.name) useSettings.setState({ skyLocation: want })
+}
+syncSky()
+useSettings.subscribe((s, prev) => { if (s.places !== prev.places || s.zones !== prev.zones) syncSky() })
+
 useSettings.subscribe(s => saveJson(SETTINGS_KEY, { glow: s.glow, tunables: s.tunables, orientation: s.orientation, verticalDir: s.verticalDir, tickSnap: s.tickSnap, stopwatchKeepStart: s.stopwatchKeepStart, agendaPlacement: s.agendaPlacement, alarmRings: s.alarmRings, sky: s.sky, skyStyle: s.skyStyle, skyLocation: s.skyLocation, places: s.places, zones: s.zones, tagsShowSecondary: s.tagsShowSecondary, placeAsked: s.placeAsked, sunEvents: s.sunEvents, dstShifts: s.dstShifts, seasons: s.seasons, groupVisibility: s.groupVisibility, stripSnap: s.stripSnap, todoTonight: s.todoTonight, todoTomorrow: s.todoTomorrow, doneFanfare: s.doneFanfare, fanfareVolume: s.fanfareVolume, layoutVersion: s.layoutVersion }))
 
 /** Mirrors appearance settings onto the document root. */
@@ -179,16 +190,12 @@ export const settings = {
     delete next[key]
     return { groupVisibility: next }
   }),
-  /** Sets where the sky and sun times are for, and remembers it as the primary zone's place. */
-  setSkyLocation: (loc: SkyLocation | null) => useSettings.setState(s => {
-    const skyLocation = loc && sanitizeSkyLocation(loc)
-    return { skyLocation, places: withZoneLocation(s.places, s.zones.primary, skyLocation) }
-  }),
-  /** The saved places; the sky follows the place for the phone's zone. */
-  setPlaces: (places: Place[]) => useSettings.setState(s => {
-    const next = sanitizePlaces(places)
-    return { places: next, skyLocation: placeLocation(placeForZone(next, s.zones.primary)) }
-  }),
+  /** Sets where the sky and sun times are for: the location of the timeline zone's place (made if missing). */
+  setSkyLocation: (loc: SkyLocation | null) => useSettings.setState(s => ({
+    places: withZoneLocation(s.places, timelineZone(s.zones), loc && sanitizeSkyLocation(loc)),
+  })),
+  /** The saved places (the sky follows the timeline zone's: see `skyLocation` below). */
+  setPlaces: (places: Place[]) => useSettings.setState({ places: sanitizePlaces(places) }),
   /** The zone the timeline reads in (the phone's: follow the phone again). */
   setTimelineZone: (zone: string) => useSettings.setState(s => ({ zones: chooseTimelineZone(s.zones, zone) })),
   /** The zone pill's tap: the timeline's zone and the second labels' trade places. */
@@ -199,14 +206,14 @@ export const settings = {
   markPlaceAsked: (zone: string) => useSettings.setState(s => (s.placeAsked.includes(zone) ? s : { placeAsked: [...s.placeAsked, zone].slice(-50) })),
   /**
    * The phone is in `phone` now (services/zoneWatch): it becomes the primary zone and the one it
-   * left the secondary; the sky moves to the new zone's place (none: no sun times until one is
-   * set). Returns the zone it left, or null when nothing changed.
+   * left the secondary (the sky follows the timeline's zone). Returns the zone it left, or null
+   * when nothing changed.
    */
   arrive: (phone: string): string | null => {
     const s = useSettings.getState()
     if (s.zones.primary === phone) return null
     const left = s.zones.primary
-    useSettings.setState({ zones: arrive(s.zones, phone), skyLocation: placeLocation(placeForZone(s.places, phone)) })
+    useSettings.setState({ zones: arrive(s.zones, phone) })
     return left
   },
   setLayoutVersion: (layoutVersion: number) => useSettings.setState({ layoutVersion }),

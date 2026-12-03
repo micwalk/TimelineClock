@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { RELATIVE, arrive, chooseTimelineZone, placeForZone, placeLocation, placeName, sanitizePlaces, sanitizeZones, swapZones, timelineZone, withZoneLocation, zoneShort } from './places.ts'
+import { RELATIVE, addPlace, arrive, chooseTimelineZone, pickPlace, placeForZone, placeLocation, placeName, placesInZone, sanitizePlaces, sanitizeZones, setPlaceLocation, swapZones, timelineZone, withZoneLocation, zoneDefaultLocation, zoneShort, zoneSkyLocation } from './places.ts'
+import type { Place } from './places.ts'
 import { formatZoneClock } from './format.ts'
 import { relativeTickLabel, zoneTickLabels } from './ticks.ts'
 import { DAY, HOUR, MINUTE } from './time.ts'
@@ -11,18 +12,40 @@ let n = 0
 const id = () => `p${++n}`
 
 describe('places', () => {
-  it('keeps well-formed places, one per zone', () => {
+  it('keeps well-formed places, several to a zone', () => {
     const out = sanitizePlaces([
-      { id: 'a', name: 'Los Angeles', zone: LA, lat: 34.0522, lon: -118.2437 },
-      { id: 'b', name: 'Also LA', zone: LA },
+      { id: 'a', name: 'Los Angeles', zone: LA, lat: 34.0522, lon: -118.2437, addedAt: 5 },
+      { id: 'b', name: 'Seattle', zone: LA, usedAt: 9, addedAt: 'x' },
+      { id: 'a', name: 'Dup', zone: LA },
       { id: 'c', zone: NY },
       { id: 'd', name: 'Nowhere', zone: 'Mars/Base' },
       'junk',
     ])
     expect(out).toEqual([
-      { id: 'a', name: 'Los Angeles', short: 'LA', zone: LA, lat: 34.05, lon: -118.24 },
+      { id: 'a', name: 'Los Angeles', short: 'LA', zone: LA, lat: 34.05, lon: -118.24, addedAt: 5 },
+      { id: 'b', name: 'Seattle', short: 'Sea', zone: LA, usedAt: 9 },
       { id: 'c', name: 'New York', short: 'NY', zone: NY },
     ])
+  })
+
+  it('takes the place used last in a zone, else the one added last', () => {
+    const places: Place[] = [
+      { id: 'la', name: 'Los Angeles', short: 'LA', zone: LA, addedAt: 1 },
+      { id: 'sea', name: 'Seattle', short: 'Sea', zone: LA, addedAt: 2 },
+    ]
+    expect(placeForZone(places, LA)?.id).toBe('sea')
+    expect(placeForZone(pickPlace(places, 'la', 3), LA)?.id).toBe('la')
+    const added = addPlace(pickPlace(places, 'la', 3), LA, { lat: 37.77, lon: -122.42, name: 'San Francisco, California, US' }, 4, id)
+    expect(placeForZone(added, LA)?.name).toBe('San Francisco')
+    expect(placesInZone(added, LA)).toHaveLength(3)
+    expect(placeLocation(placeForZone(setPlaceLocation(places, 'sea', { lat: 47.61, lon: -122.33, name: 'x' }), LA))).toEqual({ lat: 47.61, lon: -122.33, name: 'Seattle' })
+  })
+
+  it('knows where a zone’s city is, under old names too', () => {
+    expect(zoneDefaultLocation(NY)).toEqual({ lat: 40.71, lon: -74.01, name: 'New York' })
+    expect(zoneDefaultLocation('Asia/Calcutta')).toEqual({ lat: 22.53, lon: 88.37, name: 'Kolkata' })
+    expect(zoneDefaultLocation('UTC')).toBeNull()
+    expect(zoneSkyLocation([], LA)?.name).toBe('Los Angeles')
   })
 
   it('sets a zone’s location, making its place when missing', () => {

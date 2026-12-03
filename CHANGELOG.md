@@ -29,6 +29,15 @@ World clock, continued (#9).
   adding Los Angeles by zip sets the sun too. Settings › Sky shows that location and links to
   it. The place list is tidier: a short-name pill, the name with its zone, offset and
   coordinates, then the pin and the trash.
+- **The sun follows the zone the timeline reads in.** Switch to New York and you get New York's
+  sunrise and sunset, from its place, or from its city if you haven't saved one.
+- **A zone with no place uses its city.** Its sunrise and sunset come from the city the zone is
+  named for, offline, so they show at once. Arriving there, the "where are you?" box says
+  "Using Chicago for now". Closing it keeps that.
+- **Several places in one zone** (Seattle and Los Angeles). The one you used last is in use,
+  else the one you added last; a row's **Use** picks another. Arriving in that zone, the box
+  asks which place you're in, with that one picked if you just close it. Adding a place no
+  longer replaces another place in the same zone.
 
 ## 0.10.1 — 2026-12-02
 

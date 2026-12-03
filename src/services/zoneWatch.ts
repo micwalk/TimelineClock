@@ -3,9 +3,10 @@
 // the new zone is primary and the one left the second labels (settings.arrive; a zone the user
 // picked to read in stays, the phone's new zone beside it); repeats on local
 // time are planned again (fixed ones keep their moments); every layer repaints (formatters and
-// ticks key on the phone's zone); then a toast, or the "where are you?" box when the new zone has
-// no saved place to take the sky and sun times from.
-import { placeForZone, placeLocation, zoneShort } from '../domain/places.ts'
+// ticks key on the display zone); then a toast, or the "where are you?" box (PlaceModal): always
+// when the new zone has several places (which one?), once per zone when it has no located place
+// (its city stands in meanwhile).
+import { placeForZone, placeLocation, placesInZone, zoneShort } from '../domain/places.ts'
 import { refreshPhoneZone, zoneLongName } from '../domain/zones.ts'
 import { engine } from '../engine/viewportEngine.ts'
 import { refreshLocalSeries } from '../store/actions.ts'
@@ -21,7 +22,7 @@ export function checkZone(): boolean {
   engine.requestFrame()
   const s = useSettings.getState()
   const place = placeForZone(s.places, zone)
-  if (!placeLocation(place) && !s.placeAsked.includes(zone)) ui.askPlace(zone)
+  if (placesInZone(s.places, zone).length > 1 || (!placeLocation(place) && !s.placeAsked.includes(zone))) ui.askPlace(zone)
   else if (s.zones.view) ui.showToast(`The phone is on ${place?.name ?? zoneLongName(zone)} time; the timeline still reads ${zoneShort(s.places, s.zones.view)}`)
   else ui.showToast(`Clocks now read ${place?.name ?? zoneLongName(zone)}; ${zoneShort(s.places, left)} beside it`)
   return true

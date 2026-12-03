@@ -294,7 +294,7 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
       <div className={`alarm-pick__lands${ring === null ? ' is-hint' : ''}`} aria-live="polite">
         {ring !== null
           ? `${repeat ? `${describeRepeat(repeat)} · first ` : ''}${when} · ${formatRelativeShort(ring - now)}`
-          : sunWord && !sunLoc ? 'Set your location in Settings › Sky for sunrise and sunset'
+          : sunWord && !sunLoc ? 'Set where you are in Settings › Places and zones for sunrise and sunset'
           : onDate && (typed || sunWord) ? 'That has passed: pick a later date or time'
           : typed || sunWord ? 'Never, on these days' : 'Type a time: 7, 730, 7:30, 1730 or 7p'}
       </div>

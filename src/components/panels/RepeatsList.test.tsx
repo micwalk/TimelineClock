@@ -19,9 +19,11 @@ describe('Repeats tab: sunrise and sunset', () => {
   })
 
   it('without a location, says where to set one', () => {
+    // A zone with no city to stand in (UTC), so no location at all.
+    useSettings.setState({ skyLocation: null })
     useEntities.setState({ instants: [], spans: [], groups: [] })
     render(<RepeatsList />)
-    expect(screen.getByText(/Set your location in Settings › Sky/)).toBeTruthy()
+    expect(screen.getByText(/Set where you are in Settings › Places and zones/)).toBeTruthy()
     expect(screen.queryByRole('switch', { name: /sunrise|sunset/i })).toBeNull()
   })
 })

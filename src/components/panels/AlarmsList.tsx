@@ -209,7 +209,7 @@ function SunRows({ minute }: { minute: number }) {
         <SunIcon className="alarm-row__time alarm-row__sun" aria-hidden />
         <span className="alarm-row__main">
           <span className="alarm-row__name">Sunrise and sunset</span>
-          <span className="alarm-row__sub">Set your location in Settings › Sky to see them</span>
+          <span className="alarm-row__sub">Set where you are in Settings › Places and zones to see them</span>
         </span>
       </div>
     )

@@ -177,6 +177,12 @@ survives a zone change: the phone's new zone goes beside it (`arrive`); arriving
 zone clears it. The sky stays on the phone's place. Repeats made while a zone is picked are on
 that zone. No cross-fade (the app remounts on the new zone, as on arrival) and no Z key yet.
 
+**Sky and places (0.10.2, owner 2026-12-02):** the sky and sun times follow the timeline's zone
+(swap to NY: NY's sunset). A zone without a place takes its city's coordinates (tzdb, offline) and,
+on arrival, the "where are you?" box says so ("Using Chicago for now"; closing keeps it). Places
+may share a zone (Seattle and Los Angeles): the one used last, else added last, is the zone's;
+arriving there asks which, that one picked by default.
+
 **Second labels (0.10.2):** always the tick's grain ("Fri Dec 4" beside "Sat Dec 5" at day
 ticks, the month at month ticks), shown even when the same as the primary's, so the column never
 has holes; in vertical a date that doesn't fit beside its label (shorter forms "Fri 4", "Fri"

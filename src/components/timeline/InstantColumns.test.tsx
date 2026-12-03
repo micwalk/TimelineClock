@@ -19,7 +19,8 @@ function Columns() {
 }
 
 beforeEach(() => {
-  useSettings.setState({ tunables: {} })
+  // No sky location (the zone's city would add sunrise and sunset chips).
+  useSettings.setState({ tunables: {}, skyLocation: null })
   engine.cancelTransition()
   useEntities.setState({ instants: [], spans: [] })
   useView.setState(initialViewState())

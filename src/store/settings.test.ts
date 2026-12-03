@@ -2,6 +2,7 @@ import { DEFAULT_RING_DEFAULTS } from '../domain/alarmPicker.ts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_TUNABLES } from '../domain/tunables.ts'
 import { phoneZone } from '../domain/zones.ts'
+import { zoneDefaultLocation } from '../domain/places.ts'
 
 const KEY = 'timeline.settings.v1'
 
@@ -18,21 +19,21 @@ beforeEach(() => localStorage.clear())
 describe('settings store', () => {
   it('starts from defaults with nothing saved', async () => {
     const { useSettings, getTunables } = await loadStore()
-    expect(useSettings.getState()).toEqual({ glow: 1, tunables: {}, orientation: 'auto', verticalDir: 'down', tickSnap: true, stopwatchKeepStart: true, agendaPlacement: 'auto', alarmRings: DEFAULT_RING_DEFAULTS, sky: 'auto', skyStyle: 'sky', skyLocation: null, places: [], zones: { primary: phoneZone(), secondary: null }, tagsShowSecondary: true, placeAsked: [], sunEvents: ['sunrise', 'sunset'], dstShifts: true, seasons: true, groupVisibility: {}, stripSnap: true, todoTonight: '19:00', todoTomorrow: '09:00', doneFanfare: true, fanfareVolume: 0.7, layoutVersion: 0 })
+    expect(useSettings.getState()).toEqual({ glow: 1, tunables: {}, orientation: 'auto', verticalDir: 'down', tickSnap: true, stopwatchKeepStart: true, agendaPlacement: 'auto', alarmRings: DEFAULT_RING_DEFAULTS, sky: 'auto', skyStyle: 'sky', skyLocation: zoneDefaultLocation(phoneZone()), places: [], zones: { primary: phoneZone(), secondary: null }, tagsShowSecondary: true, placeAsked: [], sunEvents: ['sunrise', 'sunset'], dstShifts: true, seasons: true, groupVisibility: {}, stripSnap: true, todoTonight: '19:00', todoTomorrow: '09:00', doneFanfare: true, fanfareVolume: 0.7, layoutVersion: 0 })
     expect(getTunables()).toEqual(DEFAULT_TUNABLES)
   })
 
   it('loads saved values and drops junk', async () => {
     localStorage.setItem(KEY, JSON.stringify({ glow: 1.5, tunables: { chipRowsMax: 2, chipGapPx: 999, bogus: 1, glideTauMs: 'x' } }))
     const { useSettings, getTunables } = await loadStore()
-    expect(useSettings.getState()).toEqual({ glow: 1.5, tunables: { chipRowsMax: 2, chipGapPx: 40 }, orientation: 'auto', verticalDir: 'down', tickSnap: true, stopwatchKeepStart: true, agendaPlacement: 'auto', alarmRings: DEFAULT_RING_DEFAULTS, sky: 'auto', skyStyle: 'sky', skyLocation: null, places: [], zones: { primary: phoneZone(), secondary: null }, tagsShowSecondary: true, placeAsked: [], sunEvents: ['sunrise', 'sunset'], dstShifts: true, seasons: true, groupVisibility: {}, stripSnap: true, todoTonight: '19:00', todoTomorrow: '09:00', doneFanfare: true, fanfareVolume: 0.7, layoutVersion: 0 })
+    expect(useSettings.getState()).toEqual({ glow: 1.5, tunables: { chipRowsMax: 2, chipGapPx: 40 }, orientation: 'auto', verticalDir: 'down', tickSnap: true, stopwatchKeepStart: true, agendaPlacement: 'auto', alarmRings: DEFAULT_RING_DEFAULTS, sky: 'auto', skyStyle: 'sky', skyLocation: zoneDefaultLocation(phoneZone()), places: [], zones: { primary: phoneZone(), secondary: null }, tagsShowSecondary: true, placeAsked: [], sunEvents: ['sunrise', 'sunset'], dstShifts: true, seasons: true, groupVisibility: {}, stripSnap: true, todoTonight: '19:00', todoTomorrow: '09:00', doneFanfare: true, fanfareVolume: 0.7, layoutVersion: 0 })
     expect(getTunables().chipRowsMax).toBe(2)
   })
 
   it('survives unreadable storage', async () => {
     localStorage.setItem(KEY, '{not json')
     const { useSettings } = await loadStore()
-    expect(useSettings.getState()).toEqual({ glow: 1, tunables: {}, orientation: 'auto', verticalDir: 'down', tickSnap: true, stopwatchKeepStart: true, agendaPlacement: 'auto', alarmRings: DEFAULT_RING_DEFAULTS, sky: 'auto', skyStyle: 'sky', skyLocation: null, places: [], zones: { primary: phoneZone(), secondary: null }, tagsShowSecondary: true, placeAsked: [], sunEvents: ['sunrise', 'sunset'], dstShifts: true, seasons: true, groupVisibility: {}, stripSnap: true, todoTonight: '19:00', todoTomorrow: '09:00', doneFanfare: true, fanfareVolume: 0.7, layoutVersion: 0 })
+    expect(useSettings.getState()).toEqual({ glow: 1, tunables: {}, orientation: 'auto', verticalDir: 'down', tickSnap: true, stopwatchKeepStart: true, agendaPlacement: 'auto', alarmRings: DEFAULT_RING_DEFAULTS, sky: 'auto', skyStyle: 'sky', skyLocation: zoneDefaultLocation(phoneZone()), places: [], zones: { primary: phoneZone(), secondary: null }, tagsShowSecondary: true, placeAsked: [], sunEvents: ['sunrise', 'sunset'], dstShifts: true, seasons: true, groupVisibility: {}, stripSnap: true, todoTonight: '19:00', todoTomorrow: '09:00', doneFanfare: true, fanfareVolume: 0.7, layoutVersion: 0 })
   })
 
   it('clamps, saves and resets a tunable', async () => {
@@ -53,7 +54,7 @@ describe('settings store', () => {
     const { settings } = await loadStore()
     settings.setGlow(2)
     settings.setTunable('chipGapPx', 10)
-    expect(saved()).toEqual({ glow: 2, tunables: { chipGapPx: 10 }, orientation: 'auto', verticalDir: 'down', tickSnap: true, stopwatchKeepStart: true, agendaPlacement: 'auto', alarmRings: DEFAULT_RING_DEFAULTS, sky: 'auto', skyStyle: 'sky', skyLocation: null, places: [], zones: { primary: phoneZone(), secondary: null }, tagsShowSecondary: true, placeAsked: [], sunEvents: ['sunrise', 'sunset'], dstShifts: true, seasons: true, groupVisibility: {}, stripSnap: true, todoTonight: '19:00', todoTomorrow: '09:00', doneFanfare: true, fanfareVolume: 0.7, layoutVersion: 0 })
+    expect(saved()).toEqual({ glow: 2, tunables: { chipGapPx: 10 }, orientation: 'auto', verticalDir: 'down', tickSnap: true, stopwatchKeepStart: true, agendaPlacement: 'auto', alarmRings: DEFAULT_RING_DEFAULTS, sky: 'auto', skyStyle: 'sky', skyLocation: zoneDefaultLocation(phoneZone()), places: [], zones: { primary: phoneZone(), secondary: null }, tagsShowSecondary: true, placeAsked: [], sunEvents: ['sunrise', 'sunset'], dstShifts: true, seasons: true, groupVisibility: {}, stripSnap: true, todoTonight: '19:00', todoTomorrow: '09:00', doneFanfare: true, fanfareVolume: 0.7, layoutVersion: 0 })
   })
 
   it('loads the layout version and drops the old favorite-lanes choice', async () => {
@@ -66,7 +67,7 @@ describe('settings store', () => {
   it('falls back on unknown values', async () => {
     localStorage.setItem(KEY, JSON.stringify({ favoriteLanes: 'sometimes', layoutVersion: 'x' }))
     const { useSettings } = await loadStore()
-    expect(useSettings.getState()).toMatchObject({ orientation: 'auto', verticalDir: 'down', tickSnap: true, stopwatchKeepStart: true, agendaPlacement: 'auto', alarmRings: DEFAULT_RING_DEFAULTS, sky: 'auto', skyStyle: 'sky', skyLocation: null, places: [], zones: { primary: phoneZone(), secondary: null }, tagsShowSecondary: true, placeAsked: [], sunEvents: ['sunrise', 'sunset'], dstShifts: true, seasons: true, groupVisibility: {}, stripSnap: true, todoTonight: '19:00', todoTomorrow: '09:00', doneFanfare: true, fanfareVolume: 0.7, layoutVersion: 0 })
+    expect(useSettings.getState()).toMatchObject({ orientation: 'auto', verticalDir: 'down', tickSnap: true, stopwatchKeepStart: true, agendaPlacement: 'auto', alarmRings: DEFAULT_RING_DEFAULTS, sky: 'auto', skyStyle: 'sky', skyLocation: zoneDefaultLocation(phoneZone()), places: [], zones: { primary: phoneZone(), secondary: null }, tagsShowSecondary: true, placeAsked: [], sunEvents: ['sunrise', 'sunset'], dstShifts: true, seasons: true, groupVisibility: {}, stripSnap: true, todoTonight: '19:00', todoTomorrow: '09:00', doneFanfare: true, fanfareVolume: 0.7, layoutVersion: 0 })
   })
 
   it('loads, saves and sanitizes the sky and its location (rounded, junk dropped)', async () => {
@@ -75,10 +76,31 @@ describe('settings store', () => {
     expect(a.useSettings.getState()).toMatchObject({ sky: 'fixed', skyLocation: { lat: 37.77, lon: -122.42, name: 'San Francisco' } })
     a.settings.setSky('off')
     a.settings.setSkyLocation(null)
-    expect(saved()).toMatchObject({ sky: 'off', skyLocation: null })
+    // Without a place's location, the zone's city stands in.
+    expect(saved()).toMatchObject({ sky: 'off', skyLocation: zoneDefaultLocation(phoneZone()) })
     localStorage.setItem(KEY, JSON.stringify({ sky: 'sunny', skyLocation: { lat: 120, lon: 0 } }))
     const b = await loadStore()
-    expect(b.useSettings.getState()).toMatchObject({ sky: 'auto', skyLocation: null })
+    expect(b.useSettings.getState()).toMatchObject({ sky: 'auto', skyLocation: zoneDefaultLocation(phoneZone()) })
+  })
+
+  it('takes the sky from the timeline zone’s place: the one used last, else its city', async () => {
+    const LA = 'America/Los_Angeles'
+    const NY = 'America/New_York'
+    localStorage.setItem(KEY, JSON.stringify({
+      zones: { primary: LA, secondary: NY },
+      places: [
+        { id: 'la', name: 'Los Angeles', zone: LA, lat: 34.05, lon: -118.24, addedAt: 1 },
+        { id: 'sea', name: 'Seattle', zone: LA, lat: 47.61, lon: -122.33, addedAt: 2 },
+      ],
+    }))
+    const { useSettings: s, settings } = await loadStore()
+    // Of two places in the zone, the one added last.
+    expect(s.getState().skyLocation).toEqual({ lat: 47.61, lon: -122.33, name: 'Seattle' })
+    settings.setPlaces(s.getState().places.map(p => (p.id === 'la' ? { ...p, usedAt: 3 } : p)))
+    expect(s.getState().skyLocation?.name).toBe('Los Angeles')
+    // Reading New York's time: New York's sun, from its city with no place there.
+    settings.swapZones()
+    expect(s.getState().skyLocation).toEqual({ lat: 40.71, lon: -74.01, name: 'New York' })
   })
 
   it('keeps which sun events show, reading the old on/off switch', async () => {
