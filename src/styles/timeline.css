@@ -1525,7 +1525,7 @@
 }
 
 /* Time entry: a clock time's date (the phone's own picker) and an offset's days */
-.time-entry__zones { display: flex; justify-content: center; gap: 4px; margin-top: 8px; padding: 3px; border-radius: 9px; background: var(--surface); }
+.time-entry__zones { display: flex; justify-content: center; gap: 4px; margin-top: 10px; padding: 3px; border-radius: 9px; background: var(--surface); }
 .time-entry__zone { flex: 1; max-width: 72px; padding: 5px 8px; border-radius: 7px; font: 650 13px/1 var(--font-ui); color: var(--ink-dim); white-space: nowrap; }
 .time-entry__zone.is-on { color: #fff; background: color-mix(in srgb, var(--c-cursor) 40%, transparent); }
 .time-entry__landing { margin: 6px 0 0; text-align: center; font-size: 13px; color: var(--tick-label-zone2, var(--ink-dim)); }

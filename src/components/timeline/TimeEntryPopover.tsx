@@ -3,7 +3,8 @@
 // with a switch between them. A clock time has a date too (the phone's own date picker), and an
 // offset or a length a days box, so either reaches months or years away. With more than one zone
 // about (second labels, saved places), a clock time can be typed in any of them (#9): a row of
-// their short names, the timeline's first and picked; another one says where it lands here.
+// their short names at the bottom, the timeline's first and picked; another one says where it
+// lands here.
 // Rendered inside the tag or chip it edits, so it moves with the timeline.
 import { useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
@@ -208,15 +209,6 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
           </button>
         )}
       </div>
-      {mode === 'clock' && clock && choices.length > 1 && (
-        <div className="time-entry__zones" role="radiogroup" aria-label="Time in">
-          {choices.map(z => (
-            <button key={z} type="button" role="radio" aria-checked={zone === z} aria-label={placeForZone(places, z)?.name ?? zoneCity(z)} className={`time-entry__zone${zone === z ? ' is-on' : ''}`} onClick={() => pickZone(z)}>
-              {zoneShort(places, z)}
-            </button>
-          ))}
-        </div>
-      )}
       {mode === 'clock' && clock && (
         <label className="time-entry__date">
           <span>Date</span>
@@ -232,6 +224,15 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
         <button type="button" className="time-entry__btn glow-box" style={{ '--accent': 'var(--ink-faint)' } as React.CSSProperties} onClick={onCancel}>Cancel</button>
         <button type="button" className="time-entry__btn time-entry__btn--primary glow-box" onClick={submit}>OK</button>
       </div>
+      {mode === 'clock' && clock && choices.length > 1 && (
+        <div className="time-entry__zones" role="radiogroup" aria-label="Time in">
+          {choices.map(z => (
+            <button key={z} type="button" role="radio" aria-checked={zone === z} aria-label={placeForZone(places, z)?.name ?? zoneCity(z)} className={`time-entry__zone${zone === z ? ' is-on' : ''}`} onClick={() => pickZone(z)}>
+              {zoneShort(places, z)}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

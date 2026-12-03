@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CursorTag, NowTag } from './LiveTags.tsx'
 import * as actions from '../../store/actions.ts'
 import { engine } from '../../engine/viewportEngine.ts'
@@ -64,14 +64,30 @@ describe('NowTag', () => {
     expect(useView.getState()).toMatchObject({ viewFocusMode: 'now', editingInstantId: inst.id, currentSelectedInstantId: inst.id })
   })
 
-  it('opens its tools on click: save as favorite, set a time', () => {
-    render(<NowTag />)
-    fireEvent.click(screen.getByRole('button', { name: /^now/i }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Save as favorite' }))
-    expect(useEntities.getState().instants[0].favorite).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: /^now/i }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Set cursor to a time…' }))
-    expect(screen.getByRole('dialog', { name: 'Set cursor time' })).toBeInTheDocument()
+  it('types a time: its clock badge at once, a tap once it is not a double-tap; no menu', () => {
+    vi.useFakeTimers()
+    try {
+      render(<NowTag />)
+      fireEvent.click(screen.getByRole('button', { name: 'Type a time to go to' }))
+      expect(screen.getByRole('dialog', { name: 'Set cursor time' })).toBeInTheDocument()
+      act(() => useUi.setState({ timeInput: null }))
+      fireEvent.click(screen.getByRole('button', { name: /^now/i }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      act(() => { vi.advanceTimersByTime(400) })
+      expect(screen.getByRole('dialog', { name: 'Set cursor time' })).toBeInTheDocument()
+      expect(screen.queryByRole('menu')).toBeNull()
+      // A double-tap goes to Now and never opens the box.
+      act(() => useUi.setState({ timeInput: null }))
+      useView.setState({ viewFocusMode: 'cursor' })
+      fireEvent.click(screen.getByRole('button', { name: /^now/i }))
+      fireEvent.click(screen.getByRole('button', { name: /^now/i }))
+      fireEvent.doubleClick(screen.getByRole('button', { name: /^now/i }))
+      act(() => { vi.advanceTimersByTime(400) })
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(useView.getState().viewFocusMode).toBe('now')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
