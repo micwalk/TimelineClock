@@ -107,10 +107,10 @@ export function NowTag() {
   // The Now tag's popover: a time to go to, or an offset from Now (owner 2026-12-03).
   const input = useUi(s => (s.timeInput?.kind === 'clock' && s.timeInput.anchor === 'now' ? 'clock' : s.timeInput?.kind === 'duration' && s.timeInput.reference === 'now' && s.timeInput.anchor === 'now' ? 'offset' : null))
   const dateMode = useFrameValue(tagDateMode)
-  // Its tools, as two icons: go to a time, go to an offset from Now.
+  // Its tools, two icons stacked, each with a short word: go to a time, go to an offset from Now.
   const items: TagMenuItem[] = [
-    { label: 'Go to a time', icon: ClockIcon, onSelect: () => ui.openTimeInput({ kind: 'clock', anchor: 'now' }) },
-    { label: 'Go to an offset from Now', icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now', anchor: 'now' }) },
+    { label: 'Go to a time', short: 'Time', icon: ClockIcon, onSelect: () => ui.openTimeInput({ kind: 'clock', anchor: 'now' }) },
+    { label: 'Go to an offset from Now', short: 'Offset', icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now', anchor: 'now' }) },
   ]
   const popover = input === 'clock' ? clockPopover('now') : input === 'offset' ? (
     <DurationPopover title="Offset from Now" from="Now" initialMs={0} onCancel={ui.closeTimeInput}
