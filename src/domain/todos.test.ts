@@ -4,7 +4,7 @@ import { NOW_SENTINEL, sanitizeInstants } from './entities.ts'
 import type { TodoRecord, TodoRole } from './todos.ts'
 import {
   addExtra, MAX_EXTRA_MS, parsePlaceTime, countingInstant, doneFolds, instantsByTodo, makeTodo, nextOrder, nextPassTime, nowCount, parseTodoInput, passedTodos, plannedBlocks, quickChoices,
-  readWhen, sanitizeTodos, todoActual, todoInputAt, todoOccurrences, todoReading, todoSections, todoSnoozed, todoState, todoStretches, typedSnoozeMoves,
+  laterOccurrences, readWhen, sanitizeTodos, thisAndLater, todoActual, todoInputAt, todoOccurrences, todoReading, todoSections, todoSnoozed, todoState, todoStretches, typedSnoozeMoves,
 } from './todos.ts'
 import type { SeriesRecord } from './series.ts'
 import { formatDurationShort } from './format.ts'
@@ -146,6 +146,27 @@ describe('repeating todos', () => {
     expect(nextPassTime(todos, instants, NOW)).toBe(at(7, 0, 22))
     expect(passedTodos(todos, instants, at(7, 0, 22))).toEqual(['a'])
     expect(passedTodos([{ ...todos[0], status: 'done' }], instants, at(8, 0, 22))).toEqual([])
+  })
+  // Owner 2026-12-03: only one occurrence of a repeating todo shows at a time.
+  const occ = (id: string, day: number, p: Partial<TodoRecord> = {}) => todo(id, { seriesId: 'g1', occurrence: `2026-11-${day}`, ...p })
+  it('the Todos tab shows one occurrence of a series: its earliest open one', () => {
+    const todos = [occ('d20', 20, { status: 'done', closedAt: at(8) }), occ('d21', 21), occ('d22', 22), occ('d23', 23), todo('plain')]
+    expect([...laterOccurrences(todos)].sort()).toEqual(['d22', 'd23'])
+    const instants = [inst('o21', at(7), { todo: { id: 'd21', role: 'at' } }), inst('o22', at(7, 0, 22), { todo: { id: 'd22', role: 'at' } }), inst('o23', at(7, 0, 23), { todo: { id: 'd23', role: 'at' } })]
+    const s = todoSections(todos, instantsByTodo(instants), NOW)
+    expect(s.now.map(r => r.todo.id)).toEqual(['d21'])
+    expect(s.upcoming).toEqual([])
+    expect(s.unscheduled.map(r => r.todo.id)).toEqual(['plain'])
+    // Closed ones are history: the done one still shows.
+    expect(s.done.map(r => r.todo.id)).toEqual(['d20'])
+    // Today's done: tomorrow's is the one shown.
+    const next = todoSections(todos.map(t => (t.id === 'd21' ? { ...t, status: 'done' as const, closedAt: at(11) } : t)), instantsByTodo(instants), NOW)
+    expect(next.upcoming.map(r => r.todo.id)).toEqual(['d22'])
+  })
+  it('a length for later ones too: this occurrence and the open ones after it', () => {
+    const todos = [occ('d20', 20), occ('d21', 21), occ('d22', 22, { status: 'done' }), occ('d23', 23), todo('other', { seriesId: 'g2', occurrence: '2026-11-24' })]
+    expect(thisAndLater(todos, todos[1]).map(t => t.id)).toEqual(['d21', 'd23'])
+    expect(thisAndLater(todos, todo('plain')).map(t => t.id)).toEqual(['plain'])
   })
 })
 

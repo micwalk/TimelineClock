@@ -7,6 +7,21 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.10.1 — 2026-12-03
+
+**Android app:** web only.
+
+- Naming an instant no longer swaps its chip for a bare text box with the time underneath: the
+  chip looks as it does selected or focused (its time, its glow, its tools), and only its name is
+  editable, with a caret in it.
+- A repeating todo shows once in the Todos tab (and the Android list widget): the one in Now, else
+  the next to come, not one row per day for two weeks ahead.
+- A repeating todo's Duration (in its Todos panel) sets the later ones too, and the ones its
+  series makes from now on; untick **⟳ Later ones too** to change only this one. Typed on its chip
+  (⌛), it sets this one and offers **Apply to all future**, which now carries the length as well.
+- A scheduled todo's panel in the Todos tab has a **⟳ Repeat** button (it reads "Daily" etc. once
+  it repeats): the same picker as a chip's ⟳ tool, with Pause and End series.
+
 ## 0.10.0 — 2026-12-01
 
 **Android app:** web only.

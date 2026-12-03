@@ -308,11 +308,14 @@ export interface TodoSections {
   doneToday: number
 }
 
-/** The Todos tab's sections. Day boundaries are local (the device's calendar). */
+/** The Todos tab's sections (a repeating todo's next occurrence only). Day boundaries are local (the device's calendar). */
 export function todoSections(todos: readonly TodoRecord[], byTodo: ReadonlyMap<string, readonly InstantRecord[]>, now: number): TodoSections {
   const out: TodoSections = { active: [], now: [], today: [], upcoming: [], unscheduled: [], done: [], doneToday: 0 }
   const today = dateKey(now)
+  // A repeating todo shows one occurrence at a time.
+  const later = laterOccurrences(todos)
   for (const todo of todos) {
+    if (later.has(todo.id)) continue
     const mine = instantsOf(byTodo, todo.id)
     const state = todoState(todo, mine, now)
     const at = todoAt(mine)
@@ -372,6 +375,32 @@ export function todoOccurrences(made: readonly InstantRecord[], groups: readonly
     return { ...i, todo: { id: t.id, role: 'at' as const } }
   })
   return { instants, todos }
+}
+
+/**
+ * Later open occurrences of each repeating todo, to leave out of the Todos tab (owner 2026-12-03:
+ * one at a time): every open todo of a series but its earliest open one (the one in Now, else the
+ * next to come). Closed ones are history and always show.
+ */
+export function laterOccurrences(todos: readonly TodoRecord[]): Set<string> {
+  const first = new Map<string, TodoRecord>()
+  for (const t of todos) {
+    if (t.status !== 'open' || !t.seriesId || !t.occurrence) continue
+    const f = first.get(t.seriesId)
+    if (!f || t.occurrence < f.occurrence!) first.set(t.seriesId, t)
+  }
+  const out = new Set<string>()
+  for (const t of todos) if (t.status === 'open' && t.seriesId && t.occurrence && first.get(t.seriesId) !== t) out.add(t.id)
+  return out
+}
+
+/**
+ * The open occurrences of `todo`'s series from its date on (itself included): what a length set
+ * "for later ones too" changes. Just `todo` when it isn't a repeat's occurrence.
+ */
+export function thisAndLater(todos: readonly TodoRecord[], todo: TodoRecord): TodoRecord[] {
+  if (!todo.seriesId || !todo.occurrence) return [todo]
+  return todos.filter(t => t.id === todo.id || (t.status === 'open' && t.seriesId === todo.seriesId && !!t.occurrence && t.occurrence >= todo.occurrence!))
 }
 
 /** The arrival times of each series' stored occurrences, by series, in date order. */

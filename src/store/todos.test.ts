@@ -69,6 +69,37 @@ describe('adding todos', () => {
     expect(todos().filter(t => t.seriesId === series.id)).toHaveLength(occurrences.length)
   })
 
+  it('the Todos tab shows a repeating todo once: its next occurrence', () => {
+    act.addTodo('feed cats 7a daily 5m')
+    const s = todoSections(todos(), instantsByTodo(useEntities.getState().instants), Date.now())
+    expect([...s.today, ...s.upcoming, ...s.now].filter(r => r.todo.label === 'feed cats')).toHaveLength(1)
+  })
+
+  it("a repeating todo's length: this one alone, or the later ones (and those still to be made) too", () => {
+    act.addTodo('feed cats 7a daily 5m')
+    const series = useEntities.getState().groups[0]
+    const mine = () => todos().filter(t => t.seriesId === series.id).sort((a, b) => (a.occurrence! < b.occurrence! ? -1 : 1))
+    const [first, second] = mine()
+    act.setTodoLength(second.id, 20 * MINUTE)
+    expect(mine().map(t => t.durationMs)).toEqual(mine().map(t => (t.id === second.id ? 20 * MINUTE : 5 * MINUTE)))
+    act.setTodoLength(second.id, 10 * MINUTE, 'later')
+    expect(entities.getTodo(first.id)!.durationMs).toBe(5 * MINUTE)
+    expect(mine().slice(1).every(t => t.durationMs === 10 * MINUTE)).toBe(true)
+    expect(entities.getGroup(series.id)!.todo).toEqual({ durationMs: 10 * MINUTE })
+    act.setTodoLength(second.id, null, 'later')
+    expect(entities.getGroup(series.id)!.todo).toEqual({})
+    expect(mine().slice(1).every(t => t.durationMs === undefined)).toBe(true)
+  })
+
+  it("repeating a scheduled todo (its panel's Repeat) makes it a repeating todo", () => {
+    const id = act.addTodo('Water plants 11:59pm 15m')!
+    act.repeatInstant(atOf(id)!.id, { kind: 'interval', every: 1 })
+    const series = useEntities.getState().groups[0]
+    expect(series).toMatchObject({ todo: { durationMs: 15 * MINUTE } })
+    expect(entities.getTodo(id)).toMatchObject({ seriesId: series.id })
+    expect(todos().filter(t => t.seriesId === series.id).length).toBeGreaterThan(1)
+  })
+
   it('Schedule puts an unscheduled one in time', () => {
     const id = act.addTodo('Call the vet')!
     act.scheduleTodo(id, Date.now() + HOUR)

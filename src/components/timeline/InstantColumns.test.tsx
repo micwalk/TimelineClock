@@ -218,16 +218,21 @@ describe('layering', () => {
 })
 
 describe('chip polish: renaming and vertical tools', () => {
-  it('shows one box while renaming, with the time under it', () => {
+  it('renaming keeps the chip as it is (its box, its time in it): only the name is a text box', () => {
     const t = twentyMinutesAgo()
     const id = entities.createInstant(t, 'Tea')
     useView.setState({ currentSelectedInstantId: id, editingInstantId: id })
     const { container } = render(<Columns />)
     const input = screen.getByRole('textbox', { name: 'Instant name' })
     expect(container.querySelectorAll('input, textarea')).toHaveLength(1)
-    expect(input.closest('.glow-box')).toBe(input)
-    expect(container.querySelector('.chip--editing')).not.toBeNull()
-    expect(screen.getByText(formatClockCompact(t, true))).toHaveClass('chip__time')
+    expect(input).toHaveClass('chip__name')
+    const chip = container.querySelector('.chip--editing')
+    expect(chip).toHaveClass('glow-box')
+    expect(chip!.contains(input)).toBe(true)
+    // Not inside a button (typing a space would press it).
+    expect(input.closest('button')).toBeNull()
+    expect(chip!.querySelector('.chip__time')).not.toBeNull()
+    expect(container.querySelector('.tl-col__below > .chip__time')).toBeNull()
   })
 
   it('while naming, a tool ends naming (the name commits) and does its thing, without taking focus first', () => {

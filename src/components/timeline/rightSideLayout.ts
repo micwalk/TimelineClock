@@ -182,7 +182,7 @@ export function rightSideLayout(f: Frame): RightSidePlacement {
     const xlo = GEOMETRY_VERTICAL.chipStart + (saved.crossOffsets[id] ?? 0)
     const selected = id === c.selectedInstantId
     const focused = id === c.focusedInstantId
-    const { tail, toolsWidth } = chipToolsExtent(inst, { selected, focused, moving: id === c.moving, editing: false, now: f.now, vertical: true })
+    const { tail, toolsWidth } = chipToolsExtent()
     const half = (c.heights?.[id] ?? CHIP_HEIGHT) / 2
     const box = { lo: mid - half, hi: mid + half + tail, xlo, xhi: xlo + Math.max(c.widths[id] ?? estimateChipWidth(inst.label), toolsWidth) }
     blockers.push(box)

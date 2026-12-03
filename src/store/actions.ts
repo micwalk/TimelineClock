@@ -41,7 +41,7 @@ import type { TodoRecord } from '../domain/todos.ts'
 import type { ImportRow } from '../domain/todoImport.ts'
 import type { DoneOrigin } from '../domain/doneBurst.ts'
 import {
-  addExtra, countingInstant, todoStretches, hasStretches, firstOrder, makeTodo, newTodoId, nextOrder, parseTodoInput, passedTodos, todoAt, todoInputAt, todoOccurrences, todoSnoozed, typedSnoozeMoves,
+  addExtra, countingInstant, todoStretches, hasStretches, firstOrder, makeTodo, newTodoId, nextOrder, parseTodoInput, passedTodos, thisAndLater, todoAt, todoInputAt, todoOccurrences, todoSnoozed, typedSnoozeMoves,
 } from '../domain/todos.ts'
 import { TODO_COPY } from '../config/labels.ts'
 import type { RingingChoices, SnoozeLanding } from '../domain/alarms.ts'
@@ -1365,8 +1365,8 @@ export function stopRepeating(id: string) {
 }
 
 /**
- * "Apply to all future": an edited occurrence's name, time of day and alarms become the rule from
- * its date on. Occurrences before it that are still ahead keep the old rule: the series splits
+ * "Apply to all future": an edited occurrence's name, time of day and alarms (and a repeating
+ * todo's length) become the rule from its date on. Occurrences before it that are still ahead keep the old rule: the series splits
  * there (the old one ends the day before; this one and later ones join a new series).
  */
 export function applyToFutureOccurrences(id: string) {
@@ -1378,10 +1378,14 @@ export function applyToFutureOccurrences(id: string) {
   cancelledOccurrence = null
   ui.showSeriesHint(null)
   const date = inst.occurrence
+  // A repeating todo's occurrence: its length goes to the later ones too (after the series is saved).
+  const todo = inst.todo?.role === 'at' ? entities.getTodo(inst.todo.id) : undefined
+  const carryLength = () => { if (todo?.seriesId) setTodoLength(todo.id, todo.durationMs ?? null, 'later') }
   if (!occursAheadBefore(series, date, Date.now())) {
     entities.putGroup({ ...series, ...rule })
     entities.patchInstant(id, () => ({ seriesEdited: false }))
     refreshSeries(series.id)
+    carryLength()
     return
   }
   const [old, next] = splitSeries(series, date, rule)
@@ -1395,6 +1399,7 @@ export function applyToFutureOccurrences(id: string) {
   entities.putGroup(next)
   entities.putGroup(old)
   refreshSeries(next.id)
+  carryLength()
 }
 
 /** Pauses a series (its untouched occurrences ahead go; none are made) or runs it again. */
@@ -2012,9 +2017,25 @@ export function renameTodo(todoId: string, label: string) {
   if (at && at.label !== name) { entities.setInstantLabel(at.id, name); touchOccurrence(at.id) }
 }
 
-/** Sets or clears a todo's length (its estimate, drawn as the planned block). */
-export function setTodoLength(todoId: string, ms: number | null) {
-  entities.patchTodo(todoId, { durationMs: ms && ms > 0 ? ms : undefined })
+/**
+ * Sets or clears a todo's length (its estimate, drawn as the planned block). On a repeating
+ * todo's occurrence, `later` sets it on the occurrences after it too, and on those its series
+ * makes from now on (owner 2026-12-03).
+ */
+export function setTodoLength(todoId: string, ms: number | null, which: 'this' | 'later' = 'this') {
+  const todo = entities.getTodo(todoId)
+  if (!todo) return
+  const durationMs = ms && ms > 0 ? ms : undefined
+  if (which === 'this' || !todo.seriesId) { entities.patchTodo(todoId, { durationMs }); return }
+  for (const t of thisAndLater(useEntities.getState().todos ?? [], todo)) entities.patchTodo(t.id, { durationMs })
+  // Its series as it is now (a split moved its `at` to a new one), else the one it was made by.
+  const series = entities.getGroup(todoAt(todoInstants(todoId))?.seriesId ?? todo.seriesId)
+  if (series?.todo) {
+    const template = { ...series.todo }
+    if (durationMs) template.durationMs = durationMs
+    else delete template.durationMs
+    entities.putGroup({ ...series, todo: template })
+  }
 }
 
 /**

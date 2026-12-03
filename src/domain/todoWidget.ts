@@ -7,7 +7,7 @@
 // open) waits in the app until the page drains it (`sanitizeInbox`).
 import type { InstantRecord } from './entities.ts'
 import type { TodoRecord } from './todos.ts'
-import { countingInstant, instantsOf, todoAt, todoState } from './todos.ts'
+import { countingInstant, instantsOf, laterOccurrences, todoAt, todoState } from './todos.ts'
 import { DAY } from './time.ts'
 
 export interface WidgetTodo {
@@ -48,7 +48,10 @@ export function widgetSnapshot(
   todos: readonly TodoRecord[], byTodo: ReadonlyMap<string, readonly InstantRecord[]>, now: number, clock: (ts: number) => string,
 ): WidgetSnapshot {
   const out: WidgetTodo[] = []
+  // A repeating todo's next occurrence only, as in the Todos tab.
+  const later = laterOccurrences(todos)
   for (const t of todos) {
+    if (later.has(t.id)) continue
     if (t.status !== 'open' && (t.closedAt ?? 0) < now - DONE_KEPT_MS) continue
     const mine = instantsOf(byTodo, t.id)
     const state = todoState(t, mine, now)
