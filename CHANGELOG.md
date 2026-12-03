@@ -7,6 +7,29 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.10.2 — 2026-12-02
+
+**Android app:** web only.
+
+World clock, continued (#9).
+
+- **Pick the zone the timeline reads in.** It is the phone's by default and follows the phone.
+  The zone pill is always at the top now ("LA" alone with no second labels). Its **⇄** swaps the
+  timeline's zone and the second labels' zone. Tap the names for a menu: **Timeline reads** (the
+  phone's zone or a place), **Second labels** (a place, Relative to Now, None) and Places…. A zone
+  you picked stays picked when the phone changes zone, and the phone's new zone shows beside it.
+  Ticks, chips, the cursor, typed times and the Agenda all read in the picked zone.
+- **Second labels match the ticks.** At day zoom they say that zone's date ("Fri Dec 4"), not
+  an hour, and at month zoom its month. They show even when they say the same as the primary,
+  so the column has no gaps. A date too wide to sit beside its label goes under it. In
+  horizontal, the pill sits above both label rows.
+- **One place for a location.** Settings › Places and zones lists your phone's zone first, even
+  before it is a saved place. Each row's pin sets where that place is (zip, city, coordinates
+  or your position). The sky and sunrise and sunset take the location of your zone's place, so
+  adding Los Angeles by zip sets the sun too. Settings › Sky shows that location and links to
+  it. The place list is tidier: a short-name pill, the name with its zone, offset and
+  coordinates, then the pin and the trash.
+
 ## 0.10.1 — 2026-12-02
 
 **Android app:** install again. Alarms of repeats set to **Wherever I am** move to the same

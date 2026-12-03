@@ -20,6 +20,7 @@ import type { AlarmTime } from './alarmPicker.ts'
 import { hour24, isAmbiguous, nextAt, parseAlarmTime, soonerIsPm } from './alarmPicker.ts'
 import { parseTimerInput } from './quickCreate.ts'
 import { DAY, MINUTE } from './time.ts'
+import { dispParts, dispTime, displayZone } from './zones.ts'
 
 export type TodoStatus = 'open' | 'done' | 'dropped' | 'passed'
 
@@ -260,9 +261,9 @@ export function parsePlaceTime(text: string, extraMs: number, now: number): { st
   if (!time || extraMs <= 0) return null
   // An ambiguous 1–12 takes whichever of AM/PM was latest before now.
   const latest = (pm: boolean) => {
-    const d = new Date(now)
-    const at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour24(time, pm), time.m).getTime()
-    return at <= now ? at : new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, hour24(time, pm), time.m).getTime()
+    const d = dispParts(now)
+    const at = dispTime(d.year, d.month, d.day, hour24(time, pm), time.m)
+    return at <= now ? at : dispTime(d.year, d.month, d.day - 1, hour24(time, pm), time.m)
   }
   const at = isAmbiguous(time) ? Math.max(latest(false), latest(true)) : latest(false)
   return until ? { start: at - extraMs, end: at } : { start: at, end: at + extraMs }
@@ -311,7 +312,7 @@ export interface TodoSections {
 /** The Todos tab's sections. Day boundaries are local (the device's calendar). */
 export function todoSections(todos: readonly TodoRecord[], byTodo: ReadonlyMap<string, readonly InstantRecord[]>, now: number): TodoSections {
   const out: TodoSections = { active: [], now: [], today: [], upcoming: [], unscheduled: [], done: [], doneToday: 0 }
-  const today = dateKey(now)
+  const today = dateKey(now, displayZone())
   for (const todo of todos) {
     const mine = instantsOf(byTodo, todo.id)
     const state = todoState(todo, mine, now)
@@ -319,12 +320,12 @@ export function todoSections(todos: readonly TodoRecord[], byTodo: ReadonlyMap<s
     const row: TodoRow = { todo, state, ...(at ? { at } : {}) }
     if (state === 'counting') out.active.push(row)
     else if (state === 'waiting') out.now.push(row)
-    else if (state === 'scheduled') (at && dateKey(at.tsEpochMs) === today ? out.today : out.upcoming).push(row)
+    else if (state === 'scheduled') (at && dateKey(at.tsEpochMs, displayZone()) === today ? out.today : out.upcoming).push(row)
     else if (state === 'unscheduled' || state === 'paused') out.unscheduled.push(row)
     else {
       const closed = todo.closedAt ?? todo.createdAt
       if (closed >= now - DAY) out.done.push(row)
-      if (state === 'done' && dateKey(closed) === today) out.doneToday++
+      if (state === 'done' && dateKey(closed, displayZone()) === today) out.doneToday++
     }
   }
   const atTs = (r: TodoRow) => r.at?.tsEpochMs ?? Infinity
@@ -547,8 +548,8 @@ export interface TodoTimes { tonight: { h: number; m: number }; tomorrow: { h: n
 export const DEFAULT_TODO_TIMES: TodoTimes = { tonight: { h: 19, m: 0 }, tomorrow: { h: 9, m: 0 } }
 
 const onDay = (now: number, plusDays: number, h: number, m: number) => {
-  const d = new Date(now)
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + plusDays, h, m).getTime()
+  const d = dispParts(now)
+  return dispTime(d.year, d.month, d.day + plusDays, h, m)
 }
 
 /**

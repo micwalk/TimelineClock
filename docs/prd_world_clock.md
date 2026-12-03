@@ -1,8 +1,9 @@
 # World clock: places, two-zone labels, and repeats that follow you or stay put (#9)
 
 Status: **phases 0–1 built in 0.10.1** (2026-12-02), with §4's "Time in" and the native move from
-phase 2. Still to build: the pill's swap (every display in a chosen zone), typed zones (§5), the
-selected chip's second time, the world-clock list in the Groups tab, and the secondary sky strip.
+phase 2; **0.10.2** built the swap and a chosen timeline zone (§3.4, as built below). Still to
+build: typed zones (§5), the selected chip's second time, the world-clock list in the Groups tab,
+and the secondary sky strip.
 Decided with the owner 2026-12-02 (below); also: **repeats default to the zone they were made in**
 (fixed, "absolute"), not "wherever I am". The motivating case is the owner's trip: **lives in Los Angeles, in New York City this
 weekend (Sat Dec 5 – Sun Dec 6, 2026).** In December, PST is UTC−8 and EST is UTC−5: NY is 3 hours
@@ -162,6 +163,26 @@ the ⇅ beside them.
 - **Context header:** the primary only. The secondary column says its own day changes (above).
 
 ### 3.4 Swapping and choosing
+
+**As built (0.10.2, owner 2026-12-02: "let the user change primary axis too with default = system
+time but also let them choose"):** `zones.view` is the zone the timeline reads in when picked
+(absent: the phone's, following it). Every display reads through domain/zones `displayZone()`
+(`dispParts`/`dispTime`: ticks, labels, chips, the cursor, typed times, the Agenda; Date's own
+methods when it is the phone's zone). The pill is always shown: the timeline's zone alone ("LA")
+with no second labels, else "NY ⇄ LA"; its ⇄ swaps (`swapZones`: the second labels' zone becomes
+`view`, the timeline's the second labels; back on the phone's zone `view` is cleared), a tap on
+the names opens a menu: Timeline reads (the phone's zone, marked, then places), Second labels
+(places, Relative to Now, None), Places…. A picked zone shows a pin by its name. A picked zone
+survives a zone change: the phone's new zone goes beside it (`arrive`); arriving in the picked
+zone clears it. The sky stays on the phone's place. Repeats made while a zone is picked are on
+that zone. No cross-fade (the app remounts on the new zone, as on arrival) and no Z key yet.
+
+**Second labels (0.10.2):** always the tick's grain ("Fri Dec 4" beside "Sat Dec 5" at day
+ticks, the month at month ticks), shown even when the same as the primary's, so the column never
+has holes; in vertical a date that doesn't fit beside its label (shorter forms "Fri 4", "Fri"
+first) goes under it.
+
+The original plan:
 - **Tap the pill:** primary and secondary swap for viewing (`swapped`). The labels cross-fade over
   250 ms, and the sky and sun times re-colour for the new primary's place. Typed times default to
   the shown primary. The swap never moves an alarm: local repeats follow the phone, not the view.

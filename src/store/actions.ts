@@ -35,7 +35,7 @@ import type { Repeat, SeriesRecord } from '../domain/series.ts'
 import {
   LOCAL_ZONE, OCCURRENCE_HORIZON_MS, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, newOccurrence, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant,
 } from '../domain/series.ts'
-import { phoneZone } from '../domain/zones.ts'
+import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
 import type { AlarmRecord, InstantRecord } from '../domain/entities.ts'
 import type { TodoRecord } from '../domain/todos.ts'
@@ -1458,7 +1458,7 @@ export function setAlarm(a: { time: string; at: number; repeat: Repeat | null; w
     return id
   }
   const series: SeriesRecord = {
-    id: newGroupId(), kind: 'series', label, time: a.time, repeat: a.repeat, alarms: offsets, zone: a.zone ?? phoneZone(), from: dateKey(Date.now(), seriesZone({ zone: a.zone ?? phoneZone() })), ...(sun ? { sun } : {}), ...sound,
+    id: newGroupId(), kind: 'series', label, time: a.time, repeat: a.repeat, alarms: offsets, zone: a.zone ?? displayZone(), from: dateKey(Date.now(), seriesZone({ zone: a.zone ?? displayZone() })), ...(sun ? { sun } : {}), ...sound,
     ...(a.todo ? { todo: a.todo.durationMs ? { durationMs: a.todo.durationMs } : {} } : {}),
   }
   entities.putGroup(series)
@@ -1609,8 +1609,8 @@ function addTodoFrom(input: { label: string; durationMs?: number; repeat?: Repea
   if (input.repeat && at !== null) {
     const { alarmRings } = useSettings.getState()
     const series: SeriesRecord = {
-      id: newGroupId(), kind: 'series', label: input.label, time: clockKey(at), zone: phoneZone(), repeat: input.repeat,
-      alarms: pickerOffsets(alarmRings.warnings, alarmRings.onTime), from: dateKey(now), todo: input.durationMs ? { durationMs: input.durationMs } : {},
+      id: newGroupId(), kind: 'series', label: input.label, time: clockKey(at, displayZone()), zone: displayZone(), repeat: input.repeat,
+      alarms: pickerOffsets(alarmRings.warnings, alarmRings.onTime), from: dateKey(now, displayZone()), todo: input.durationMs ? { durationMs: input.durationMs } : {},
     }
     void primeNotifications()
     entities.putGroup(series)

@@ -1,14 +1,13 @@
-// Settings > Sky (#11): the timeline's sky shading and where its sun is. A location comes from
-// typed coordinates, the device's position (asked once), or a zip/city looked up once online;
-// it is kept rounded to about a kilometre and the sun is computed on the device from then on.
-// The location is the primary zone's place (#9): set here, it is remembered for this zone, and
-// arriving in another zone moves the sky to that zone's place (Settings › Places).
+// Settings > Sky (#11): the timeline's sky shading, and where its sun is: the location of the
+// place for the phone's zone (#9), set in Settings › Places and zones (one control for a place's
+// location; arriving in another zone moves the sky to that zone's place). A location comes from
+// typed coordinates, the device's position, or a zip/city looked up once online; it is kept
+// rounded to about a kilometre and the sun is computed on the device from then on.
 import { settings, useSettings } from '../../store/settings.ts'
 import type { SkyMode } from '../../store/settings.ts'
 import { formatLatLon } from '../../domain/geocode.ts'
 import { placeForZone } from '../../domain/places.ts'
 import { zoneCity } from '../../domain/zones.ts'
-import { LocationFinder } from '../common/LocationFinder.tsx'
 
 export function SkySettings() {
   const mode = useSettings(s => s.sky)
@@ -39,11 +38,10 @@ export function SkySettings() {
         <span>Location <span className="sky-settings__zone">({here} time)</span></span>
         <span className="sky-settings__place">
           {loc ? <>{loc.name || 'Set'} <span className="mono">({formatLatLon(loc.lat, loc.lon)})</span></> : mode === 'auto' ? 'Not set: the sun is drawn 6a–6p until it is' : 'Not set'}
-          {loc && <button type="button" className="sky-settings__clear" onClick={() => settings.setSkyLocation(null)}>Clear</button>}
+          <button type="button" className="sky-settings__clear" onClick={() => document.querySelector('[data-settings="places"]')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>{loc ? 'Change' : 'Set'} in Places</button>
         </span>
       </div>
-      <LocationFinder onChoose={p => settings.setSkyLocation(p)} />
-      <p className="sky-settings__note">Sunrise and sunset show on the timeline once a location is set; switch each on or off in the Agenda’s <b>Repeats</b> tab.</p>
+      <p className="sky-settings__note">Sunrise and sunset show on the timeline once a location is set; switch each on or off in the Agenda’s <b>Groups</b> tab.</p>
       <p className="sky-settings__note">A zip or city is looked up once at open-meteo.com; sunrise, sunset and twilight are then worked out on this device, offline.</p>
     </>
   )

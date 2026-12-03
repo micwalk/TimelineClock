@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { Frame } from './viewportEngine.ts'
 import { engine } from './viewportEngine.ts'
 import { useFrameListener } from './hooks.ts'
-import { phoneZone } from '../domain/zones.ts'
+import { displayZone } from '../domain/zones.ts'
 
 export interface LiveTextContext {
   /** Ask for another frame right away (for readouts that change every frame). */
@@ -27,7 +27,7 @@ export function LiveText({ compute, className, watch }: { compute: (f: Frame, ct
   useFrameListener(f => {
     if (watch) {
       const w = watch(f)
-      const z = phoneZone()
+      const z = displayZone()
       if (w === watched.current && z === zone.current && last.current !== null) return
       watched.current = w
       zone.current = z

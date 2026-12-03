@@ -21,6 +21,7 @@ import { EVERY_DAY, WEEKDAYS, WEEKENDS } from './series.ts'
 import type { TodoInput, TodoTimes } from './todos.ts'
 import { DEFAULT_TODO_TIMES, parseTodoInput, todoInputAt } from './todos.ts'
 import { HOUR, MINUTE } from './time.ts'
+import { dispDayStart, dispParts, dispTime } from './zones.ts'
 
 /** One todo read from the text, and what it will be. */
 export interface ImportRow {
@@ -91,25 +92,27 @@ const END = `(?![\\w'’])`
 const weekdayIndex = (w: string) => WEEKDAY_NAMES.findIndex(n => n.startsWith(w.toLowerCase().slice(0, 3)))
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
-const keyOf = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+/** The date (display zone) of `ts`: "YYYY-MM-DD". */
+const keyOf = (ts: number) => { const d = dispParts(ts); return `${d.year}-${pad2(d.month)}-${pad2(d.day)}` }
+/** Midnight of `ts`'s day plus `days` (display zone). */
+const dayAt = (ts: number, days: number) => dispDayStart(ts, days)
 
 /** The next `weekday` from `now` (today counts unless `next`). */
 function weekdayKey(weekday: number, now: number, next: boolean): string {
-  const d = new Date(now)
-  let ahead = (weekday - d.getDay() + 7) % 7
+  let ahead = (weekday - dispParts(now).weekday + 7) % 7
   if (ahead === 0 && next) ahead = 7
-  return keyOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + ahead))
+  return keyOf(dayAt(now, ahead))
 }
 
 /** A month and day, this year or, once passed, next year. */
 function monthDayKey(month: number, day: number, now: number, year?: number): string | undefined {
   if (month < 0 || month > 11 || day < 1 || day > 31) return undefined
-  const n = new Date(now)
-  const y = year ?? n.getFullYear()
-  let d = new Date(y, month, day)
-  if (d.getMonth() !== month) return undefined
-  if (year === undefined && d.getTime() < new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()) d = new Date(y + 1, month, day)
-  return keyOf(d)
+  const y = year ?? dispParts(now).year
+  // Out of range for the month (Feb 30): no such day.
+  if (new Date(Date.UTC(y, month, day)).getUTCMonth() !== month) return undefined
+  const key = (yy: number) => `${yy}-${pad2(month + 1)}-${pad2(day)}`
+  if (year === undefined && dispTime(y, month + 1, day) < dayAt(now, 0)) return key(y + 1)
+  return key(y)
 }
 
 /** A clock time from an hour and minute words ("seven", "thirty"; "4", "05"). */
@@ -300,28 +303,28 @@ export function spokenAt(p: SpokenTodo, now: number, times: TodoTimes = DEFAULT_
     const [y, mo, d] = p.date.split('-').map(Number)
     if (!time) {
       // Today with no time: on the list, as "today" alone is (unless a part of the day still ahead).
-      if (p.date === keyOf(new Date(now))) {
+      if (p.date === keyOf(now)) {
         if (!p.partTime) return null
-        const t = new Date(y, mo - 1, d, p.partTime.h, p.partTime.m).getTime()
+        const t = dispTime(y, mo, d, p.partTime.h, p.partTime.m)
         return t > now ? t : null
       }
       const at = p.partTime ?? times.tomorrow
-      return new Date(y, mo - 1, d, at.h, at.m).getTime()
+      return dispTime(y, mo, d, at.h, at.m)
     }
     // A day ahead: an ambiguous hour is the afternoon up to 6 ("Friday at 3" is 3p), else the morning.
     const pm = time.meridiem ? time.meridiem === 'pm' : time.h >= 1 && time.h <= 6
-    return new Date(y, mo - 1, d, hour24(time, pm), time.m).getTime()
+    return dispTime(y, mo, d, hour24(time, pm), time.m)
   }
   if (!time && p.partTime && (p.input.day === 'today' || p.input.day === 'tomorrow')) {
-    const base = new Date(now)
-    const at = new Date(base.getFullYear(), base.getMonth(), base.getDate() + (p.input.day === 'tomorrow' ? 1 : 0), p.partTime.h, p.partTime.m).getTime()
+    const base = dispParts(now)
+    const at = dispTime(base.year, base.month, base.day + (p.input.day === 'tomorrow' ? 1 : 0), p.partTime.h, p.partTime.m)
     return at > now ? at : null
   }
   // "in the morning": the next one.
   if (!time && p.partTime && !p.input.day) {
-    const base = new Date(now)
-    const today = new Date(base.getFullYear(), base.getMonth(), base.getDate(), p.partTime.h, p.partTime.m).getTime()
-    return today > now ? today : new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1, p.partTime.h, p.partTime.m).getTime()
+    const base = dispParts(now)
+    const today = dispTime(base.year, base.month, base.day, p.partTime.h, p.partTime.m)
+    return today > now ? today : dispTime(base.year, base.month, base.day + 1, p.partTime.h, p.partTime.m)
   }
   if (!time && p.input.day === 'today') return null
   return todoInputAt({ time, day: p.input.day === 'today' ? undefined : p.input.day }, now, times)
@@ -393,8 +396,7 @@ export function headingDay(text: string, now: number): string | undefined {
   if (p.input.label !== 'x' || p.input.time || p.input.durationMs || p.input.repeat || p.inMs !== undefined) return undefined
   if (p.date) return p.date
   if (!p.input.day) return undefined
-  const d = new Date(now)
-  return keyOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + (p.input.day === 'tomorrow' ? 1 : 0)))
+  return keyOf(dayAt(now, p.input.day === 'tomorrow' ? 1 : 0))
 }
 
 interface ListItem { source: string; done: boolean; headingDay?: string }

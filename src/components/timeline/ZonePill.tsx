@@ -1,13 +1,14 @@
-// The zone pill (#9, docs/prd_world_clock.md): the two label columns' headings, "LA ⇄ NY" (the
-// secondary first, over its column: at the top of the label column in vertical, at the far left
-// between the two label rows in horizontal). Shown while there are second labels. A tap opens its
-// menu: the second labels' choices (a place, Relative to Now, none) and Settings › Places.
-// (Swapping which zone the timeline reads in is planned: it needs the whole timeline in any zone.)
+// The zone pill (#9, docs/prd_world_clock.md): the label columns' headings, "NY ⇄ LA" (the second
+// labels' zone first, over its column: at the top of the label column in vertical, at the far left
+// above the label rows in horizontal), or the timeline's zone alone ("LA") with no second labels.
+// The ⇄ trades the two (the timeline then reads in the other zone, `zones.view`); a tap on the
+// names opens its menu: which zone the timeline reads in (the phone's by default, following it),
+// the second labels (a place, Relative to Now, none) and Settings › Places.
 import { useState } from 'react'
-import { ArrowsRightLeftIcon, ClockIcon, Cog6ToothIcon, MapPinIcon, XMarkIcon } from '@heroicons/react/20/solid'
+import { ArrowsRightLeftIcon, CheckIcon, ClockIcon, Cog6ToothIcon, DevicePhoneMobileIcon, MapPinIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import { settings, useSettings } from '../../store/settings.ts'
 import { ui } from '../../store/ui.ts'
-import { RELATIVE, zoneShort } from '../../domain/places.ts'
+import { RELATIVE, placeForZone, timelineZone, zoneShort } from '../../domain/places.ts'
 import { zoneCity } from '../../domain/zones.ts'
 
 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
@@ -16,44 +17,58 @@ export function ZonePill() {
   const zones = useSettings(s => s.zones)
   const places = useSettings(s => s.places)
   const [open, setOpen] = useState(false)
-  if (!zones.secondary) return null
+  const reads = timelineZone(zones)
   const short = (zone: string) => zoneShort(places, zone)
-  const second = zones.secondary === RELATIVE ? '±Now' : short(zones.secondary)
-  const pick = (secondary: string | null) => { settings.setSecondaryZone(secondary); setOpen(false) }
-  const others = places.filter(p => p.zone !== zones.primary)
-  return (
-    <div className="zone-pill" data-no-pan onPointerDown={stop} onClick={stop} onDoubleClick={stop}>
-      <button
-        type="button"
-        className="zone-pill__btn glow-box"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={`Second labels: ${zones.secondary === RELATIVE ? 'relative to Now' : zoneCity(zones.secondary)}; the timeline reads ${zoneCity(zones.primary)}`}
-        onClick={() => setOpen(o => !o)}
-      >
-        <span className="zone-pill__second">{second}</span>
-        <ArrowsRightLeftIcon aria-hidden className="zone-pill__icon" />
-        <span className="zone-pill__primary">{short(zones.primary)}</span>
+  const name = (zone: string) => placeForZone(places, zone)?.name ?? zoneCity(zone)
+  const second = zones.secondary === RELATIVE ? '±Now' : zones.secondary ? short(zones.secondary) : null
+  const canSwap = !!zones.secondary && zones.secondary !== RELATIVE
+  const close = () => setOpen(false)
+  const pickSecond = (secondary: string | null) => { settings.setSecondaryZone(secondary); close() }
+  const pickReads = (zone: string) => { close(); settings.setTimelineZone(zone) }
+
+  // Every zone worth offering: the phone's, the saved places', the second labels'.
+  const choices: string[] = []
+  const add = (z: string | null | undefined) => { if (z && z !== RELATIVE && !choices.includes(z)) choices.push(z) }
+  add(zones.primary)
+  for (const p of places) add(p.zone)
+  add(zones.secondary)
+  add(zones.view)
+
+  const item = (key: string, checked: boolean, icon: typeof MapPinIcon, text: string, onClick: () => void, title?: string) => {
+    const Icon = checked ? CheckIcon : icon
+    return (
+      <button key={key} type="button" role="menuitemradio" aria-checked={checked} title={title} className={`menu__item tl-tag__menu-item${checked ? ' is-on' : ''}`} onClick={onClick}>
+        <Icon aria-hidden className="tl-tag__menu-icon" />{text}
       </button>
+    )
+  }
+
+  return (
+    <div className="zone-pill" data-second={second ? '' : undefined} data-no-pan onPointerDown={stop} onClick={stop} onDoubleClick={stop}>
+      <div className="zone-pill__btn glow-box">
+        {second && (
+          <>
+            <button type="button" className="zone-pill__part zone-pill__second" aria-haspopup="menu" aria-expanded={open} aria-label={`Second labels: ${zones.secondary === RELATIVE ? 'relative to Now' : name(zones.secondary ?? '')}`} onClick={() => setOpen(o => !o)}>{second}</button>
+            {canSwap
+              ? <button type="button" className="zone-pill__part zone-pill__swap" aria-label={`Read the timeline in ${name(zones.secondary ?? '')}, ${name(reads)} beside it`} title="Swap" onClick={() => { close(); settings.swapZones() }}><ArrowsRightLeftIcon aria-hidden className="zone-pill__icon" /></button>
+              : <span className="zone-pill__sep" aria-hidden>·</span>}
+          </>
+        )}
+        <button type="button" className="zone-pill__part zone-pill__primary" aria-haspopup="menu" aria-expanded={open} aria-label={`The timeline reads ${name(reads)}${zones.view ? '' : ', the phone’s zone'}; zones`} onClick={() => setOpen(o => !o)}>
+          {short(reads)}{zones.view && <MapPinIcon aria-hidden className="zone-pill__picked" />}
+        </button>
+      </div>
       {open && (
-        <div className="menu zone-pill__menu glow-box" role="menu" aria-label="Second labels">
-          {others.map(p => (
-            <button key={p.id} type="button" role="menuitemradio" aria-checked={zones.secondary === p.zone} className="menu__item tl-tag__menu-item" onClick={() => pick(p.zone)}>
-              <MapPinIcon aria-hidden className="tl-tag__menu-icon" />{p.name}
-            </button>
-          ))}
-          {zones.secondary !== RELATIVE && !others.some(p => p.zone === zones.secondary) && (
-            <button type="button" role="menuitemradio" aria-checked className="menu__item tl-tag__menu-item" onClick={() => setOpen(false)}>
-              <MapPinIcon aria-hidden className="tl-tag__menu-icon" />{zoneCity(zones.secondary)}
-            </button>
-          )}
-          <button type="button" role="menuitemradio" aria-checked={zones.secondary === RELATIVE} className="menu__item tl-tag__menu-item" onClick={() => pick(RELATIVE)}>
-            <ClockIcon aria-hidden className="tl-tag__menu-icon" />Relative to Now
-          </button>
-          <button type="button" role="menuitem" className="menu__item tl-tag__menu-item" onClick={() => pick(null)}>
-            <XMarkIcon aria-hidden className="tl-tag__menu-icon" />No second labels
-          </button>
-          <button type="button" role="menuitem" className="menu__item tl-tag__menu-item" onClick={() => { setOpen(false); ui.openSettings('places') }}>
+        <div className="menu zone-pill__menu glow-box" role="menu" aria-label="Zones">
+          <div className="zone-pill__head">Timeline reads</div>
+          {choices.map(z => item(`r:${z}`, reads === z, z === zones.primary ? DevicePhoneMobileIcon : MapPinIcon,
+            z === zones.primary ? `${name(z)} (phone)` : name(z), () => pickReads(z),
+            z === zones.primary ? 'The phone’s zone: follows the phone when it changes zone' : undefined))}
+          <div className="zone-pill__head">Second labels</div>
+          {choices.filter(z => z !== reads).map(z => item(`s:${z}`, zones.secondary === z, MapPinIcon, name(z), () => pickSecond(z)))}
+          {item('s:rel', zones.secondary === RELATIVE, ClockIcon, 'Relative to Now', () => pickSecond(RELATIVE))}
+          {item('s:none', !zones.secondary, XMarkIcon, 'None', () => pickSecond(null))}
+          <button type="button" role="menuitem" className="menu__item tl-tag__menu-item zone-pill__more" onClick={() => { close(); ui.openSettings('places') }}>
             <Cog6ToothIcon aria-hidden className="tl-tag__menu-icon" />Places…
           </button>
         </div>

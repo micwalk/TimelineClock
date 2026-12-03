@@ -1,10 +1,13 @@
 // Time zones (#9, docs/prd_world_clock.md). Pure apart from reading the phone's zone.
 //
-// The app reads wall-clock times in the phone's zone with Date's local methods, which follow the
-// phone when it changes zone (Android on arrival). Anything that must keep another zone's wall
-// clock (a repeat fixed to the zone it was made in, a second zone's labels) goes through here:
-// wall-clock parts of a moment in a zone, and the moment of a wall-clock time in a zone, from the
-// zone's UTC offsets (Intl; cached in 15-minute buckets, the finest step any zone changes on).
+// The timeline reads in the display zone: the phone's (it follows the phone when it changes zone,
+// Android on arrival), unless the user picked another (Settings › Places, the zone pill). Every
+// wall-clock reading for display goes through `dispParts`/`dispTime` (Date's local methods when the
+// display zone is the phone's, which is the fast common case). Anything that must keep another
+// zone's wall clock (a repeat fixed to the zone it was made in, a second zone's labels) goes
+// through `wallParts`/`wallToEpoch` with that zone, from the zone's UTC offsets (Intl; cached in
+// 15-minute buckets, the finest step any zone changes on). A zone of `undefined` there means the
+// phone's (a repeat on "Wherever I am").
 import { MINUTE } from './time.ts'
 
 // ---------------------------------------------------------------------------
@@ -27,6 +30,21 @@ const readPhoneZone = (): string => {
   try { return new Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' }
 }
 
+let view: string | null = null
+
+/** Picks the zone the timeline reads in (null: the phone's). Set from settings (`zones.view`). */
+export function setViewZone(zone: string | null): void {
+  view = zone && isValidZone(zone) ? zone : null
+}
+
+/** The zone the timeline reads in: the one picked, else the phone's. */
+export function displayZone(): string {
+  return view ?? phoneZone()
+}
+
+/** The display zone as `wallParts`/`wallToEpoch` take it: undefined when it is the phone's. */
+const dispArg = (): string | undefined => (view && view !== phoneZone() ? view : undefined)
+
 /** Whether `zone` is a zone Intl knows. */
 export function isValidZone(zone: unknown): zone is string {
   if (typeof zone !== 'string' || !zone) return false
@@ -39,12 +57,12 @@ export function isValidZone(zone: unknown): zone is string {
 const localFmts = new Map<string, Intl.DateTimeFormat>()
 
 /**
- * A formatter for the phone's current zone (or `timeZone`). One made with no zone keeps the zone
+ * A formatter for the display zone (or `timeZone`). One made with no zone keeps the zone
  * it was made in, so module-level formatters went stale when the phone changed zone; these are
  * cached per zone instead.
  */
 export function zoneFmt(key: string, options: Intl.DateTimeFormatOptions, timeZone?: string): Intl.DateTimeFormat {
-  const zone = timeZone ?? phoneZone()
+  const zone = timeZone ?? displayZone()
   const k = `${key}|${zone}`
   let f = localFmts.get(k)
   if (!f) { f = new Intl.DateTimeFormat(undefined, { ...options, timeZone: zone }); localFmts.set(k, f) }
@@ -137,6 +155,37 @@ export function wallToEpoch(year: number, month: number, day: number, hour = 0, 
   if (b) return late
   // Skipped (clocks went forward): read on the old offset, which lands an hour later.
   return early
+}
+
+/** The wall clock at `ts` in the display zone. */
+export function dispParts(ts: number): WallParts {
+  return wallParts(ts, dispArg())
+}
+
+/**
+ * The moment of a wall-clock time in the display zone, as `new Date(y, m-1, d, h, mi)` (fields may
+ * overflow). `month` is 1–12.
+ */
+export function dispTime(year: number, month: number, day: number, hour = 0, minute = 0, second = 0, ms = 0): number {
+  return wallToEpoch(year, month, day, hour, minute, second, ms, dispArg())
+}
+
+/** Minutes ahead of UTC at `ts` in the display zone. */
+export function dispOffsetMin(ts: number): number {
+  return offsetMin(ts, dispArg())
+}
+
+/** Midnight starting the display zone's day that holds `ts`, plus `days` days. */
+export function dispDayStart(ts: number, days = 0): number {
+  const d = dispParts(ts)
+  return dispTime(d.year, d.month, d.day + days)
+}
+
+/** Whether two moments fall on the same day in the display zone. */
+export function sameDispDay(a: number, b: number): boolean {
+  const x = dispParts(a)
+  const y = dispParts(b)
+  return x.year === y.year && x.month === y.month && x.day === y.day
 }
 
 // ---------------------------------------------------------------------------

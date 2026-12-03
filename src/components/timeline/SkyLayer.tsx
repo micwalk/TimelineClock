@@ -11,7 +11,7 @@ import { fixedSkyStops, skyStops } from '../../domain/sun.ts'
 import type { SkyStop } from '../../domain/sun.ts'
 import { DAY, smoothstep } from '../../domain/time.ts'
 import { translateMain } from './axisPlace.ts'
-import { phoneZone } from '../../domain/zones.ts'
+import { displayZone } from '../../domain/zones.ts'
 
 /** Stops far off the layer are clamped (the colour there barely changes across the screen). */
 const STOP_LIMIT_PX = 1e6
@@ -45,7 +45,7 @@ export function SkyLayer() {
     const band = bandRef.current
     if (!band) return
     // The phone's zone too: the fixed 6a–6p day is on its clock (#9).
-    const source = `${mode}|${loc?.lat}|${loc?.lon}|${phoneZone()}`
+    const source = `${mode}|${loc?.lat}|${loc?.lon}|${displayZone()}`
     const sourceChanged = source !== s.source
     if (sourceChanged) { s.source = source; s.cache.from = s.cache.to = 0; s.cache.stops = null }
     const zoomed = s.pxPerMs !== 0 && Math.abs(f.pxPerMs - s.pxPerMs) > s.pxPerMs * 1e-6

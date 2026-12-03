@@ -43,3 +43,15 @@ export function zoneLabelBox(orientation: Orientation, label: Box, along: number
     ? { x: along - w / 2, y: label.y - ZONE_LABEL_GAP - label.h, w, h: label.h }
     : { x: label.x - ZONE_LABEL_GAP - w, y: label.y, w, h: label.h }
 }
+
+/** In vertical, where second labels must start: clear of the context header's spine at the left edge, px. */
+export const ZONE_LABEL_MIN_X = 26
+
+/**
+ * A second label that doesn't fit beside a wide label (a day's date in vertical): under the label,
+ * its right edge on the label's. Day ticks are far enough apart for it.
+ */
+export function zoneLabelBelow(label: Box, textWidth: number): Box {
+  const w = textWidth + TICK_LABEL.padX * 2
+  return { x: label.x + label.w - w, y: label.y + label.h + 2, w, h: label.h }
+}

@@ -1,6 +1,7 @@
 // Notices the phone changing time zone (#9, docs/prd_world_clock.md): Android changes it by itself
 // on arrival. Checked on start, on coming back to the app and every `zoneWatchSec`. On a change:
-// the new zone is primary and the one left the second labels (settings.arrive); repeats on local
+// the new zone is primary and the one left the second labels (settings.arrive; a zone the user
+// picked to read in stays, the phone's new zone beside it); repeats on local
 // time are planned again (fixed ones keep their moments); every layer repaints (formatters and
 // ticks key on the phone's zone); then a toast, or the "where are you?" box when the new zone has
 // no saved place to take the sky and sun times from.
@@ -21,6 +22,7 @@ export function checkZone(): boolean {
   const s = useSettings.getState()
   const place = placeForZone(s.places, zone)
   if (!placeLocation(place) && !s.placeAsked.includes(zone)) ui.askPlace(zone)
+  else if (s.zones.view) ui.showToast(`The phone is on ${place?.name ?? zoneLongName(zone)} time; the timeline still reads ${zoneShort(s.places, s.zones.view)}`)
   else ui.showToast(`Clocks now read ${place?.name ?? zoneLongName(zone)}; ${zoneShort(s.places, left)} beside it`)
   return true
 }

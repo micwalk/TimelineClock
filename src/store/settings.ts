@@ -14,8 +14,8 @@ import { sanitizeRingDefaults } from '../domain/alarmPicker.ts'
 import type { TodoTimes } from '../domain/todos.ts'
 import { DEFAULT_TODO_TIMES, parseClockSetting } from '../domain/todos.ts'
 import type { Place, SkyLocation, ZoneSettings } from '../domain/places.ts'
-import { arrive, placeForZone, placeLocation, sanitizePlaces, sanitizeSkyLocation, sanitizeZones, withZoneLocation } from '../domain/places.ts'
-import { phoneZone } from '../domain/zones.ts'
+import { arrive, chooseTimelineZone, placeForZone, placeLocation, sanitizePlaces, sanitizeSkyLocation, sanitizeZones, swapZones, withZoneLocation } from '../domain/places.ts'
+import { phoneZone, setViewZone } from '../domain/zones.ts'
 
 export type VerticalDir = 'down' | 'up'
 
@@ -127,6 +127,10 @@ function placesFrom(r: Record<string, unknown>): Pick<SettingsState, 'places' | 
 
 export const useSettings = create<SettingsState>(() => sanitizeSettings(loadJson<unknown>(SETTINGS_KEY, {})))
 
+// The zone the timeline reads in (domain/zones displayZone): kept in step before anything renders.
+setViewZone(useSettings.getState().zones.view ?? null)
+useSettings.subscribe(s => setViewZone(s.zones.view ?? null))
+
 useSettings.subscribe(s => saveJson(SETTINGS_KEY, { glow: s.glow, tunables: s.tunables, orientation: s.orientation, verticalDir: s.verticalDir, tickSnap: s.tickSnap, stopwatchKeepStart: s.stopwatchKeepStart, agendaPlacement: s.agendaPlacement, alarmRings: s.alarmRings, sky: s.sky, skyStyle: s.skyStyle, skyLocation: s.skyLocation, places: s.places, zones: s.zones, tagsShowSecondary: s.tagsShowSecondary, placeAsked: s.placeAsked, sunEvents: s.sunEvents, dstShifts: s.dstShifts, seasons: s.seasons, groupVisibility: s.groupVisibility, stripSnap: s.stripSnap, todoTonight: s.todoTonight, todoTomorrow: s.todoTomorrow, doneFanfare: s.doneFanfare, fanfareVolume: s.fanfareVolume, layoutVersion: s.layoutVersion }))
 
 /** Mirrors appearance settings onto the document root. */
@@ -180,7 +184,15 @@ export const settings = {
     const skyLocation = loc && sanitizeSkyLocation(loc)
     return { skyLocation, places: withZoneLocation(s.places, s.zones.primary, skyLocation) }
   }),
-  setPlaces: (places: Place[]) => useSettings.setState({ places: sanitizePlaces(places) }),
+  /** The saved places; the sky follows the place for the phone's zone. */
+  setPlaces: (places: Place[]) => useSettings.setState(s => {
+    const next = sanitizePlaces(places)
+    return { places: next, skyLocation: placeLocation(placeForZone(next, s.zones.primary)) }
+  }),
+  /** The zone the timeline reads in (the phone's: follow the phone again). */
+  setTimelineZone: (zone: string) => useSettings.setState(s => ({ zones: chooseTimelineZone(s.zones, zone) })),
+  /** The zone pill's tap: the timeline's zone and the second labels' trade places. */
+  swapZones: () => useSettings.setState(s => ({ zones: swapZones(s.zones) })),
   /** The second labels: a zone, 'relative' (distance to Now), or none. */
   setSecondaryZone: (secondary: string | null) => useSettings.setState(s => ({ zones: { ...s.zones, secondary } })),
   setTagsShowSecondary: (tagsShowSecondary: boolean) => useSettings.setState({ tagsShowSecondary }),

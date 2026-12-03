@@ -28,7 +28,7 @@ import { XMarkIcon } from '@heroicons/react/20/solid'
 import type { RecentAlarm } from '../../domain/alarmPicker.ts'
 import { clockText, hour24, isAmbiguous, nextAt, onceAt, parseAlarmTime, parseSunWord, parseWarning, pickerOffsets, soonerIsPm, warnText } from '../../domain/alarmPicker.ts'
 import type { Repeat } from '../../domain/series.ts'
-import { clockKey, dateKey, describeRepeat, nextOccurrence } from '../../domain/series.ts'
+import { LOCAL_ZONE, clockKey, dateKey, describeRepeat, nextOccurrence } from '../../domain/series.ts'
 import type { GeoPoint, SunEvent } from '../../domain/sun.ts'
 import { SUN_EVENTS, nextSunEvent, sunEventName, sunEventOnDay } from '../../domain/sun.ts'
 import { formatClockCompact, formatDuration, formatRelativeShort } from '../../domain/format.ts'
@@ -47,14 +47,14 @@ import { TodoBoxIcon } from '../common/TodoIcons.tsx'
 import { HourglassIcon } from '../common/HourglassIcon.tsx'
 import type { AlarmSound } from '../../domain/sounds.ts'
 import { CtlButton } from './CtlButton.tsx'
-import { zoneFmt } from '../../domain/zones.ts'
+import { dispParts, dispTime, displayZone, zoneFmt } from '../../domain/zones.ts'
 
 const dayFmt = () => zoneFmt('ab.day', { weekday: 'short' })
 /** Further than a week out, the weekday alone is ambiguous: the date too ("Tue, Mar 9"). */
 const dateFmt = () => zoneFmt('ab.date', { weekday: 'short', month: 'short', day: 'numeric' })
 const yearFmt = () => zoneFmt('ab.year', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 const dayText = (ts: number, now: number) =>
-  (ts - now < 6 * 86_400_000 ? dayFmt : new Date(ts).getFullYear() !== new Date(now).getFullYear() ? yearFmt : dateFmt)().format(ts)
+  (ts - now < 6 * 86_400_000 ? dayFmt : dispParts(ts).year !== dispParts(now).year ? yearFmt : dateFmt)().format(ts)
 
 /**
  * When an alarm at `time` ("HH:MM"), or at sunrise/sunset at `sun.loc`, first rings: once, on
@@ -67,13 +67,13 @@ function firstRing(time: string, repeat: Repeat | null, now: number, sun: { even
     if (anchor) {
       if (!date) return nextSunEvent(now, anchor, anchor.event)
       const [y, mo, d] = date.split('-').map(Number)
-      const t = sunEventOnDay(new Date(y, mo - 1, d, 12).getTime(), anchor, anchor.event)
+      const t = sunEventOnDay(dispTime(y, mo, d, 12), anchor, anchor.event)
       return t !== null && t > now ? t : null
     }
     const [h, m] = time.split(':').map(Number)
     return onceAt(h, m, now, date)
   }
-  return nextOccurrence({ id: '', kind: 'series', label: '', time, ...(zone ? { zone } : {}), repeat, alarms: [], from: dateKey(now), ...(anchor ? { sun: anchor } : {}) }, now)?.ts ?? null
+  return nextOccurrence({ id: '', kind: 'series', label: '', time, ...(zone ? { zone } : {}), repeat, alarms: [], from: dateKey(now, zone && zone !== LOCAL_ZONE ? zone : displayZone()), ...(anchor ? { sun: anchor } : {}) }, now)?.ts ?? null
 }
 
 const recentText = (r: RecentAlarm) => {
@@ -205,7 +205,7 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
   const onDate = !repeat && !editing && date ? date : null
   const usePm = pm ?? (typed ? soonerIsPm(typed, now, onDate) : false)
   const sunRing = sun ? firstRing('00:00', repeat, now, sun, onDate) : null
-  const time = typed ? clockText(hour24(typed, usePm), typed.m) : sunRing !== null ? clockKey(sunRing) : null
+  const time = typed ? clockText(hour24(typed, usePm), typed.m) : sunRing !== null ? clockKey(sunRing, displayZone()) : null
   const ring = sun ? sunRing : time ? firstRing(time, repeat, now, null, onDate, repeat ? zone : undefined) : null
   const when = ring !== null ? `${dayText(ring, now)} ${formatClockCompact(ring, false)}` : ''
   const otherMs = parseWarning(other)
@@ -287,7 +287,7 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
       {!repeat && !editing && (
         <label className="alarm-pick__date">
           <span className="alarm-pick__label">Date</span>
-          <input type="date" aria-label="Date (empty: today or tomorrow)" min={dateKey(now)} value={date} onChange={e => setDate(e.target.value)} />
+          <input type="date" aria-label="Date (empty: today or tomorrow)" min={dateKey(now, displayZone())} value={date} onChange={e => setDate(e.target.value)} />
           {date && <button type="button" className="alarm-link glow-box" onClick={() => setDate('')}>Next</button>}
         </label>
       )}

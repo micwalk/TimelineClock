@@ -46,6 +46,8 @@ export interface ZoneSettings {
   primary: string
   /** The second labels: an IANA zone, RELATIVE, or none. */
   secondary: string | null
+  /** The zone the timeline reads in, when the user picked one other than the phone's. */
+  view?: string
 }
 
 const SHORT_MAX = 4
@@ -82,7 +84,28 @@ export function sanitizeZones(raw: unknown, phone: string): ZoneSettings {
   const r = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
   const primary = isValidZone(r.primary) ? r.primary : phone
   const secondary = r.secondary === RELATIVE || isValidZone(r.secondary) ? r.secondary as string : null
-  return { primary, secondary }
+  return isValidZone(r.view) && r.view !== primary ? { primary, secondary, view: r.view } : { primary, secondary }
+}
+
+/** The zone the timeline reads in: the one picked, else the phone's. */
+export const timelineZone = (zones: ZoneSettings): string => zones.view ?? zones.primary
+
+/**
+ * The timeline reads in `zone` (the phone's zone: back to following the phone). When the second
+ * labels were that zone, they take the one the timeline read in, so the two trade places.
+ */
+export function chooseTimelineZone(zones: ZoneSettings, zone: string): ZoneSettings {
+  const was = timelineZone(zones)
+  if (zone === was) return zones
+  const secondary = zones.secondary === zone ? was : zones.secondary
+  return zone === zones.primary ? { primary: zones.primary, secondary } : { primary: zones.primary, secondary, view: zone }
+}
+
+/** The zone pill's tap: the second labels' zone and the timeline's trade places. */
+export function swapZones(zones: ZoneSettings): ZoneSettings {
+  const second = zones.secondary
+  if (!second || second === RELATIVE) return zones
+  return chooseTimelineZone(zones, second)
 }
 
 /** The saved place for a zone, if any. */
@@ -130,6 +153,10 @@ export function renamePlace(places: readonly Place[], placeId: string, name: str
  */
 export function arrive(zones: ZoneSettings, phone: string): ZoneSettings {
   if (zones.primary === phone) return zones
+  // A zone picked to read in stays picked; the phone's new zone goes beside it. Arriving in the
+  // picked zone, the timeline follows the phone again.
+  if (zones.view && zones.view !== phone) return { primary: phone, secondary: phone, view: zones.view }
+  if (zones.view) return { primary: phone, secondary: zones.secondary === phone ? zones.primary : zones.secondary }
   return { primary: phone, secondary: zones.primary }
 }
 

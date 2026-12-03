@@ -43,10 +43,11 @@ import { useImportRows } from '../../hooks/useImportRows.ts'
 import { isList, readTodoText } from '../../domain/todoImport.ts'
 import { TimeEntry } from '../timeline/TimeEntryPopover.tsx'
 import { reducedMotion } from '../../engine/viewportEngine.ts'
+import { dispParts, dispTime, sameDispDay } from '../../domain/zones.ts'
 
 const byMinute = (f: { now: number }) => Math.floor(f.now / 60_000)
 /** When, plainly: the clock time today, else with its date ("Nov 22 9:00a"). */
-const whenText = (ts: number, now: number) => (new Date(ts).toDateString() === new Date(now).toDateString() ? clock(ts) : `${formatMonthDay(ts, now)} ${clock(ts)}`)
+const whenText = (ts: number, now: number) => (sameDispDay(ts, now) ? clock(ts) : `${formatMonthDay(ts, now)} ${clock(ts)}`)
 const bySecond = (f: { now: number }) => Math.floor(f.now / 1000)
 const clock = (ts: number) => formatClockCompact(ts, false)
 const length = (ms: number) => formatDurationShort(ms)
@@ -180,7 +181,7 @@ function WhenPick({ todoId, verb: verbKey, onClose }: { todoId: string; verb: 's
         <TimeEntry
           title={`${verb}: when`}
           className="popover--inline"
-          clock={{ initialTs: now + 60 * 60_000, onSubmit: (t, day) => { const d = new Date(day); put(new Date(d.getFullYear(), d.getMonth(), d.getDate(), t.h, t.m, t.s).getTime()) } }}
+          clock={{ initialTs: now + 60 * 60_000, onSubmit: (t, day) => { const d = dispParts(day); put(dispTime(d.year, d.month, d.day, t.h, t.m, t.s)) } }}
           offset={{ initialMs: 60 * 60_000, from: 'Now', unsigned: true, onSubmit: ms => put(Date.now() + ms) }}
           onCancel={() => setPicking(false)}
         />
@@ -244,11 +245,11 @@ function StretchList({ todoId, startedId, done }: { todoId: string; startedId?: 
   const doneAt = done ? mine.filter(i => i.todo?.role === 'done').reduce<InstantRecord | null>((a, i) => (!a || i.tsEpochMs > a.tsEpochMs ? i : a), null) : null
   if (list.length === 0 && !doneAt) return null
   const leave = () => { if (useLayout.getState().agendaPlacement === 'drawer') ui.closeAgenda() }
-  const today = new Date().toDateString()
+  const now = Date.now()
   // Seconds for a short one ("1:09:12p – 1:09:40p"), else to the minute; the date if not today.
   const when = (ts: number, short: boolean) => {
     const c = formatClockCompact(ts, short)
-    return new Date(ts).toDateString() === today ? c : `${formatMonthDay(ts, Date.now())} ${c}`
+    return sameDispDay(ts, now) ? c : `${formatMonthDay(ts, now)} ${c}`
   }
   return (
     <div className="todo-stretches" role="list" aria-label="Stretches">
@@ -341,7 +342,7 @@ function WorkedPick({ todoId, extraMs }: { todoId: string; extraMs: number }) {
             <TimeEntry
               title={TODO_UI.placePick}
               className="popover--inline"
-              clock={{ initialTs: cursor - extraMs, onSubmit: (t, day) => { const d = new Date(day); place({ start: new Date(d.getFullYear(), d.getMonth(), d.getDate(), t.h, t.m, t.s).getTime() }) } }}
+              clock={{ initialTs: cursor - extraMs, onSubmit: (t, day) => { const d = dispParts(day); place({ start: dispTime(d.year, d.month, d.day, t.h, t.m, t.s) }) } }}
               onCancel={() => setPicking(false)}
             />
           )}

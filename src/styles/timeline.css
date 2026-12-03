@@ -1269,25 +1269,45 @@
 .zone-pill:has(.zone-pill__menu) { z-index: 60; }
 .timeline[data-orientation='vertical'] .zone-pill { top: 6px; left: 8px; }
 .timeline[data-orientation='vertical']:has(.tl-agenda-btn) .zone-pill { left: calc(var(--agenda-btn-size) + 14px); }
-.timeline[data-orientation='horizontal'] .zone-pill { left: 8px; top: calc(var(--tl-axis) - 48px); }
-.timeline[data-orientation='horizontal']:has(.tl-agenda-btn) .zone-pill { top: calc(var(--tl-axis) - 48px); }
+.timeline[data-orientation='horizontal'] .zone-pill { left: 8px; top: calc(var(--tl-axis) - 78px); }
+/* Above both label rows (the primary's at most 45px above the axis, the second's 22px above that). */
+.timeline[data-orientation='horizontal'] .zone-pill[data-second] { top: calc(var(--tl-axis) - 100px); }
 .zone-pill__btn {
   --accent: var(--tick-label-zone2);
   --halo: var(--c-axis-glow);
   display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  align-items: stretch;
   height: 26px;
-  padding: 0 9px;
+  padding: 0 3px;
   border-radius: 13px;
   background: var(--box-bg-strong);
   font: 700 12px/1 var(--font-mono);
   letter-spacing: 0.04em;
 }
+.zone-pill__part {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+.zone-pill__part:hover, .zone-pill__part:focus-visible { background: rgba(255, 255, 255, 0.08); }
 .zone-pill__second { color: var(--tick-label-zone2); }
-.zone-pill__primary { color: var(--ink); }
+.zone-pill__swap { padding: 0 3px; }
+.zone-pill__sep { align-self: center; color: var(--ink-faint); }
 .zone-pill__icon { width: 13px; height: 13px; color: var(--ink-dim); }
-.zone-pill__menu { position: absolute; top: calc(100% + 6px); left: 0; min-width: 200px; }
+.zone-pill__picked { width: 11px; height: 11px; color: var(--ink-dim); }
+.zone-pill__menu { position: absolute; top: calc(100% + 6px); left: 0; min-width: 210px; max-height: min(70vh, 460px); overflow-y: auto; }
+.zone-pill__head { padding: 8px 12px 2px; font: 600 11px/1.2 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint); }
+.zone-pill__menu .menu__item { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.zone-pill__menu .is-on { color: var(--accent, var(--ink)); }
+.zone-pill__more { border-top: 1px solid var(--line, rgba(255, 255, 255, 0.1)); margin-top: 4px; }
 /* Beside the ☰ button, the header's row lines up with it. */
 .timeline[data-orientation='horizontal'] .tl-agenda-btn ~ .tl-context .tl-context__label { top: calc(4px + (var(--agenda-btn-size) - 19px) / 2); }
 

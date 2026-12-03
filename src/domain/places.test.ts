@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { RELATIVE, arrive, placeForZone, placeLocation, placeName, sanitizePlaces, sanitizeZones, withZoneLocation, zoneShort } from './places.ts'
+import { RELATIVE, arrive, chooseTimelineZone, placeForZone, placeLocation, placeName, sanitizePlaces, sanitizeZones, swapZones, timelineZone, withZoneLocation, zoneShort } from './places.ts'
 import { formatZoneClock } from './format.ts'
-import { relativeTickLabel, zoneTickLabel } from './ticks.ts'
+import { relativeTickLabel, zoneTickLabels } from './ticks.ts'
 import { DAY, HOUR, MINUTE } from './time.ts'
 
 const LA = 'America/Los_Angeles'
@@ -65,18 +65,18 @@ describe('second labels', () => {
   const t = Date.UTC(2026, 11, 6, 0, 0)
 
   it('says another zone’s time at a tick, read as the tick is', () => {
-    expect(zoneTickLabel(t, { ms: HOUR }, LA, '7PM')).toBe('4PM')
-    expect(zoneTickLabel(t, { ms: HOUR }, IST, '7PM')).toBe('5:30AM')
-    expect(zoneTickLabel(t + 15 * MINUTE, { ms: 15 * MINUTE }, LA, '07:15')).toBe('04:15')
+    expect(zoneTickLabels(t, { ms: HOUR }, LA)).toEqual(['4PM'])
+    expect(zoneTickLabels(t, { ms: HOUR }, IST)).toEqual(['5:30AM'])
+    expect(zoneTickLabels(t + 15 * MINUTE, { ms: 15 * MINUTE }, LA)).toEqual(['04:15'])
+    expect(zoneTickLabels(t, { ms: HOUR }, NY)).toEqual(['7PM'])
   })
 
-  it('names the day where that zone’s starts, and leaves out what the primary says', () => {
+  it('names the day where that zone’s starts, and keeps the tick’s grain', () => {
     // 3:00a EST is midnight in LA: Sunday begins there.
-    expect(zoneTickLabel(Date.UTC(2026, 11, 6, 8), { ms: HOUR }, LA, '3AM')).toBe('Sun')
-    // A day tick (the primary's midnight) gets the other zone's hour.
-    expect(zoneTickLabel(Date.UTC(2026, 11, 6, 5), { ms: DAY, calendar: 'day' }, LA, 'Sun Dec 6')).toBe('9PM')
-    expect(zoneTickLabel(Date.UTC(2026, 11, 6, 5), { ms: 30 * DAY, calendar: 'month' }, LA, 'Dec 2026')).toBeNull()
-    expect(zoneTickLabel(t, { ms: HOUR }, NY, '7PM')).toBeNull()
+    expect(zoneTickLabels(Date.UTC(2026, 11, 6, 8), { ms: HOUR }, LA)).toEqual(['Sun'])
+    // A day tick (New York's midnight) says LA's date then: still Saturday evening.
+    expect(zoneTickLabels(Date.UTC(2026, 11, 6, 5), { ms: DAY, calendar: 'day' }, LA)).toEqual(['Sat Dec 5', 'Sat 5', 'Sat'])
+    expect(zoneTickLabels(Date.UTC(2026, 11, 1, 5), { ms: 30 * DAY, calendar: 'month' }, LA)).toEqual(['Nov 2026', 'Nov'])
   })
 
   it('says a tick’s distance to Now', () => {
@@ -88,5 +88,27 @@ describe('second labels', () => {
   it('gives the tags the other zone’s time, with its day when it differs', () => {
     expect(formatZoneClock(t, LA, 'LA')).toMatch(/^4:00p( Sat)? LA$/)
     expect(formatZoneClock(t, IST, 'IST')).toMatch(/^5:30a( Sun)? IST$/)
+  })
+})
+
+describe('picking the zone the timeline reads in', () => {
+  it('trades places with the second labels, and follows the phone again when picked back', () => {
+    const z = { primary: LA, secondary: NY }
+    const swapped = swapZones(z)
+    expect(swapped).toEqual({ primary: LA, secondary: LA, view: NY })
+    expect(timelineZone(swapped)).toBe(NY)
+    expect(swapZones(swapped)).toEqual({ primary: LA, secondary: NY })
+    expect(swapZones({ primary: LA, secondary: RELATIVE })).toEqual({ primary: LA, secondary: RELATIVE })
+    expect(chooseTimelineZone({ primary: LA, secondary: null }, IST)).toEqual({ primary: LA, secondary: null, view: IST })
+  })
+
+  it('keeps a picked zone on arrival, the phone’s new zone beside it; arriving in it follows the phone', () => {
+    expect(arrive({ primary: LA, secondary: LA, view: NY }, 'Europe/London')).toEqual({ primary: 'Europe/London', secondary: 'Europe/London', view: NY })
+    expect(arrive({ primary: LA, secondary: LA, view: NY }, NY)).toEqual({ primary: NY, secondary: LA })
+  })
+
+  it('reads a picked zone back, dropping one that is the phone’s', () => {
+    expect(sanitizeZones({ primary: LA, secondary: null, view: NY }, LA)).toEqual({ primary: LA, secondary: null, view: NY })
+    expect(sanitizeZones({ primary: LA, secondary: null, view: LA }, LA)).toEqual({ primary: LA, secondary: null })
   })
 })

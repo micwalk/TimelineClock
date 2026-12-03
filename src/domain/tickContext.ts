@@ -6,7 +6,7 @@
 import { DAY, HOUR, MINUTE } from './time.ts'
 import { nearDstShift } from './dst.ts'
 import { addCalendar, firstCalendarBoundaryAtOrBefore, firstDurationBoundaryAtOrBefore, pickTickTiers } from './ticks.ts'
-import { phoneZone } from './zones.ts'
+import { displayZone } from './zones.ts'
 
 export type ContextUnit = 'hour' | 'day' | 'month'
 
@@ -40,7 +40,7 @@ export function contextBoundaries(start: number, end: number, unit: ContextUnit,
 const fmts = new Map<string, Intl.DateTimeFormat>()
 /** One formatter per options and zone (they are slow to make). */
 const fmt = (key: string, o: Intl.DateTimeFormatOptions, timeZone?: string) => {
-  const zone = timeZone ?? phoneZone()
+  const zone = timeZone ?? displayZone()
   const k = `${key}|${zone}`
   let f = fmts.get(k)
   if (!f) { f = new Intl.DateTimeFormat(undefined, { ...o, timeZone: zone }); fmts.set(k, f) }

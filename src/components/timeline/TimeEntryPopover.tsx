@@ -10,6 +10,7 @@ import { useKeepOnScreen } from '../../hooks/useKeepOnScreen.ts'
 import type { DigitMode, TimeParts } from '../../domain/timeDigits.ts'
 import { cleanDigits, clockFromParts, digitDisplay, digitsToParts, msToParts, partsDisplay, partsToMs } from '../../domain/timeDigits.ts'
 import { DAY } from '../../domain/time.ts'
+import { dispParts, dispTime } from '../../domain/zones.ts'
 
 const UNITS = ['h', 'm', 's'] as const
 
@@ -80,22 +81,22 @@ const stopAll = {
 
 /** 12-hour parts of a timestamp. */
 function clockParts(ts: number): { parts: TimeParts; pm: boolean } {
-  const d = new Date(ts)
-  const h = d.getHours()
-  return { parts: { h: h % 12 === 0 ? 12 : h % 12, m: d.getMinutes(), s: d.getSeconds() }, pm: h >= 12 }
+  const d = dispParts(ts)
+  const h = d.hour
+  return { parts: { h: h % 12 === 0 ? 12 : h % 12, m: d.minute, s: d.second }, pm: h >= 12 }
 }
 
 type Mode = 'clock' | 'offset'
 
-/** "YYYY-MM-DD" (local) for a date input. */
+/** "YYYY-MM-DD" (display zone) for a date input. */
 const dateValue = (ts: number) => {
-  const d = new Date(ts)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const d = dispParts(ts)
+  return `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`
 }
-/** Local noon of a date input's day (null when empty or malformed). */
+/** Noon (display zone) of a date input's day (null when empty or malformed). */
 const dayOf = (value: string): number | null => {
   const m = /^(\d{4,})-(\d{2})-(\d{2})$/.exec(value)
-  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12).getTime() : null
+  return m ? dispTime(Number(m[1]), Number(m[2]), Number(m[3]), 12) : null
 }
 
 export interface TimeEntryProps {

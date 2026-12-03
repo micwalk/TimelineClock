@@ -26,7 +26,7 @@ import type { SunAnchor } from './sunEvents.ts'
 import { isAtSun, sanitizeSunAnchor } from './sunEvents.ts'
 import { sunEventOnDay } from './sun.ts'
 import { DAY } from './time.ts'
-import { isValidZone, phoneZone, wallParts, wallToEpoch } from './zones.ts'
+import { displayZone, isValidZone, phoneZone, wallParts, wallToEpoch } from './zones.ts'
 
 /** Which days a series runs on: days of the week (0 = Sunday), or every N days from its first date. */
 export type Repeat = { kind: 'weekly'; days: number[] } | { kind: 'interval'; every: number }
@@ -364,7 +364,7 @@ export function splitSeries(s: SeriesRecord, date: string, rule: Partial<Pick<Se
  * A new series that `inst` starts (it becomes the first occurrence; at a sunset, it repeats at
  * each sunset), on the clock of `zone`: by default the phone's zone now, the zone it is made in.
  */
-export function seriesFromInstant(inst: InstantRecord, repeat: Repeat, id = newGroupId(), zone: string = phoneZone()): SeriesRecord {
+export function seriesFromInstant(inst: InstantRecord, repeat: Repeat, id = newGroupId(), zone: string = displayZone()): SeriesRecord {
   const z = seriesZone({ zone })
   const { sun, sound, ...rule } = ruleFromOccurrence(inst, z)
   return { id, kind: 'series', ...rule, zone, ...(sun ? { sun } : {}), ...(sound ? { sound } : {}), repeat, from: dateKey(inst.tsEpochMs, z), ...(inst.collectionId ? { collectionId: inst.collectionId } : {}) }

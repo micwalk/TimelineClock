@@ -11,6 +11,7 @@ import { DAY, MINUTE } from './time.ts'
 import type { SunEvent } from './sun.ts'
 import type { AlarmSound } from './sounds.ts'
 import { DEFAULT_TONE, isSound } from './sounds.ts'
+import { dispParts, dispTime } from './zones.ts'
 
 export interface AlarmTime {
   h: number
@@ -64,17 +65,16 @@ export function hour24(t: AlarmTime, pm: boolean): number {
 
 /** The next time the clock reads h:m after `now`: today, or tomorrow. */
 export function nextAt(h24: number, m: number, now: number): number {
-  const d = new Date(now)
-  const today = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h24, m).getTime()
+  const d = dispParts(now)
+  const today = dispTime(d.year, d.month, d.day, h24, m)
   if (today > now) return today
-  const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, h24, m).getTime()
-  return t
+  return dispTime(d.year, d.month, d.day + 1, h24, m)
 }
 
-/** h:m on a local date ("YYYY-MM-DD"). */
+/** h:m on a date ("YYYY-MM-DD") in the display zone. */
 export function atOnDate(h24: number, m: number, date: string): number {
   const [y, mo, d] = date.split('-').map(Number)
-  return new Date(y, mo - 1, d, h24, m).getTime()
+  return dispTime(y, mo, d, h24, m)
 }
 
 /** When a one-off alarm rings: h:m on `date` if one is picked, else the next time today or tomorrow; null once that date's time has passed. */

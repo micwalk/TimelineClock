@@ -8,6 +8,7 @@ import { isArmed, ringTime } from './alarms.ts'
 import type { GroupRecord, SeriesRecord } from './series.ts'
 import { dateKey } from './series.ts'
 import { DAY } from './time.ts'
+import { displayZone } from './zones.ts'
 
 export interface AlarmList {
   repeating: { series: SeriesRecord; next: InstantRecord | null; nextRing: number | null }[]
@@ -23,7 +24,7 @@ export function nextRing(inst: InstantRecord, now: number): number | null {
 }
 
 export function alarmList(instants: readonly InstantRecord[], groups: readonly GroupRecord[], now: number, recentMs = DAY): AlarmList {
-  const today = dateKey(now)
+  const today = dateKey(now, displayZone())
   const repeating = groups.filter(g => g.kind === 'series' && g.alarms.length > 0 && !(g.until && g.until < today)).map(series => {
     const ahead = instants
       .filter(i => i.seriesId === series.id)
@@ -55,7 +56,7 @@ export interface RepeatRow {
 
 /** The Agenda's Repeats tab: every series (alarms or not) not ended yet, the next one first. */
 export function repeatList(instants: readonly InstantRecord[], groups: readonly GroupRecord[], now: number): RepeatRow[] {
-  const today = dateKey(now)
+  const today = dateKey(now, displayZone())
   return groups.filter(g => g.kind === 'series' && !(g.until && g.until < today)).map(series => ({
     series,
     next: instants.filter(i => i.seriesId === series.id && i.tsEpochMs > now).sort((a, b) => a.tsEpochMs - b.tsEpochMs)[0] ?? null,

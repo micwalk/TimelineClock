@@ -58,6 +58,7 @@ import { captureAt } from './capture.ts'
 import type { Frame } from '../../engine/viewportEngine.ts'
 import { DAY, HOUR } from '../../domain/time.ts'
 import { engine, reducedMotion } from '../../engine/viewportEngine.ts'
+import { dispParts } from '../../domain/zones.ts'
 
 /** Vertical: the tools row under a chip stays this far in from the right edge, px. */
 const TOOLS_EDGE = 6
@@ -418,7 +419,7 @@ const TODO_STATUS_TEXT = { open: 'todo', done: 'done', passed: TODO_COPY.passed,
  */
 const chipZoom = (f: { start: number; end: number; now: number }) => {
   const w = f.end - f.start
-  return (w < 2 * DAY ? 0 : w < 60 * DAY ? 1 : w < 180 * DAY ? 2 : 3) * 10_000 + new Date(f.now).getFullYear()
+  return (w < 2 * DAY ? 0 : w < 60 * DAY ? 1 : w < 180 * DAY ? 2 : 3) * 10_000 + dispParts(f.now).year
 }
 
 /** The mark on an occurrence of a repeating series (config/labels). */

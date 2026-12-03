@@ -12,7 +12,7 @@
 // ("+2y 5mo" for about 900 days). Under day precision a length is elapsed time ("+2d 2h").
 import { formatClockCompact, formatDurationHMS } from './format.ts'
 import { DAY, HOUR, MINUTE, SECOND } from './time.ts'
-import { zoneFmt } from './zones.ts'
+import { dispDayStart, dispParts, dispTime, zoneFmt } from './zones.ts'
 
 /** How finely the cursor speaks, in ms: a step of the ladder below (`MONTH_MS`, `YEAR_MS` for months and years). */
 export type CursorUnit = number
@@ -33,8 +33,8 @@ export function cursorUnit(msPerPx: number, unitPx: number): CursorUnit {
 
 /** `ts` rounded to the nearest `step` within its hour (local time; whole hours from local midnight). */
 function roundTo(ts: number, step: number): number {
-  const d = new Date(ts)
-  const base = step >= HOUR ? new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() : new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()).getTime()
+  const d = dispParts(ts)
+  const base = step >= HOUR ? dispTime(d.year, d.month, d.day) : dispTime(d.year, d.month, d.day, d.hour)
   return base + Math.round((ts - base) / step) * step
 }
 
@@ -60,8 +60,8 @@ export function cursorCoarseDate(ts: number, unit: CursorUnit): string | null {
   return null
 }
 
-/** Local midnight of `ts`'s day. */
-const dayStart = (ts: number) => { const d = new Date(ts); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }
+/** Midnight of `ts`'s day (display zone). */
+const dayStart = (ts: number) => dispDayStart(ts)
 
 /** Midnights crossed from `a` to `b` (b ≥ a): calendar days, whatever the hours. */
 export function calendarDays(a: number, b: number): number {
@@ -71,15 +71,16 @@ export function calendarDays(a: number, b: number): number {
 
 /** Whole calendar months from `a` to `b` (b ≥ a), and the days left after them. */
 export function calendarMonths(a: number, b: number): { months: number; days: number } {
-  const da = new Date(a)
-  const db = new Date(b)
-  let months = (db.getFullYear() - da.getFullYear()) * 12 + db.getMonth() - da.getMonth()
-  const landed = (m: number) => new Date(da.getFullYear(), da.getMonth() + m, Math.min(da.getDate(), daysIn(da.getFullYear(), da.getMonth() + m))).getTime()
+  const da = dispParts(a)
+  const db = dispParts(b)
+  let months = (db.year - da.year) * 12 + db.month - da.month
+  const landed = (m: number) => dispTime(da.year, da.month + m, Math.min(da.day, daysIn(da.year, da.month - 1 + m)))
   if (months > 0 && landed(months) > dayStart(b)) months--
   return { months, days: calendarDays(landed(months), b) }
 }
 
-const daysIn = (y: number, m: number) => new Date(y, m + 1, 0).getDate()
+/** Days in month `m` (0-based, may overflow) of year `y`. */
+const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
 
 /** Elapsed time rounded to `step`, in its two largest units down to the step's unit: "2h 5m", "2d 2h", "45s"; "" when it rounds to nothing. */
 function elapsed(ms: number, step: number): string {

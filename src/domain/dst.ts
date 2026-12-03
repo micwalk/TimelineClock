@@ -1,20 +1,20 @@
 // Daylight saving time. Pure. Clock changes in a timezone: where they fall, what the zone is
 // called on either side ("PDT", "PST"), and the computed "Clocks back 1h" instants the timeline
 // shows at them. Every function takes an optional IANA zone ("America/Los_Angeles"); without one
-// it uses the device's own, so a world clock (#9) can ask about any zone with the same code.
+// it uses the display zone (domain/zones: the phone's unless one is picked), so a world clock (#9) can ask about any zone with the same code.
 import { LABELS } from '../config/labels.ts'
 import type { InstantRecord } from './entities.ts'
 import { isAtSun } from './sunEvents.ts'
 import { isAtSeason } from './seasons.ts'
 import { HOUR, MINUTE } from './time.ts'
-import { phoneZone } from './zones.ts'
+import { dispOffsetMin, dispParts, dispTime, displayZone } from './zones.ts'
 
 const partsFmt = new Map<string, Intl.DateTimeFormat>()
 const zoneFmt = new Map<string, Intl.DateTimeFormat>()
 
-/** Minutes ahead of UTC at `ts` in `timeZone` (the device's when omitted): -420 for PDT. */
+/** Minutes ahead of UTC at `ts` in `timeZone` (the display zone's when omitted): -420 for PDT. */
 export function utcOffsetMin(ts: number, timeZone?: string): number {
-  if (!timeZone) return -new Date(ts).getTimezoneOffset()
+  if (!timeZone) return dispOffsetMin(ts)
   let f = partsFmt.get(timeZone)
   if (!f) {
     f = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
@@ -28,7 +28,7 @@ export function utcOffsetMin(ts: number, timeZone?: string): number {
 
 /** The zone's short name at `ts`: "PDT", "PST" (or "GMT+1" where the locale has no abbreviation). */
 export function zoneAbbrev(ts: number, timeZone?: string): string {
-  const key = timeZone ?? phoneZone()
+  const key = timeZone ?? displayZone()
   let f = zoneFmt.get(key)
   if (!f) {
     f = new Intl.DateTimeFormat(undefined, { timeZone: key, timeZoneName: 'short' })
@@ -120,23 +120,16 @@ export const isFixedTime = (inst: InstantRecord) => isAtSun(inst) || isAtDstShif
 
 /** The same wall-clock time and day of the month `months` calendar months from `ts` (Jan 31 + 1 month is the last day of February). */
 export function addCalendarMonths(ts: number, months: number): number {
-  const d = new Date(ts)
-  const day = d.getDate()
-  d.setDate(1)
-  d.setMonth(d.getMonth() + months)
-  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
-  d.setDate(Math.min(day, last))
-  return d.getTime()
+  const d = dispParts(ts)
+  const m0 = d.month - 1 + months
+  const y = d.year + Math.floor(m0 / 12)
+  const m = ((m0 % 12) + 12) % 12 + 1
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  return dispTime(y, m, Math.min(d.day, last), d.hour, d.minute, d.second, d.ms)
 }
 
 /** The same wall-clock time `days` calendar days from `ts` (a day across a clock change is 23 or 25 hours). */
 export function addCalendarDays(ts: number, days: number): number {
-  const d = new Date(ts)
-  const h = d.getHours()
-  const m = d.getMinutes()
-  const s = d.getSeconds()
-  const ms = d.getMilliseconds()
-  d.setDate(d.getDate() + days)
-  d.setHours(h, m, s, ms)
-  return d.getTime()
+  const d = dispParts(ts)
+  return dispTime(d.year, d.month, d.day + days, d.hour, d.minute, d.second, d.ms)
 }

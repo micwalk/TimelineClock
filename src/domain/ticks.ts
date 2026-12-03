@@ -2,7 +2,7 @@
 // returns the ticks to show with their size and label opacity.
 import { DAY, HOUR, MINUTE, SECOND, lerp, smoothstep } from './time.ts'
 import type { Orientation } from './layoutMode.ts'
-import { wallParts, zoneFmt } from './zones.ts'
+import { dispOffsetMin, dispParts, dispTime, wallParts, zoneFmt } from './zones.ts'
 import { formatDurationShort } from './format.ts'
 
 export type CalendarUnit = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'year5' | 'decade' | 'year50' | 'century'
@@ -114,38 +114,37 @@ export function computeTickStyle(tier: TickTier, spacingPx: number, minLabelSpac
 const YEARS_PER: Partial<Record<CalendarUnit, number>> = { year5: 5, decade: 10, year50: 50, century: 100 }
 
 export function firstCalendarBoundaryAtOrBefore(ts: number, unit: CalendarUnit): number {
-  const d = new Date(ts)
-  d.setHours(0, 0, 0, 0)
-  if (unit === 'week') d.setDate(d.getDate() - d.getDay()) // Sunday
-  else if (unit === 'month') d.setDate(1)
-  else if (unit === 'quarter') d.setMonth(Math.floor(d.getMonth() / 3) * 3, 1)
-  else if (unit === 'year') d.setMonth(0, 1)
-  else if (unit === 'year5' || unit === 'decade' || unit === 'year50' || unit === 'century') {
-    const span = YEARS_PER[unit] ?? 1
-    d.setFullYear(Math.floor(d.getFullYear() / span) * span, 0, 1)
-  }
-  return d.getTime()
+  const d = dispParts(ts)
+  if (unit === 'day') return dispTime(d.year, d.month, d.day)
+  if (unit === 'week') return dispTime(d.year, d.month, d.day - d.weekday) // Sunday
+  if (unit === 'month') return dispTime(d.year, d.month, 1)
+  if (unit === 'quarter') return dispTime(d.year, Math.floor((d.month - 1) / 3) * 3 + 1, 1)
+  if (unit === 'year') return dispTime(d.year, 1, 1)
+  const span = YEARS_PER[unit] ?? 1
+  return dispTime(Math.floor(d.year / span) * span, 1, 1)
 }
 
 export function addCalendar(ts: number, unit: CalendarUnit, amount: number): number {
-  const d = new Date(ts)
-  if (unit === 'day') d.setDate(d.getDate() + amount)
-  else if (unit === 'week') d.setDate(d.getDate() + 7 * amount)
-  else if (unit === 'month') d.setMonth(d.getMonth() + amount, 1)
-  else if (unit === 'quarter') d.setMonth(d.getMonth() + 3 * amount, 1)
-  else d.setFullYear(d.getFullYear() + amount * (YEARS_PER[unit] ?? 1), 0, 1)
-  return d.getTime()
+  const d = dispParts(ts)
+  if (unit === 'day') return dispTime(d.year, d.month, d.day + amount, d.hour, d.minute, d.second, d.ms)
+  if (unit === 'week') return dispTime(d.year, d.month, d.day + 7 * amount, d.hour, d.minute, d.second, d.ms)
+  if (unit === 'month') return dispTime(d.year, d.month + amount, 1, d.hour, d.minute, d.second, d.ms)
+  if (unit === 'quarter') return dispTime(d.year, d.month + 3 * amount, 1, d.hour, d.minute, d.second, d.ms)
+  return dispTime(d.year + amount * (YEARS_PER[unit] ?? 1), 1, 1, d.hour, d.minute, d.second, d.ms)
 }
 
-/** Local-time aligned boundary for sub-day units (6h aligns to 00/06/12/18 local). */
+/**
+ * Boundary for sub-day units, on the display zone's clock: 6h aligns to 00/06/12/18, and hours and
+ * their parts to the zone's own (a zone a half hour off still ticks on its whole hours).
+ */
 export function firstDurationBoundaryAtOrBefore(ts: number, unitMs: number): number {
   if (unitMs === 6 * HOUR) {
-    const d = new Date(ts)
-    d.setMinutes(0, 0, 0)
-    d.setHours(Math.floor(d.getHours() / 6) * 6)
-    return d.getTime()
+    const d = dispParts(ts)
+    return dispTime(d.year, d.month, d.day, Math.floor(d.hour / 6) * 6)
   }
-  return Math.floor(ts / unitMs) * unitMs
+  if (unitMs <= MINUTE) return Math.floor(ts / unitMs) * unitMs
+  const off = dispOffsetMin(ts) * MINUTE
+  return Math.floor((ts + off) / unitMs) * unitMs - off
 }
 
 function firstUnitTimeAtOrBefore(ts: number, unit: TickUnit): number {
@@ -157,9 +156,8 @@ function nextUnitTime(t: number, unit: TickUnit): number {
   if (unit.calendar) return addCalendar(t, unit.calendar, 1)
   if (unit.ms === 6 * HOUR) {
     // Step by wall-clock hours so DST shifts keep the 00/06/12/18 alignment.
-    const d = new Date(t)
-    d.setHours(d.getHours() + 6)
-    return d.getTime()
+    const d = dispParts(t)
+    return dispTime(d.year, d.month, d.day, d.hour + 6)
   }
   return t + unit.ms
 }
@@ -175,9 +173,9 @@ const monthFmt = (zone?: string) => zoneFmt('ticks.month', { month: 'short' }, z
 const weekdayFmt = (zone?: string) => zoneFmt('ticks.weekday', { weekday: 'short' }, zone)
 const pad2 = (n: number) => n.toString().padStart(2, '0')
 
-/** A tick's label in the phone's zone, or in `zone` (a second zone's labels, #9). */
+/** A tick's label in the display zone, or in `zone` (a second zone's labels, #9). */
 export function formatTickLabel(t: number, unit: TickUnit, zone?: string): string {
-  const d = wallParts(t, zone)
+  const d = zone ? wallParts(t, zone) : dispParts(t)
   if (unit.ms < SECOND) return `${pad2(d.minute)}:${pad2(d.second)}.${pad2(Math.floor(d.ms / 10))}`
   if (unit.ms < MINUTE) return `${pad2(d.minute)}:${pad2(d.second)}`
   if (unit.ms < HOUR) {
@@ -196,22 +194,27 @@ export function formatTickLabel(t: number, unit: TickUnit, zone?: string): strin
   return `${d.year}`
 }
 
-const HOUR_UNIT: TickUnit = { ms: HOUR }
-
 /**
- * A second zone's label for a tick (#9): that zone's time at the primary's tick, read as the
- * tick's own label is ("4PM" beside "7PM", "10:45" beside "1:45"; minutes where the zone is off by
- * a half hour, "9:30PM"). Where that zone's day starts, its weekday ("Sat"). A day tick (the
- * primary's midnight) gets that zone's hour; coarser ticks none (both zones say the same month or
- * year). None when it would say what the primary says.
+ * A second zone's label for a tick (#9), at the tick's own grain: that zone's time at the
+ * primary's tick, read as the tick's label is ("4PM" beside "7PM", "10:45" beside "1:45"; minutes
+ * where the zone is off by a half hour, "9:30PM"); at hours, where that zone's day starts, its
+ * weekday ("Sat"); a day tick that zone's date then ("Fri Dec 4" beside "Sat Dec 5", where it is
+ * still the evening before), a month tick its month, a year its year. Shown even when it says what
+ * the primary says, so the second column never has holes. Longest first, then shorter forms for
+ * where it doesn't fit ("Fri 4", "Fri"; "Nov").
  */
-export function zoneTickLabel(t: number, labelUnit: TickUnit, zone: string, primaryLabel: string | null): string | null {
-  if (labelUnit.ms > DAY) return null
+export function zoneTickLabels(t: number, labelUnit: TickUnit, zone: string): string[] {
   const d = wallParts(t, zone)
-  let text: string
-  if (labelUnit.ms >= HOUR && d.hour === 0 && d.minute === 0) text = weekdayFmt(zone).format(t)
-  else text = formatTickLabel(t, labelUnit.ms >= DAY ? HOUR_UNIT : labelUnit, zone)
-  return text === primaryLabel ? null : text
+  if (labelUnit.ms < DAY) {
+    if (labelUnit.ms >= HOUR && d.hour === 0 && d.minute === 0) return [weekdayFmt(zone).format(t)]
+    return [formatTickLabel(t, labelUnit, zone)]
+  }
+  if (labelUnit.calendar === 'day' || labelUnit.calendar === 'week') {
+    const wd = weekdayFmt(zone).format(t)
+    return [formatTickLabel(t, labelUnit, zone), `${wd} ${d.day}`, wd]
+  }
+  if (labelUnit.calendar === 'month') return [formatTickLabel(t, labelUnit, zone), monthFmt(zone).format(t)]
+  return [formatTickLabel(t, labelUnit, zone)]
 }
 
 /**
