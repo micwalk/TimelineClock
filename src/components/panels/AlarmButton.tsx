@@ -26,7 +26,7 @@ import { createPortal } from 'react-dom'
 import { BellIcon } from '@heroicons/react/24/solid'
 import { XMarkIcon } from '@heroicons/react/20/solid'
 import type { RecentAlarm } from '../../domain/alarmPicker.ts'
-import { clockText, hour24, isAmbiguous, nextAt, onceAt, parseAlarmTime, parseSunWord, parseWarning, pickerOffsets, soonerIsPm, warnText } from '../../domain/alarmPicker.ts'
+import { clockText, hour24, isAmbiguous, nextAt, offsetChipOrder, offsetChipText, onceAt, parseAlarmTime, parseSunWord, parseWarning, pickerOffsets, soonerIsPm, warnText } from '../../domain/alarmPicker.ts'
 import type { Repeat } from '../../domain/series.ts'
 import { LOCAL_ZONE, clockKey, dateKey, describeRepeat, nextOccurrence } from '../../domain/series.ts'
 import type { GeoPoint, SunEvent } from '../../domain/sun.ts'
@@ -168,7 +168,7 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
   if (open && seeded.current !== seedKey) {
     seeded.current = seedKey
     if (editing) {
-      fill({ ...editing, warnings: editing.alarms.filter(o => o > 0), onTime: editing.alarms.includes(0), sun: editing.sun?.event })
+      fill({ ...editing, warnings: editing.alarms.filter(o => o !== 0), onTime: editing.alarms.includes(0), sun: editing.sun?.event })
     } else {
       setWarnings(ringDefaults.warnings)
       setOnTime(ringDefaults.onTime)
@@ -308,11 +308,11 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
         <div className="alarm-pick__row" role="group" aria-label="When it rings">
           <button type="button" className={`repeat-chip glow-box${onTime ? ' is-on' : ''}`} aria-pressed={onTime}
             aria-label="Ring at the time" onClick={() => setOnTime(o => !o)}>On time</button>
-          {[...new Set([...ringDefaults.choices, ...extras, ...warnings])].sort((a, b) => a - b).map(ms => (
+          {[...new Set([...ringDefaults.choices, ...extras, ...warnings])].sort(offsetChipOrder).map(ms => (
             <button key={ms} type="button" className={`repeat-chip glow-box${warnings.includes(ms) ? ' is-on' : ''}`} aria-pressed={warnings.includes(ms)}
-              aria-label={`Warn ${warnText(ms)} before`} onClick={() => toggleWarn(ms)}>−{warnText(ms)}</button>
+              aria-label={ms > 0 ? `Warn ${warnText(ms)} before` : `Ring ${warnText(-ms)} after`} onClick={() => toggleWarn(ms)}>{offsetChipText(ms)}</button>
           ))}
-          <input className={`repeat-chip alarm-pick__other mono${other && otherMs === null ? ' is-invalid' : ''}`} aria-label="Another warning: how long before (20, 1h30)"
+          <input className={`repeat-chip alarm-pick__other mono${other && otherMs === null ? ' is-invalid' : ''}`} aria-label="Another: how long before (20, 1h30), or after (+20)"
             aria-invalid={!!other && otherMs === null} placeholder="other" value={other} onChange={e => setOther(e.target.value)} onBlur={addOther}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addOther() } }} enterKeyHint="done" autoComplete="off" />
         </div>

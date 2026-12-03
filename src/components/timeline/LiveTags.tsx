@@ -3,9 +3,10 @@
 // the Now tag it goes to Now, then drops an instant at Now with its name box open. Following
 // Now, the Now tag has a ＋ of its own (the Cursor's is gone then): pinned across the axis on
 // the Now line, it never moves or merges with anything (chips may pass under it).
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { StarIcon as StarOutline } from '@heroicons/react/24/outline'
-import { ClockIcon, EyeSlashIcon, LockClosedIcon, LockOpenIcon, MapPinIcon, PlusSmallIcon } from '@heroicons/react/20/solid'
+import { ClockIcon, EyeSlashIcon, LockClosedIcon, LockOpenIcon, MapPinIcon } from '@heroicons/react/20/solid'
+import { OffsetIcon } from '../common/OffsetIcon.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { DAY, SECOND } from '../../domain/time.ts'
@@ -100,36 +101,33 @@ function NowZone() {
   return <span className="tl-tag__zone1"> ({zoneShort(places, timelineZone(zones))})</span>
 }
 
-/** How long a tap on the Now tag waits for a second tap (a double-tap goes to Now) before typing a time. */
-const NOW_TAP_WAIT_MS = 260
-
 export function NowTag() {
   const focused = useView(s => s.viewFocusMode === 'now')
-  const clockOpen = useUi(s => s.timeInput?.kind === 'clock' && s.timeInput.anchor === 'now')
+  const menuOpen = useUi(s => s.tagMenu === 'now')
+  // The Now tag's popover: a time to go to, or an offset from Now (owner 2026-12-03).
+  const input = useUi(s => (s.timeInput?.kind === 'clock' && s.timeInput.anchor === 'now' ? 'clock' : s.timeInput?.kind === 'duration' && s.timeInput.reference === 'now' && s.timeInput.anchor === 'now' ? 'offset' : null))
   const dateMode = useFrameValue(tagDateMode)
-  // The Now tag's one tool is typing a time (its clock badge at once; a tap on the tag once it is
-  // clearly not the first of a double-tap, so a double-tap never flashes the box and keyboard).
-  const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const typeTime = () => (clockOpen ? ui.closeTimeInput() : ui.openTimeInput({ kind: 'clock', anchor: 'now' }))
-  const cancelTap = () => { if (tapTimer.current) clearTimeout(tapTimer.current); tapTimer.current = null }
-  useEffect(() => cancelTap, [])
+  // Its tools, as two icons: go to a time, go to an offset from Now.
+  const items: TagMenuItem[] = [
+    { label: 'Go to a time', icon: ClockIcon, onSelect: () => ui.openTimeInput({ kind: 'clock', anchor: 'now' }) },
+    { label: 'Go to an offset from Now', icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now', anchor: 'now' }) },
+  ]
+  const popover = input === 'clock' ? clockPopover('now') : input === 'offset' ? (
+    <DurationPopover title="Offset from Now" from="Now" initialMs={0} onCancel={ui.closeTimeInput}
+      onSubmit={ms => { if (act.applyOffset(ms, 'now')) ui.closeTimeInput() }} />
+  ) : undefined
   return (
-    <Marker className={`is-now${focused ? ' is-focused' : ''}${clockOpen ? ' has-popover' : ''}`} ariaLabel="Now" getPos={f => f.pos(f.now)}>
+    <Marker className={`is-now${focused ? ' is-focused' : ''}${menuOpen || input ? ' has-popover' : ''}`} ariaLabel="Now" getPos={f => f.pos(f.now)}>
       <ArrowTag
-        hint={focused ? 'Tap to type a time; double-tap to add a named instant at Now' : 'Tap to type a time; double-tap to go to Now'}
+        hint={focused ? 'Tap to go to a time or an offset; double-tap to add a named instant at Now' : 'Tap to go to a time or an offset; double-tap to go to Now'}
         measure="now"
-        onClick={() => { cancelTap(); tapTimer.current = setTimeout(() => { tapTimer.current = null; typeTime() }, NOW_TAP_WAIT_MS) }}
-        onDoubleClick={() => { cancelTap(); ui.closeTimeInput(); act.activateNow() }}
-        menuOpen={clockOpen}
-        onDismissMenu={() => {}}
-        popover={clockOpen ? clockPopover('now') : undefined}
+        onClick={() => ui.toggleTagMenu('now')}
+        onDoubleClick={() => { ui.closeTagMenu(); act.activateNow() }}
+        menuOpen={menuOpen}
+        onDismissMenu={ui.closeTagMenu}
+        menu={<TagMenu label="Now tools" items={items} onClose={ui.closeTagMenu} icons />}
+        popover={popover}
         action={focused ? { label: 'Drop an instant at Now and name it', onClick: () => act.dropAndName(act.nowTime()) } : undefined}
-        extra={(
-          <button type="button" className="tl-tag__hide tl-tag__type glow-box" data-no-pan aria-label="Type a time to go to" title="Type a time to go to (G)"
-            onClick={() => { cancelTap(); typeTime() }}>
-            <ClockIcon aria-hidden />
-          </button>
-        )}
       >
         {/* The spaces keep words apart in the accessible name; flex layout ignores them. */}
         <span className="tl-tag__caption">NOW<NowZone /></span>{' '}
@@ -235,20 +233,20 @@ export function CursorTag() {
   const items: TagMenuItem[] = onInstant ? [
     { label: 'Save span to Now', icon: MapPinIcon, onSelect: () => act.saveSpanRefs(onInstant.tsEpochMs, 'now') },
     { label: 'Type a time…', icon: ClockIcon, onSelect: () => ui.openTimeInput({ kind: 'clock', anchor: 'cursor' }) },
-    { label: 'Offset from Now…', icon: PlusSmallIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now' }) },
+    { label: 'Offset from Now…', icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now' }) },
   ] : [
     { label: locked ? 'Unlock from Now' : 'Lock offset to Now', icon: locked ? LockClosedIcon : LockOpenIcon, onSelect: act.toggleCursorLock },
     { label: 'Save span to Now', icon: MapPinIcon, onSelect: () => act.saveSpanRefs('center', 'now') },
     ...(selected ? [{ label: `Save span to ${name}`, icon: MapPinIcon, onSelect: () => act.saveSpanRefs(selected.tsEpochMs, 'center') }] : []),
     { label: 'Type a time…', icon: ClockIcon, onSelect: () => ui.openTimeInput({ kind: 'clock', anchor: 'cursor' }) },
-    { label: 'Offset from Now…', icon: PlusSmallIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now' }) },
-    ...(selected ? [{ label: `Offset from ${name}…`, icon: PlusSmallIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'selected' }) }] : []),
+    { label: 'Offset from Now…', icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now' }) },
+    ...(selected ? [{ label: `Offset from ${name}…`, icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'selected' }) }] : []),
     { label: 'Save as favorite', icon: StarOutline, onSelect: () => act.dropInstant({ favorite: true }) },
   ]
 
   let popover = null
   if (timeInput?.kind === 'clock' && timeInput.anchor === 'cursor') popover = clockPopover('cursor')
-  else if (timeInput?.kind === 'duration' && (timeInput.reference === 'now' || (selected && !onInstant))) {
+  else if (timeInput?.kind === 'duration' && !(timeInput.reference === 'now' && timeInput.anchor === 'now') && (timeInput.reference === 'now' || (selected && !onInstant))) {
     const reference = timeInput.reference
     popover = (
       <DurationPopover

@@ -250,16 +250,19 @@ describe('the alarm picker', () => {
     expect(useEntities.getState().instants).toHaveLength(1)
   })
 
-  it('a typed warning becomes a choice of its own; it may ring only before the time', () => {
+  it('a typed offset becomes a choice of its own: before the time, or after it with +', () => {
     open()
-    const other = screen.getByRole('textbox', { name: /Another warning/ })
+    const other = screen.getByRole('textbox', { name: /Another/ })
     fireEvent.change(other, { target: { value: '20' } })
     fireEvent.keyDown(other, { key: 'Enter' })
     expect(screen.getByRole('button', { name: 'Warn 20m before' }).getAttribute('aria-pressed')).toBe('true')
     expect((other as HTMLInputElement).value).toBe('')
+    fireEvent.change(other, { target: { value: '+10' } })
+    fireEvent.keyDown(other, { key: 'Enter' })
+    expect(screen.getByRole('button', { name: 'Ring 10m after' })).toHaveTextContent('+10m')
     press('Ring at the time')
     fireEvent.submit(other)
-    expect(useEntities.getState().instants[0].alarms?.map(a => a.offsetMs)).toEqual([20 * MINUTE])
+    expect(useEntities.getState().instants[0].alarms?.map(a => a.offsetMs)).toEqual([20 * MINUTE, -10 * MINUTE])
   })
 })
 

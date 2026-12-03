@@ -139,7 +139,7 @@ These go on an instant, in its `alarms` list:
 | Field | Type | | Meaning |
 |---|---|---|---|
 | `id` | string | required | Unique within the instant. |
-| `offsetMs` | integer ≥ 0 | required | How long *before* the instant it rings: `0` is at the instant, `3600000` is an hour before (a warning). |
+| `offsetMs` | integer | required | How long *before* the instant it rings: `0` is at the instant, `3600000` is an hour before (a warning), `-600000` is 10 minutes after. |
 | `sound` | string | optional | One of four tones, `"tone1"` to `"tone4"`, or `"chime"`. A tone rings until it is answered; a chime sounds once. Leave it out for the user's default. Good fits: `chime` for warnings and gentle reminders, the default for things that must not be missed. |
 | `answered` | string | history only | `"dismissed"`, `"snoozed"` or `"chimed"`: it already rang. Leave it out for alarms still to come. |
 
@@ -284,7 +284,7 @@ going as days pass. **Write only the series, never its occurrences.**
 | `time` | `"HH:MM"` | required | Wall-clock time in `zone`, 24-hour, such as `"06:30"`. |
 | `zone` | string | recommended | Whose clock `time` and the dates are on: the user's IANA zone (`"America/Los_Angeles"`); it rings at that zone's 6:30 wherever the user travels. `"local"` follows the phone's zone instead (6:30 wherever the user is). Left out: the zone of the device that imports it. |
 | `repeat` | object | required | Either `{ "kind": "weekly", "days": [...] }`, where days are 0–6 and **0 is Sunday** (1 is Monday … 6 is Saturday; weekdays are `[1,2,3,4,5]`, every day is `[0,1,2,3,4,5,6]`), or `{ "kind": "interval", "every": N }`: every N days (1–365), counted from `from`. |
-| `alarms` | integer[] | required | Offsets in ms before each occurrence, as for alarms: `[0]` rings at its time, `[600000, 0]` rings 10 minutes before and at it, `[]` has no alarm (a repeating plain instant or todo). |
+| `alarms` | integer[] | required | Offsets in ms before each occurrence, as for alarms: `[0]` rings at its time, `[600000, 0]` rings 10 minutes before and at it, `[0, -600000]` at it and 10 minutes after, `[]` has no alarm (a repeating plain instant or todo). |
 | `sound` | string | optional | As for alarms. It applies to all of the series' alarms. |
 | `from` | `"YYYY-MM-DD"` | required | The first date. |
 | `until` | `"YYYY-MM-DD"` | optional | The last date (inclusive). Leave it out for no end. |
@@ -406,7 +406,7 @@ The times, in the example's zone (EST, UTC−5):
 ignore it.*
 
 This file describes what the app's import accepts: backup format version 1, checked against app
-version 0.10.1. Update it in the same change as anything that alters a backup:
+version 0.10.2. Update it in the same change as anything that alters a backup:
 
 - the envelope (src/domain/backup.ts);
 - the sanitizers that read each record (src/domain/entities.ts for instants, alarms and spans;

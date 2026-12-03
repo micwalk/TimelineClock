@@ -46,8 +46,15 @@ World clock, continued (#9).
   chip's clock) has a row of zones at its bottom when there is more than one: the timeline's first and picked,
   then the second labels' and your places'. Pick NY and type 7 PM: the date is New York's and a
   line under it says where that lands here ("= 4:00p LA").
-- **The Now tag types a time.** Its menu is gone (Save as favorite was never used): a tap on
-  the tag, or its clock badge, opens the time entry. A double-tap still goes to Now.
+- **The Now tag's menu is two icons:** go to a time (🕐) and go to an offset from Now (the new
+  offset icon). Save as favorite is gone (never used). A double-tap still goes to Now.
+- **A new icon for offsets**, a bar with an arrow away from it (↦): a distance from something,
+  before or after it. Not the hourglass, which is a length. It marks typing when a bell rings,
+  the cursor's Offset from Now and how far a move goes.
+- **Alarms can ring after their instant.** Drag a bell later than its chip, or type its offset
+  with + (after) or − (before). In the Alarm picker's Rings row, type "+10" for an alarm 10
+  minutes after the time ("+10m" chip); warnings stay "−15m". A notification for one says
+  "Rice, 10m ago".
 - **The Now tag says whose Now it is** while a second zone's labels show: "NOW (LA)". Not with
   one zone or with Relative labels.
 - **A saved sunrise or sunset can go back to computed.** One you changed (an alarm, a name, a

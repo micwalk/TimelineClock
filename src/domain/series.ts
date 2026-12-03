@@ -435,7 +435,7 @@ export function sanitizeGroups(data: unknown, defaultZone: string = displayZone(
     if (r.kind !== 'series' || typeof r.id !== 'string' || seen.has(r.id) || !repeat) return []
     if (typeof r.time !== 'string' || !CLOCK_RE.test(r.time) || typeof r.from !== 'string' || !DATE_KEY.test(r.from)) return []
     seen.add(r.id)
-    const alarms = Array.isArray(r.alarms) ? r.alarms.filter((a): a is number => typeof a === 'number' && Number.isFinite(a) && a >= 0) : []
+    const alarms = Array.isArray(r.alarms) ? r.alarms.filter((a): a is number => typeof a === 'number' && Number.isFinite(a)) : []
     const skips = Array.isArray(r.skips) ? r.skips.filter((d): d is string => typeof d === 'string' && DATE_KEY.test(d)) : []
     const sun = sanitizeSunAnchor(r.sun)
     return [{

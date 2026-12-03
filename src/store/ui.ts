@@ -6,8 +6,8 @@ export type ListTab = 'instants' | 'favorites' | 'todos' | 'spans' | 'alarms' | 
 
 /** Which time-entry popover is open, if any. */
 export type TimeInputTarget =
-  /** Cursor offset from Now, from the Cursor tag's tools. */
-  | { kind: 'duration'; reference: 'now' }
+  /** Cursor offset from Now, from the Cursor tag's tools (or the Now tag's: `anchor` 'now'). */
+  | { kind: 'duration'; reference: 'now'; anchor?: 'now' }
   /** Cursor offset from the selected instant, from the Cursor tag's tools. */
   | { kind: 'duration'; reference: 'selected' }
   /** Wall-clock time for the cursor, from the Now or Cursor tag's tools. */

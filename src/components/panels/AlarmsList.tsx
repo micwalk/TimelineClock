@@ -52,7 +52,11 @@ const bySecond = (f: { now: number }) => Math.floor(f.now / 1000)
 const byMinute = (f: { now: number }) => Math.floor(f.now / 60_000)
 const warningsText = (offsets: readonly number[]) => {
   const w = offsets.filter(o => o > 0).sort((a, b) => a - b)
-  return w.length > 0 ? `${offsets.includes(0) ? 'warns' : 'only warns'} ${w.map(o => formatDuration(o, { exact: true })).join(', ')} before` : ''
+  const after = offsets.filter(o => o < 0).sort((a, b) => b - a)
+  return [
+    w.length > 0 ? `${offsets.includes(0) ? 'warns' : 'only warns'} ${w.map(o => formatDuration(o, { exact: true })).join(', ')} before` : '',
+    after.length > 0 ? `rings ${after.map(o => formatDuration(-o, { exact: true })).join(', ')} after` : '',
+  ].filter(Boolean).join(', ')
 }
 
 export function AlarmsList() {

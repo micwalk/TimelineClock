@@ -20,6 +20,8 @@ export const MARKS = {
   todoPause: '⏸',
   /** A length in text (an import preview's "⌛ 20m"); drawn as HourglassIcon elsewhere. */
   length: '⌛',
+  /** An offset in text (a distance from something, before or after it); drawn as OffsetIcon elsewhere. */
+  offset: '↦',
 } as const
 
 /**

@@ -450,8 +450,9 @@ describe('offset alarms (TLC-1)', () => {
     const a = act.addAlarm(id)!
     act.setAlarmOffset(id, a, HOUR)
     expect(instant(id).alarms![0].offsetMs).toBeLessThanOrEqual(10 * MINUTE)
+    // After its instant is fine (owner 2026-12-03): it rings a minute after.
     act.setAlarmOffset(id, a, -MINUTE)
-    expect(instant(id).alarms![0].offsetMs).toBe(0)
+    expect(instant(id).alarms![0].offsetMs).toBe(-MINUTE)
   })
 
   it('an instant with an alarm still to ring can\u2019t be hidden; adding one shows a hidden instant', () => {

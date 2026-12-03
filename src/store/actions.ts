@@ -716,17 +716,15 @@ export function removeAlarm(id: string, alarmId: string) {
 }
 
 /**
- * Sets how long before its instant an alarm rings. It never rings in the past: an offset that
- * would is cut back to Now. Only a snooze already after its instant may stay after it; others
- * stop at the instant. Answered alarms stay as they were (history).
+ * Sets when an alarm rings from its instant: `offsetMs` before it (negative: after it, owner
+ * 2026-12-03). It never rings in the past: an offset that would is cut back to Now. Answered
+ * alarms stay as they were (history).
  */
 export function setAlarmOffset(id: string, alarmId: string, offsetMs: number) {
   const inst = entities.getInstant(id)
   const alarm = findAlarm(inst, alarmId)
   if (!inst || !alarm || alarm.answered) return
-  const earliest = alarm.offsetMs < 0 ? -Infinity : 0
-  const latest = Math.max(earliest === 0 ? 0 : -Infinity, inst.tsEpochMs - nowTime())
-  entities.setAlarmOffset(id, alarmId, Math.min(Math.max(earliest, offsetMs), latest))
+  entities.setAlarmOffset(id, alarmId, Math.min(offsetMs, inst.tsEpochMs - nowTime()))
   if (!alarm.snoozeOf) touchOccurrence(id)
 }
 

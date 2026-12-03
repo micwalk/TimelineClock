@@ -153,7 +153,7 @@ function desiredNativeAlarmTexts(
         return { id: ids.get(key)!, instantId: key, at, title: alarmLabel(inst, alarm), ringText: `${formatDuration(alarm.offsetMs, { exact: true })} to go · ${clock}`, liveId: 0, alarm }
       }
       if (alarm.offsetMs < 0) {
-        return { id: ids.get(key)!, instantId: key, at, title: alarmLabel(inst, alarm), ringText: `Snoozed · was due ${clock}`, liveId: 0, alarm }
+        return { id: ids.get(key)!, instantId: key, at, title: alarmLabel(inst, alarm), ringText: alarm.snoozeOf ? `Snoozed · was due ${clock}` : `${formatDuration(-alarm.offsetMs, { exact: true })} after · ${clock}`, liveId: 0, alarm }
       }
       const timer = timerSpanFor(inst.id, instants, spans)
       return {

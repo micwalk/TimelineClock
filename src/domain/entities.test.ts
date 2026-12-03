@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InstantRecord, SpanRecord } from './entities.ts'
-import { NOW_SENTINEL, syncFavorites } from './entities.ts'
+import { NOW_SENTINEL, sanitizeInstants, syncFavorites } from './entities.ts'
 import type { InstantOpts } from '../test/fixtures.ts'
 import { instantFields } from '../test/fixtures.ts'
 
@@ -33,5 +33,12 @@ describe('syncFavorites', () => {
   it('keeps one span to Now per favorite', () => {
     const out = syncFavorites([inst('a', { favorite: true })], [toNow('n1', 'a'), toNow('n2', 'a')])
     expect(out.spans.map(s => s.id)).toEqual(['n1'])
+  })
+})
+
+describe('alarms after their instant (owner 2026-12-03)', () => {
+  it('load as they were, a snooze or not', () => {
+    const [inst] = sanitizeInstants([{ id: 'rice', tsEpochMs: 1, label: 'Rice', favorite: false, alarms: [{ id: 'a', offsetMs: -600000 }, { id: 'b', offsetMs: 300000 }] }])
+    expect(inst.alarms?.map(a => a.offsetMs)).toEqual([-600000, 300000])
   })
 })

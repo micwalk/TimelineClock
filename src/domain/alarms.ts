@@ -47,12 +47,14 @@ export const findAlarm = (inst: InstantRecord | undefined, alarmId: string) => i
 
 /**
  * "Wake up" for an alarm at its instant; "Wake up in 15m" for a warning before it; "Wake up
- * (snoozed)" for a snooze after it. Unnamed instants read as their time.
+ * (snoozed)" for a snooze after it; "Rice, 10m ago" for an alarm set after it. Unnamed instants
+ * read as their time.
  */
 export function alarmLabel(inst: InstantRecord, a: AlarmRecord): string {
   if (a.offsetMs === 0) return inst.label
   const name = displayName(inst.label, formatClockCompact(inst.tsEpochMs, false))
-  return a.offsetMs > 0 ? `${name} in ${formatDuration(a.offsetMs, { exact: true })}` : `${name} (snoozed)`
+  if (a.offsetMs > 0) return `${name} in ${formatDuration(a.offsetMs, { exact: true })}`
+  return a.snoozeOf ? `${name} (snoozed)` : `${name}, ${formatDuration(-a.offsetMs, { exact: true })} ago`
 }
 
 // ---------------------------------------------------------------------------

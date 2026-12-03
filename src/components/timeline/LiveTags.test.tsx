@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { CursorTag, NowTag } from './LiveTags.tsx'
 import * as actions from '../../store/actions.ts'
 import { engine } from '../../engine/viewportEngine.ts'
@@ -64,30 +64,16 @@ describe('NowTag', () => {
     expect(useView.getState()).toMatchObject({ viewFocusMode: 'now', editingInstantId: inst.id, currentSelectedInstantId: inst.id })
   })
 
-  it('types a time: its clock badge at once, a tap once it is not a double-tap; no menu', () => {
-    vi.useFakeTimers()
-    try {
-      render(<NowTag />)
-      fireEvent.click(screen.getByRole('button', { name: 'Type a time to go to' }))
-      expect(screen.getByRole('dialog', { name: 'Set cursor time' })).toBeInTheDocument()
-      act(() => useUi.setState({ timeInput: null }))
-      fireEvent.click(screen.getByRole('button', { name: /^now/i }))
-      expect(screen.queryByRole('dialog')).toBeNull()
-      act(() => { vi.advanceTimersByTime(400) })
-      expect(screen.getByRole('dialog', { name: 'Set cursor time' })).toBeInTheDocument()
-      expect(screen.queryByRole('menu')).toBeNull()
-      // A double-tap goes to Now and never opens the box.
-      act(() => useUi.setState({ timeInput: null }))
-      useView.setState({ viewFocusMode: 'cursor' })
-      fireEvent.click(screen.getByRole('button', { name: /^now/i }))
-      fireEvent.click(screen.getByRole('button', { name: /^now/i }))
-      fireEvent.doubleClick(screen.getByRole('button', { name: /^now/i }))
-      act(() => { vi.advanceTimersByTime(400) })
-      expect(screen.queryByRole('dialog')).toBeNull()
-      expect(useView.getState().viewFocusMode).toBe('now')
-    } finally {
-      vi.useRealTimers()
-    }
+  it('a tap opens its two tools, as icons: go to a time, go to an offset from Now', () => {
+    render(<NowTag />)
+    fireEvent.click(screen.getByRole('button', { name: /^now/i }))
+    expect(screen.getAllByRole('menuitem').map(b => b.getAttribute('aria-label'))).toEqual(['Go to a time', 'Go to an offset from Now'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Go to a time' }))
+    expect(screen.getByRole('dialog', { name: 'Set cursor time' })).toBeInTheDocument()
+    act(() => useUi.setState({ timeInput: null }))
+    fireEvent.click(screen.getByRole('button', { name: /^now/i }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Go to an offset from Now' }))
+    expect(screen.getByRole('dialog', { name: 'Offset from Now' })).toBeInTheDocument()
   })
 })
 

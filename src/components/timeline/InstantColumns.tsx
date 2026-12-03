@@ -29,6 +29,7 @@ import { soundOf } from '../../domain/sounds.ts'
 import { SoundChips, SoundSettingsButton } from '../common/SoundPicker.tsx'
 import { NotTodoIcon, TodoBoxIcon } from '../common/TodoIcons.tsx'
 import { HourglassIcon } from '../common/HourglassIcon.tsx'
+import { OffsetIcon } from '../common/OffsetIcon.tsx'
 import { doneOrigin } from '../common/doneOrigin.ts'
 import { hasStretches } from '../../domain/todos.ts'
 import { useLongPress } from '../../hooks/useLongPress.ts'
@@ -585,16 +586,16 @@ function BellTools({ inst, alarm }: { inst: InstantRecord; alarm: AlarmRecord })
   const makeTodo = TODO_COPY.makeTodo(inst.seriesId ? displayName(inst.label, 'occurrence') : null)
   return (
     <>
-      <IconButton icon={HourglassIcon} label="Type how long before it rings" color={bellColor} bare pressed={typing} onClick={() => setTyping(true)} />
+      <IconButton icon={OffsetIcon} label="Type when it rings, before or after" color={bellColor} bare pressed={typing} onClick={() => setTyping(true)} />
       {!alarm.answered && <SoundTool inst={inst} alarm={alarm} />}
       {alarm.offsetMs !== 0 && <PinBellTool inst={inst} alarm={alarm} />}
       {canTodo && <IconButton icon={TodoBoxIcon} label={makeTodo} color="var(--c-todo)" bare onClick={() => act.makeInstantTodo(inst.id, { name: true })} />}
       <IconButton icon={TrashIcon} label="Delete alarm" color="var(--c-danger)" className="glow-box" onClick={() => act.removeAlarm(inst.id, alarm.id)} />
       {typing && (
         <TimeEntry
-          title={`Ring before ${displayName(inst.label, formatClockCompact(inst.tsEpochMs, false))}`}
+          title={`When it rings, from ${displayName(inst.label, formatClockCompact(inst.tsEpochMs, false))}`}
           className="popover--chip"
-          offset={{ initialMs: alarm.offsetMs, from: endpointName(inst), unsigned: true, onSubmit: ms => { act.setAlarmOffset(inst.id, alarm.id, ms); setTyping(false) } }}
+          offset={{ initialMs: -alarm.offsetMs, from: endpointName(inst), onSubmit: ms => { act.setAlarmOffset(inst.id, alarm.id, -ms); setTyping(false) } }}
           onCancel={() => setTyping(false)}
         />
       )}
@@ -713,7 +714,7 @@ const BellMarker = memo(function BellMarker({ inst, alarm, siblings, past, selec
   }
   const when = alarm.offsetMs >= 0
     ? `${formatDuration(alarm.offsetMs, { exact: true })} before ${name}`
-    : `snoozed ${formatDuration(-alarm.offsetMs, { exact: true })} after ${name}`
+    : `${alarm.snoozeOf ? 'snoozed ' : ''}${formatDuration(-alarm.offsetMs, { exact: true })} after ${name}`
   const label = past
     ? `Past alarm ${when}`
     : `Alarm ${when}${ringing ? ', ringing: tap to dismiss, drag later to snooze' : ': drag to move, tap for its tools'}`
