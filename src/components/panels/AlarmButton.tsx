@@ -219,7 +219,8 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
     e?.preventDefault()
     // A repeat may have no alarm (made with the ⟳ tool); a new alarm must ring.
     if (!time || ring === null || (!editing && rings.length === 0)) return
-    const anchor = sun ? { event: sun.event, lat: sun.loc.lat, lon: sun.loc.lon } : undefined
+    const sunPlace = loc ? loc.name : editing?.sun?.place
+    const anchor = sun ? { event: sun.event, lat: sun.loc.lat, lon: sun.loc.lon, ...(sunPlace ? { place: sunPlace } : {}) } : undefined
     if (editing) act.updateSeries(editing.id, { label: label.trim(), time, repeat: repeat ?? editing.repeat, alarms: rings, sun: anchor, sound, todo: todoPart, ...(zone ? { zone } : {}) })
     else act.setAlarm({ time, at: ring, repeat, warnings: allWarnings, label: label.trim(), onTime, sound, ...(sun ? { sun: sun.event } : {}), ...(todoPart ? { todo: todoPart } : {}), ...(zone ? { zone } : {}) })
     close()

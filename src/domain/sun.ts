@@ -3,7 +3,7 @@
 // sunrise/sunset), and the sky stops the timeline's background is drawn from.
 import { LABELS } from '../config/labels.ts'
 import { DAY, HOUR, MINUTE } from './time.ts'
-import { dispParts, dispTime } from './zones.ts'
+import { dispParts, dispTime, wallParts, wallToEpoch } from './zones.ts'
 
 export interface GeoPoint {
   /** Degrees north. */
@@ -242,13 +242,15 @@ function eventOfSolarDay(noon: number, p: GeoPoint, event: SunEvent): number | n
 }
 
 /**
- * The sunrise or sunset that belongs to the local date `dayTs` falls on: the one of the solar day
- * whose noon is nearest that date's local noon (for a place in the device's own timezone, simply
- * that day's). Null when the sun doesn't rise or set that day.
+ * The sunrise or sunset that belongs to the date `dayTs` falls on in `zone` (the app's current
+ * zone when omitted): the one of the solar day whose noon is nearest that date's noon there (for
+ * a place in that zone, simply that day's). Null when the sun doesn't rise or set that day. The
+ * date is read in the same zone the caller made `dayTs` in, never the phone's: a repeat on India's
+ * clock read on a phone in Los Angeles would otherwise find the day before.
  */
-export function sunEventOnDay(dayTs: number, p: GeoPoint, event: SunEvent): number | null {
-  const d = new Date(dayTs)
-  return eventOfSolarDay(solarNoonNear(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTime(), p), p, event)
+export function sunEventOnDay(dayTs: number, p: GeoPoint, event: SunEvent, zone?: string): number | null {
+  const d = wallParts(dayTs, zone)
+  return eventOfSolarDay(solarNoonNear(wallToEpoch(d.year, d.month, d.day, 12, 0, 0, 0, zone), p), p, event)
 }
 
 /** Sunrises (or sunsets) at `p` between `from` and `to`, in order. */

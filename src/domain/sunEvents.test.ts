@@ -4,6 +4,8 @@ import { nextSunEvent, sunEventOnDay, sunRowTimes } from './sun.ts'
 import { nextOccurrence, occurrenceTs, occursOn, planOccurrences, ruleFromOccurrence, sanitizeGroups, seriesFromInstant, virtualOccurrences } from './series.ts'
 import type { SeriesRecord } from './series.ts'
 import { DAY, HOUR, MINUTE } from './time.ts'
+import { sunPlaceShort } from './places.ts'
+import { setViewZone, wallParts } from './zones.ts'
 
 const SF = { lat: 37.77, lon: -122.42 }
 const TROMSO = { lat: 69.65, lon: 18.96 }
@@ -114,5 +116,27 @@ describe('sunRowTimes', () => {
     expect(t.sunset).toBe(set)
     expect(t.sunrise).toBe(nextSunEvent(night, SF, 'sunrise'))
     expect(t.sunrise! > night).toBe(true)
+  })
+})
+
+describe('whose sun it is', () => {
+  it('remembers the place a computed sunrise or sunset is for, and says it on its chip', () => {
+    const [sunset] = virtualSunEvents({ ...SF, name: 'San Francisco' }, [], day(2026, 10, 15), day(2026, 10, 16), ['sunset'])
+    expect(sunset.sun).toMatchObject({ event: 'sunset', place: 'San Francisco' })
+    expect(sanitizeSunAnchor(sunset.sun)).toEqual(sunset.sun)
+    // A saved place at those coordinates gives its short name; else the name it was made with.
+    expect(sunPlaceShort(sunset.sun!, [{ id: 'p', name: 'Home', short: 'HOME', zone: 'America/Los_Angeles', lat: SF.lat, lon: SF.lon }])).toBe('HOME')
+    expect(sunPlaceShort(sunset.sun!, [])).toBe('SF')
+    expect(sunPlaceShort({ lat: 1, lon: 2 }, [])).toBeNull()
+  })
+
+  it('finds a repeat’s sun on its own zone’s date, whatever zone the app is in', () => {
+    // Kolkata's sunrise on Dec 5 (about 6:10a IST), read with the app on Los Angeles' clock.
+    setViewZone('America/Los_Angeles')
+    try {
+      const t = occurrenceTs({ time: '06:00', zone: 'Asia/Kolkata', sun: { event: 'sunrise', lat: 22.57, lon: 88.36 } }, '2026-12-05')
+      const p = wallParts(t, 'Asia/Kolkata')
+      expect([p.month, p.day, p.hour]).toEqual([12, 5, 6])
+    } finally { setViewZone(null) }
   })
 })

@@ -12,6 +12,8 @@ import { MINUTE } from './time.ts'
 /** Where a time follows the sun: that day's sunrise or sunset at a place. */
 export interface SunAnchor extends GeoPoint {
   event: SunEvent
+  /** The place's name when it was made ("Los Angeles"), for saying whose sun it is. */
+  place?: string
 }
 
 /** A sun anchor from untrusted JSON, or undefined. */
@@ -21,7 +23,8 @@ export function sanitizeSunAnchor(raw: unknown): SunAnchor | undefined {
   const { lat, lon, event } = r
   if (event !== 'sunrise' && event !== 'sunset') return undefined
   if (typeof lat !== 'number' || typeof lon !== 'number' || Math.abs(lat) > 90 || Math.abs(lon) > 180) return undefined
-  return { event, lat, lon }
+  const place = typeof r.place === 'string' && r.place.trim() ? r.place.trim().slice(0, 80) : undefined
+  return { event, lat, lon, ...(place ? { place } : {}) }
 }
 
 /** Whether `inst` still sits on its sunrise or sunset (moving it makes it a plain instant). */
@@ -44,7 +47,7 @@ export function parseSunVirtualId(id: string): { event: SunEvent; ts: number } |
  * Sunrises and sunsets at `p` between `from` and `to`, as virtual instants, except where an
  * instant already stands for one (a tapped one, or a repeat's occurrence at that sunset).
  */
-export function virtualSunEvents(p: GeoPoint, instants: readonly InstantRecord[], from: number, to: number, events: readonly SunEvent[] = SUN_EVENTS): InstantRecord[] {
+export function virtualSunEvents(p: GeoPoint & { name?: string }, instants: readonly InstantRecord[], from: number, to: number, events: readonly SunEvent[] = SUN_EVENTS): InstantRecord[] {
   const taken = instants.filter(i => i.sun && isAtSun(i)).map(i => `${i.sun!.event}@${i.tsEpochMs}`)
   // A stored one keeps the id it had as a virtual one, even moved off its sunset.
   const have = new Set([...taken, ...instants.map(i => i.id)])
@@ -52,7 +55,7 @@ export function virtualSunEvents(p: GeoPoint, instants: readonly InstantRecord[]
   for (const event of events) {
     for (const ts of sunEventsBetween(from, to, p, event)) {
       if (have.has(`${event}@${ts}`) || have.has(sunVirtualId(event, ts))) continue
-      out.push({ id: sunVirtualId(event, ts), tsEpochMs: ts, label: sunEventName(event), sun: { event, lat: p.lat, lon: p.lon }, virtual: true })
+      out.push({ id: sunVirtualId(event, ts), tsEpochMs: ts, label: sunEventName(event), sun: { event, lat: p.lat, lon: p.lon, ...(p.name ? { place: p.name } : {}) }, virtual: true })
     }
   }
   return out.sort((a, b) => a.tsEpochMs - b.tsEpochMs)

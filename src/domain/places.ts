@@ -212,6 +212,21 @@ export function arrive(zones: ZoneSettings, phone: string): ZoneSettings {
   return { primary: phone, secondary: was === phone ? zones.primary : was }
 }
 
+/** Close enough to be the same place: coordinates are kept to two places. */
+const samePoint = (a: { lat: number; lon: number }, b: { lat?: number; lon?: number }) =>
+  b.lat !== undefined && b.lon !== undefined && Math.abs(a.lat - b.lat) < 0.011 && Math.abs(a.lon - b.lon) < 0.011
+
+/**
+ * Whose sun a sunrise or sunset is, for its chip ("LA"): the saved place at its coordinates (its
+ * short name), else the name it was made with, else the zone city there; null when unknown.
+ */
+export function sunPlaceShort(anchor: { lat: number; lon: number; place?: string }, places: readonly Place[]): string | null {
+  const saved = places.find(p => samePoint(anchor, p))
+  if (saved) return saved.short
+  if (anchor.place) return shortPlaceName(placeName(anchor.place, 'UTC')).slice(0, SHORT_MAX) || null
+  return null
+}
+
 /** What labels call a zone: its place's short name, else its city's ("NY" for America/New_York). */
 export function zoneShort(places: readonly Place[], zone: string): string {
   return placeForZone(places, zone)?.short || shortPlaceName(zoneCity(zone)).slice(0, SHORT_MAX)

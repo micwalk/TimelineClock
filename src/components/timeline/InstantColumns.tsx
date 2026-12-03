@@ -24,6 +24,7 @@ import { useAlarms } from '../../store/alarms.ts'
 import { useLayout } from '../../store/layout.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import { getTunables, useSettings } from '../../store/settings.ts'
+import { sunPlaceShort } from '../../domain/places.ts'
 import { soundOf } from '../../domain/sounds.ts'
 import { SoundChips, SoundSettingsButton } from '../common/SoundPicker.tsx'
 import { NotTodoIcon, TodoBoxIcon } from '../common/TodoIcons.tsx'
@@ -186,6 +187,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   const showRelative = !focused && (selected || (!coarse && (!!inst.favorite || showBell)))
   // At a sunrise or sunset (and still on it): a sun before its name.
   const atSun = useMemo(() => isAtSun({ tsEpochMs: ts, sun: inst.sun }), [ts, inst.sun])
+  // Whose sun it is ("LA"): sunsets of several places can share the timeline (a place left, a sun repeat made elsewhere).
+  const sunPlace = useSettings(s => (atSun && inst.sun ? sunPlaceShort(inst.sun, s.places) : null))
   // At a clock change (daylight saving): never moved or deleted (its name says what it is: config/labels).
   const atShift = useMemo(() => isAtDstShift({ id: inst.id, tsEpochMs: ts }), [inst.id, ts])
   // At a solstice or equinox: likewise.
@@ -317,6 +320,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
                   : <LiveText watch={chipZoom} compute={f => formatChipTime(ts, f.now, f.end - f.start, withSeconds)} />}
               </span>
             )}
+            {sunPlace && <span className="chip__sun-place" title={`${sunEventName(inst.sun!.event)} at ${inst.sun!.place ?? sunPlace}`}>({sunPlace})</span>}
             {/* Its plan, folded in: how long it takes, right after when ("8:45p ⌛ 15m"); its bar draws alone. */}
             {planFolded > 0 && (
               <span className="chip__plan" title={`Planned: ${formatDuration(planFolded, { exact: true })}`}>

@@ -35,6 +35,13 @@ World clock, continued (#9).
   coordinates, then the pin and the trash.
 - **The sun follows the zone the timeline reads in.** Switch to New York and you get New York's
   sunrise and sunset, from its place, or from its city if you haven't saved one.
+- **Sunrise and sunset chips say whose sun they are:** "Sunset 4:43p (LA)". Sunsets of
+  more than one place can be on the timeline at once: one you tapped or set an alarm on before
+  switching zones, or a sun repeat made somewhere else. Each keeps the place it was for. A
+  repeat at sunrise or sunset finds its day on its own zone's clock. Before, it read the date on
+  the phone's clock, which happened to give the right day but no longer had to. A computed
+  sunset left over from a place you've since switched from can no longer be saved with the new
+  place's coordinates.
 - **A zone with no place uses its city.** Its sunrise and sunset come from the city the zone is
   named for, offline, so they show at once. Arriving there, the "where are you?" box says
   "Using Chicago for now". Closing it keeps that.

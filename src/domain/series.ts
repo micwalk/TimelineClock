@@ -125,7 +125,7 @@ export function clockKey(ts: number, zone?: string): string {
 export function occurrenceTs(s: Pick<SeriesRecord, 'time' | 'sun' | 'zone'>, date: string): number {
   const [y, m, d] = parseKey(date)
   const zone = seriesZone(s)
-  if (s.sun) return sunEventOnDay(wallToEpoch(y, m, d, 12, 0, 0, 0, zone), s.sun, s.sun.event) ?? NaN
+  if (s.sun) return sunEventOnDay(wallToEpoch(y, m, d, 12, 0, 0, 0, zone), s.sun, s.sun.event, zone) ?? NaN
   const [hh, mm] = s.time.split(':').map(Number)
   return wallToEpoch(y, m, d, hh, mm, 0, 0, zone)
 }

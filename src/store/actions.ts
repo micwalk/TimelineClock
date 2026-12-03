@@ -1324,7 +1324,11 @@ function materializeSunEvent(id: string, event: SunEvent, ts: number): string | 
   if (!loc) return
   const have = storedInstants(useEntities.getState().instants).find(i => i.sun?.event === event && i.tsEpochMs === ts && isAtSun(i))
   if (have) return have.id
-  entities.addInstants([{ id, tsEpochMs: ts, label: sunEventName(event), favorite: false, sun: { event, lat: loc.lat, lon: loc.lon } }])
+  // Only the sky's place's own sunrise or sunset: an id computed for a place since left names a
+  // time that isn't one here.
+  const sun = { event, lat: loc.lat, lon: loc.lon, ...(loc.name ? { place: loc.name } : {}) }
+  if (!isAtSun({ tsEpochMs: ts, sun })) return
+  entities.addInstants([{ id, tsEpochMs: ts, label: sunEventName(event), favorite: false, sun }])
   return id
 }
 
@@ -1447,7 +1451,7 @@ export function setAlarm(a: { time: string; at: number; repeat: Repeat | null; w
   const sound = a.sound ? { sound: a.sound } : {}
   // At sunrise or sunset (the location in Settings): it follows the sun, and is named for it unless named.
   const loc = useSettings.getState().skyLocation
-  const sun = a.sun && loc ? { event: a.sun, lat: loc.lat, lon: loc.lon } : undefined
+  const sun = a.sun && loc ? { event: a.sun, lat: loc.lat, lon: loc.lon, ...(loc.name ? { place: loc.name } : {}) } : undefined
   const label = a.label || (sun ? sunEventName(sun.event) : '')
   if (!a.repeat) {
     const id = entities.createInstant(a.at, label)
