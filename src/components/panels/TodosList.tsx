@@ -24,7 +24,7 @@ import { doneOrigin } from '../common/doneOrigin.ts'
 import { TODO_DURATIONS_MIN, instantsOf, parsePlaceTime, parseWhen, quickChoices, todoActual, todoReading, todoStretches, hasStretches } from '../../domain/todos.ts'
 import { genieKeyframes, genieMs } from '../../domain/genie.ts'
 import { todoIndex, useTodoSections } from '../../hooks/useTodos.ts'
-import { describeRepeat, describeRepeatShort } from '../../domain/series.ts'
+import { dateKey, describeRepeat, describeRepeatShort } from '../../domain/series.ts'
 import { RepeatPicker } from '../common/RepeatPicker.tsx'
 import { formatClockCompact, formatDuration, formatDurationShort, formatMonthDay } from '../../domain/format.ts'
 import { parseTimerInput } from '../../domain/quickCreate.ts'
@@ -374,9 +374,9 @@ function RepeatPick({ at }: { at: InstantRecord }) {
     <div className="todo-dur-pick todo-repeat-pick" role="group" aria-labelledby={`repeat-${at.id}`}>
       <span className="todo-dur-pick__label" id={`repeat-${at.id}`}>
         <ArrowPathIcon aria-hidden className="todo-dur__icon" />
-        {series ? TODO_UI.repeatsHead(describeRepeat(series.repeat).toLowerCase(), when) : TODO_UI.repeatHead(when)}
+        {series ? TODO_UI.repeatsHead(describeRepeat(series.repeat, series.from).toLowerCase(), when) : TODO_UI.repeatHead(when)}
       </span>
-      <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} onChange={r => (r ? act.repeatInstant(at.id, r) : act.stopRepeating(at.id))} />
+      <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} anchor={dateKey(at.tsEpochMs)} onChange={r => (r ? act.repeatInstant(at.id, r) : act.stopRepeating(at.id))} />
       {series && (
         <div className="todo-when__line">
           <button type="button" className="alarm-link glow-box" onClick={() => act.setSeriesPaused(series.id, !series.paused)}>
@@ -411,7 +411,7 @@ function TodoPanel({ row, verb, onClose }: { row: TodoRow; verb: 'schedule' | 'r
         {at && (
           <button type="button" className={`alarm-link glow-box${repeating ? ' is-on' : ''}`} aria-expanded={repeating}
             onClick={() => setRepeating(v => !v)}>
-            <ArrowPathIcon aria-hidden className="todo-dur__icon" /> {series ? describeRepeat(series.repeat) : TODO_UI.repeat}
+            <ArrowPathIcon aria-hidden className="todo-dur__icon" /> {series ? describeRepeatShort(series.repeat) : TODO_UI.repeat}
           </button>
         )}
         {/* Not a todo: its instant stays on the timeline as a plain one (alarms and all). */}

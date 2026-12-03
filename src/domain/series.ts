@@ -24,8 +24,24 @@ import { isAtSun, sanitizeSunAnchor } from './sunEvents.ts'
 import { sunEventOnDay } from './sun.ts'
 import { DAY } from './time.ts'
 
-/** Which days a series runs on: days of the week (0 = Sunday), or every N days from its first date. */
-export type Repeat = { kind: 'weekly'; days: number[] } | { kind: 'interval'; every: number }
+/**
+ * Which days a series runs on:
+ * - weekly: days of the week (0 = Sunday), every week, or every N weeks (alternating: 2);
+ * - interval: every N days;
+ * - monthly: on a day of the month (1–31; a shorter month's last day stands in), every N months;
+ * - yearly: on a date (month 1–12 and day; Feb 29 is Feb 28 in other years), every N years.
+ * `day` and `month` default to those of the series' first date (`from`). An every-N cadence counts
+ * from `anchor` (a date it runs on), else from `from`, so a cadence changed on an occurrence keeps
+ * that occurrence (owner 2026-12-03).
+ */
+export type Repeat =
+  | { kind: 'weekly'; days: number[]; every?: number; anchor?: string }
+  | { kind: 'interval'; every: number; anchor?: string }
+  | { kind: 'monthly'; day?: number; every?: number; anchor?: string }
+  | { kind: 'yearly'; month?: number; day?: number; every?: number; anchor?: string }
+
+/** Kinds of repeat and the most of their unit an every-N cadence takes. */
+export const REPEAT_MAX_EVERY = { interval: 365, weekly: 52, monthly: 120, yearly: 100 } as const
 
 export interface SeriesRecord {
   id: string
@@ -109,12 +125,73 @@ export function occurrenceTs(s: Pick<SeriesRecord, 'time' | 'sun'>, date: string
 /** A sun time exists on `date` (the sun rises or sets); a clock time always does. */
 const hasTime = (s: SeriesRecord, date: string) => !s.sun || Number.isFinite(occurrenceTs(s, date))
 
+/** Days in a month (`month` 1–12; 13 is next January). */
+const daysIn = (year: number, month: number) => new Date(year, month, 0, 12).getDate()
+const keyOf = (y: number, m: number, d: number) => dateKey(new Date(y, m - 1, d, 12).getTime())
+/** A whole number in phase: `n` a multiple of `every` (negative too). */
+const inPhase = (n: number, every: number | undefined) => !every || every <= 1 || ((n % every) + every) % every === 0
+/** Monday of `date`'s week, as a date. */
+const mondayOf = (date: string) => {
+  const [y, m, d] = parseKey(date)
+  const day = new Date(y, m - 1, d, 12).getDay()
+  return keyOf(y, m, d - ((day + 6) % 7))
+}
+
+/** The day of the month a monthly repeat runs on in `year`/`month` (clamped to the month), or a yearly one's date in `year`. */
+function monthlyDay(r: { day?: number }, from: string, year: number, month: number): number {
+  return Math.min(r.day ?? parseKey(from)[2], daysIn(year, month))
+}
+function yearlyDate(r: { month?: number; day?: number }, from: string, year: number): [number, number] {
+  const [, fm, fd] = parseKey(from)
+  const month = r.month ?? fm
+  return [month, Math.min(r.day ?? fd, daysIn(year, month))]
+}
+
+/** Whether the rule alone (not its dates or skips) runs on `date`. */
+export function repeatOn(r: Repeat, from: string, date: string): boolean {
+  const anchor = r.anchor ?? from
+  const [y, m, d] = parseKey(date)
+  switch (r.kind) {
+    case 'interval': return inPhase(daysBetween(anchor, date), Math.max(1, r.every))
+    case 'weekly': return r.days.includes(new Date(y, m - 1, d, 12).getDay()) && inPhase(daysBetween(mondayOf(anchor), mondayOf(date)) / 7, r.every)
+    case 'monthly': {
+      const [ay, am] = parseKey(anchor)
+      return d === monthlyDay(r, from, y, m) && inPhase((y - ay) * 12 + (m - am), r.every)
+    }
+    case 'yearly': {
+      const [mm, dd] = yearlyDate(r, from, y)
+      return m === mm && d === dd && inPhase(y - parseKey(anchor)[0], r.every)
+    }
+  }
+}
+
 /** Whether the series runs on `date` (inside its dates, not skipped, and on its days). */
 export function occursOn(s: SeriesRecord, date: string): boolean {
   if (date < s.from || (s.until && date > s.until) || s.skips?.includes(date)) return false
-  if (s.repeat.kind === 'interval') return daysBetween(s.from, date) % Math.max(1, s.repeat.every) === 0 && hasTime(s, date)
+  return repeatOn(s.repeat, s.from, date) && hasTime(s, date)
+}
+
+/**
+ * The next date after `date` the series might run on: the next day, but for a monthly or yearly
+ * repeat the next of its days (so looking months or years ahead doesn't walk every day).
+ */
+export function nextCandidate(s: Pick<SeriesRecord, 'repeat' | 'from'>, date: string): string {
+  const r = s.repeat
   const [y, m, d] = parseKey(date)
-  return s.repeat.days.includes(new Date(y, m - 1, d, 12).getDay()) && hasTime(s, date)
+  if (r.kind === 'monthly') {
+    const here = monthlyDay(r, s.from, y, m)
+    if (d < here) return keyOf(y, m, here)
+    const [ny, nm] = m === 12 ? [y + 1, 1] : [y, m + 1]
+    return keyOf(ny, nm, monthlyDay(r, s.from, ny, nm))
+  }
+  if (r.kind === 'yearly') {
+    const [mm, dd] = yearlyDate(r, s.from, y)
+    const here = keyOf(y, mm, dd)
+    if (here > date) return here
+    const [nm, nd] = yearlyDate(r, s.from, y + 1)
+    return keyOf(y + 1, nm, nd)
+  }
+  return nextDateKey(date)
 }
 
 /**
@@ -130,7 +207,7 @@ function firstDateAhead(s: SeriesRecord, now: number): string {
 export function nextOccurrence(s: SeriesRecord, now: number): { date: string; ts: number } | null {
   if (s.paused) return null
   let date = firstDateAhead(s, now)
-  for (let k = 0; k < 400; k++, date = nextDateKey(date)) {
+  for (let k = 0; k < 400; k++, date = nextCandidate(s, date)) {
     if (s.until && date > s.until) return null
     if (!occursOn(s, date)) continue
     const ts = occurrenceTs(s, date)
@@ -174,7 +251,7 @@ export function virtualOccurrences(groups: readonly GroupRecord[], instants: rea
     if (s.kind !== 'series' || s.paused) continue
     const first = from > now ? dateKey(from) : firstDateAhead(s, now)
     const start = out.length
-    for (let date = first < s.from ? s.from : first; date <= last && out.length - start < MAX_VIRTUAL_OCCURRENCES; date = nextDateKey(date)) {
+    for (let date = first < s.from ? s.from : first; date <= last && out.length - start < MAX_VIRTUAL_OCCURRENCES; date = nextCandidate(s, date)) {
       if (s.until && date > s.until) break
       if (have.has(`${s.id}@${date}`) || !occursOn(s, date)) continue
       const ts = occurrenceTs(s, date)
@@ -230,7 +307,7 @@ export function planOccurrences(
   const last = dateKey(until)
   for (const s of groups) {
     if (s.kind !== 'series' || s.paused) continue
-    for (let date = firstDateAhead(s, now); date <= last; date = nextDateKey(date)) {
+    for (let date = firstDateAhead(s, now); date <= last; date = nextCandidate(s, date)) {
       if (s.until && date > s.until) break
       if (have.has(`${s.id}@${date}`) || !occursOn(s, date)) continue
       const ts = occurrenceTs(s, date)
@@ -312,7 +389,7 @@ export function ruleFromOccurrence(inst: InstantRecord): Pick<SeriesRecord, 'lab
 /** Whether the series still rings before `date`: an occurrence on an earlier date that is ahead of `now`. */
 export function occursAheadBefore(s: SeriesRecord, date: string, now: number): boolean {
   if (s.paused) return false
-  for (let d = firstDateAhead(s, now); d < date; d = nextDateKey(d)) {
+  for (let d = firstDateAhead(s, now); d < date; d = nextCandidate(s, d)) {
     if (s.until && d > s.until) return false
     if (occursOn(s, d) && occurrenceTs(s, d) > now) return true
   }
@@ -352,24 +429,92 @@ export const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
 
 const sameDays = (a: readonly number[], b: readonly number[]) => a.length === b.length && b.every(d => a.includes(d))
 
-/** "Daily", "Weekdays", "Weekends", "Mon, Wed, Fri", "Every 3 days". */
-export function describeRepeat(r: Repeat): string {
-  if (r.kind === 'interval') return r.every <= 1 ? 'Daily' : `Every ${r.every} days`
-  if (sameDays(r.days, EVERY_DAY)) return 'Daily'
-  if (sameDays(r.days, WEEKDAYS)) return 'Weekdays'
-  if (sameDays(r.days, WEEKENDS)) return 'Weekends'
-  return [...r.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DAY_NAMES[d]).join(', ')
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** "1st", "2nd", "3rd", "11th", "22nd". */
+export function ordinal(n: number): string {
+  const tens = n % 100
+  const suffix = tens >= 11 && tens <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'
+  return `${n}${suffix ?? 'th'}`
 }
 
-/** The same, short, for tight spots: "Daily", "Wkdays", "Wkends", "MWF", "Every 3d". */
-export function describeRepeatShort(r: Repeat): string {
-  if (r.kind === 'interval') return r.every <= 1 ? 'Daily' : `Every ${r.every}d`
-  if (sameDays(r.days, EVERY_DAY)) return 'Daily'
-  if (sameDays(r.days, WEEKDAYS)) return 'Wkdays'
-  if (sameDays(r.days, WEEKENDS)) return 'Wkends'
-  const letters = ['Su', 'M', 'Tu', 'W', 'Th', 'F', 'Sa']
-  return [...r.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => letters[d]).join('')
+/** Which days of the week, in words: "Daily", "Weekdays", "Weekends", "Mon, Wed, Fri". */
+function weekDays(days: readonly number[]): string {
+  // None yet ("biweekly" typed, before its first date gives it one).
+  if (days.length === 0) return 'Weekly'
+  if (sameDays(days, EVERY_DAY)) return 'Daily'
+  if (sameDays(days, WEEKDAYS)) return 'Weekdays'
+  if (sameDays(days, WEEKENDS)) return 'Weekends'
+  return [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DAY_NAMES[d]).join(', ')
 }
+
+/** A monthly repeat's day, or a yearly one's date, in words ("the 3rd", "Dec 3"); `from` fills in what it leaves out. */
+const monthDayText = (r: { day?: number }, from?: string) => {
+  const day = r.day ?? (from ? parseKey(from)[2] : undefined)
+  return day ? `on the ${ordinal(day)}` : ''
+}
+const yearDayText = (r: { month?: number; day?: number }, from?: string) => {
+  const [, fm, fd] = from ? parseKey(from) : [0, undefined, undefined]
+  const month = r.month ?? fm
+  const day = r.day ?? fd
+  return month && day ? `on ${MONTH_NAMES[month - 1]} ${day}` : ''
+}
+const every = (n: number | undefined, unit: string) => (n && n > 1 ? `Every ${n} ${unit}s` : '')
+const joined = (...parts: string[]) => parts.filter(Boolean).join(' ')
+
+/**
+ * "Daily", "Weekdays", "Weekends", "Mon, Wed, Fri", "Every 3 days", "Every 2 weeks: Mon, Thu",
+ * "Monthly on the 3rd", "Every 3 months on the 3rd", "Yearly on Dec 3". `from` (the series' first
+ * date) fills in a monthly or yearly day the rule leaves to it.
+ */
+export function describeRepeat(r: Repeat, from?: string): string {
+  switch (r.kind) {
+    case 'interval': return r.every <= 1 ? 'Daily' : `Every ${r.every} days`
+    case 'weekly': return r.every && r.every > 1
+      ? (r.days.length === 0 ? every(r.every, 'week') : `${every(r.every, 'week')}: ${sameDays(r.days, EVERY_DAY) ? 'every day' : weekDays(r.days)}`)
+      : weekDays(r.days)
+    case 'monthly': return joined(every(r.every, 'month') || 'Monthly', monthDayText(r, from))
+    case 'yearly': return joined(every(r.every, 'year') || 'Yearly', yearDayText(r, from))
+  }
+}
+
+/** The same, short, for tight spots: "Daily", "Wkdays", "Wkends", "MWF", "Every 3d", "2wk MTh", "Monthly", "3mo", "Yearly". */
+export function describeRepeatShort(r: Repeat): string {
+  const letters = ['Su', 'M', 'Tu', 'W', 'Th', 'F', 'Sa']
+  const short = (days: readonly number[]) =>
+    days.length === 0 ? 'Weekly' : sameDays(days, EVERY_DAY) ? 'Daily' : sameDays(days, WEEKDAYS) ? 'Wkdays' : sameDays(days, WEEKENDS) ? 'Wkends'
+      : [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => letters[d]).join('')
+  switch (r.kind) {
+    case 'interval': return r.every <= 1 ? 'Daily' : `Every ${r.every}d`
+    case 'weekly': return r.every && r.every > 1 ? (r.days.length === 0 ? `Every ${r.every}wk` : `${r.every}wk ${short(r.days)}`) : short(r.days)
+    case 'monthly': return r.every && r.every > 1 ? `${r.every}mo` : 'Monthly'
+    case 'yearly': return r.every && r.every > 1 ? `${r.every}y` : 'Yearly'
+  }
+}
+
+/** How many units apart an every-N repeat's dates are (1 when it runs every week, month or year; a day count for interval). */
+export const repeatEvery = (r: Repeat): number => (r.kind === 'interval' ? r.every : r.every ?? 1)
+
+/**
+ * A repeat set going from `date` (a date it runs on: the instant being repeated, or the Alarm
+ * picker's first one): a monthly one on its day of the month, a yearly one on its date, a weekly
+ * one with no days on its day of the week, and an every-N cadence counted from it. Every-week,
+ * -month and -year ones need no anchor.
+ */
+export function anchorRepeat(r: Repeat, date: string): Repeat {
+  const [y, m, d] = parseKey(date)
+  const n = repeatEvery(r)
+  const phase = n > 1 ? { anchor: date } : {}
+  switch (r.kind) {
+    case 'interval': return { kind: 'interval', every: r.every, ...phase }
+    // No days given ("every other week" typed): the anchor's.
+    case 'weekly': return { kind: 'weekly', days: r.days.length > 0 ? r.days : [new Date(y, m - 1, d, 12).getDay()], ...(n > 1 ? { every: n, anchor: date } : {}) }
+    case 'monthly': return { kind: 'monthly', day: d, ...(n > 1 ? { every: n, anchor: date } : {}) }
+    case 'yearly': return { kind: 'yearly', month: m, day: d, ...(n > 1 ? { every: n, anchor: date } : {}) }
+  }
+}
+
+/** Whether a repeat runs on a day of the month or year (the Alarm picker then asks for its first date). */
+export const isDatedRepeat = (r: Repeat | null): boolean => r?.kind === 'monthly' || r?.kind === 'yearly'
 
 // ---------------------------------------------------------------------------
 // Storage
@@ -381,10 +526,27 @@ export const CLOCK_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 export function sanitizeRepeat(raw: unknown): Repeat | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
-  if (r.kind === 'interval' && typeof r.every === 'number' && Number.isInteger(r.every) && r.every >= 1 && r.every <= 365) return { kind: 'interval', every: r.every }
+  const int = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : undefined)
+  const anchor = typeof r.anchor === 'string' && DATE_KEY.test(r.anchor) ? { anchor: r.anchor } : {}
+  const everyOf = (max: number) => { const n = int(r.every, 2, max); return n ? { every: n, ...anchor } : {} }
+  if (r.kind === 'interval') {
+    const n = int(r.every, 1, REPEAT_MAX_EVERY.interval)
+    return n ? { kind: 'interval', every: n, ...(n > 1 ? anchor : {}) } : null
+  }
   if (r.kind === 'weekly' && Array.isArray(r.days)) {
     const days = [...new Set(r.days.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))]
-    return days.length > 0 ? { kind: 'weekly', days } : null
+    return days.length > 0 ? { kind: 'weekly', days, ...everyOf(REPEAT_MAX_EVERY.weekly) } : null
+  }
+  if (r.kind === 'monthly') {
+    const day = int(r.day, 1, 31)
+    return { kind: 'monthly', ...(day ? { day } : {}), ...everyOf(REPEAT_MAX_EVERY.monthly) }
+  }
+  if (r.kind === 'yearly') {
+    const month = int(r.month, 1, 12)
+    const day = int(r.day, 1, 31)
+    // A date both ways or not at all (then its first date's).
+    const date = month && day && day <= daysIn(2024, month) ? { month, day } : {}
+    return { kind: 'yearly', ...date, ...everyOf(REPEAT_MAX_EVERY.yearly) }
   }
   return null
 }

@@ -28,7 +28,7 @@ import { XMarkIcon } from '@heroicons/react/20/solid'
 import type { RecentAlarm } from '../../domain/alarmPicker.ts'
 import { clockText, hour24, isAmbiguous, nextAt, onceAt, parseAlarmTime, parseSunWord, parseWarning, pickerOffsets, soonerIsPm, warnText } from '../../domain/alarmPicker.ts'
 import type { Repeat } from '../../domain/series.ts'
-import { clockKey, dateKey, describeRepeat, nextOccurrence } from '../../domain/series.ts'
+import { anchorRepeat, clockKey, dateKey, describeRepeat, isDatedRepeat, nextOccurrence } from '../../domain/series.ts'
 import type { GeoPoint, SunEvent } from '../../domain/sun.ts'
 import { SUN_EVENTS, nextSunEvent, sunEventName, sunEventOnDay } from '../../domain/sun.ts'
 import { formatClockCompact, formatDuration, formatRelativeShort } from '../../domain/format.ts'
@@ -57,7 +57,7 @@ const dayText = (ts: number, now: number) =>
 /**
  * When an alarm at `time` ("HH:MM"), or at sunrise/sunset at `sun.loc`, first rings: once, on
  * `date` if picked, else the next time today or tomorrow (the next sunset); null if that has
- * passed. Repeating, the series' next occurrence.
+ * passed. Repeating, the series' next occurrence (from `date`, for a monthly or yearly one).
  */
 function firstRing(time: string, repeat: Repeat | null, now: number, sun: { event: SunEvent; loc: GeoPoint } | null = null, date: string | null = null): number | null {
   const anchor = sun ? { event: sun.event, lat: sun.loc.lat, lon: sun.loc.lon } : undefined
@@ -71,7 +71,8 @@ function firstRing(time: string, repeat: Repeat | null, now: number, sun: { even
     const [h, m] = time.split(':').map(Number)
     return onceAt(h, m, now, date)
   }
-  return nextOccurrence({ id: '', kind: 'series', label: '', time, repeat, alarms: [], from: dateKey(now), ...(anchor ? { sun: anchor } : {}) }, now)?.ts ?? null
+  // A monthly or yearly one may start on a picked date.
+  return nextOccurrence({ id: '', kind: 'series', label: '', time, repeat, alarms: [], from: date ?? dateKey(now), ...(anchor ? { sun: anchor } : {}) }, now)?.ts ?? null
 }
 
 const recentText = (r: RecentAlarm) => {
@@ -197,11 +198,20 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
   const sun = sunWord && sunLoc ? { event: sunWord, loc: sunLoc } : null
   const typed = sunWord ? null : parseAlarmTime(text)
   const ambiguous = !!typed && isAmbiguous(typed)
-  const onDate = !repeat && !editing && date ? date : null
+  // A date for a one-off alarm, or the first of a monthly or yearly one (its day of the month or year).
+  const datedRepeat = isDatedRepeat(repeat)
+  const onDate = !editing && date && (!repeat || datedRepeat) ? date : null
   const usePm = pm ?? (typed ? soonerIsPm(typed, now, onDate) : false)
-  const sunRing = sun ? firstRing('00:00', repeat, now, sun, onDate) : null
+  // The date it repeats from (domain/series anchorRepeat): the picked date, else when it would first ring once.
+  const onceRing = sun ? firstRing('00:00', null, now, sun, onDate) : typed ? firstRing(clockText(hour24(typed, usePm), typed.m), null, now, null, onDate) : null
+  const anchorDate = onDate ?? dateKey(onceRing ?? now)
+  // A recent monthly or yearly alarm keeps its own day until a date is picked; others follow the anchor.
+  const ownDay = !onDate && (repeat?.kind === 'monthly' || repeat?.kind === 'yearly') && repeat.day !== undefined
+  const shown = repeat && !editing && !ownDay ? anchorRepeat(repeat, anchorDate) : repeat
+  const editAnchor = editing ? dateKey(nextOccurrence(editing, now)?.ts ?? now) : anchorDate
+  const sunRing = sun ? firstRing('00:00', shown, now, sun, onDate) : null
   const time = typed ? clockText(hour24(typed, usePm), typed.m) : sunRing !== null ? clockKey(sunRing) : null
-  const ring = sun ? sunRing : time ? firstRing(time, repeat, now, null, onDate) : null
+  const ring = sun ? sunRing : time ? firstRing(time, shown, now, null, onDate) : null
   const when = ring !== null ? `${dayText(ring, now)} ${formatClockCompact(ring, false)}` : ''
   const otherMs = parseWarning(other)
   // A length still in "other" counts as picked (Set may be tapped without leaving the box).
@@ -216,7 +226,7 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
     if (!time || ring === null || (!editing && rings.length === 0)) return
     const anchor = sun ? { event: sun.event, lat: sun.loc.lat, lon: sun.loc.lon } : undefined
     if (editing) act.updateSeries(editing.id, { label: label.trim(), time, repeat: repeat ?? editing.repeat, alarms: rings, sun: anchor, sound, todo: todoPart })
-    else act.setAlarm({ time, at: ring, repeat, warnings: allWarnings, label: label.trim(), onTime, sound, ...(sun ? { sun: sun.event } : {}), ...(todoPart ? { todo: todoPart } : {}) })
+    else act.setAlarm({ time, at: ring, repeat: shown, ...(shown && onDate ? { from: onDate } : {}), warnings: allWarnings, label: label.trim(), onTime, sound, ...(sun ? { sun: sun.event } : {}), ...(todoPart ? { todo: todoPart } : {}) })
     close()
   }
   /** A recent alarm fills the form in (nothing is set until Set): change what you like first. */
@@ -279,22 +289,22 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
           ))}
         </div>
       )}
-      {!repeat && !editing && (
+      {(!repeat || datedRepeat) && !editing && (
         <label className="alarm-pick__date">
-          <span className="alarm-pick__label">Date</span>
-          <input type="date" aria-label="Date (empty: today or tomorrow)" min={dateKey(now)} value={date} onChange={e => setDate(e.target.value)} />
+          <span className="alarm-pick__label">{repeat ? 'First' : 'Date'}</span>
+          <input type="date" aria-label={repeat ? 'First date (its day of the month or year; empty: the next one)' : 'Date (empty: today or tomorrow)'} min={dateKey(now)} value={date} onChange={e => setDate(e.target.value)} />
           {date && <button type="button" className="alarm-link glow-box" onClick={() => setDate('')}>Next</button>}
         </label>
       )}
       <div className={`alarm-pick__lands${ring === null ? ' is-hint' : ''}`} aria-live="polite">
         {ring !== null
-          ? `${repeat ? `${describeRepeat(repeat)} · first ` : ''}${when} · ${formatRelativeShort(ring - now)}`
+          ? `${shown ? `${describeRepeat(shown)} · first ` : ''}${when} · ${formatRelativeShort(ring - now)}`
           : sunWord && !sunLoc ? 'Set your location in Settings › Sky for sunrise and sunset'
           : onDate && (typed || sunWord) ? 'That has passed: pick a later date or time'
           : typed || sunWord ? 'Never, on these days' : 'Type a time: 7, 730, 7:30, 1730 or 7p'}
       </div>
       {/* Editing a series it always repeats (no Once); otherwise Once is null. */}
-      {section('Repeat', <RepeatPicker value={repeat} onChange={r => setRepeat(editing ? r ?? repeat : r)} allowOnce={!editing} />)}
+      {section('Repeat', <RepeatPicker value={shown} anchor={editAnchor} onChange={r => setRepeat(editing ? r ?? repeat : r)} allowOnce={!editing} />)}
       {section('Rings', (
         <div className="alarm-pick__row" role="group" aria-label="When it rings">
           <button type="button" className={`repeat-chip glow-box${onTime ? ' is-on' : ''}`} aria-pressed={onTime}
@@ -325,7 +335,7 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
       ))}
       <button type="submit" className="alarm-pick__set glow-box" disabled={ring === null || (!editing && rings.length === 0)}>
         {editing
-          ? (ring === null || !time ? 'Save' : `Save · ${describeRepeat(repeat ?? editing.repeat)} ${sun ? sunEventName(sun.event).toLowerCase() : formatClockCompact(ring, false)}`)
+          ? (ring === null || !time ? 'Save' : `Save · ${describeRepeat(repeat ?? editing.repeat, editing.from)} ${sun ? sunEventName(sun.event).toLowerCase() : formatClockCompact(ring, false)}`)
           : ring === null ? 'Set alarm' : rings.length === 0 ? 'Pick when it rings' : `Set alarm · ${when}`}
       </button>
       {editing && (

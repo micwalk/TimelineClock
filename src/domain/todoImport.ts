@@ -17,7 +17,7 @@
 import type { AlarmTime } from './alarmPicker.ts'
 import { hour24, isAmbiguous } from './alarmPicker.ts'
 import type { Repeat } from './series.ts'
-import { EVERY_DAY, WEEKDAYS, WEEKENDS } from './series.ts'
+import { EVERY_DAY, REPEAT_MAX_EVERY, WEEKDAYS, WEEKENDS } from './series.ts'
 import type { TodoInput, TodoTimes } from './todos.ts'
 import { DEFAULT_TODO_TIMES, parseTodoInput, todoInputAt } from './todos.ts'
 import { HOUR, MINUTE } from './time.ts'
@@ -191,6 +191,23 @@ export function readSpoken(text: string, now: number): SpokenTodo {
     repeat = { kind: 'interval', every }
   })
   take(new RegExp(`\\bevery\\s+(${WEEKDAY})${END}`, 'i'), (_m, w) => { repeat = { kind: 'weekly', days: [weekdayIndex(w)] } })
+  // Weeks, months and years (their day comes from the first date: series anchorRepeat).
+  const unitRepeat = (unit: string, every: number): Repeat => {
+    const n = every > 1 ? { every } : {}
+    const u = unit.toLowerCase().replace(/s$/, '')
+    return u === 'week' ? { kind: 'weekly', days: [], ...n } : u === 'month' ? { kind: 'monthly', ...n } : { kind: 'yearly', ...n }
+  }
+  take(new RegExp(`\\bevery\\s+other\\s+(week|month|year)${END}`, 'i'), (_m, u) => { repeat = unitRepeat(u, 2) })
+  take(new RegExp(`\\bevery\\s+(${NUM})\\s+(weeks|months|years)${END}`, 'i'), (_m, n, u) => {
+    const every = numberValue(n)
+    const max = REPEAT_MAX_EVERY[unitRepeat(u, 1).kind]
+    if (!Number.isInteger(every) || every < 1 || every > max) return false
+    repeat = unitRepeat(u, every)
+  })
+  take(new RegExp(`\\b(?:every\\s+(week|month|year)|(weekly|monthly|yearly|annually|biweekly|fortnightly))${END}`, 'i'), (_m, unit, word) => {
+    const w = (word ?? '').toLowerCase()
+    repeat = unit ? unitRepeat(unit, 1) : w === 'biweekly' || w === 'fortnightly' ? unitRepeat('week', 2) : unitRepeat(w === 'annually' ? 'year' : w.replace(/ly$/, ''), 1)
+  })
 
   // "in 20 minutes": a time from now (before lengths, which would take its words).
   take(new RegExp(`\\bin\\s+(${LEN})${END}`, 'i'), (_m, len) => {

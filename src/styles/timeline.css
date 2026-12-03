@@ -429,6 +429,12 @@
 .repeat-chip.is-on, .repeat-day.is-on { --accent: var(--c-alarm); background: color-mix(in srgb, var(--c-alarm) 35%, transparent); color: #fff; }
 .repeat-every { min-width: 24px; text-align: center; font-weight: 700; }
 .repeat-every__unit { color: var(--ink-dim); font: 600 13px/1 var(--font-ui); }
+/* Every N … days | weeks | months | years: one segmented control, the picked unit lit. */
+.repeat-units { display: inline-flex; border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent); }
+.repeat-unit { height: 30px; padding: 0 8px; background: none; color: var(--ink-dim); font: 600 13px/1 var(--font-ui); }
+.repeat-unit + .repeat-unit { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ink) 22%, transparent); }
+.repeat-unit:hover { color: var(--ink); }
+.repeat-unit.is-on { background: color-mix(in srgb, var(--c-alarm) 35%, transparent); color: #fff; }
 
 /* A computed occurrence (past the horizon, shown only): its bells aren't handles until it is
    tapped (and stored); the chip itself is. */

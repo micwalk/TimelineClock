@@ -33,7 +33,7 @@ import { SNOOZE_MINUTES, cancelAlarms as cancelAlarmsNow, clearChime as clearChi
 import type { AlarmSound } from '../domain/sounds.ts'
 import type { Repeat, SeriesRecord } from '../domain/series.ts'
 import {
-  OCCURRENCE_HORIZON_MS, clockKey, dateKey, duplicateOccurrences, newGroupId, occursAheadBefore, splitSeries, newOccurrence, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant,
+  OCCURRENCE_HORIZON_MS, anchorRepeat, clockKey, dateKey, duplicateOccurrences, newGroupId, occursAheadBefore, splitSeries, newOccurrence, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant,
 } from '../domain/series.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
 import type { AlarmRecord, InstantRecord } from '../domain/entities.ts'
@@ -1432,7 +1432,7 @@ export function deleteOccurrences(id: string, which: 'this' | 'later') {
  * time itself unless `onTime` is false), once (an instant at `at`) or repeating (a series from today). Remembered as a recent alarm. Goes to it.
  * Returns the instant (the first occurrence of a series).
  */
-export function setAlarm(a: { time: string; at: number; repeat: Repeat | null; warnings: number[]; label: string; onTime?: boolean; sun?: SunEvent; sound?: AlarmSound; todo?: { durationMs?: number } }): string | undefined {
+export function setAlarm(a: { time: string; at: number; repeat: Repeat | null; from?: string; warnings: number[]; label: string; onTime?: boolean; sun?: SunEvent; sound?: AlarmSound; todo?: { durationMs?: number } }): string | undefined {
   const offsets = pickerOffsets(a.warnings, a.onTime !== false)
   if (offsets.length === 0) return
   void primeNotifications()
@@ -1452,7 +1452,7 @@ export function setAlarm(a: { time: string; at: number; repeat: Repeat | null; w
     return id
   }
   const series: SeriesRecord = {
-    id: newGroupId(), kind: 'series', label, time: a.time, repeat: a.repeat, alarms: offsets, from: dateKey(Date.now()), ...(sun ? { sun } : {}), ...sound,
+    id: newGroupId(), kind: 'series', label, time: a.time, repeat: a.repeat, alarms: offsets, from: a.from ?? dateKey(Date.now()), ...(sun ? { sun } : {}), ...sound,
     ...(a.todo ? { todo: a.todo.durationMs ? { durationMs: a.todo.durationMs } : {} } : {}),
   }
   entities.putGroup(series)
@@ -1592,7 +1592,8 @@ function addTodoFrom(input: { label: string; durationMs?: number; repeat?: Repea
   if (input.repeat && at !== null) {
     const { alarmRings } = useSettings.getState()
     const series: SeriesRecord = {
-      id: newGroupId(), kind: 'series', label: input.label, time: clockKey(at), repeat: input.repeat,
+      // A monthly, yearly or every-N repeat goes from its first date (domain/series anchorRepeat).
+      id: newGroupId(), kind: 'series', label: input.label, time: clockKey(at), repeat: anchorRepeat(input.repeat, dateKey(at)),
       alarms: pickerOffsets(alarmRings.warnings, alarmRings.onTime), from: dateKey(now), todo: input.durationMs ? { durationMs: input.durationMs } : {},
     }
     void primeNotifications()

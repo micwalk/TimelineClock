@@ -21,6 +21,12 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   (⌛), it sets this one and offers **Apply to all future**, which now carries the length as well.
 - A scheduled todo's panel in the Todos tab has a **⟳ Repeat** button (it reads "Daily" etc. once
   it repeats): the same picker as a chip's ⟳ tool, with Pause and End series.
+- Repeats can now be **Monthly** (on that day of the month; the 31st falls on a shorter month's
+  last day), **Yearly** (on that date), and **every N days, weeks, months or years**: every 2
+  weeks for alternating weeks, on the days you tick. They take their day from the instant you
+  repeat (or, in the Alarm picker, from when it first rings, or a **First** date you pick), and a
+  cadence changed on one occurrence keeps that occurrence. Typed todos read them too: "pay rent
+  9a monthly", "bins 7p every other week", "biweekly", "every 3 months", "yearly", "annually".
 
 ## 0.10.0 — 2026-12-01
 

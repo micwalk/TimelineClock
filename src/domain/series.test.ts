@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { InstantRecord } from './entities.ts'
 import type { SeriesRecord } from './series.ts'
 import {
-  EVERY_DAY, WEEKDAYS, WEEKENDS, clockKey, duplicateOccurrences, dateKey, daysBetween, describeRepeat, describeRepeatShort, nextDateKey, nextOccurrence, occurrenceTs, occursOn,
+  EVERY_DAY, WEEKDAYS, WEEKENDS, anchorRepeat, clockKey, nextCandidate, sanitizeRepeat, duplicateOccurrences, dateKey, daysBetween, describeRepeat, describeRepeatShort, nextDateKey, nextOccurrence, occurrenceTs, occursOn,
   occursAheadBefore, parseVirtualId, planOccurrences, prevDateKey, splitSeries, refreshOccurrence, remakeable, ruleFromOccurrence, sanitizeGroups, seriesFromInstant, virtualOccurrences,
 } from './series.ts'
 import { DAY, MINUTE } from './time.ts'
@@ -178,3 +178,65 @@ describe('sound', () => {
 function newOccurrenceFor(s: SeriesRecord): InstantRecord {
   return planOccurrences([s], [], at(12), at(20), ids)[0]
 }
+
+// Owner 2026-12-03: monthly, yearly and every-N-weeks (alternating) cadences.
+describe('monthly, yearly and alternating weeks', () => {
+  const on = (s: SeriesRecord, dates: string[]) => dates.map(d => occursOn(s, d))
+  it('every other week on its days, counted from its anchor (Mon 2026-10-12)', () => {
+    const s = series({ repeat: { kind: 'weekly', days: [1, 4], every: 2 } })
+    expect(on(s, ['2026-10-12', '2026-10-15', '2026-10-19', '2026-10-22', '2026-10-26', '2026-10-29'])).toEqual([true, true, false, false, true, true])
+    // An anchor in the off week moves the phase.
+    const t = series({ repeat: { kind: 'weekly', days: [1], every: 2, anchor: '2026-10-21' } })
+    expect(on(t, ['2026-10-12', '2026-10-19', '2026-10-26', '2026-11-02'])).toEqual([false, true, false, true])
+  })
+  it('monthly on its day; a shorter month runs on its last day', () => {
+    const s = series({ from: '2026-10-31', repeat: { kind: 'monthly', day: 31 } })
+    expect(on(s, ['2026-10-31', '2026-11-30', '2026-11-29', '2026-12-31', '2027-02-28', '2027-01-31'])).toEqual([true, true, false, true, true, true])
+    // Its day left to its first date.
+    expect(occursOn(series({ from: '2026-10-15', repeat: { kind: 'monthly' } }), '2026-12-15')).toBe(true)
+    // Every 3 months.
+    const q = series({ repeat: { kind: 'monthly', day: 12, every: 3 } })
+    expect(on(q, ['2026-10-12', '2026-11-12', '2027-01-12', '2027-04-12'])).toEqual([true, false, true, true])
+  })
+  it('yearly on its date; Feb 29 is Feb 28 in other years', () => {
+    const s = series({ from: '2028-02-29', repeat: { kind: 'yearly', month: 2, day: 29 } })
+    expect(on(s, ['2028-02-29', '2029-02-28', '2029-03-01', '2032-02-29', '2032-02-28'])).toEqual([true, true, false, true, false])
+    const b = series({ repeat: { kind: 'yearly', month: 10, day: 12, every: 2 } })
+    expect(on(b, ['2026-10-12', '2027-10-12', '2028-10-12'])).toEqual([true, false, true])
+  })
+  it('finds the next one months or years ahead, jumping between its days', () => {
+    const y = series({ repeat: { kind: 'yearly', month: 10, day: 12, every: 5 } })
+    expect(nextOccurrence(y, at(12, 8))?.date).toBe('2031-10-12')
+    const m = series({ repeat: { kind: 'monthly', day: 5 } })
+    expect(nextOccurrence(m, at(12, 8))?.date).toBe('2026-11-05')
+    expect(nextCandidate(m, '2026-10-12')).toBe('2026-11-05')
+    expect(nextCandidate(m, '2026-10-01')).toBe('2026-10-05')
+    const v = virtualOccurrences([m], [], at(12), at(12), at(12) + 400 * DAY)
+    expect(v.map(i => i.occurrence)).toEqual(['2026-11-05', '2026-12-05', '2027-01-05', '2027-02-05', '2027-03-05', '2027-04-05', '2027-05-05', '2027-06-05', '2027-07-05', '2027-08-05', '2027-09-05', '2027-10-05', '2027-11-05'])
+  })
+  it('anchors a picked repeat on the date it repeats from', () => {
+    expect(anchorRepeat({ kind: 'monthly' }, '2026-12-03')).toEqual({ kind: 'monthly', day: 3 })
+    expect(anchorRepeat({ kind: 'yearly', every: 2 }, '2026-12-03')).toEqual({ kind: 'yearly', month: 12, day: 3, every: 2, anchor: '2026-12-03' })
+    // Thu 2026-12-03: "every other week" typed with no days takes Thursday.
+    expect(anchorRepeat({ kind: 'weekly', days: [], every: 2 }, '2026-12-03')).toEqual({ kind: 'weekly', days: [4], every: 2, anchor: '2026-12-03' })
+    expect(anchorRepeat({ kind: 'weekly', days: WEEKDAYS }, '2026-12-03')).toEqual({ kind: 'weekly', days: WEEKDAYS })
+    expect(anchorRepeat({ kind: 'interval', every: 3 }, '2026-12-03')).toEqual({ kind: 'interval', every: 3, anchor: '2026-12-03' })
+  })
+  it('reads them in words', () => {
+    expect(describeRepeat({ kind: 'weekly', days: [1, 4], every: 2 })).toBe('Every 2 weeks: Mon, Thu')
+    expect(describeRepeat({ kind: 'monthly', day: 3 })).toBe('Monthly on the 3rd')
+    expect(describeRepeat({ kind: 'monthly' }, '2026-10-22')).toBe('Monthly on the 22nd')
+    expect(describeRepeat({ kind: 'monthly', day: 11, every: 3 })).toBe('Every 3 months on the 11th')
+    expect(describeRepeat({ kind: 'yearly', month: 12, day: 3 })).toBe('Yearly on Dec 3')
+    expect(describeRepeatShort({ kind: 'weekly', days: [1, 4], every: 2 })).toBe('2wk MTh')
+    expect(describeRepeatShort({ kind: 'monthly', day: 3 })).toBe('Monthly')
+  })
+  it('keeps them through storage, dropping what is out of range', () => {
+    expect(sanitizeRepeat({ kind: 'weekly', days: [1], every: 2, anchor: '2026-10-12' })).toEqual({ kind: 'weekly', days: [1], every: 2, anchor: '2026-10-12' })
+    expect(sanitizeRepeat({ kind: 'weekly', days: [1], every: 1, anchor: '2026-10-12' })).toEqual({ kind: 'weekly', days: [1] })
+    expect(sanitizeRepeat({ kind: 'monthly', day: 40, every: 999 })).toEqual({ kind: 'monthly' })
+    expect(sanitizeRepeat({ kind: 'yearly', month: 2, day: 30 })).toEqual({ kind: 'yearly' })
+    expect(sanitizeRepeat({ kind: 'yearly', month: 2, day: 29, every: 4 })).toEqual({ kind: 'yearly', month: 2, day: 29, every: 4 })
+    expect(sanitizeRepeat({ kind: 'hourly' })).toBeNull()
+  })
+})

@@ -100,6 +100,17 @@ describe('adding todos', () => {
     expect(todos().filter(t => t.seriesId === series.id).length).toBeGreaterThan(1)
   })
 
+  it('a typed monthly or alternating-week repeat goes from its first date', () => {
+    act.addTodo('pay rent 11:59pm monthly')
+    const rent = useEntities.getState().groups[0]
+    expect(rent.repeat).toEqual({ kind: 'monthly', day: new Date().getDate() })
+    act.addTodo('clean fridge 11:59pm every other week')
+    const fridge = useEntities.getState().groups[1]
+    expect(fridge.repeat).toEqual({ kind: 'weekly', days: [new Date().getDay()], every: 2, anchor: dateKey(Date.now()) })
+    // Within the two weeks made ahead: this week's only.
+    expect(useEntities.getState().instants.filter(i => i.seriesId === fridge.id)).toHaveLength(1)
+  })
+
   it('Schedule puts an unscheduled one in time', () => {
     const id = act.addTodo('Call the vet')!
     act.scheduleTodo(id, Date.now() + HOUR)

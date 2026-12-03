@@ -59,6 +59,10 @@ describe('speech', () => {
     expect(read('read half an hour tomorrow morning at 7')).toEqual([{ label: 'read', at: at(26, 7), len: 30 }])
     expect(read('call grandma next tuesday')).toEqual([{ label: 'call grandma', at: new Date(2026, 11, 1, 9).getTime() }])
     expect(read('water plants every morning at seven')).toEqual([{ label: 'water plants', at: at(26, 7), repeat: { kind: 'weekly', days: [0, 1, 2, 3, 4, 5, 6] } }])
+    expect(read('pay rent monthly at nine')[0].repeat).toEqual({ kind: 'monthly' })
+    expect(read('clean the fridge every other week at six pm')[0]).toMatchObject({ label: 'clean the fridge', repeat: { kind: 'weekly', days: [], every: 2 } })
+    expect(read('change the filter every three months at 9am')[0].repeat).toEqual({ kind: 'monthly', every: 3 })
+    expect(read('renew the domain annually at noon')[0].repeat).toEqual({ kind: 'yearly' })
   })
 
   it('an ambiguous hour on a day ahead is the afternoon up to 6, else the morning', () => {

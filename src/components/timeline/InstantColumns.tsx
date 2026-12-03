@@ -44,7 +44,7 @@ import { chipToolsBelow, useChipWidth, useChipWidths, useSavedLayoutStructure } 
 import { InstantLines } from './InstantLines.tsx'
 import { useTimelineInstants } from './timelineInstants.ts'
 import { RepeatPicker } from '../common/RepeatPicker.tsx'
-import { describeRepeat } from '../../domain/series.ts'
+import { dateKey, describeRepeat } from '../../domain/series.ts'
 import { sunEventName } from '../../domain/sun.ts'
 import { isAtSun } from '../../domain/sunEvents.ts'
 import { VisibilityEditor } from '../panels/VisibilityEditor.tsx'
@@ -461,13 +461,13 @@ function RepeatTool({ inst }: { inst: InstantRecord }) {
   const at = series?.sun ? sunEventName(series.sun.event).toLowerCase() : !series && isAtSun(inst) ? `each ${sunEventName(inst.sun!.event).toLowerCase()}` : formatClockCompact(inst.tsEpochMs, false)
   return (
     <div ref={ref} className="skip-tool">
-      <IconButton icon={ArrowPathIcon} label={series ? `Repeats ${describeRepeat(series.repeat)}: change` : 'Repeat'} color="var(--c-alarm)" bare pressed={open || !!series}
+      <IconButton icon={ArrowPathIcon} label={series ? `Repeats ${describeRepeat(series.repeat, series.from)}: change` : 'Repeat'} color="var(--c-alarm)" bare pressed={open || !!series}
         onClick={() => setOpen(o => !o)} />
       {open && (
         <div ref={menuRef} className="popover popover--chip repeat-menu glow-box" role="dialog" aria-label="Repeat">
-          <div className="repeat-menu__title">{series ? `Repeats ${describeRepeat(series.repeat).toLowerCase()} at ${at}` : isAtSun(inst) ? `Repeat this alarm at ${at}` : `Repeat at ${at}`}</div>
+          <div className="repeat-menu__title">{series ? `Repeats ${describeRepeat(series.repeat, series.from).toLowerCase()} at ${at}` : isAtSun(inst) ? `Repeat this alarm at ${at}` : `Repeat at ${at}`}</div>
           {/* Once: stop repeating (after this one). */}
-          <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} onChange={r => (r ? act.repeatInstant(inst.id, r) : act.stopRepeating(inst.id))} />
+          <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} anchor={dateKey(inst.tsEpochMs)} onChange={r => (r ? act.repeatInstant(inst.id, r) : act.stopRepeating(inst.id))} />
           {series && (
             <div className="repeat-menu__actions">
               <button type="button" className="alarm-link glow-box" onClick={() => { act.setSeriesPaused(series.id, !series.paused); setOpen(false) }}>

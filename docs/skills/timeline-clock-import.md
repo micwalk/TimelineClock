@@ -271,7 +271,13 @@ going as days pass. **Write only the series, never its occurrences.**
     { "id": "g_easy_run", "kind": "series", "label": "Easy run 🏃", "time": "06:30",
       "repeat": { "kind": "weekly", "days": [2, 4] }, "alarms": [0], "sound": "tone3", "from": "2026-11-30", "until": "2026-12-12" },
     { "id": "g_stretch", "kind": "series", "label": "Stretch", "time": "21:00",
-      "repeat": { "kind": "interval", "every": 2 }, "alarms": [], "from": "2026-11-30", "todo": { "durationMs": 900000 } }
+      "repeat": { "kind": "interval", "every": 2 }, "alarms": [], "from": "2026-11-30", "todo": { "durationMs": 900000 } },
+    { "id": "g_bins", "kind": "series", "label": "Bins out", "time": "19:00",
+      "repeat": { "kind": "weekly", "days": [3], "every": 2, "anchor": "2026-12-02" }, "alarms": [0], "from": "2026-11-30" },
+    { "id": "g_rent", "kind": "series", "label": "Pay rent", "time": "09:00",
+      "repeat": { "kind": "monthly", "day": 1 }, "alarms": [86400000, 0], "from": "2026-12-01" },
+    { "id": "g_anniv", "kind": "series", "label": "Anniversary 💐", "time": "09:00",
+      "repeat": { "kind": "yearly", "month": 6, "day": 14 }, "alarms": [604800000, 0], "from": "2026-12-01" }
   ]
 }
 ```
@@ -282,7 +288,7 @@ going as days pass. **Write only the series, never its occurrences.**
 | `kind` | `"series"` | required | Always `"series"`. |
 | `label` | string | recommended | Each occurrence's name. |
 | `time` | `"HH:MM"` | required | Local wall-clock time, 24-hour, such as `"06:30"`. |
-| `repeat` | object | required | Either `{ "kind": "weekly", "days": [...] }`, where days are 0–6 and **0 is Sunday** (1 is Monday … 6 is Saturday; weekdays are `[1,2,3,4,5]`, every day is `[0,1,2,3,4,5,6]`), or `{ "kind": "interval", "every": N }`: every N days (1–365), counted from `from`. |
+| `repeat` | object | required | One of: `{ "kind": "weekly", "days": [...] }`, where days are 0–6 and **0 is Sunday** (1 is Monday … 6 is Saturday; weekdays are `[1,2,3,4,5]`, every day is `[0,1,2,3,4,5,6]`), with `"every": N` (2–52) for every N weeks (alternating weeks: 2); `{ "kind": "interval", "every": N }`: every N days (1–365); `{ "kind": "monthly", "day": D }`: on day D (1–31) of each month (a shorter month's last day stands in for 29–31), with `"every": N` (2–120) for every N months; `{ "kind": "yearly", "month": M, "day": D }`: on that date each year (M 1–12; Feb 29 falls on Feb 28 in other years), with `"every": N` (2–100). `day` and `month` left out mean those of `from`. An every-N cadence counts from `"anchor"` (a `"YYYY-MM-DD"` date it runs on) if given, else from `from`. |
 | `alarms` | integer[] | required | Offsets in ms before each occurrence, as for alarms: `[0]` rings at its time, `[600000, 0]` rings 10 minutes before and at it, `[]` has no alarm (a repeating plain instant or todo). |
 | `sound` | string | optional | As for alarms. It applies to all of the series' alarms. |
 | `from` | `"YYYY-MM-DD"` | required | The first date. |
@@ -405,7 +411,7 @@ The times, in the example's zone (EST, UTC−5):
 ignore it.*
 
 This file describes what the app's import accepts: backup format version 1, checked against app
-version 0.10.0. Update it in the same change as anything that alters a backup:
+version 0.10.1. Update it in the same change as anything that alters a backup:
 
 - the envelope (src/domain/backup.ts);
 - the sanitizers that read each record (src/domain/entities.ts for instants, alarms and spans;

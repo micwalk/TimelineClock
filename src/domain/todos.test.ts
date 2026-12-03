@@ -198,6 +198,14 @@ describe('the Add box', () => {
   it('reads a repeat with a time', () => {
     expect(parseTodoInput('feed cats 7a daily')).toEqual({ label: 'feed cats', time: { h: 7, m: 0, meridiem: 'am' }, repeat: { kind: 'weekly', days: [0, 1, 2, 3, 4, 5, 6] } })
     expect(parseTodoInput('water plants every 3 days 9a').repeat).toEqual({ kind: 'interval', every: 3 })
+    // Weeks, months and years (their day comes from the first date).
+    expect(parseTodoInput('pay rent 9a monthly').repeat).toEqual({ kind: 'monthly' })
+    expect(parseTodoInput('renew passport 9a yearly').repeat).toEqual({ kind: 'yearly' })
+    expect(parseTodoInput('clean fridge 6p every other week').repeat).toEqual({ kind: 'weekly', days: [], every: 2 })
+    expect(parseTodoInput('payroll 9a biweekly').repeat).toEqual({ kind: 'weekly', days: [], every: 2 })
+    expect(parseTodoInput('filter 9a every 3 months').repeat).toEqual({ kind: 'monthly', every: 3 })
+    expect(parseTodoInput('dentist 9a every year').repeat).toEqual({ kind: 'yearly' })
+    expect(parseTodoInput('pay rent monthly')).toEqual({ label: 'pay rent monthly' })
   })
   it('a repeat without a time stays in the name', () => expect(parseTodoInput('feed cats daily')).toEqual({ label: 'feed cats daily' }))
   it('numbers that could be anything stay in the name', () => {
