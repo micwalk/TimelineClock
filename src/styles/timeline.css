@@ -642,14 +642,10 @@
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
-/* The Now tag's two tools move the cursor: cursor-coloured. */
-.tl-tag__menu.tl-tag__menu--icons { --accent: var(--c-cursor); --halo: var(--c-cursor); display: flex; flex-direction: column; gap: 4px; padding: 6px; min-width: 0; }
-.tl-tag__menu-icon-btn { display: flex; align-items: center; gap: 8px; padding: 2px 10px 2px 2px; border-radius: 22px; color: var(--accent); cursor: pointer; }
-.tl-tag__menu-icon-btn:hover { background: var(--box-bg-raised); }
-.tl-tag__menu-icon-disc { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--box-bg); }
-.tl-tag__menu-icon-disc > svg { width: 18px; height: 18px; }
-.tl-tag__menu-icon-word { font: 650 14px/1 var(--font-ui); color: var(--ink); white-space: nowrap; }
-.tl-tag__menu-item { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+/* The Cursor and Now tags' menus: their tools move the cursor, so they are the cursor's colour. */
+.tl-tag__menu.tl-tag__menu--cursor { --accent: var(--c-cursor); --halo: var(--c-cursor); }
+/* Beside its icon: panels.css' .menu__item (display: block) loads later, so this needs the menu too. */
+.tl-tag__menu .tl-tag__menu-item { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .tl-tag__menu-icon { width: 16px; height: 16px; flex: none; color: var(--accent); }
 
 /* Hiding the cursor (LiveTags): the Cursor tag folds into its arrowhead on the axis and the

@@ -5,29 +5,14 @@ export interface TagMenuItem {
   label: string
   icon: ComponentType<SVGProps<SVGSVGElement>>
   onSelect: () => void
-  /** In an icon menu: the short word under the icon ("Time"); `label` stays its name and tooltip. */
-  short?: string
 }
 
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
 
-/** `icons`: a column of icon buttons, each with its short word (labels as names and tooltips), for a menu of two or three. */
-export function TagMenu({ label, items, onClose, icons }: { label: string; items: TagMenuItem[]; onClose: () => void; icons?: boolean }) {
-  if (icons) {
-    return (
-      <div className="menu tl-tag__menu tl-tag__menu--icons glow-box" role="menu" aria-label={label} data-no-pan onPointerDown={stop} onClick={stop} onDoubleClick={stop}>
-        {items.map((item, index) => (
-          <button key={`${index}:${item.label}`} type="button" role="menuitem" aria-label={item.label} title={item.label}
-            className="tl-tag__menu-icon-btn" onClick={() => { onClose(); item.onSelect() }}>
-            <span className="tl-tag__menu-icon-disc glow-box"><item.icon aria-hidden /></span>
-            {item.short && <span className="tl-tag__menu-icon-word" aria-hidden>{item.short}</span>}
-          </button>
-        ))}
-      </div>
-    )
-  }
+/** `className`: more classes on the menu (the Now tag's is cursor-coloured). */
+export function TagMenu({ label, items, onClose, className }: { label: string; items: TagMenuItem[]; onClose: () => void; className?: string }) {
   return (
-    <div className="menu tl-tag__menu glow-box" role="menu" aria-label={label} data-no-pan onPointerDown={stop} onClick={stop} onDoubleClick={stop}>
+    <div className={`menu tl-tag__menu glow-box${className ? ` ${className}` : ''}`} role="menu" aria-label={label} data-no-pan onPointerDown={stop} onClick={stop} onDoubleClick={stop}>
       {items.map((item, index) => (
         <button
           key={`${index}:${item.label}`}

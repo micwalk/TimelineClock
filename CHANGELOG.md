@@ -46,8 +46,10 @@ World clock, continued (#9).
   chip's clock) has a row of zones at its bottom when there is more than one: the timeline's first and picked,
   then the second labels' and your places'. Pick NY and type 7 PM: the date is New York's and a
   line under it says where that lands here ("= 4:00p LA").
-- **The Now tag's menu is two icons, stacked with short words:** Time (🕐) and Offset (the new
-  offset icon). Save as favorite is gone (never used). A double-tap still goes to Now.
+- **The Now tag's menu matches the Cursor tag's**, both in the cursor's colour (their tools move
+  the cursor): Type a time… and Offset from Now…. Save as favorite is gone from both menus (never
+  used). A double-tap on the Now tag still goes to Now. Their icons sit beside their words again
+  (they had dropped above them).
 - **A new icon for offsets**, a bar with an arrow away from it (↦): a distance from something,
   before or after it. Not the hourglass, which is a length. It marks typing when a bell rings,
   the cursor's Offset from Now and how far a move goes.

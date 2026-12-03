@@ -4,7 +4,6 @@
 // Now, the Now tag has a ＋ of its own (the Cursor's is gone then): pinned across the axis on
 // the Now line, it never moves or merges with anything (chips may pass under it).
 import { useRef } from 'react'
-import { StarIcon as StarOutline } from '@heroicons/react/24/outline'
 import { ClockIcon, EyeSlashIcon, LockClosedIcon, LockOpenIcon, MapPinIcon } from '@heroicons/react/20/solid'
 import { OffsetIcon } from '../common/OffsetIcon.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
@@ -107,10 +106,10 @@ export function NowTag() {
   // The Now tag's popover: a time to go to, or an offset from Now (owner 2026-12-03).
   const input = useUi(s => (s.timeInput?.kind === 'clock' && s.timeInput.anchor === 'now' ? 'clock' : s.timeInput?.kind === 'duration' && s.timeInput.reference === 'now' && s.timeInput.anchor === 'now' ? 'offset' : null))
   const dateMode = useFrameValue(tagDateMode)
-  // Its tools, two icons stacked, each with a short word: go to a time, go to an offset from Now.
+  // Its tools move the cursor, as the Cursor tag's do, in its menu's style and colour: a time, an offset from Now.
   const items: TagMenuItem[] = [
-    { label: 'Go to a time', short: 'Time', icon: ClockIcon, onSelect: () => ui.openTimeInput({ kind: 'clock', anchor: 'now' }) },
-    { label: 'Go to an offset from Now', short: 'Offset', icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now', anchor: 'now' }) },
+    { label: 'Type a time…', icon: ClockIcon, onSelect: () => ui.openTimeInput({ kind: 'clock', anchor: 'now' }) },
+    { label: 'Offset from Now…', icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now', anchor: 'now' }) },
   ]
   const popover = input === 'clock' ? clockPopover('now') : input === 'offset' ? (
     <DurationPopover title="Offset from Now" from="Now" initialMs={0} onCancel={ui.closeTimeInput}
@@ -125,7 +124,7 @@ export function NowTag() {
         onDoubleClick={() => { ui.closeTagMenu(); act.activateNow() }}
         menuOpen={menuOpen}
         onDismissMenu={ui.closeTagMenu}
-        menu={<TagMenu label="Now tools" items={items} onClose={ui.closeTagMenu} icons />}
+        menu={<TagMenu label="Now tools" items={items} onClose={ui.closeTagMenu} className="tl-tag__menu--cursor" />}
         popover={popover}
         action={focused ? { label: 'Drop an instant at Now and name it', onClick: () => act.dropAndName(act.nowTime()) } : undefined}
       >
@@ -241,7 +240,6 @@ export function CursorTag() {
     { label: 'Type a time…', icon: ClockIcon, onSelect: () => ui.openTimeInput({ kind: 'clock', anchor: 'cursor' }) },
     { label: 'Offset from Now…', icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now' }) },
     ...(selected ? [{ label: `Offset from ${name}…`, icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'selected' }) }] : []),
-    { label: 'Save as favorite', icon: StarOutline, onSelect: () => act.dropInstant({ favorite: true }) },
   ]
 
   let popover = null
@@ -290,7 +288,7 @@ export function CursorTag() {
         onDoubleClick={() => { if (onInstant) return; ui.closeTagMenu(); act.dropInstant() }}
         menuOpen={menuOpen}
         onDismissMenu={ui.closeTagMenu}
-        menu={<TagMenu label="Cursor tools" items={items} onClose={ui.closeTagMenu} />}
+        menu={<TagMenu label="Cursor tools" items={items} onClose={ui.closeTagMenu} className="tl-tag__menu--cursor" />}
         popover={popover ?? undefined}
       >
         {/* Zoomed out to days, which day (and year) it is, over the time. */}
