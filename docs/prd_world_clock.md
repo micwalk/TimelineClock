@@ -172,10 +172,16 @@ methods when it is the phone's zone). The pill is always shown: the timeline's z
 with no second labels, else "NY ⇄ LA"; its ⇄ swaps (`swapZones`: the second labels' zone becomes
 `view`, the timeline's the second labels; back on the phone's zone `view` is cleared), a tap on
 the names opens a menu: Timeline reads (the phone's zone, marked, then places), Second labels
-(places, Relative to Now, None), Places…. A picked zone shows a pin by its name. A picked zone
-survives a zone change: the phone's new zone goes beside it (`arrive`); arriving in the picked
-zone clears it. The sky stays on the phone's place. Repeats made while a zone is picked are on
-that zone. No cross-fade (the app remounts on the new zone, as on arrival) and no Z key yet.
+(places, Relative to Now, None), Places…. A picked zone shows a pin by its name. A phone zone
+change lets it go (`arrive`, below). The sky follows the timeline zone's place (below). Repeats made while a zone is picked are on that zone. No cross-fade (the app remounts on the new zone, as on arrival) and no Z key yet.
+
+**One current zone (0.10.2, owner 2026-12-02):** "Primary label should replace in all instances
+app wide what is considered now or current timezone ... The only use of system time is to default
+changing primary axis on moving tz and first open." The timeline's zone is the app's current zone:
+"Wherever I am" repeats ring on its clock (re-planned on a swap or a pick, not only on arrival),
+"today", typed times and the sun follow it. Arrival lets a picked zone go (the phone's new zone is
+read in, the one read in goes beside it), which keeps the Android side's closed-app move of
+local alarms (to the system zone) right.
 
 **Sky and places (0.10.2, owner 2026-12-02):** the sky and sun times follow the timeline's zone
 (swap to NY: NY's sunset). A zone without a place takes its city's coordinates (tzdb, offline) and,

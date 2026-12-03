@@ -1,13 +1,13 @@
 // Time zones (#9, docs/prd_world_clock.md). Pure apart from reading the phone's zone.
 //
-// The timeline reads in the display zone: the phone's (it follows the phone when it changes zone,
-// Android on arrival), unless the user picked another (Settings › Places, the zone pill). Every
-// wall-clock reading for display goes through `dispParts`/`dispTime` (Date's local methods when the
-// display zone is the phone's, which is the fast common case). Anything that must keep another
-// zone's wall clock (a repeat fixed to the zone it was made in, a second zone's labels) goes
-// through `wallParts`/`wallToEpoch` with that zone, from the zone's UTC offsets (Intl; cached in
-// 15-minute buckets, the finest step any zone changes on). A zone of `undefined` there means the
-// phone's (a repeat on "Wherever I am").
+// The display zone is the app's current zone: the timeline reads in it, "today" is its day, a
+// repeat on "Wherever I am" rings on its clock and the sun is its place's. It is the phone's
+// unless the user picked another (Settings › Places, the zone pill); the phone's zone only sets
+// it, on first open and when the phone changes zone (Android does on arrival, services/zoneWatch).
+// Every wall-clock reading goes through `wallParts`/`wallToEpoch`/`offsetMin`: with no zone, the
+// display zone's (Date's local methods when that is the phone's, the fast common case); with one,
+// that zone's (a repeat fixed to the zone it was made in, a second zone's labels), from its UTC
+// offsets (Intl; cached in 15-minute buckets, the finest step any zone changes on).
 import { MINUTE } from './time.ts'
 
 // ---------------------------------------------------------------------------
@@ -93,8 +93,8 @@ const rawOffsetMin = (ts: number, zone: string): number => {
   return Math.round((wall - Math.floor(ts / 1000) * 1000) / MINUTE)
 }
 
-/** Minutes ahead of UTC at `ts` in `zone`: -480 for PST. Without a zone, the phone's. */
-export function offsetMin(ts: number, zone?: string): number {
+/** Minutes ahead of UTC at `ts` in `zone`: -480 for PST. Without a zone, the display zone's. */
+export function offsetMin(ts: number, zone: string | undefined = dispArg()): number {
   if (!zone) return -new Date(ts).getTimezoneOffset()
   const k = `${zone}@${Math.floor(ts / BUCKET)}`
   let off = offsets.get(k)
@@ -120,8 +120,8 @@ export interface WallParts {
   weekday: number
 }
 
-/** The wall clock at `ts` in `zone` (the phone's when omitted). */
-export function wallParts(ts: number, zone?: string): WallParts {
+/** The wall clock at `ts` in `zone` (the display zone's when omitted). */
+export function wallParts(ts: number, zone: string | undefined = dispArg()): WallParts {
   if (!zone) {
     const d = new Date(ts)
     return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour: d.getHours(), minute: d.getMinutes(), second: d.getSeconds(), ms: d.getMilliseconds(), weekday: d.getDay() }
@@ -131,12 +131,12 @@ export function wallParts(ts: number, zone?: string): WallParts {
 }
 
 /**
- * The moment a wall-clock time happens in `zone` (the phone's when omitted), as `new Date(y, m-1,
- * d, h, mi)` does for the phone's: a time the clocks skip lands an hour later (read on the old
+ * The moment a wall-clock time happens in `zone` (the display zone's when omitted), as `new Date(y,
+ * m-1, d, h, mi)` does for the phone's: a time the clocks skip lands an hour later (read on the old
  * offset), and a time they repeat is the first of the two. Fields may overflow (day 32, hour 25),
  * as Date's do. `month` is 1–12.
  */
-export function wallToEpoch(year: number, month: number, day: number, hour = 0, minute = 0, second = 0, ms = 0, zone?: string): number {
+export function wallToEpoch(year: number, month: number, day: number, hour = 0, minute = 0, second = 0, ms = 0, zone: string | undefined = dispArg()): number {
   if (!zone) return new Date(year, month - 1, day, hour, minute, second, ms).getTime()
   const d = new Date(0)
   d.setUTCFullYear(year, month - 1, day)
@@ -159,7 +159,7 @@ export function wallToEpoch(year: number, month: number, day: number, hour = 0, 
 
 /** The wall clock at `ts` in the display zone. */
 export function dispParts(ts: number): WallParts {
-  return wallParts(ts, dispArg())
+  return wallParts(ts)
 }
 
 /**
@@ -167,12 +167,12 @@ export function dispParts(ts: number): WallParts {
  * overflow). `month` is 1–12.
  */
 export function dispTime(year: number, month: number, day: number, hour = 0, minute = 0, second = 0, ms = 0): number {
-  return wallToEpoch(year, month, day, hour, minute, second, ms, dispArg())
+  return wallToEpoch(year, month, day, hour, minute, second, ms)
 }
 
 /** Minutes ahead of UTC at `ts` in the display zone. */
 export function dispOffsetMin(ts: number): number {
-  return offsetMin(ts, dispArg())
+  return offsetMin(ts)
 }
 
 /** Midnight starting the display zone's day that holds `ts`, plus `days` days. */

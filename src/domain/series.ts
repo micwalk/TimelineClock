@@ -12,8 +12,9 @@
 //
 // Wall-clock time in a zone (#9): a series keeps the zone it was made in (`zone`, an IANA zone):
 // "07:00" made in Los Angeles is 7:00 in Los Angeles wherever the phone is (10:00 in New York).
-// Or `zone: 'local'` ("wherever I am"): 7:00 on the phone's clock, planned again when the phone
-// changes zone (store/actions refreshLocalSeries). Across DST, 7:00 stays 7:00 (a time a jump
+// Or `zone: 'local'` ("wherever I am"): 7:00 on the clock of the app's current zone (the zone the
+// timeline reads in: domain/zones displayZone), planned again whenever that changes, by arrival or
+// picked (services/zoneWatch → store/actions refreshLocalSeries). Across DST, 7:00 stays 7:00 (a time a jump
 // skips lands an hour later, as Date puts it). Dates ("YYYY-MM-DD") are dates in the series' zone.
 //
 // Sun times (#11): a series with a `sun` anchor runs at each day's sunrise or sunset at a place
@@ -26,7 +27,7 @@ import type { SunAnchor } from './sunEvents.ts'
 import { isAtSun, sanitizeSunAnchor } from './sunEvents.ts'
 import { sunEventOnDay } from './sun.ts'
 import { DAY } from './time.ts'
-import { displayZone, isValidZone, phoneZone, wallParts, wallToEpoch } from './zones.ts'
+import { displayZone, isValidZone, wallParts, wallToEpoch } from './zones.ts'
 
 /** Which days a series runs on: days of the week (0 = Sunday), or every N days from its first date. */
 export type Repeat = { kind: 'weekly'; days: number[] } | { kind: 'interval'; every: number }
@@ -40,7 +41,7 @@ export interface SeriesRecord {
   time: string
   /**
    * Whose clock `time` is on: an IANA zone (fixed; by default the zone it was made in), or
-   * 'local' (wherever the phone is). Stored series without one get the phone's zone when loaded
+   * 'local' (wherever I am: the app's current zone). Stored series without one get the phone's zone when loaded
    * (sanitizeGroups), so they keep the zone they were made in.
    */
   zone?: string
@@ -71,17 +72,17 @@ const randomId = () => Math.random().toString(36).slice(2, 11)
 export const newGroupId = () => `g_${randomId()}`
 
 // ---------------------------------------------------------------------------
-// Dates and times (in a zone; the phone's when none is given)
+// Dates and times (in a zone; the app's current one, the timeline's, when none is given)
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
-/** A series' `zone` meaning "wherever the phone is". */
+/** A series' `zone` meaning "wherever I am": the app's current zone (the timeline's). */
 export const LOCAL_ZONE = 'local'
 
-/** The zone a series' clock is read in: its fixed zone, or undefined for the phone's ('local'). */
+/** The zone a series' clock is read in: its fixed zone, or undefined for the app's current one ('local'). */
 export const seriesZone = (s: Pick<SeriesRecord, 'zone'>): string | undefined => (s.zone && s.zone !== LOCAL_ZONE ? s.zone : undefined)
 
-/** A time's date in `zone` (the phone's when omitted), "YYYY-MM-DD". */
+/** A time's date in `zone` (the app's current one when omitted), "YYYY-MM-DD". */
 export function dateKey(ts: number, zone?: string): string {
   const p = wallParts(ts, zone)
   return `${p.year}-${pad2(p.month)}-${pad2(p.day)}`
@@ -114,7 +115,7 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / DAY)
 }
 
-/** A time's wall-clock time in `zone` (the phone's when omitted), "HH:MM". */
+/** A time's wall-clock time in `zone` (the app's current one when omitted), "HH:MM". */
 export function clockKey(ts: number, zone?: string): string {
   const p = wallParts(ts, zone)
   return `${pad2(p.hour)}:${pad2(p.minute)}`
@@ -362,7 +363,7 @@ export function splitSeries(s: SeriesRecord, date: string, rule: Partial<Pick<Se
 
 /**
  * A new series that `inst` starts (it becomes the first occurrence; at a sunset, it repeats at
- * each sunset), on the clock of `zone`: by default the phone's zone now, the zone it is made in.
+ * each sunset), on the clock of `zone`: by default the app's current zone, the zone it is made in.
  */
 export function seriesFromInstant(inst: InstantRecord, repeat: Repeat, id = newGroupId(), zone: string = displayZone()): SeriesRecord {
   const z = seriesZone({ zone })
@@ -422,9 +423,9 @@ const sanitizeSeriesTodo = (t: Record<string, unknown>): { durationMs?: number }
 
 /**
  * The well-formed groups in untrusted JSON (storage or an imported file). A series without a
- * zone (from before zones, #9) gets `defaultZone`, the phone's: the zone it was most likely made in.
+ * zone (from before zones, #9) gets `defaultZone`, the app's current one: the zone it was most likely made in.
  */
-export function sanitizeGroups(data: unknown, defaultZone: string = phoneZone()): GroupRecord[] {
+export function sanitizeGroups(data: unknown, defaultZone: string = displayZone()): GroupRecord[] {
   if (!Array.isArray(data)) return []
   const seen = new Set<string>()
   return data.flatMap((x): GroupRecord[] => {

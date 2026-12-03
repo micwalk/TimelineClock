@@ -200,17 +200,16 @@ export function renamePlace(places: readonly Place[], placeId: string, name: str
 }
 
 /**
- * The phone moved from `zones.primary` to `phone`: the new zone is primary and the one it left is
- * the secondary (replacing whatever was; arriving means "show where I was"). Unchanged when the
- * zone is the same.
+ * The phone moved from `zones.primary` to `phone`: the timeline reads in the new zone (a zone
+ * picked before is let go: moving is when the phone's zone sets the app's again) and the zone
+ * the timeline read in becomes the secondary (replacing whatever was; arriving means "show where
+ * I was"). Arriving in the zone it already read in, the second labels keep the zone left.
+ * Unchanged when the phone's zone is the same.
  */
 export function arrive(zones: ZoneSettings, phone: string): ZoneSettings {
   if (zones.primary === phone) return zones
-  // A zone picked to read in stays picked; the phone's new zone goes beside it. Arriving in the
-  // picked zone, the timeline follows the phone again.
-  if (zones.view && zones.view !== phone) return { primary: phone, secondary: phone, view: zones.view }
-  if (zones.view) return { primary: phone, secondary: zones.secondary === phone ? zones.primary : zones.secondary }
-  return { primary: phone, secondary: zones.primary }
+  const was = timelineZone(zones)
+  return { primary: phone, secondary: was === phone ? zones.primary : was }
 }
 
 /** What labels call a zone: its place's short name, else its city's ("NY" for America/New_York). */

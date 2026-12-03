@@ -23,7 +23,7 @@ import type { AlarmAnswer, InstantRecord } from '../../domain/entities.ts'
 import { LOCAL_ZONE, describeRepeat, occurrenceTs, seriesZone } from '../../domain/series.ts'
 import type { Place } from '../../domain/places.ts'
 import { zoneShort } from '../../domain/places.ts'
-import { phoneZone } from '../../domain/zones.ts'
+import { displayZone } from '../../domain/zones.ts'
 import type { SunEvent } from '../../domain/sun.ts'
 import { SUN_EVENTS, sunEventName, sunRowTimes } from '../../domain/sun.ts'
 import { settings, useSettings } from '../../store/settings.ts'
@@ -136,7 +136,7 @@ function zoneNote(series: SeriesRecord, places: readonly Place[]): string {
   if (series.sun) return ''
   if (series.zone === LOCAL_ZONE) return 'local time'
   const zone = seriesZone(series)
-  return zone && zone !== phoneZone() ? `${formatClockCompact(occurrenceTs(series, series.from), false, zone)} ${zoneShort(places, zone)}` : ''
+  return zone && zone !== displayZone() ? `${formatClockCompact(occurrenceTs(series, series.from), false, zone)} ${zoneShort(places, zone)}` : ''
 }
 
 function SeriesRow({ series, next, when, groups = false }: { series: SeriesRecord; next: InstantRecord | null; when: number | null; groups?: boolean }) {

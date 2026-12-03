@@ -1,11 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { InstantRecord } from './entities.ts'
 import type { SeriesRecord } from './series.ts'
 import {
-  EVERY_DAY, WEEKDAYS, WEEKENDS, clockKey, duplicateOccurrences, dateKey, daysBetween, describeRepeat, describeRepeatShort, nextDateKey, nextOccurrence, occurrenceTs, occursOn,
+  EVERY_DAY, LOCAL_ZONE, WEEKDAYS, WEEKENDS, clockKey, duplicateOccurrences, dateKey, daysBetween, describeRepeat, describeRepeatShort, nextDateKey, nextOccurrence, occurrenceTs, occursOn,
   occursAheadBefore, parseVirtualId, planOccurrences, prevDateKey, splitSeries, refreshOccurrence, remakeable, ruleFromOccurrence, sanitizeGroups, seriesFromInstant, virtualOccurrences,
 } from './series.ts'
 import { DAY, MINUTE } from './time.ts'
+import { setViewZone } from './zones.ts'
 
 // Monday 2026-10-12, local time.
 const at = (d: number, h = 0, m = 0) => new Date(2026, 9, d, h, m).getTime()
@@ -221,3 +222,18 @@ describe('sound', () => {
 function newOccurrenceFor(s: SeriesRecord): InstantRecord {
   return planOccurrences([s], [], at(12), at(20), ids)[0]
 }
+
+describe('“wherever I am” follows the app’s current zone, not the phone’s', () => {
+  afterEach(() => setViewZone(null))
+
+  it('rings on the clock of the zone the timeline reads in; a fixed one keeps its zone', () => {
+    const local = { time: '07:00', zone: LOCAL_ZONE }
+    const fixed = { time: '07:00', zone: 'America/Los_Angeles' }
+    setViewZone('America/New_York')
+    expect(occurrenceTs(local, '2026-12-05')).toBe(Date.UTC(2026, 11, 5, 12))
+    expect(occurrenceTs(fixed, '2026-12-05')).toBe(Date.UTC(2026, 11, 5, 15))
+    setViewZone('Asia/Kolkata')
+    expect(occurrenceTs(local, '2026-12-05')).toBe(Date.UTC(2026, 11, 5, 1, 30))
+    expect(dateKey(Date.UTC(2026, 11, 5, 20))).toBe('2026-12-06')
+  })
+})

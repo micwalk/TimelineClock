@@ -13,11 +13,15 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 
 World clock, continued (#9).
 
+- **The zone the timeline reads in is the app's current zone.** "Today", **Wherever I am**
+  repeats, sunrise and sunset, and typed times all go by it. Swap to New York and a 7:00
+  Wherever-I-am alarm rings at 7:00 New York time; repeats fixed to a zone don't move. The
+  phone's zone sets it only on first open and when the phone changes zone. Moving lets go of a
+  zone you picked: the timeline reads in the new zone and the one it read in goes beside it.
 - **Pick the zone the timeline reads in.** It is the phone's by default and follows the phone.
   The zone pill is always at the top now ("LA" alone with no second labels). Its **⇄** swaps the
   timeline's zone and the second labels' zone. Tap the names for a menu: **Timeline reads** (the
-  phone's zone or a place), **Second labels** (a place, Relative to Now, None) and Places…. A zone
-  you picked stays picked when the phone changes zone, and the phone's new zone shows beside it.
+  phone's zone or a place), **Second labels** (a place, Relative to Now, None) and Places….
   Ticks, chips, the cursor, typed times and the Agenda all read in the picked zone.
 - **Second labels match the ticks.** At day zoom they say that zone's date ("Fri Dec 4"), not
   an hour, and at month zoom its month. They show even when they say the same as the primary,

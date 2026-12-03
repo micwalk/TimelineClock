@@ -1271,8 +1271,9 @@ function refreshSeries(seriesId: string) {
 }
 
 /**
- * The phone changed zone (services/zoneWatch): repeats on local time ("wherever I am") are planned
- * again, their untouched occurrences ahead moving to the same wall-clock time in the new zone.
+ * The app's current zone (the timeline's) changed, by arrival or picked (services/zoneWatch):
+ * repeats on "wherever I am" are planned again, their untouched occurrences ahead moving to the
+ * same wall-clock time in the new zone.
  * Repeats fixed to a zone (the default: the zone they were made in) keep their moments.
  */
 export function refreshLocalSeries() {

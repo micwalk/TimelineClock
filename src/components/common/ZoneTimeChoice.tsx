@@ -1,6 +1,7 @@
 // "Time in" (#9, docs/prd_world_clock.md §4): whose clock a repeat's time is on. A zone (fixed: 7:00
 // LA time rings at 10:00 in New York; a repeat is made on the zone it is made in) or Wherever I
-// am (7:00 on the phone's clock wherever it is, planned again when the phone changes zone). Shown
+// am (7:00 on the clock of the zone the timeline reads in, the app's current zone: planned again
+// when it changes, by arrival or picked). Shown
 // in the Repeat tool and the Alarm picker once there is more than one zone to pick from.
 import { LOCAL_ZONE } from '../../domain/series.ts'
 import { RELATIVE, zoneShort } from '../../domain/places.ts'
@@ -29,7 +30,7 @@ export function ZoneTimeChoice({ value, onChange }: { value: string | undefined;
   return (
     <div className="repeat-picker__row zone-time" role="group" aria-label="Time in">
       <span className="zone-time__label">Time in</span>
-      {chip('Wherever I am', LOCAL_ZONE, 'On the phone’s clock wherever it is')}
+      {chip('Wherever I am', LOCAL_ZONE, 'On the clock of the zone the timeline reads in, wherever that is')}
       {choices.map(z => chip(zoneShort(places, z), z, `On ${zoneShort(places, z)} time wherever you are`))}
     </div>
   )

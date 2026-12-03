@@ -125,8 +125,8 @@ describe('picking the zone the timeline reads in', () => {
     expect(chooseTimelineZone({ primary: LA, secondary: null }, IST)).toEqual({ primary: LA, secondary: null, view: IST })
   })
 
-  it('keeps a picked zone on arrival, the phone’s new zone beside it; arriving in it follows the phone', () => {
-    expect(arrive({ primary: LA, secondary: LA, view: NY }, 'Europe/London')).toEqual({ primary: 'Europe/London', secondary: 'Europe/London', view: NY })
+  it('lets a picked zone go on arrival: the phone’s new zone is read in, the one read in beside it', () => {
+    expect(arrive({ primary: LA, secondary: LA, view: NY }, 'Europe/London')).toEqual({ primary: 'Europe/London', secondary: NY })
     expect(arrive({ primary: LA, secondary: LA, view: NY }, NY)).toEqual({ primary: NY, secondary: LA })
   })
 
