@@ -642,7 +642,8 @@
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
-.tl-tag__menu.tl-tag__menu--icons { display: flex; gap: 6px; padding: 6px; min-width: 0; }
+/* The Now tag's two tools move the cursor: cursor-coloured. */
+.tl-tag__menu.tl-tag__menu--icons { --accent: var(--c-cursor); --halo: var(--c-cursor); display: flex; gap: 6px; padding: 6px; min-width: 0; }
 .tl-tag__menu-icon-btn { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: var(--accent); background: var(--box-bg); cursor: pointer; }
 .tl-tag__menu-icon-btn > svg { width: 20px; height: 20px; }
 .tl-tag__menu-icon-btn:hover { background: var(--box-bg-raised); }
