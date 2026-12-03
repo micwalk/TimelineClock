@@ -12,6 +12,8 @@ import { AgendaButton } from '../panels/AgendaButton.tsx'
 import { RotateButton } from './RotateButton.tsx'
 import { PlusMorphLayer } from './PlusMorphLayer.tsx'
 import { Toast } from '../common/Toast.tsx'
+import { PlaceModal } from '../panels/PlaceModal.tsx'
+import { ZonePill } from './ZonePill.tsx'
 import { BottomLanes } from './Lanes.tsx'
 import { NowFlags } from './NowFlags.tsx'
 import { NO_LANE_SLOTS, isLiveLane, placeLanes, useVisibleLanes } from './useBottomLanes.ts'
@@ -84,6 +86,7 @@ export function Timeline() {
       <TickLayer axis={orientation === 'vertical' ? GEOMETRY_VERTICAL.axis : GEOMETRY.axis + liveBandPush(liveCount)} />
       <AgendaButton />
       <ContextHeader />
+      <ZonePill />
       <div className="tl-axis" />
       <SavedInstantColumns lineEnds={lineEnds} />
       <NowTag />
@@ -93,6 +96,7 @@ export function Timeline() {
       <RotateButton />
       <PlusMorphLayer />
       <Toast />
+      <PlaceModal />
     </section>
   )
 }

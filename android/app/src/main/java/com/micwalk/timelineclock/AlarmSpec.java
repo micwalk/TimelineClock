@@ -1,5 +1,9 @@
 package com.micwalk.timelineclock;
 
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -27,6 +31,15 @@ final class AlarmSpec {
     int liveId;
     /** What it sounds like: "tone1"…"tone4" ring until answered, "chime" sounds once (NotificationChannels). */
     String sound = "tone1";
+    /**
+     * A repeat on local time (#9, "wherever I am"): its occurrence's date ("YYYY-MM-DD") and time
+     * of day ("HH:MM"), and how long before that it rings. When the phone changes zone with the
+     * app closed, Alarms.zoneChanged moves it to the same wall-clock time there. Empty: a fixed
+     * moment (one-off alarms, repeats fixed to a zone, snoozes).
+     */
+    String wallDate = "";
+    String wallTime = "";
+    long wallOffsetMs;
 
     String state = SCHEDULED;
     long ringingSince;
@@ -37,9 +50,23 @@ final class AlarmSpec {
     /** Ringing without sound: its notification was tapped, or Silence in the app. */
     boolean silenced;
 
+    /**
+     * When an alarm on local time rings in `zone`: its wall-clock date and time there, less its
+     * offset (a time the clocks skip lands an hour later, as on the page). 0 for a fixed moment.
+     */
+    long wallAt(ZoneId zone) {
+        if (wallDate.isEmpty() || wallTime.isEmpty()) return 0;
+        try {
+            return LocalDate.parse(wallDate).atTime(LocalTime.parse(wallTime)).atZone(zone).toInstant().toEpochMilli() - wallOffsetMs;
+        } catch (DateTimeException e) {
+            return 0;
+        }
+    }
+
     /** Same alarm as far as the page is concerned (it doesn't know about native state). */
     boolean samePageFields(AlarmSpec o) {
-        return id == o.id && at == o.at && instantId.equals(o.instantId) && title.equals(o.title) && ringText.equals(o.ringText) && liveId == o.liveId && sound.equals(o.sound);
+        return id == o.id && at == o.at && instantId.equals(o.instantId) && title.equals(o.title) && ringText.equals(o.ringText) && liveId == o.liveId && sound.equals(o.sound)
+            && wallDate.equals(o.wallDate) && wallTime.equals(o.wallTime) && wallOffsetMs == o.wallOffsetMs;
     }
 
     JSONObject toJson() throws JSONException {
@@ -51,6 +78,9 @@ final class AlarmSpec {
             .put("ringText", ringText)
             .put("liveId", liveId)
             .put("sound", sound)
+            .put("wallDate", wallDate)
+            .put("wallTime", wallTime)
+            .put("wallOffsetMs", wallOffsetMs)
             .put("state", state)
             .put("ringingSince", ringingSince)
             .put("pendingAck", pendingAck)
@@ -69,6 +99,9 @@ final class AlarmSpec {
         s.ringText = o.optString("ringText", "");
         s.liveId = o.optInt("liveId", 0);
         s.sound = NotificationChannels.forSound(o.optString("sound", "tone1"));
+        s.wallDate = o.optString("wallDate", "");
+        s.wallTime = o.optString("wallTime", "");
+        s.wallOffsetMs = o.optLong("wallOffsetMs", 0);
         s.state = o.optString("state", SCHEDULED);
         s.ringingSince = o.optLong("ringingSince", 0);
         s.pendingAck = o.optBoolean("pendingAck", false);

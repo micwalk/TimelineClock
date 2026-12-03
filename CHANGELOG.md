@@ -7,6 +7,38 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.10.1 — 2026-12-02
+
+**Android app:** install again. Alarms of repeats set to **Wherever I am** move to the same
+clock time when the phone changes time zone, even with the app closed. Everything else is web
+only.
+
+World clock, part 1 (#9, docs/prd_world_clock.md).
+
+- **Repeats keep the time zone they were made in.** A 7:00 wake-up made in Los Angeles rings at
+  7:00 Los Angeles time (10:00 in New York). Repeats you already have are given the phone's zone
+  now, the first time this version opens, so open it once before you travel. A repeat can instead
+  follow you: its **Time in** row (the ⟳ tool, the Alarm picker) has **Wherever I am** (7:00 on
+  the phone's clock wherever it is) and a choice for each zone. The Alarms tab says when a repeat
+  is on another zone's clock ("7:00a LA").
+- **The app follows the phone's time zone.** When Android changes it on arrival, the timeline
+  reads in the new zone, and the zone you left becomes the **second labels**. Without a reload,
+  every label, chip and list reads in the new zone. Before, labels could mix the two zones until
+  a reload.
+- **Second labels:** another zone's time beside each tick label, on the same ticks, in a dimmer
+  lavender. In vertical it is the column left of the times; in horizontal, the row above them.
+  A zone a half hour off reads "9:30PM". Where that zone's day begins, its label says the day
+  ("Sat"). Or **Relative to Now**: each tick's distance to Now ("+2h 47m").
+- The **Now and Cursor tags** add the second zone's time ("4:50p LA", "2:00a Sun NY"). Turn this
+  off in Settings › Places and zones.
+- **The zone pill** (`LA ⇄ NY`, at the top of the label column; far left in horizontal) heads the
+  two columns. A tap picks the second labels: a place, Relative to Now, or none.
+- **Places:** Settings › Places and zones lists them: each has a short name for labels, its zone
+  and its location. Add one by zip or city (its zone comes with it). Your sky location becomes
+  the place for your zone. Arriving in a zone with no place, a small box asks where you are, for
+  the sky and sunrise and sunset. **Later** leaves the sun off there rather than showing the old
+  place's sunsets.
+
 ## 0.10.0 — 2026-12-01
 
 **Android app:** web only.

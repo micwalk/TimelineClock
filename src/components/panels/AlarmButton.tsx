@@ -41,25 +41,27 @@ import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
 import { useAnchoredMenu } from '../../hooks/useAnchoredMenu.ts'
 import { RepeatPicker } from '../common/RepeatPicker.tsx'
+import { ZoneTimeChoice } from '../common/ZoneTimeChoice.tsx'
 import { SoundChips, SoundSettingsButton } from '../common/SoundPicker.tsx'
 import { TodoBoxIcon } from '../common/TodoIcons.tsx'
 import { HourglassIcon } from '../common/HourglassIcon.tsx'
 import type { AlarmSound } from '../../domain/sounds.ts'
 import { CtlButton } from './CtlButton.tsx'
+import { zoneFmt } from '../../domain/zones.ts'
 
-const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
+const dayFmt = () => zoneFmt('ab.day', { weekday: 'short' })
 /** Further than a week out, the weekday alone is ambiguous: the date too ("Tue, Mar 9"). */
-const dateFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
-const yearFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+const dateFmt = () => zoneFmt('ab.date', { weekday: 'short', month: 'short', day: 'numeric' })
+const yearFmt = () => zoneFmt('ab.year', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 const dayText = (ts: number, now: number) =>
-  (ts - now < 6 * 86_400_000 ? dayFmt : new Date(ts).getFullYear() !== new Date(now).getFullYear() ? yearFmt : dateFmt).format(ts)
+  (ts - now < 6 * 86_400_000 ? dayFmt : new Date(ts).getFullYear() !== new Date(now).getFullYear() ? yearFmt : dateFmt)().format(ts)
 
 /**
  * When an alarm at `time` ("HH:MM"), or at sunrise/sunset at `sun.loc`, first rings: once, on
  * `date` if picked, else the next time today or tomorrow (the next sunset); null if that has
  * passed. Repeating, the series' next occurrence.
  */
-function firstRing(time: string, repeat: Repeat | null, now: number, sun: { event: SunEvent; loc: GeoPoint } | null = null, date: string | null = null): number | null {
+function firstRing(time: string, repeat: Repeat | null, now: number, sun: { event: SunEvent; loc: GeoPoint } | null = null, date: string | null = null, zone?: string): number | null {
   const anchor = sun ? { event: sun.event, lat: sun.loc.lat, lon: sun.loc.lon } : undefined
   if (!repeat) {
     if (anchor) {
@@ -71,7 +73,7 @@ function firstRing(time: string, repeat: Repeat | null, now: number, sun: { even
     const [h, m] = time.split(':').map(Number)
     return onceAt(h, m, now, date)
   }
-  return nextOccurrence({ id: '', kind: 'series', label: '', time, repeat, alarms: [], from: dateKey(now), ...(anchor ? { sun: anchor } : {}) }, now)?.ts ?? null
+  return nextOccurrence({ id: '', kind: 'series', label: '', time, ...(zone ? { zone } : {}), repeat, alarms: [], from: dateKey(now), ...(anchor ? { sun: anchor } : {}) }, now)?.ts ?? null
 }
 
 const recentText = (r: RecentAlarm) => {
@@ -137,14 +139,17 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
   /** A todo (the Todo switch, off by default), and how long it takes (optional). */
   const [todo, setTodo] = useState(false)
   const [takes, setTakes] = useState('')
+  /** A repeat's zone (#9, "Time in"): undefined is the phone's now, the zone it is made in. */
+  const [zone, setZone] = useState<string | undefined>(undefined)
   const seeded = useRef<string | null>(null)
   const close = () => {
     ui.setAlarmMenu(false); setText(''); setPm(null); setRepeat(null); setWarnings([]); setOnTime(true); setExtras([]); setOther(''); setLabel(''); setDate(''); setSound(ringDefaults.sound)
-    setTodo(false); setTakes('')
+    setTodo(false); setTakes(''); setZone(undefined)
     seeded.current = null
   }
   /** Fills the form in: a series being edited, or a recent alarm. */
-  const fill = (a: { time: string; repeat: Repeat | null; warnings: number[]; onTime: boolean; label: string; sun?: SunEvent; sound?: AlarmSound; todo?: { durationMs?: number } }) => {
+  const fill = (a: { time: string; repeat: Repeat | null; warnings: number[]; onTime: boolean; label: string; sun?: SunEvent; sound?: AlarmSound; todo?: { durationMs?: number }; zone?: string }) => {
+    setZone(a.zone)
     const [h, m] = a.time.split(':').map(Number)
     setText(a.sun ? sunEventName(a.sun) : `${h % 12 || 12}:${String(m).padStart(2, '0')}`)
     setPm(h >= 12)
@@ -201,7 +206,7 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
   const usePm = pm ?? (typed ? soonerIsPm(typed, now, onDate) : false)
   const sunRing = sun ? firstRing('00:00', repeat, now, sun, onDate) : null
   const time = typed ? clockText(hour24(typed, usePm), typed.m) : sunRing !== null ? clockKey(sunRing) : null
-  const ring = sun ? sunRing : time ? firstRing(time, repeat, now, null, onDate) : null
+  const ring = sun ? sunRing : time ? firstRing(time, repeat, now, null, onDate, repeat ? zone : undefined) : null
   const when = ring !== null ? `${dayText(ring, now)} ${formatClockCompact(ring, false)}` : ''
   const otherMs = parseWarning(other)
   // A length still in "other" counts as picked (Set may be tapped without leaving the box).
@@ -215,8 +220,8 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
     // A repeat may have no alarm (made with the ⟳ tool); a new alarm must ring.
     if (!time || ring === null || (!editing && rings.length === 0)) return
     const anchor = sun ? { event: sun.event, lat: sun.loc.lat, lon: sun.loc.lon } : undefined
-    if (editing) act.updateSeries(editing.id, { label: label.trim(), time, repeat: repeat ?? editing.repeat, alarms: rings, sun: anchor, sound, todo: todoPart })
-    else act.setAlarm({ time, at: ring, repeat, warnings: allWarnings, label: label.trim(), onTime, sound, ...(sun ? { sun: sun.event } : {}), ...(todoPart ? { todo: todoPart } : {}) })
+    if (editing) act.updateSeries(editing.id, { label: label.trim(), time, repeat: repeat ?? editing.repeat, alarms: rings, sun: anchor, sound, todo: todoPart, ...(zone ? { zone } : {}) })
+    else act.setAlarm({ time, at: ring, repeat, warnings: allWarnings, label: label.trim(), onTime, sound, ...(sun ? { sun: sun.event } : {}), ...(todoPart ? { todo: todoPart } : {}), ...(zone ? { zone } : {}) })
     close()
   }
   /** A recent alarm fills the form in (nothing is set until Set): change what you like first. */
@@ -294,7 +299,10 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
           : typed || sunWord ? 'Never, on these days' : 'Type a time: 7, 730, 7:30, 1730 or 7p'}
       </div>
       {/* Editing a series it always repeats (no Once); otherwise Once is null. */}
-      {section('Repeat', <RepeatPicker value={repeat} onChange={r => setRepeat(editing ? r ?? repeat : r)} allowOnce={!editing} />)}
+      {section('Repeat', <>
+        <RepeatPicker value={repeat} onChange={r => setRepeat(editing ? r ?? repeat : r)} allowOnce={!editing} />
+        {(repeat || editing) && !sun && <ZoneTimeChoice value={zone} onChange={setZone} />}
+      </>)}
       {section('Rings', (
         <div className="alarm-pick__row" role="group" aria-label="When it rings">
           <button type="button" className={`repeat-chip glow-box${onTime ? ' is-on' : ''}`} aria-pressed={onTime}

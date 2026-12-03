@@ -23,7 +23,7 @@ export type TagMenu = 'now' | 'cursor'
 export interface PlusMorph { id: string; phase: 'in' }
 
 /** A part of Settings that can be opened from elsewhere (its section gets `data-settings="<name>"`). */
-export type SettingsSection = 'sounds'
+export type SettingsSection = 'sounds' | 'places'
 
 export interface UiState {
   listTab: ListTab
@@ -80,6 +80,8 @@ export interface UiState {
   foundTodo: { id: string; n: number } | null
   /** A short note over the timeline with one choice (components/common/Toast); gone by itself after TOAST_MS. */
   toast: Toast | null
+  /** The zone the "where are you?" box asks about (components/panels/PlaceModal; #9), or none. */
+  placeAsk: string | null
 }
 
 /**
@@ -120,6 +122,7 @@ export const useUi = create<UiState>(() => ({
   charging: null,
   foundTodo: null,
   toast: null,
+  placeAsk: null,
 }))
 
 /** How long a toast stays. */
@@ -203,6 +206,7 @@ export const ui = {
     useUi.setState({ toast: { n, text, ...(action ? { action } : {}) } })
     toastTimer = setTimeout(() => { toastTimer = null; useUi.setState(s => (s.toast?.n === n ? { toast: null } : s)) }, TOAST_MS)
   },
+  askPlace: (zone: string | null) => useUi.setState({ placeAsk: zone }),
   closeToast() {
     if (toastTimer) clearTimeout(toastTimer)
     toastTimer = null

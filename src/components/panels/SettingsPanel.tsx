@@ -16,6 +16,7 @@ import { PreviewSwitch } from './PreviewSwitch.tsx'
 import { ShellDiagnostics } from './ShellDiagnostics.tsx'
 import { DataSettings } from './DataSettings.tsx'
 import { SkySettings } from './SkySettings.tsx'
+import { PlacesSettings } from './PlacesSettings.tsx'
 import { panelPosition } from './panelPosition.ts'
 import { parseWarningList, warnText } from '../../domain/alarmPicker.ts'
 import { SoundSettings } from './SoundSettings.tsx'
@@ -157,6 +158,11 @@ export function SettingsPanel() {
               <span>Stopwatch laps keep the start favorited</span>
               <input type="checkbox" checked={stopwatchKeepStart} onChange={e => settings.setStopwatchKeepStart(e.target.checked)} />
             </label>
+          </section>
+
+          <section className="settings__group" data-settings="places">
+            <h3>Places and zones</h3>
+            <PlacesSettings />
           </section>
 
           <section className="settings__group">

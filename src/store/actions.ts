@@ -33,8 +33,9 @@ import { SNOOZE_MINUTES, cancelAlarms as cancelAlarmsNow, clearChime as clearChi
 import type { AlarmSound } from '../domain/sounds.ts'
 import type { Repeat, SeriesRecord } from '../domain/series.ts'
 import {
-  OCCURRENCE_HORIZON_MS, clockKey, dateKey, duplicateOccurrences, newGroupId, occursAheadBefore, splitSeries, newOccurrence, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant,
+  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, newOccurrence, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant,
 } from '../domain/series.ts'
+import { phoneZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
 import type { AlarmRecord, InstantRecord } from '../domain/entities.ts'
 import type { TodoRecord } from '../domain/todos.ts'
@@ -1270,6 +1271,15 @@ function refreshSeries(seriesId: string) {
 }
 
 /**
+ * The phone changed zone (services/zoneWatch): repeats on local time ("wherever I am") are planned
+ * again, their untouched occurrences ahead moving to the same wall-clock time in the new zone.
+ * Repeats fixed to a zone (the default: the zone they were made in) keep their moments.
+ */
+export function refreshLocalSeries() {
+  for (const s of useEntities.getState().groups ?? []) if (s.zone === LOCAL_ZONE) refreshSeries(s.id)
+}
+
+/**
  * Makes a virtual instant real (stored), keeping its id, so a selection or focus on it carries
  * over. Changes do this by themselves (store/entities); this is for the rest. Returns the id, or
  * undefined when it names nothing.
@@ -1338,8 +1348,9 @@ export function repeatInstant(id: string, repeat: Repeat) {
   const series: SeriesRecord = todo
     ? { ...made, todo: todo.durationMs ? { durationMs: todo.durationMs } : {}, ...(todo.collectionId ? { collectionId: todo.collectionId } : {}) }
     : made
-  entities.patchInstant(id, () => ({ seriesId: series.id, occurrence: dateKey(inst.tsEpochMs), seriesEdited: false }))
-  if (todo) entities.patchTodo(todo.id, { seriesId: series.id, occurrence: dateKey(inst.tsEpochMs) })
+  const occurrence = dateKey(inst.tsEpochMs, seriesZone(series))
+  entities.patchInstant(id, () => ({ seriesId: series.id, occurrence, seriesEdited: false }))
+  if (todo) entities.patchTodo(todo.id, { seriesId: series.id, occurrence })
   entities.putGroup(series)
   syncSeries()
 }
@@ -1373,7 +1384,7 @@ export function applyToFutureOccurrences(id: string) {
   const inst = entities.getInstant(id)
   const series = entities.getGroup(inst?.seriesId)
   if (!inst?.occurrence || !series) return
-  const rule = ruleFromOccurrence(inst)
+  const rule = ruleFromOccurrence(inst, seriesZone(series))
   if (cancelledOccurrence === id) rule.alarms = []
   cancelledOccurrence = null
   ui.showSeriesHint(null)
@@ -1415,7 +1426,7 @@ export function deleteOccurrences(id: string, which: 'this' | 'later') {
   const series = entities.getGroup(inst?.seriesId)
   if (!inst?.occurrence || !series || which === 'this') { deleteInstant(id); return }
   const date = inst.occurrence
-  const prev = dateKey(occurrenceTs(series, date) - DAY)
+  const prev = dateKey(occurrenceTs(series, date) - DAY, seriesZone(series))
   entities.putGroup({ ...series, until: series.until && series.until < prev ? series.until : prev })
   for (const i of useEntities.getState().instants) {
     if (i.seriesId === series.id && i.occurrence && i.occurrence >= date) deleteInstant(i.id)
@@ -1427,7 +1438,7 @@ export function deleteOccurrences(id: string, which: 'this' | 'later') {
  * time itself unless `onTime` is false), once (an instant at `at`) or repeating (a series from today). Remembered as a recent alarm. Goes to it.
  * Returns the instant (the first occurrence of a series).
  */
-export function setAlarm(a: { time: string; at: number; repeat: Repeat | null; warnings: number[]; label: string; onTime?: boolean; sun?: SunEvent; sound?: AlarmSound; todo?: { durationMs?: number } }): string | undefined {
+export function setAlarm(a: { time: string; at: number; repeat: Repeat | null; warnings: number[]; label: string; onTime?: boolean; sun?: SunEvent; sound?: AlarmSound; todo?: { durationMs?: number }; zone?: string }): string | undefined {
   const offsets = pickerOffsets(a.warnings, a.onTime !== false)
   if (offsets.length === 0) return
   void primeNotifications()
@@ -1447,7 +1458,7 @@ export function setAlarm(a: { time: string; at: number; repeat: Repeat | null; w
     return id
   }
   const series: SeriesRecord = {
-    id: newGroupId(), kind: 'series', label, time: a.time, repeat: a.repeat, alarms: offsets, from: dateKey(Date.now()), ...(sun ? { sun } : {}), ...sound,
+    id: newGroupId(), kind: 'series', label, time: a.time, repeat: a.repeat, alarms: offsets, zone: a.zone ?? phoneZone(), from: dateKey(Date.now(), seriesZone({ zone: a.zone ?? phoneZone() })), ...(sun ? { sun } : {}), ...sound,
     ...(a.todo ? { todo: a.todo.durationMs ? { durationMs: a.todo.durationMs } : {} } : {}),
   }
   entities.putGroup(series)
@@ -1464,7 +1475,7 @@ export function setAlarm(a: { time: string; at: number; repeat: Repeat | null; w
  * occurrences ahead take the change in place (refreshSeries); ones changed on their own keep
  * theirs.
  */
-export function updateSeries(seriesId: string, patch: Partial<Pick<SeriesRecord, 'label' | 'time' | 'repeat' | 'alarms' | 'sun' | 'sound' | 'todo'>>) {
+export function updateSeries(seriesId: string, patch: Partial<Pick<SeriesRecord, 'label' | 'time' | 'repeat' | 'alarms' | 'sun' | 'sound' | 'todo' | 'zone'>>) {
   const series = entities.getGroup(seriesId)
   if (!series) return
   const next = { ...series, ...patch }
@@ -1481,6 +1492,17 @@ export function updateSeries(seriesId: string, patch: Partial<Pick<SeriesRecord,
   }
 }
 
+/**
+ * Whose clock a series' time is on (#9): a zone (fixed) or LOCAL_ZONE (wherever the phone is). Its
+ * time of day stays ("07:00"); its untouched occurrences ahead move to it.
+ */
+export function setSeriesZone(seriesId: string, zone: string) {
+  const series = entities.getGroup(seriesId)
+  if (!series || series.zone === zone) return
+  entities.putGroup({ ...series, zone })
+  refreshSeries(seriesId)
+}
+
 /** Ends a series now: its occurrences ahead go (those that passed stay as history). */
 export function endSeries(seriesId: string) {
   const series = entities.getGroup(seriesId)
@@ -1489,7 +1511,7 @@ export function endSeries(seriesId: string) {
     .filter(i => i.seriesId === seriesId && i.occurrence && i.tsEpochMs > Date.now())
     .sort((a, b) => a.tsEpochMs - b.tsEpochMs)[0]
   if (next) deleteOccurrences(next.id, 'later')
-  else entities.putGroup({ ...series, until: dateKey(Date.now()) })
+  else entities.putGroup({ ...series, until: dateKey(Date.now(), seriesZone(series)) })
 }
 
 /** What a ringing alarm's card offers (by ring key). */
@@ -1587,7 +1609,7 @@ function addTodoFrom(input: { label: string; durationMs?: number; repeat?: Repea
   if (input.repeat && at !== null) {
     const { alarmRings } = useSettings.getState()
     const series: SeriesRecord = {
-      id: newGroupId(), kind: 'series', label: input.label, time: clockKey(at), repeat: input.repeat,
+      id: newGroupId(), kind: 'series', label: input.label, time: clockKey(at), zone: phoneZone(), repeat: input.repeat,
       alarms: pickerOffsets(alarmRings.warnings, alarmRings.onTime), from: dateKey(now), todo: input.durationMs ? { durationMs: input.durationMs } : {},
     }
     void primeNotifications()

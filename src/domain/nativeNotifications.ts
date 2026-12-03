@@ -3,7 +3,7 @@
 // running timer and stopwatch through LiveNotifications.
 import { displayName } from './entities.ts'
 import type { AlarmRecord, InstantRecord, SpanRecord } from './entities.ts'
-import { alarmLabel, ringKey, ringTime } from './alarms.ts'
+import { alarmLabel, parseRingKey, ringKey, ringTime } from './alarms.ts'
 import { formatClockCompact, formatDuration } from './format.ts'
 import type { AlarmSound } from './sounds.ts'
 import { DEFAULT_TONE, soundOf } from './sounds.ts'
@@ -97,6 +97,14 @@ export interface NativeAlarm {
   liveId: number
   /** Which channel sounds it (NotificationChannels.java): a tone rings until answered, the chime once. */
   sound: AlarmSound
+  /**
+   * An alarm of a repeat on local time (#9, "wherever I am"): its occurrence's date and time of day
+   * and how long before it it rings, so the native side moves it to the same wall-clock time when
+   * the phone changes zone with the app closed (Alarms.zoneChanged).
+   */
+  wallDate?: string
+  wallTime?: string
+  wallOffsetMs?: number
 }
 
 /**
@@ -111,8 +119,20 @@ export function desiredNativeAlarms(
   now: number,
   ringMs: number,
   defaultSound: AlarmSound = DEFAULT_TONE,
+  localSeries: ReadonlyMap<string, string> = new Map(),
 ): NativeAlarm[] {
-  return desiredNativeAlarmTexts(instants, spans, now, ringMs).map(({ alarm, ...n }) => ({ ...n, sound: soundOf(alarm, defaultSound) }))
+  const byId = new Map(instants.map(i => [i.id, i]))
+  return desiredNativeAlarmTexts(instants, spans, now, ringMs).map(({ alarm, ...n }) => {
+    const inst = byId.get(parseRingKey(n.instantId).instantId)
+    const time = inst?.seriesId ? localSeries.get(inst.seriesId) : undefined
+    const wall = inst?.occurrence && time && !inst.seriesEdited && !alarm.snoozeOf ? { wallDate: inst.occurrence, wallTime: time, wallOffsetMs: alarm.offsetMs } : {}
+    return { ...n, sound: soundOf(alarm, defaultSound), ...wall }
+  })
+}
+
+/** The repeats on local time (#9), by id, with their time of day: what desiredNativeAlarms marks as wall-clock alarms. */
+export function localSeriesTimes(groups: readonly { id: string; zone?: string; time: string; sun?: unknown }[]): Map<string, string> {
+  return new Map(groups.filter(g => g.zone === 'local' && !g.sun).map(g => [g.id, g.time]))
 }
 
 function desiredNativeAlarmTexts(

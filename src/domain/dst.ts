@@ -7,6 +7,7 @@ import type { InstantRecord } from './entities.ts'
 import { isAtSun } from './sunEvents.ts'
 import { isAtSeason } from './seasons.ts'
 import { HOUR, MINUTE } from './time.ts'
+import { phoneZone } from './zones.ts'
 
 const partsFmt = new Map<string, Intl.DateTimeFormat>()
 const zoneFmt = new Map<string, Intl.DateTimeFormat>()
@@ -27,10 +28,10 @@ export function utcOffsetMin(ts: number, timeZone?: string): number {
 
 /** The zone's short name at `ts`: "PDT", "PST" (or "GMT+1" where the locale has no abbreviation). */
 export function zoneAbbrev(ts: number, timeZone?: string): string {
-  const key = timeZone ?? ''
+  const key = timeZone ?? phoneZone()
   let f = zoneFmt.get(key)
   if (!f) {
-    f = new Intl.DateTimeFormat(undefined, { timeZone, timeZoneName: 'short' })
+    f = new Intl.DateTimeFormat(undefined, { timeZone: key, timeZoneName: 'short' })
     zoneFmt.set(key, f)
   }
   return f.formatToParts(ts).find(p => p.type === 'timeZoneName')?.value ?? ''

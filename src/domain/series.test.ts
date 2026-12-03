@@ -127,8 +127,51 @@ describe('describeRepeat', () => {
 describe('sanitizeGroups', () => {
   it('keeps well-formed series only', () => {
     const good = series({ until: '2026-12-01', skips: ['2026-10-14', 'bad'], paused: true })
-    const out = sanitizeGroups([good, { ...good, id: 'g' }, { ...series({ id: 'h' }), time: '25:00' }, { ...series({ id: 'k' }), repeat: { kind: 'weekly', days: [] } }, 'junk'])
-    expect(out).toEqual([{ ...good, skips: ['2026-10-14'] }])
+    const out = sanitizeGroups([good, { ...good, id: 'g' }, { ...series({ id: 'h' }), time: '25:00' }, { ...series({ id: 'k' }), repeat: { kind: 'weekly', days: [] } }, 'junk'], 'America/Los_Angeles')
+    expect(out).toEqual([{ ...good, zone: 'America/Los_Angeles', skips: ['2026-10-14'] }])
+  })
+
+  it('keeps a zone or local, and gives one from before zones the default', () => {
+    const out = sanitizeGroups([series({ id: 'a', zone: 'America/New_York' }), series({ id: 'b', zone: 'local' }), series({ id: 'c', zone: 'Mars/Base' }), series({ id: 'd' })], 'Asia/Kolkata')
+    expect(out.map(g => g.zone)).toEqual(['America/New_York', 'local', 'Asia/Kolkata', 'Asia/Kolkata'])
+  })
+})
+
+describe('zones (#9)', () => {
+  const LA = 'America/Los_Angeles'
+  const NY = 'America/New_York'
+
+  it("keeps a fixed zone's wall clock: 7:00 in LA is 10:00 in NY", () => {
+    const t = occurrenceTs(series({ zone: LA }), '2026-12-07')
+    expect(t).toBe(Date.UTC(2026, 11, 7, 15, 0))
+    expect(clockKey(t, NY)).toBe('10:00')
+    expect(occurrenceTs(series({ zone: NY }), '2026-12-07')).toBe(Date.UTC(2026, 11, 7, 12, 0))
+  })
+
+  it("reads dates and weekdays in the series' zone", () => {
+    // 11:00p Sunday in LA is 2:00a Monday in NY: a weekday series fixed to LA skips it.
+    const late = series({ zone: LA, time: '23:00' })
+    expect(occursOn(late, '2026-12-06')).toBe(false)
+    expect(dateKey(occurrenceTs(late, '2026-12-07'), LA)).toBe('2026-12-07')
+    expect(dateKey(occurrenceTs(late, '2026-12-07'), NY)).toBe('2026-12-08')
+  })
+
+  it("plans occurrences on the zone's dates", () => {
+    const now = Date.UTC(2026, 11, 7, 6, 0) // Sun Dec 6 10:00p in LA, Mon 1:00a in NY
+    const made = planOccurrences([series({ zone: LA, repeat: { kind: 'interval', every: 1 }, from: '2026-12-01' })], [], now, now + 2 * DAY, ids)
+    expect(made.map(i => i.occurrence)).toEqual(['2026-12-07', '2026-12-08'])
+    expect(made[0].tsEpochMs).toBe(Date.UTC(2026, 11, 7, 15, 0))
+  })
+
+  it('local follows the phone', () => {
+    expect(occurrenceTs(series({ zone: 'local' }), '2026-10-13')).toBe(at(13, 7))
+  })
+
+  it('a series from an instant takes the zone it is made in', () => {
+    const inst = { id: 'x', tsEpochMs: Date.UTC(2026, 11, 7, 15, 0), label: 'Standup' }
+    const s = seriesFromInstant(inst, { kind: 'weekly', days: WEEKDAYS }, 'g1', NY)
+    expect(s).toMatchObject({ zone: NY, time: '10:00', from: '2026-12-07' })
+    expect(seriesFromInstant(inst, { kind: 'weekly', days: WEEKDAYS }, 'g2', LA)).toMatchObject({ zone: LA, time: '07:00' })
   })
 })
 

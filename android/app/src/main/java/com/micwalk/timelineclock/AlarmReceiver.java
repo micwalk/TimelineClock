@@ -8,7 +8,8 @@ import android.util.Log;
 /**
  * Wake-ups and notification buttons for the native alarms (Alarms): an alarm coming due, its
  * ring time running out, Dismiss and Snooze. Also the restart and app-update broadcasts, which
- * set the alarms again. Runs without the page.
+ * set the alarms again, and the time zone changing (#9), which moves alarms on local time. Runs
+ * without the page.
  */
 public class AlarmReceiver extends BroadcastReceiver {
 
@@ -38,6 +39,7 @@ public class AlarmReceiver extends BroadcastReceiver {
                     case ACTION_DISMISS -> Alarms.dismiss(c, id);
                     case ACTION_SNOOZE -> Alarms.snooze(c, id);
                     case Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> Alarms.restore(c);
+                    case Intent.ACTION_TIMEZONE_CHANGED -> Alarms.zoneChanged(c);
                     default -> { }
                 }
             } catch (RuntimeException e) {

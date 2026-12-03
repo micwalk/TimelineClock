@@ -10,8 +10,11 @@
 // rule changes leave it alone); "apply to all future" folds it back into the rule. Deleting one
 // occurrence skips its date; deleting it and all later ones ends the series.
 //
-// Wall-clock time: "07:00" stays 7:00 local across DST and timezone changes (a time a DST jump
-// skips lands where Date puts it, an hour later).
+// Wall-clock time in a zone (#9): a series keeps the zone it was made in (`zone`, an IANA zone):
+// "07:00" made in Los Angeles is 7:00 in Los Angeles wherever the phone is (10:00 in New York).
+// Or `zone: 'local'` ("wherever I am"): 7:00 on the phone's clock, planned again when the phone
+// changes zone (store/actions refreshLocalSeries). Across DST, 7:00 stays 7:00 (a time a jump
+// skips lands an hour later, as Date puts it). Dates ("YYYY-MM-DD") are dates in the series' zone.
 //
 // Sun times (#11): a series with a `sun` anchor runs at each day's sunrise or sunset at a place
 // instead of a clock time (`time` then only remembers roughly when, for sorting). Its occurrences
@@ -23,6 +26,7 @@ import type { SunAnchor } from './sunEvents.ts'
 import { isAtSun, sanitizeSunAnchor } from './sunEvents.ts'
 import { sunEventOnDay } from './sun.ts'
 import { DAY } from './time.ts'
+import { isValidZone, phoneZone, wallParts, wallToEpoch } from './zones.ts'
 
 /** Which days a series runs on: days of the week (0 = Sunday), or every N days from its first date. */
 export type Repeat = { kind: 'weekly'; days: number[] } | { kind: 'interval'; every: number }
@@ -32,8 +36,14 @@ export interface SeriesRecord {
   /** Groups to come (TLC-9: hand-picked sets, TLC-6: sunrise and sunset) share this record shape. */
   kind: 'series'
   label: string
-  /** Local wall-clock time, "HH:MM" (with `sun`, only roughly when). */
+  /** Wall-clock time in `zone`, "HH:MM" (with `sun`, only roughly when). */
   time: string
+  /**
+   * Whose clock `time` is on: an IANA zone (fixed; by default the zone it was made in), or
+   * 'local' (wherever the phone is). Stored series without one get the phone's zone when loaded
+   * (sanitizeGroups), so they keep the zone they were made in.
+   */
+  zone?: string
   /** Runs at each day's sunrise or sunset at a place, not at `time`. */
   sun?: SunAnchor
   repeat: Repeat
@@ -61,28 +71,40 @@ const randomId = () => Math.random().toString(36).slice(2, 11)
 export const newGroupId = () => `g_${randomId()}`
 
 // ---------------------------------------------------------------------------
-// Dates and times (local)
+// Dates and times (in a zone; the phone's when none is given)
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
-/** A time's local date, "YYYY-MM-DD". */
-export function dateKey(ts: number): string {
-  const d = new Date(ts)
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+/** A series' `zone` meaning "wherever the phone is". */
+export const LOCAL_ZONE = 'local'
+
+/** The zone a series' clock is read in: its fixed zone, or undefined for the phone's ('local'). */
+export const seriesZone = (s: Pick<SeriesRecord, 'zone'>): string | undefined => (s.zone && s.zone !== LOCAL_ZONE ? s.zone : undefined)
+
+/** A time's date in `zone` (the phone's when omitted), "YYYY-MM-DD". */
+export function dateKey(ts: number, zone?: string): string {
+  const p = wallParts(ts, zone)
+  return `${p.year}-${pad2(p.month)}-${pad2(p.day)}`
 }
 
 const parseKey = (key: string): [number, number, number] => key.split('-').map(Number) as [number, number, number]
 
+/** A date's key from calendar fields that may overflow (day 0, day 32). */
+const keyOfUtc = (y: number, m: number, d: number) => {
+  const t = new Date(Date.UTC(y, m - 1, d))
+  return `${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())}`
+}
+
 /** The date after `key`. */
 export function nextDateKey(key: string): string {
   const [y, m, d] = parseKey(key)
-  return dateKey(new Date(y, m - 1, d + 1, 12).getTime())
+  return keyOfUtc(y, m, d + 1)
 }
 
 /** The date before `key`. */
 export function prevDateKey(key: string): string {
   const [y, m, d] = parseKey(key)
-  return dateKey(new Date(y, m - 1, d - 1, 12).getTime())
+  return keyOfUtc(y, m, d - 1)
 }
 
 /** Whole days from `a` to `b` (calendar days, DST-proof). */
@@ -92,18 +114,19 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / DAY)
 }
 
-/** A time's local wall-clock time, "HH:MM". */
-export function clockKey(ts: number): string {
-  const d = new Date(ts)
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+/** A time's wall-clock time in `zone` (the phone's when omitted), "HH:MM". */
+export function clockKey(ts: number, zone?: string): string {
+  const p = wallParts(ts, zone)
+  return `${pad2(p.hour)}:${pad2(p.minute)}`
 }
 
 /** When a series' occurrence on `date` is (NaN for a sun time on a day without one). */
-export function occurrenceTs(s: Pick<SeriesRecord, 'time' | 'sun'>, date: string): number {
+export function occurrenceTs(s: Pick<SeriesRecord, 'time' | 'sun' | 'zone'>, date: string): number {
   const [y, m, d] = parseKey(date)
-  if (s.sun) return sunEventOnDay(new Date(y, m - 1, d, 12).getTime(), s.sun, s.sun.event) ?? NaN
+  const zone = seriesZone(s)
+  if (s.sun) return sunEventOnDay(wallToEpoch(y, m, d, 12, 0, 0, 0, zone), s.sun, s.sun.event) ?? NaN
   const [hh, mm] = s.time.split(':').map(Number)
-  return new Date(y, m - 1, d, hh, mm).getTime()
+  return wallToEpoch(y, m, d, hh, mm, 0, 0, zone)
 }
 
 /** A sun time exists on `date` (the sun rises or sets); a clock time always does. */
@@ -114,7 +137,7 @@ export function occursOn(s: SeriesRecord, date: string): boolean {
   if (date < s.from || (s.until && date > s.until) || s.skips?.includes(date)) return false
   if (s.repeat.kind === 'interval') return daysBetween(s.from, date) % Math.max(1, s.repeat.every) === 0 && hasTime(s, date)
   const [y, m, d] = parseKey(date)
-  return s.repeat.days.includes(new Date(y, m - 1, d, 12).getDay()) && hasTime(s, date)
+  return s.repeat.days.includes(new Date(Date.UTC(y, m - 1, d)).getUTCDay()) && hasTime(s, date)
 }
 
 /**
@@ -122,7 +145,8 @@ export function occursOn(s: SeriesRecord, date: string): boolean {
  * before (a sunset at the place can fall after midnight here).
  */
 function firstDateAhead(s: SeriesRecord, now: number): string {
-  const d = s.sun ? prevDateKey(dateKey(now)) : dateKey(now)
+  const today = dateKey(now, seriesZone(s))
+  const d = s.sun ? prevDateKey(today) : today
   return d < s.from ? s.from : d
 }
 
@@ -169,10 +193,10 @@ export function virtualOccurrences(groups: readonly GroupRecord[], instants: rea
   const have = new Set(instants.filter(isOccurrence).map(i => `${i.seriesId}@${i.occurrence}`))
   const ids = new Set(instants.map(i => i.id))
   const out: InstantRecord[] = []
-  const last = dateKey(to)
   for (const s of groups) {
     if (s.kind !== 'series' || s.paused) continue
-    const first = from > now ? dateKey(from) : firstDateAhead(s, now)
+    const last = dateKey(to, seriesZone(s))
+    const first = from > now ? dateKey(from, seriesZone(s)) : firstDateAhead(s, now)
     const start = out.length
     for (let date = first < s.from ? s.from : first; date <= last && out.length - start < MAX_VIRTUAL_OCCURRENCES; date = nextDateKey(date)) {
       if (s.until && date > s.until) break
@@ -227,9 +251,9 @@ export function planOccurrences(
 ): InstantRecord[] {
   const have = new Set(instants.filter(isOccurrence).map(i => `${i.seriesId}@${i.occurrence}`))
   const out: InstantRecord[] = []
-  const last = dateKey(until)
   for (const s of groups) {
     if (s.kind !== 'series' || s.paused) continue
+    const last = dateKey(until, seriesZone(s))
     for (let date = firstDateAhead(s, now); date <= last; date = nextDateKey(date)) {
       if (s.until && date > s.until) break
       if (have.has(`${s.id}@${date}`) || !occursOn(s, date)) continue
@@ -297,11 +321,11 @@ export function refreshOccurrence(s: SeriesRecord, inst: InstantRecord, now: num
  * its sun anchor while it still sits on its sunrise or sunset (`sun` is then undefined: moved off
  * it, the rule becomes that clock time).
  */
-export function ruleFromOccurrence(inst: InstantRecord): Pick<SeriesRecord, 'label' | 'time' | 'alarms' | 'sun' | 'sound'> {
+export function ruleFromOccurrence(inst: InstantRecord, zone?: string): Pick<SeriesRecord, 'label' | 'time' | 'alarms' | 'sun' | 'sound'> {
   const own = (inst.alarms ?? []).filter(a => !a.snoozeOf)
   return {
     label: inst.label,
-    time: clockKey(inst.tsEpochMs),
+    time: clockKey(inst.tsEpochMs, zone),
     alarms: own.map(a => a.offsetMs).sort((a, b) => b - a),
     sun: isAtSun(inst) ? inst.sun : undefined,
     // A series has one sound for its alarms: the one at the instant's, else the first.
@@ -336,10 +360,14 @@ export function splitSeries(s: SeriesRecord, date: string, rule: Partial<Pick<Se
   return [old, next]
 }
 
-/** A new series that `inst` starts (it becomes the first occurrence; at a sunset, it repeats at each sunset). */
-export function seriesFromInstant(inst: InstantRecord, repeat: Repeat, id = newGroupId()): SeriesRecord {
-  const { sun, sound, ...rule } = ruleFromOccurrence(inst)
-  return { id, kind: 'series', ...rule, ...(sun ? { sun } : {}), ...(sound ? { sound } : {}), repeat, from: dateKey(inst.tsEpochMs), ...(inst.collectionId ? { collectionId: inst.collectionId } : {}) }
+/**
+ * A new series that `inst` starts (it becomes the first occurrence; at a sunset, it repeats at
+ * each sunset), on the clock of `zone`: by default the phone's zone now, the zone it is made in.
+ */
+export function seriesFromInstant(inst: InstantRecord, repeat: Repeat, id = newGroupId(), zone: string = phoneZone()): SeriesRecord {
+  const z = seriesZone({ zone })
+  const { sun, sound, ...rule } = ruleFromOccurrence(inst, z)
+  return { id, kind: 'series', ...rule, zone, ...(sun ? { sun } : {}), ...(sound ? { sound } : {}), repeat, from: dateKey(inst.tsEpochMs, z), ...(inst.collectionId ? { collectionId: inst.collectionId } : {}) }
 }
 
 // ---------------------------------------------------------------------------
@@ -392,8 +420,11 @@ export function sanitizeRepeat(raw: unknown): Repeat | null {
 const sanitizeSeriesTodo = (t: Record<string, unknown>): { durationMs?: number } =>
   (typeof t.durationMs === 'number' && Number.isFinite(t.durationMs) && t.durationMs > 0 ? { durationMs: t.durationMs } : {})
 
-/** The well-formed groups in untrusted JSON (storage or an imported file). */
-export function sanitizeGroups(data: unknown): GroupRecord[] {
+/**
+ * The well-formed groups in untrusted JSON (storage or an imported file). A series without a
+ * zone (from before zones, #9) gets `defaultZone`, the phone's: the zone it was most likely made in.
+ */
+export function sanitizeGroups(data: unknown, defaultZone: string = phoneZone()): GroupRecord[] {
   if (!Array.isArray(data)) return []
   const seen = new Set<string>()
   return data.flatMap((x): GroupRecord[] => {
@@ -411,6 +442,7 @@ export function sanitizeGroups(data: unknown): GroupRecord[] {
       kind: 'series',
       label: typeof r.label === 'string' ? r.label : '',
       time: r.time,
+      zone: r.zone === LOCAL_ZONE || isValidZone(r.zone) ? r.zone as string : defaultZone,
       repeat,
       alarms,
       from: r.from,

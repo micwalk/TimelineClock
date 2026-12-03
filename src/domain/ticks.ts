@@ -2,6 +2,8 @@
 // returns the ticks to show with their size and label opacity.
 import { DAY, HOUR, MINUTE, SECOND, lerp, smoothstep } from './time.ts'
 import type { Orientation } from './layoutMode.ts'
+import { wallParts, zoneFmt } from './zones.ts'
+import { formatDurationShort } from './format.ts'
 
 export type CalendarUnit = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'year5' | 'decade' | 'year50' | 'century'
 
@@ -24,6 +26,8 @@ export interface Tick {
   tier: TickTier
   style: TickStyle
   label: string | null
+  /** The unit whose text `label` is (the coarsest tier showing one), for a second zone's label. */
+  labelUnit?: TickUnit
 }
 
 export const TICK_UNITS: TickUnit[] = [
@@ -167,27 +171,47 @@ function* unitTimes(unit: TickUnit, start: number, end: number, maxCount: number
   }
 }
 
-const monthFmt = new Intl.DateTimeFormat(undefined, { month: 'short' })
-const weekdayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
+const monthFmt = (zone?: string) => zoneFmt('ticks.month', { month: 'short' }, zone)
+const weekdayFmt = (zone?: string) => zoneFmt('ticks.weekday', { weekday: 'short' }, zone)
 const pad2 = (n: number) => n.toString().padStart(2, '0')
 
-export function formatTickLabel(t: number, unit: TickUnit): string {
-  const d = new Date(t)
-  if (unit.ms < SECOND) return `${pad2(d.getMinutes())}:${pad2(d.getSeconds())}.${pad2(Math.floor(d.getMilliseconds() / 10))}`
-  if (unit.ms < MINUTE) return `${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
+/** A tick's label in the phone's zone, or in `zone` (a second zone's labels, #9). */
+export function formatTickLabel(t: number, unit: TickUnit, zone?: string): string {
+  const d = wallParts(t, zone)
+  if (unit.ms < SECOND) return `${pad2(d.minute)}:${pad2(d.second)}.${pad2(Math.floor(d.ms / 10))}`
+  if (unit.ms < MINUTE) return `${pad2(d.minute)}:${pad2(d.second)}`
   if (unit.ms < HOUR) {
-    const h = d.getHours()
-    return `${pad2(h === 0 ? 12 : h > 12 ? h - 12 : h)}:${pad2(d.getMinutes())}`
+    const h = d.hour
+    return `${pad2(h === 0 ? 12 : h > 12 ? h - 12 : h)}:${pad2(d.minute)}`
   }
   if (unit.ms < DAY) {
-    const h = d.getHours()
-    return `${h === 0 ? 12 : h > 12 ? h - 12 : h}${h >= 12 ? 'PM' : 'AM'}`
+    const h = d.hour
+    // A zone a half hour off reads its minutes on the primary's hours ("9:30PM").
+    return `${h === 0 ? 12 : h > 12 ? h - 12 : h}${d.minute ? `:${pad2(d.minute)}` : ''}${h >= 12 ? 'PM' : 'AM'}`
   }
   // A day says which day of the week it is ("Thu Oct 15"), as the day ticks do among hours too.
-  if (unit.calendar === 'day' || unit.calendar === 'week') return `${weekdayFmt.format(d)} ${monthFmt.format(d)} ${d.getDate()}`
-  if (unit.calendar === 'month') return `${monthFmt.format(d)} ${d.getFullYear()}`
-  if (unit.calendar === 'quarter') return `Q${Math.floor(d.getMonth() / 3) + 1} ${d.getFullYear()}`
-  return `${d.getFullYear()}`
+  if (unit.calendar === 'day' || unit.calendar === 'week') return `${weekdayFmt(zone).format(t)} ${monthFmt(zone).format(t)} ${d.day}`
+  if (unit.calendar === 'month') return `${monthFmt(zone).format(t)} ${d.year}`
+  if (unit.calendar === 'quarter') return `Q${Math.floor((d.month - 1) / 3) + 1} ${d.year}`
+  return `${d.year}`
+}
+
+const HOUR_UNIT: TickUnit = { ms: HOUR }
+
+/**
+ * A second zone's label for a tick (#9): that zone's time at the primary's tick, read as the
+ * tick's own label is ("4PM" beside "7PM", "10:45" beside "1:45"; minutes where the zone is off by
+ * a half hour, "9:30PM"). Where that zone's day starts, its weekday ("Sat"). A day tick (the
+ * primary's midnight) gets that zone's hour; coarser ticks none (both zones say the same month or
+ * year). None when it would say what the primary says.
+ */
+export function zoneTickLabel(t: number, labelUnit: TickUnit, zone: string, primaryLabel: string | null): string | null {
+  if (labelUnit.ms > DAY) return null
+  const d = wallParts(t, zone)
+  let text: string
+  if (labelUnit.ms >= HOUR && d.hour === 0 && d.minute === 0) text = weekdayFmt(zone).format(t)
+  else text = formatTickLabel(t, labelUnit.ms >= DAY ? HOUR_UNIT : labelUnit, zone)
+  return text === primaryLabel ? null : text
 }
 
 /**
@@ -206,7 +230,7 @@ export function generateTicks(start: number, end: number, pxPerMs: number, maxPe
       const label = style.labelAlpha > 0 ? formatTickLabel(t, unit) : null
       const prev = byTime.get(t)
       if (!prev) {
-        byTime.set(t, { t, tier, style, label })
+        byTime.set(t, { t, tier, style, label, labelUnit: unit })
         continue
       }
       // Tiers come finest first, so this one is the coarser.
@@ -221,6 +245,7 @@ export function generateTicks(start: number, end: number, pxPerMs: number, maxPe
           bold: textFromNew ? style.bold : prev.style.bold,
         },
         label: textFromNew ? label : prev.label,
+        labelUnit: textFromNew ? unit : prev.labelUnit,
       })
     }
   })
@@ -237,3 +262,17 @@ export function nearestFinestTick(t: number, pxPerMs: number, minLabelSpacingPx 
   const after = nextUnitTime(before, unit)
   return t - before <= after - t ? before : after
 }
+
+/**
+ * A tick's distance to Now, as a second label (#9, "relative"): "+2h 47m", "−15m", to the minute
+ * (to the second when ticks are finer than a minute); "Now" within half of that.
+ */
+export function relativeTickLabel(t: number, now: number, labelUnit: TickUnit): string {
+  const step = labelUnit.ms < MINUTE ? SECOND : MINUTE
+  const d = Math.round((t - now) / step) * step
+  if (d === 0) return 'Now'
+  return `${d > 0 ? '+' : '−'}${formatDurationShort(d)}`
+}
+
+/** How often relative labels change: they are painted again when Now crosses this step. */
+export const relativeLabelStep = (labelUnit: TickUnit | undefined): number => (labelUnit && labelUnit.ms < MINUTE ? SECOND : MINUTE)

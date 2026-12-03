@@ -9,10 +9,11 @@ import { ClockIcon, EyeSlashIcon, LockClosedIcon, LockOpenIcon, MapPinIcon, Plus
 import { useFrameValue } from '../../engine/hooks.ts'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { DAY, SECOND } from '../../domain/time.ts'
-import { YEAR_ZOOM_MS, formatClockCompact, formatDayLabel, formatRelativeShort } from '../../domain/format.ts'
+import { YEAR_ZOOM_MS, formatClockCompact, formatDayLabel, formatRelativeShort, formatZoneClock } from '../../domain/format.ts'
+import { RELATIVE, zoneShort } from '../../domain/places.ts'
 import type { CursorUnit } from '../../domain/cursorPrecision.ts'
 import { cursorClock, cursorCoarseDate, cursorOffset, cursorUnit, nowName, showsClock } from '../../domain/cursorPrecision.ts'
-import { getTunables } from '../../store/settings.ts'
+import { getTunables, useSettings } from '../../store/settings.ts'
 import { useEntities, useSpanNames } from '../../store/entities.ts'
 import { referenceName } from '../../domain/spanNames.ts'
 import { useView } from '../../store/view.ts'
@@ -79,6 +80,15 @@ function clockPopover(anchor: 'now' | 'cursor') {
   )
 }
 
+/** A tag's line in the second zone (#9; Settings › Places, on by default): "4:50p LA", "2:00a Sun NY". */
+function SecondTime({ at }: { at: (f: Frame) => number }) {
+  const on = useSettings(s => s.tagsShowSecondary)
+  const zone = useSettings(s => s.zones.secondary)
+  const places = useSettings(s => s.places)
+  if (!on || !zone || zone === RELATIVE) return null
+  return <>{' '}<LiveText className="tl-tag__zone2" compute={f => formatZoneClock(at(f), zone, zoneShort(places, zone))} /></>
+}
+
 export function NowTag() {
   const focused = useView(s => s.viewFocusMode === 'now')
   const menuOpen = useUi(s => s.tagMenu === 'now')
@@ -105,6 +115,7 @@ export function NowTag() {
         <span className="tl-tag__caption">NOW</span>{' '}
         {/* Always the time; zoomed out to days, the date too. */}
         <LiveText compute={f => formatClockCompact(f.now, true)} />
+        <SecondTime at={f => f.now} />
         {dateMode > 0 && <>{' '}<LiveText className="tl-tag__date" compute={f => formatDayLabel(f.now, f.now, dateMode === 2)} /></>}
       </ArrowTag>
     </Marker>
@@ -273,11 +284,12 @@ export function CursorTag() {
         {onInstant ? (
           <>
             {formatClockCompact(onInstant.tsEpochMs, true)}{' '}
+            <SecondTime at={() => onInstant.tsEpochMs} />{' '}
             <LiveText className="tl-tag__sub" compute={f => formatRelativeShort(onInstant.tsEpochMs - f.now)} />
           </>
         ) : (
           <>
-            {showsClock(unit) && <><LiveText compute={f => cursorClock(shownTime(f), unitAt(f))} />{' '}</>}
+            {showsClock(unit) && <><LiveText compute={f => cursorClock(shownTime(f), unitAt(f))} /><SecondTime at={shownTime} />{' '}</>}
             <LiveText className="tl-tag__sub" compute={f => offsetText(nowName(unitAt(f)), f.now, shownTime(f), unitAt(f))} />
           </>
         )}

@@ -4,6 +4,7 @@ import { NOW_SENTINEL } from './entities.ts'
 import {
   MAX_NATIVE_ALARMS, alarmNotificationIds, assignNotificationIds, desiredLiveNotifications, desiredNativeAlarms,
   liveIdFor, liveTapTarget, notificationIdFor, replayAlarmActions, sanitizeAlarmActions, shellStatusItems, timerSpanFor,
+  localSeriesTimes,
 } from './nativeNotifications.ts'
 import { IDLE_STOPWATCH } from './quickCreate.ts'
 import { MINUTE, SECOND } from './time.ts'
@@ -280,5 +281,27 @@ describe('shellStatusItems', () => {
     const items = shellStatusItems({ notifications: true, alarmChannel: true, exactAlarms: true, liveUpdates: false })
     expect(items.map(i => [i.label, i.ok])).toContainEqual(['Live Updates', false])
     expect(items.at(-1)?.fix).toMatch(/Live Updates/)
+  })
+})
+
+describe('alarms on local time (#9)', () => {
+  const now = Date.UTC(2026, 11, 5, 12)
+  const occ = (o: Partial<InstantRecord>): InstantRecord => ({
+    id: 'w1', tsEpochMs: Date.UTC(2026, 11, 7, 15), label: 'Wake up', seriesId: 'g1', occurrence: '2026-12-07',
+    alarms: [{ id: 'a', offsetMs: 0 }, { id: 'b', offsetMs: 15 * MINUTE }], ...o,
+  })
+
+  it('carry their wall-clock date and time, so the native side can move them', () => {
+    const local = localSeriesTimes([{ id: 'g1', zone: 'local', time: '07:00' }, { id: 'g2', zone: 'America/Los_Angeles', time: '07:00' }])
+    const out = desiredNativeAlarms([occ({})], [], now, MINUTE, undefined, local)
+    expect(out.map(a => [a.wallDate, a.wallTime, a.wallOffsetMs])).toEqual([['2026-12-07', '07:00', 15 * MINUTE], ['2026-12-07', '07:00', 0]])
+  })
+
+  it('not for fixed repeats, edited occurrences or snoozes', () => {
+    const local = localSeriesTimes([{ id: 'g1', zone: 'local', time: '07:00' }])
+    const plain = (i: InstantRecord) => desiredNativeAlarms([i], [], now, MINUTE, undefined, local).every(a => a.wallDate === undefined)
+    expect(plain(occ({ seriesId: 'g2' }))).toBe(true)
+    expect(plain(occ({ seriesEdited: true }))).toBe(true)
+    expect(plain(occ({ alarms: [{ id: 's', offsetMs: -5 * MINUTE, snoozeOf: 'a' }] }))).toBe(true)
   })
 })

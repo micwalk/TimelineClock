@@ -44,6 +44,7 @@ import { chipToolsBelow, useChipWidth, useChipWidths, useSavedLayoutStructure } 
 import { InstantLines } from './InstantLines.tsx'
 import { useTimelineInstants } from './timelineInstants.ts'
 import { RepeatPicker } from '../common/RepeatPicker.tsx'
+import { ZoneTimeChoice } from '../common/ZoneTimeChoice.tsx'
 import { describeRepeat } from '../../domain/series.ts'
 import { sunEventName } from '../../domain/sun.ts'
 import { isAtSun } from '../../domain/sunEvents.ts'
@@ -466,6 +467,7 @@ function RepeatTool({ inst }: { inst: InstantRecord }) {
           <div className="repeat-menu__title">{series ? `Repeats ${describeRepeat(series.repeat).toLowerCase()} at ${at}` : isAtSun(inst) ? `Repeat this alarm at ${at}` : `Repeat at ${at}`}</div>
           {/* Once: stop repeating (after this one). */}
           <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} onChange={r => (r ? act.repeatInstant(inst.id, r) : act.stopRepeating(inst.id))} />
+          {series && !series.sun && <ZoneTimeChoice value={series.zone} onChange={z => act.setSeriesZone(series.id, z)} />}
           {series && (
             <div className="repeat-menu__actions">
               <button type="button" className="alarm-link glow-box" onClick={() => { act.setSeriesPaused(series.id, !series.paused); setOpen(false) }}>

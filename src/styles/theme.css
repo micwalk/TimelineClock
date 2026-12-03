@@ -29,6 +29,8 @@
   --box-bg-strong: linear-gradient(var(--surface-strong), var(--surface-strong)) var(--surface-solid);
   --box-bg-raised: linear-gradient(var(--surface-raised), var(--surface-raised)) var(--surface-solid);
   --tick-label-bg: var(--surface-solid);
+  /* Second tick labels (#9: another zone's time, or the distance to Now): the same size, a dimmer lavender. */
+  --tick-label-zone2: rgba(200, 184, 255, 0.82);
   --ink: #f1f5ff;
   --ink-dim: #9fb0cf;
   --ink-faint: #5d6d8f;

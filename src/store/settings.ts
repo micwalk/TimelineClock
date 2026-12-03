@@ -13,6 +13,9 @@ import { SUN_EVENTS } from '../domain/sun.ts'
 import { sanitizeRingDefaults } from '../domain/alarmPicker.ts'
 import type { TodoTimes } from '../domain/todos.ts'
 import { DEFAULT_TODO_TIMES, parseClockSetting } from '../domain/todos.ts'
+import type { Place, SkyLocation, ZoneSettings } from '../domain/places.ts'
+import { arrive, placeForZone, placeLocation, sanitizePlaces, sanitizeSkyLocation, sanitizeZones, withZoneLocation } from '../domain/places.ts'
+import { phoneZone } from '../domain/zones.ts'
 
 export type VerticalDir = 'down' | 'up'
 
@@ -22,24 +25,8 @@ export type SkyMode = 'auto' | 'fixed' | 'off'
 /** The sky's colours: the sky's own, or Rainbow road (the rainbow through the day, stars, a rainbow axis). */
 export type SkyStyle = 'sky' | 'rainbow'
 
-/** Where the sun is computed for; coordinates rounded to two places (about a kilometre). */
-export interface SkyLocation {
-  lat: number
-  lon: number
-  /** What the user looked up or picked ("94103, San Francisco, US"), shown in Settings. */
-  name: string
-}
-
-/** A location from untrusted JSON, or null. */
-export function sanitizeSkyLocation(raw: unknown): SkyLocation | null {
-  if (!raw || typeof raw !== 'object') return null
-  const r = raw as Record<string, unknown>
-  const { lat, lon } = r
-  if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon)) return null
-  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null
-  const round = (v: number) => Math.round(v * 100) / 100
-  return { lat: round(lat), lon: round(lon), name: typeof r.name === 'string' ? r.name.slice(0, 80) : '' }
-}
+export type { SkyLocation } from '../domain/places.ts'
+export { sanitizeSkyLocation } from '../domain/places.ts'
 
 const SETTINGS_KEY = 'timeline.settings.v1'
 
@@ -63,7 +50,16 @@ export interface SettingsState {
   /** Sky shading behind the timeline (#11). */
   sky: SkyMode
   skyStyle: SkyStyle
+  /** Where the sky and sun times are computed for now: the primary zone's place (#9). */
   skyLocation: SkyLocation | null
+  /** Saved places (#9): a name and a zone, with coordinates; one per zone. */
+  places: Place[]
+  /** The zone the timeline reads in (the phone's, when last seen) and the second labels. */
+  zones: ZoneSettings
+  /** The Now and Cursor tags add a line in the secondary zone. */
+  tagsShowSecondary: boolean
+  /** Zones the "where are you?" box has asked about (it asks once per zone). */
+  placeAsked: string[]
   /** Which of sunrise and sunset show on the timeline (once a location is set); switched in the Agenda's Repeats tab. */
   sunEvents: SunEvent[]
   /** How each group shows by zoom (Label / Mark / Hidden: domain/displayGroups), by group key; missing keys use the defaults. */
@@ -99,6 +95,9 @@ export function sanitizeSettings(raw: unknown): SettingsState {
     sky: r.sky === 'fixed' || r.sky === 'off' ? r.sky : 'auto',
     skyStyle: r.skyStyle === 'rainbow' ? 'rainbow' : 'sky',
     skyLocation: sanitizeSkyLocation(r.skyLocation),
+    ...placesFrom(r),
+    tagsShowSecondary: r.tagsShowSecondary !== false,
+    placeAsked: Array.isArray(r.placeAsked) ? r.placeAsked.filter((z): z is string => typeof z === 'string').slice(-50) : [],
     dstShifts: r.dstShifts !== false,
     seasons: r.seasons !== false,
     // Was one on/off switch for both.
@@ -113,9 +112,22 @@ export function sanitizeSettings(raw: unknown): SettingsState {
   }
 }
 
+/**
+ * Places and zones from stored settings. Before places (#9) there was one sky location: it
+ * becomes the place for the phone's zone now.
+ */
+function placesFrom(r: Record<string, unknown>): Pick<SettingsState, 'places' | 'zones'> {
+  const phone = phoneZone()
+  const zones = sanitizeZones(r.zones, phone)
+  let places = sanitizePlaces(r.places)
+  const loc = sanitizeSkyLocation(r.skyLocation)
+  if (!Array.isArray(r.places) && loc) places = withZoneLocation([], zones.primary, loc)
+  return { places, zones }
+}
+
 export const useSettings = create<SettingsState>(() => sanitizeSettings(loadJson<unknown>(SETTINGS_KEY, {})))
 
-useSettings.subscribe(s => saveJson(SETTINGS_KEY, { glow: s.glow, tunables: s.tunables, orientation: s.orientation, verticalDir: s.verticalDir, tickSnap: s.tickSnap, stopwatchKeepStart: s.stopwatchKeepStart, agendaPlacement: s.agendaPlacement, alarmRings: s.alarmRings, sky: s.sky, skyStyle: s.skyStyle, skyLocation: s.skyLocation, sunEvents: s.sunEvents, dstShifts: s.dstShifts, seasons: s.seasons, groupVisibility: s.groupVisibility, stripSnap: s.stripSnap, todoTonight: s.todoTonight, todoTomorrow: s.todoTomorrow, doneFanfare: s.doneFanfare, fanfareVolume: s.fanfareVolume, layoutVersion: s.layoutVersion }))
+useSettings.subscribe(s => saveJson(SETTINGS_KEY, { glow: s.glow, tunables: s.tunables, orientation: s.orientation, verticalDir: s.verticalDir, tickSnap: s.tickSnap, stopwatchKeepStart: s.stopwatchKeepStart, agendaPlacement: s.agendaPlacement, alarmRings: s.alarmRings, sky: s.sky, skyStyle: s.skyStyle, skyLocation: s.skyLocation, places: s.places, zones: s.zones, tagsShowSecondary: s.tagsShowSecondary, placeAsked: s.placeAsked, sunEvents: s.sunEvents, dstShifts: s.dstShifts, seasons: s.seasons, groupVisibility: s.groupVisibility, stripSnap: s.stripSnap, todoTonight: s.todoTonight, todoTomorrow: s.todoTomorrow, doneFanfare: s.doneFanfare, fanfareVolume: s.fanfareVolume, layoutVersion: s.layoutVersion }))
 
 /** Mirrors appearance settings onto the document root. */
 export function applySettingsToDocument() {
@@ -163,7 +175,28 @@ export const settings = {
     delete next[key]
     return { groupVisibility: next }
   }),
-  setSkyLocation: (loc: SkyLocation | null) => useSettings.setState({ skyLocation: loc && sanitizeSkyLocation(loc) }),
+  /** Sets where the sky and sun times are for, and remembers it as the primary zone's place. */
+  setSkyLocation: (loc: SkyLocation | null) => useSettings.setState(s => {
+    const skyLocation = loc && sanitizeSkyLocation(loc)
+    return { skyLocation, places: withZoneLocation(s.places, s.zones.primary, skyLocation) }
+  }),
+  setPlaces: (places: Place[]) => useSettings.setState({ places: sanitizePlaces(places) }),
+  /** The second labels: a zone, 'relative' (distance to Now), or none. */
+  setSecondaryZone: (secondary: string | null) => useSettings.setState(s => ({ zones: { ...s.zones, secondary } })),
+  setTagsShowSecondary: (tagsShowSecondary: boolean) => useSettings.setState({ tagsShowSecondary }),
+  markPlaceAsked: (zone: string) => useSettings.setState(s => (s.placeAsked.includes(zone) ? s : { placeAsked: [...s.placeAsked, zone].slice(-50) })),
+  /**
+   * The phone is in `phone` now (services/zoneWatch): it becomes the primary zone and the one it
+   * left the secondary; the sky moves to the new zone's place (none: no sun times until one is
+   * set). Returns the zone it left, or null when nothing changed.
+   */
+  arrive: (phone: string): string | null => {
+    const s = useSettings.getState()
+    if (s.zones.primary === phone) return null
+    const left = s.zones.primary
+    useSettings.setState({ zones: arrive(s.zones, phone), skyLocation: placeLocation(placeForZone(s.places, phone)) })
+    return left
+  },
   setLayoutVersion: (layoutVersion: number) => useSettings.setState({ layoutVersion }),
   setAlarmRings: (alarmRings: AlarmRingDefaults) => useSettings.setState({ alarmRings: sanitizeRingDefaults(alarmRings) }),
   setTunable: (key: TunableKey, value: number) => {

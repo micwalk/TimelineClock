@@ -380,6 +380,8 @@
 .repeat-menu__actions { display: flex; gap: 6px; }
 .repeat-picker { display: flex; flex-direction: column; gap: 8px; }
 .repeat-picker__row, .repeat-picker__days, .repeat-picker__every { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+/* "Time in" (#9): whose clock a repeat is on. */
+.zone-time__label { font: 600 12px/1 var(--font-ui); color: var(--ink-dim); margin-right: 2px; }
 /* Choice chips glow softly (a row of them at full glow is a wall of light): a fraction of the
    global --glow, taken on the row so the chips can use it without referring to themselves. */
 .repeat-picker, .alarm-pick__row { --glow-soft: calc(var(--glow) * 0.3); }
@@ -631,6 +633,8 @@
 .tl-tag__sub { font: 600 14px/1.1 var(--font-mono); color: var(--ink-dim); }
 /* Zoomed out to days: which day it is (with the year far out). */
 .tl-tag__date { font: 700 13px/1.1 var(--font-ui); letter-spacing: 0.02em; color: var(--ink); }
+/* The second zone's time (#9), in the second labels' colour. */
+.tl-tag__zone2 { font: 600 13px/1.1 var(--font-mono); color: var(--tick-label-zone2); }
 .tl-tag__menu { left: 50%; transform: translateX(-50%); }
 .tl-tag__box .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
@@ -1257,6 +1261,33 @@
 }
 .tl-agenda-btn svg { width: 22px; height: 22px; }
 .tl-agenda-btn:hover { color: var(--ink); }
+/* The zone pill (#9): the label columns' headings, "LA ⇄ NY" (the second zone first, over its
+   column). Vertical: at the top of the label column, right of the ☰. Horizontal: at the far left,
+   between the two label rows. */
+.zone-pill { position: absolute; z-index: var(--z-controls); }
+/* Its menu over the tags and chips. */
+.zone-pill:has(.zone-pill__menu) { z-index: 60; }
+.timeline[data-orientation='vertical'] .zone-pill { top: 6px; left: 8px; }
+.timeline[data-orientation='vertical']:has(.tl-agenda-btn) .zone-pill { left: calc(var(--agenda-btn-size) + 14px); }
+.timeline[data-orientation='horizontal'] .zone-pill { left: 8px; top: calc(var(--tl-axis) - 48px); }
+.timeline[data-orientation='horizontal']:has(.tl-agenda-btn) .zone-pill { top: calc(var(--tl-axis) - 48px); }
+.zone-pill__btn {
+  --accent: var(--tick-label-zone2);
+  --halo: var(--c-axis-glow);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 13px;
+  background: var(--box-bg-strong);
+  font: 700 12px/1 var(--font-mono);
+  letter-spacing: 0.04em;
+}
+.zone-pill__second { color: var(--tick-label-zone2); }
+.zone-pill__primary { color: var(--ink); }
+.zone-pill__icon { width: 13px; height: 13px; color: var(--ink-dim); }
+.zone-pill__menu { position: absolute; top: calc(100% + 6px); left: 0; min-width: 200px; }
 /* Beside the ☰ button, the header's row lines up with it. */
 .timeline[data-orientation='horizontal'] .tl-agenda-btn ~ .tl-context .tl-context__label { top: calc(4px + (var(--agenda-btn-size) - 19px) / 2); }
 

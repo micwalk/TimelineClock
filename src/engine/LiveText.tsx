@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { Frame } from './viewportEngine.ts'
 import { engine } from './viewportEngine.ts'
 import { useFrameListener } from './hooks.ts'
+import { phoneZone } from '../domain/zones.ts'
 
 export interface LiveTextContext {
   /** Ask for another frame right away (for readouts that change every frame). */
@@ -19,13 +20,17 @@ export function LiveText({ compute, className, watch }: { compute: (f: Frame, ct
   const ref = useRef<HTMLSpanElement>(null)
   const last = useRef<string | null>(null)
   const watched = useRef<number | null>(null)
+  // The phone's zone the text was computed in: a change (arriving somewhere, #9) recomputes it.
+  const zone = useRef('')
   // A re-render may bring a new compute (say, a moved instant): recompute on the next frame.
   useLayoutEffect(() => { watched.current = null })
   useFrameListener(f => {
     if (watch) {
       const w = watch(f)
-      if (w === watched.current && last.current !== null) return
+      const z = phoneZone()
+      if (w === watched.current && z === zone.current && last.current !== null) return
       watched.current = w
+      zone.current = z
     }
     const text = compute(f, liveCtx)
     if (text === last.current || !ref.current) return

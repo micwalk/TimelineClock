@@ -12,6 +12,7 @@
 // ("+2y 5mo" for about 900 days). Under day precision a length is elapsed time ("+2d 2h").
 import { formatClockCompact, formatDurationHMS } from './format.ts'
 import { DAY, HOUR, MINUTE, SECOND } from './time.ts'
+import { zoneFmt } from './zones.ts'
 
 /** How finely the cursor speaks, in ms: a step of the ladder below (`MONTH_MS`, `YEAR_MS` for months and years). */
 export type CursorUnit = number
@@ -45,8 +46,8 @@ export function cursorClock(ts: number, unit: CursorUnit): string {
   return ''
 }
 
-const monthYearFmt = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' })
-const yearFmt = new Intl.DateTimeFormat(undefined, { year: 'numeric' })
+const monthYearFmt = () => zoneFmt('cp.monthYear', { month: 'short', year: 'numeric' })
+const yearFmt = () => zoneFmt('cp.year', { year: 'numeric' })
 
 /**
  * The cursor's date line at month or year precision ("Nov 2026", "2026"); null: the usual day
@@ -54,8 +55,8 @@ const yearFmt = new Intl.DateTimeFormat(undefined, { year: 'numeric' })
  * 2027 reads "2027", not "2028"), as the day label names its day.
  */
 export function cursorCoarseDate(ts: number, unit: CursorUnit): string | null {
-  if (unit === MONTH_MS) return monthYearFmt.format(ts)
-  if (unit >= YEAR_MS) return yearFmt.format(ts)
+  if (unit === MONTH_MS) return monthYearFmt().format(ts)
+  if (unit >= YEAR_MS) return yearFmt().format(ts)
   return null
 }
 

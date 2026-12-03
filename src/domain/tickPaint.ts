@@ -28,3 +28,18 @@ export function tickLabelBox(orientation: Orientation, along: number, axis: numb
     ? { x: along - w / 2, y: axis - off - h, w, h }
     : { x: axis - off - w, y: along - h / 2, w, h }
 }
+
+/** The gap between a tick's label and its second label (#9), px. */
+export const ZONE_LABEL_GAP = 4
+
+/**
+ * A second label's pill (#9: another zone's time, or the distance to Now), on the side of the
+ * tick's own label away from the axis: above it (horizontal), left of it (vertical). The same
+ * size as the label; `textWidth` is its own text's.
+ */
+export function zoneLabelBox(orientation: Orientation, label: Box, along: number, textWidth: number): Box {
+  const w = textWidth + TICK_LABEL.padX * 2
+  return orientation === 'horizontal'
+    ? { x: along - w / 2, y: label.y - ZONE_LABEL_GAP - label.h, w, h: label.h }
+    : { x: label.x - ZONE_LABEL_GAP - w, y: label.y, w, h: label.h }
+}

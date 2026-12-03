@@ -20,7 +20,10 @@ import { LiveText } from '../../engine/LiveText.tsx'
 import { alarmList, repeatList } from '../../domain/alarmList.ts'
 import type { SeriesRecord } from '../../domain/series.ts'
 import type { AlarmAnswer, InstantRecord } from '../../domain/entities.ts'
-import { describeRepeat, occurrenceTs } from '../../domain/series.ts'
+import { LOCAL_ZONE, describeRepeat, occurrenceTs, seriesZone } from '../../domain/series.ts'
+import type { Place } from '../../domain/places.ts'
+import { zoneShort } from '../../domain/places.ts'
+import { phoneZone } from '../../domain/zones.ts'
 import type { SunEvent } from '../../domain/sun.ts'
 import { SUN_EVENTS, sunEventName, sunRowTimes } from '../../domain/sun.ts'
 import { settings, useSettings } from '../../store/settings.ts'
@@ -128,7 +131,16 @@ function StripIfOpen({ rowKey, groupKey }: { rowKey: string; groupKey: string })
 }
 
 /** A series: its time, name, how it repeats, its warnings, when next (`when`), edit, and a pause switch (and in the Groups tab, its zoom strip). */
+/** A repeat on another zone's clock than the phone's says so (#9): "7:00a LA"; "local time" for one that follows the phone. */
+function zoneNote(series: SeriesRecord, places: readonly Place[]): string {
+  if (series.sun) return ''
+  if (series.zone === LOCAL_ZONE) return 'local time'
+  const zone = seriesZone(series)
+  return zone && zone !== phoneZone() ? `${formatClockCompact(occurrenceTs(series, series.from), false, zone)} ${zoneShort(places, zone)}` : ''
+}
+
 function SeriesRow({ series, next, when, groups = false }: { series: SeriesRecord; next: InstantRecord | null; when: number | null; groups?: boolean }) {
+  const places = useSettings(s => s.places)
   const name = displayName(series.label, series.alarms.length > 0 ? 'Alarm' : 'Repeat')
   return (
     <div className={`alarm-row alarm-row--series glow-box${series.paused ? ' is-paused' : ''}`} role="button" tabIndex={0}
@@ -136,7 +148,7 @@ function SeriesRow({ series, next, when, groups = false }: { series: SeriesRecor
       <span className="alarm-row__time mono">{series.sun ? sunEventName(series.sun.event) : formatClockCompact(occurrenceTs(series, series.from), false)}</span>
       <span className="alarm-row__main">
         <span className="alarm-row__name">{name}</span>
-        <span className="alarm-row__sub">{[describeRepeat(series.repeat), series.alarms.length > 0 ? warningsText(series.alarms) : 'no alarm'].filter(Boolean).join(' · ')}</span>
+        <span className="alarm-row__sub">{[describeRepeat(series.repeat), zoneNote(series, places), series.alarms.length > 0 ? warningsText(series.alarms) : 'no alarm'].filter(Boolean).join(' · ')}</span>
       </span>
       <span className="alarm-row__when">
         {series.paused ? 'Paused' : when !== null ? <LiveText watch={bySecond} compute={f => formatRelativeShort(when - f.now)} /> : '—'}
