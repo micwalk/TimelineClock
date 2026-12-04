@@ -172,7 +172,7 @@ function PlainAlarmCard({ alarm }: { alarm: RingingAlarm }) {
             </button>
           )}
           {choices && choices.others > 0 && (
-            <button type="button" className="alarm-link alarm-link--all glow-box" onClick={() => act.cancelAlarms(alarm.instantId)} title={ALARM_UI.dismissAllTitle}>
+            <button type="button" className="alarm-link alarm-link--all glow-box" onClick={() => act.dismissAllAlarms(alarm.instantId)} title={ALARM_UI.dismissAllTitle}>
               {ALARM_UI.dismissAll(choices.others + 1)}
             </button>
           )}

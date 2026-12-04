@@ -12,6 +12,7 @@ import { useUi } from '../../store/ui.ts'
 import { IDLE_STOPWATCH } from '../../domain/quickCreate.ts'
 import { useSettings } from '../../store/settings.ts'
 import { DEFAULT_RING_DEFAULTS } from '../../domain/alarmPicker.ts'
+import { history } from '../../store/history.ts'
 
 beforeEach(() => {
   useLayout.setState({ orientation: 'horizontal', dir: 1 })
@@ -20,6 +21,7 @@ beforeEach(() => {
   useView.setState(initialViewState())
   useQuick.setState({ stopwatch: IDLE_STOPWATCH, recentTimers: [] })
   useUi.setState({ timerMenuOpen: false })
+  history.clear()
 })
 
 describe('the big red button', () => {
@@ -55,20 +57,25 @@ describe('the vertical bar', () => {
     useView.setState({ viewFocusMode: 'cursor', timeCenter: engine.getFrame().now - 60 * MINUTE })
   })
 
-  it('is a two-row grid: zoom out, up, step up over zoom in, down, step down; NOW over ＋ beside them', () => {
+  it('is a two-row grid: Undo over Redo, up and step up over down and step down, Zoom, NOW over ＋', () => {
     render(<ControlBar />)
     expect(screen.getByRole('navigation').className).toContain('controls--vertical')
-    expect(cellOf(byName(/^Zoom out/))).toBe('1/1')
+    // Column 1, both rows: Undo over Redo, always together.
+    const pair = screen.getByRole('group', { name: /^Undo and redo/ })
+    expect(pair.style.gridRow).toBe('1 / span 2')
+    expect(pair.style.gridColumn).toBe('1')
+    expect(pair.contains(byName(/^Nothing to undo/))).toBe(true)
+    expect(pair.contains(byName(/^Nothing to redo/))).toBe(true)
     expect(cellOf(byName(/^Previous instant/))).toBe('1/2')
     expect(cellOf(byName(/^Back 30 minutes/))).toBe('1/3')
-    // Column 4, both rows: NOW over ＋ (at the free cursor here).
+    expect(cellOf(byName(/^Zoom/))).toBe('1/4')
+    // Column 5, both rows: NOW over ＋ (at the free cursor here).
     const col = byName(/^Focus Now/).closest('.controls__now-col') as HTMLElement
     expect(col.style.gridRow).toBe('1 / span 2')
-    expect(col.style.gridColumn).toBe('4')
+    expect(col.style.gridColumn).toBe('5')
     expect(col.contains(byName(/^Drop an instant at the cursor/))).toBe(true)
-    expect(cellOf(byName(/^Start a stopwatch/))).toBe('1/5')
-    expect(cellOf(byName(/^Start a timer/))).toBe('2/5')
-    expect(cellOf(byName(/^Zoom in/))).toBe('2/1')
+    expect(cellOf(byName(/^Start a stopwatch/))).toBe('1/6')
+    expect(cellOf(byName(/^Start a timer/))).toBe('2/6')
     expect(cellOf(byName(/^Next instant/))).toBe('2/2')
     expect(cellOf(byName(/^Forward 30 minutes/))).toBe('2/3')
   })
@@ -126,15 +133,48 @@ describe('the vertical bar', () => {
 })
 
 describe('the horizontal bar', () => {
-  it('keeps its single row: previous, step back, NOW, step forward, next with left/right arrows', () => {
+  it('keeps its single row: undo and redo together, previous, step back, NOW, step forward, next, zoom', () => {
     render(<ControlBar />)
     expect(screen.getByRole('navigation').className).not.toContain('controls--vertical')
     const names = screen.getAllByRole('button').map(b => b.getAttribute('aria-label'))
-    expect(names[0]).toMatch(/^Zoom out/)
-    expect(names[1]).toMatch(/^Previous instant/)
-    expect(names[2]).toMatch(/^Back 30 minutes/)
+    expect(names[0]).toMatch(/^Nothing to undo/)
+    expect(names[1]).toMatch(/^Nothing to redo/)
+    expect(names[2]).toMatch(/^Previous instant/)
+    expect(names[3]).toMatch(/^Back 30 minutes/)
     expect(byName(/^Previous instant/).dataset.nav).toBeUndefined()
     expect(byName(/^Back 30 minutes/)).toHaveTextContent('−30 minutes')
+    // Undo and Redo share one side of the bar, side by side.
+    const pair = screen.getByRole('group', { name: /^Undo and redo/ })
+    expect(pair.closest('.controls__side')?.classList.contains('is-before')).toBe(true)
+    expect(byName(/^Zoom/).closest('.controls__side')?.classList.contains('is-after')).toBe(true)
+  })
+})
+
+describe('Undo and Redo', () => {
+  it('are off with nothing to do, and take back and redo what was done', () => {
+    render(<ControlBar />)
+    expect(byName(/^Nothing to undo/)).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Drop an instant at Now' }))
+    expect(useEntities.getState().instants).toHaveLength(1)
+    fireEvent.click(byName(/^Undo New instant/))
+    expect(useEntities.getState().instants).toHaveLength(0)
+    expect(byName(/^Nothing to undo/)).toBeDisabled()
+    fireEvent.click(byName(/^Redo New instant/))
+    expect(useEntities.getState().instants).toHaveLength(1)
+  })
+})
+
+describe('the Zoom button', () => {
+  it('opens a slider of time on screen; a stop zooms there', () => {
+    useView.setState({ timeWidth: 6 * 3_600_000 })
+    render(<ControlBar />)
+    fireEvent.click(byName(/^Zoom/))
+    expect(screen.getByRole('dialog', { name: 'Zoom' })).toBeTruthy()
+    const slider = screen.getByRole('slider', { name: 'Time on screen' })
+    fireEvent.click(screen.getByRole('button', { name: '1d on screen' }))
+    expect(useView.getState().timeWidth).toBeCloseTo(24 * 3_600_000, -3)
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    expect(useView.getState().timeWidth).toBeLessThan(24 * 3_600_000)
   })
 })
 

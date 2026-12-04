@@ -44,7 +44,7 @@ import type { DoneOrigin } from '../domain/doneBurst.ts'
 import {
   addExtra, countingInstant, todoStretches, hasStretches, firstOrder, makeTodo, newTodoId, nextOrder, parseTodoInput, passedTodos, thisAndLater, todoAt, todoInputAt, todoOccurrences, todoSnoozed, typedSnoozeMoves,
 } from '../domain/todos.ts'
-import { TODO_COPY } from '../config/labels.ts'
+import { HISTORY_COPY, TODO_COPY } from '../config/labels.ts'
 import type { RingingChoices, SnoozeLanding } from '../domain/alarms.ts'
 import { pickerOffsets } from '../domain/alarmPicker.ts'
 import type { SunEvent } from '../domain/sun.ts'
@@ -54,6 +54,7 @@ import { parseSeasonVirtualId, seasonName } from '../domain/seasons.ts'
 import { addCalendarDays, addCalendarMonths, describeShift, dstShifts, isFixedTime, parseDstVirtualId } from '../domain/dst.ts'
 import { findAlarm, hasArmedAlarm, isArmed, parseRingKey, rearmAfterMove, ringKey, ringingChoices, snoozeLanding, syncAlarmVisibility } from '../domain/alarms.ts'
 import { quick, useQuick } from './quick.ts'
+import { history, undoable, untracked } from './history.ts'
 import {
   closedSpanLabel, formatTimerLength, lapLabel, stopwatchPhase, stopwatchStartLabel, stopwatchStopLabel,
 } from '../domain/quickCreate.ts'
@@ -354,6 +355,13 @@ const ZOOM_STEP = 0.1
 export const zoomIn = () => zoomBy(1 - ZOOM_STEP)
 export const zoomOut = () => zoomBy(1 + ZOOM_STEP)
 
+/** The Zoom button's slider: `ms` on screen. A drag follows the finger; a tapped stop eases there (`animate`). */
+export function setZoom(ms: number, animate = false) {
+  engine.stopMomentum()
+  if (animate) engine.beginTransition()
+  view.setTimeWidth(ms)
+}
+
 /** Start of a drag: detach from whatever was followed, keeping the current on-screen center. */
 export function beginPan() {
   engine.cancelTransition()
@@ -479,13 +487,13 @@ export function escape() {
  * Nothing else changes: no focus, selection, editing or view movement. The new id is
  * flagged for a one-time highlight; naming happens later, in one tap, on the chip.
  */
-export function dropInstant(opts: { favorite?: boolean } = {}) {
+export const dropInstant = undoable('New instant', function dropInstant(opts: { favorite?: boolean } = {}) {
   const ts = v().viewFocusMode === 'cursor' ? cursorTime() : nowTime()
   const id = entities.createInstant(ts, '')
   if (opts.favorite) setFavorite(id, true)
   ui.markDropped(id)
   return id
-}
+})
 
 /**
  * A tag's ＋ (the Cursor's, or Now's while following Now): drop an unnamed instant at `ts` (the
@@ -493,13 +501,13 @@ export function dropInstant(opts: { favorite?: boolean } = {}) {
  * with its time and tools under it (the Cursor's ＋ turns into the chip). Leaving it empty keeps
  * it unnamed; moving the cursor, tapping elsewhere or a tool ends naming. Returns the new id.
  */
-export function dropAndName(ts = cursorTime()): string {
+export const dropAndName = undoable('New instant', function dropAndName(ts: number = cursorTime()): string {
   endNaming()
   const id = entities.createInstant(ts, '')
   view.selectInstant(id)
   view.editInstant(id)
   return id
-}
+})
 
 /** Ends naming an instant (keeping what was typed): moving the cursor away does this. */
 export function endNaming() {
@@ -517,7 +525,7 @@ export function endNaming() {
  * Timer: an instant at Now, an alarmed instant `ms` later (its live lane to Now counts
  * down), and the saved span between them (the original length). Returns the end's id.
  */
-export function startTimer(ms: number) {
+export const startTimer = undoable('Timer', function startTimer(ms: number) {
   const now = nowTime()
   const label = `${formatTimerLength(ms)} timer`
   const start = entities.createInstant(now, '')
@@ -529,7 +537,7 @@ export function startTimer(ms: number) {
   void primeNotifications() // the first timer asks for notification permission
   showAroundNow([now, now + ms])
   return end
-}
+})
 
 /** Narrowest view when showing a stopwatch's run: laps a few seconds apart still get their own chips. */
 const STOPWATCH_MIN_WIDTH = 30 * SECOND
@@ -559,14 +567,14 @@ function trackSpan(spanId: string | undefined, startWidth?: number) {
 }
 
 /** Stopwatch start: an instant at Now, favorited, so its span to Now is tracked (focused and selected). */
-export function startStopwatch() {
+export const startStopwatch = undoable('Start stopwatch', function startStopwatch() {
   if (stopwatchPhase(stopwatch()) !== 'idle') return
   const id = entities.createInstant(nowTime(), stopwatchStartLabel)
   setFavorite(id, true)
   ui.markDropped(id)
   quick.setStopwatch({ marks: [id], stopped: false })
   trackSpan(entities.nowSpanOf(id)?.id, STOPWATCH_MIN_WIDTH)
-}
+})
 
 /** Ends an instant's span to Now at `endId` (entities.closeNowSpan); its lane flows to the saved side. */
 function closeNowSpan(startId: string, endId: string, label?: string) {
@@ -598,21 +606,21 @@ function closeStopwatchSpan(stopping: boolean) {
 }
 
 /** Lap: an instant at Now ends the current lap (saved as a span); tracking moves to the new lap, the view keeps the whole run. */
-export function lapStopwatch() {
+export const lapStopwatch = undoable('Lap', function lapStopwatch() {
   if (stopwatchPhase(stopwatch()) !== 'running') return
   const id = closeStopwatchSpan(false)
   setFavorite(id, true)
   // Keep the whole run in view: focus the start's span to Now (the run's total, shown next
   // to the current lap's lane).
   trackSpan(entities.nowSpanOf(stopwatch().marks[0])?.id)
-}
+})
 
 /**
  * Stop: an instant at Now ends the last lap (saved as a span), and the whole run, start to
  * stop, becomes a "Stopwatch" span that is focused and selected: the stopwatch's reading.
  * Without laps the span the stop closes is already that run.
  */
-export function stopStopwatch() {
+export const stopStopwatch = undoable('Stop stopwatch', function stopStopwatch() {
   if (stopwatchPhase(stopwatch()) !== 'running') return
   const { marks } = stopwatch()
   const start = marks[0]
@@ -621,14 +629,14 @@ export function stopStopwatch() {
   const run = existing?.id ?? entities.createSpan(start, stop, stopwatchStartLabel, { visible: true })
   focusSpan(run)
   view.selectSpan(run)
-}
+})
 
 /**
  * The ■ on a favorite's live lane: an instant at Now ends its span to Now, which becomes a saved
  * span (the same record, so the lane flows to the saved side), and the instant stops being a
  * favorite. A running stopwatch's lane stops the stopwatch. Nothing is selected or focused.
  */
-export function stopNowSpan(instantId: string) {
+export const stopNowSpan = undoable((id: string) => (entities.getInstant(id)?.todo ? 'Done' : 'Stop'), function stopNowSpan(instantId: string) {
   const inst = entities.getInstant(instantId)
   const sp = entities.nowSpanOf(instantId)
   if (!inst?.favorite || !sp || inst.tsEpochMs > nowTime()) return
@@ -645,14 +653,14 @@ export function stopNowSpan(instantId: string) {
   ui.markDropped(id)
   closeNowSpan(instantId, id, sp.label)
   setFavorite(instantId, false)
-}
+})
 
 /**
  * The pin (lap) on a favorite's live lane (#28): like the stop, an instant at Now ends its span
  * to Now, saved, and the instant stops being a favorite, but the new instant is favorited, so a
  * span to Now runs on from it (the next lap). A running stopwatch's lane laps the stopwatch.
  */
-export function lapNowSpan(instantId: string) {
+export const lapNowSpan = undoable('Lap', function lapNowSpan(instantId: string) {
   const inst = entities.getInstant(instantId)
   const sp = entities.nowSpanOf(instantId)
   if (!inst?.favorite || !sp || inst.tsEpochMs > nowTime()) return
@@ -669,24 +677,24 @@ export function lapNowSpan(instantId: string) {
   closeNowSpan(instantId, id, sp.label)
   setFavorite(instantId, false)
   setFavorite(id, true)
-}
+})
 
 /** Reset: stop tracking. Everything the stopwatch made stays on the timeline. */
-export function resetStopwatch() {
+export const resetStopwatch = undoable('Reset stopwatch', function resetStopwatch() {
   const s = stopwatch()
   if (stopwatchPhase(s) === 'running') {
     setFavorite(s.marks[s.marks.length - 1], false)
     setFavorite(s.marks[0], false)
   }
   quick.resetStopwatch()
-}
+})
 
 /** A favorite is an instant whose span to Now is tracked: unfavoriting deletes that span. */
-export function setFavorite(id: string, favorite: boolean) {
+export const setFavorite = undoable((_id: string, favorite: boolean) => (favorite ? 'Favorite' : 'Unfavorite'), function setFavorite(id: string, favorite: boolean) {
   const sp = favorite ? undefined : entities.nowSpanOf(id)
   if (sp) view.forgetSpan(sp.id)
   entities.setFavorite(id, favorite)
-}
+})
 
 export function toggleFavorite(id: string) {
   const inst = entities.getInstant(id)
@@ -697,44 +705,44 @@ export function toggleFavorite(id: string) {
  * Adds an alarm at the instant (its bell can then be dragged earlier) and selects its bell, so
  * its tools (how long before, sound) are one tap away; returns its id.
  */
-export function addAlarm(id: string): string | undefined {
+export const addAlarm = undoable('Add alarm', function addAlarm(id: string): string | undefined {
   if (!entities.getInstant(id)) return
   const alarmId = entities.addAlarm(id)
   touchOccurrence(id)
   void primeNotifications() // the first bell asks for notification permission
   ui.selectBell(alarmId)
   return alarmId
-}
+})
 
 /** Deletes one alarm; a ringing one is answered first (it was heard). */
-export function removeAlarm(id: string, alarmId: string) {
+export const removeAlarm = undoable('Delete alarm', function removeAlarm(id: string, alarmId: string) {
   const key = ringKey(id, alarmId)
   if (isAlarmRinging(key)) dismiss(key)
   entities.removeAlarm(id, alarmId)
   touchOccurrence(id)
   if (useUi.getState().selectedBell === alarmId) ui.selectBell(null)
-}
+})
 
 /**
  * Sets when an alarm rings from its instant: `offsetMs` before it (negative: after it, owner
  * 2026-12-03). It never rings in the past: an offset that would is cut back to Now. Answered
  * alarms stay as they were (history).
  */
-export function setAlarmOffset(id: string, alarmId: string, offsetMs: number) {
+export const setAlarmOffset = undoable('Alarm time', function setAlarmOffset(id: string, alarmId: string, offsetMs: number) {
   const inst = entities.getInstant(id)
   const alarm = findAlarm(inst, alarmId)
   if (!inst || !alarm || alarm.answered) return
   entities.setAlarmOffset(id, alarmId, Math.min(offsetMs, inst.tsEpochMs - nowTime()))
   if (!alarm.snoozeOf) touchOccurrence(id)
-}
+})
 
 /** What an alarm sounds like (a tone that rings until answered, or the chime: domain/sounds). Answered ones stay as they were. */
-export function setAlarmSound(id: string, alarmId: string, sound: AlarmSound) {
+export const setAlarmSound = undoable('Alarm sound', function setAlarmSound(id: string, alarmId: string, sound: AlarmSound) {
   const alarm = findAlarm(entities.getInstant(id), alarmId)
   if (!alarm || alarm.answered || alarm.sound === sound) return
   entities.setAlarmSound(id, alarmId, sound)
   if (!alarm.snoozeOf) touchOccurrence(id)
-}
+})
 
 /**
  * An off-set bell's 📌: the bell becomes an instant of its own where it rings, in its instant's
@@ -742,7 +750,7 @@ export function setAlarmSound(id: string, alarmId: string, sound: AlarmSound) {
  * bell works too: its alarm moves over as it was (answered, or missed), so history stays. The new
  * instant is selected with its name box open (leaving it empty keeps it unnamed). Returns its id.
  */
-export function pinBell(id: string, alarmId: string): string | undefined {
+export const pinBell = undoable('Pin alarm', function pinBell(id: string, alarmId: string): string | undefined {
   const inst = entities.getInstant(id)
   const alarm = findAlarm(inst, alarmId)
   if (!inst || !alarm || alarm.offsetMs === 0 || isAlarmRinging(ringKey(id, alarmId))) return
@@ -756,7 +764,7 @@ export function pinBell(id: string, alarmId: string): string | undefined {
   view.selectInstant(newId)
   view.editInstant(newId)
   return newId
-}
+})
 
 /** Taps a bell: selects it (its tools show), or lets go of it on a second tap. */
 export function selectBell(alarmId: string | null) {
@@ -768,11 +776,11 @@ export function selectBell(alarmId: string | null) {
  * Agenda. Hiding the selected or focused instant lets go of it so it actually disappears.
  */
 /** An instant's own visibility by zoom (its eye: Label / Mark / Hidden), or back to Auto (null). */
-export function setInstantVisibility(id: string, d: Visibility | null) {
+export const setInstantVisibility = undoable('Visibility', function setInstantVisibility(id: string, d: Visibility | null) {
   entities.patchInstant(id, () => ({ visibility: d ?? undefined }))
-}
+}, { merge: (...[id]: [string, Visibility | null]) => `visibility:${id}` })
 
-export function setInstantHidden(id: string, hidden: boolean) {
+export const setInstantHidden = undoable((_id: string, hidden: boolean) => (hidden ? 'Hide' : 'Show'), function setInstantHidden(id: string, hidden: boolean) {
   const inst = entities.getInstant(id)
   if (!inst) return
   // An alarm still to ring is never hidden.
@@ -786,18 +794,18 @@ export function setInstantHidden(id: string, hidden: boolean) {
     currentSelectedInstantId: after.currentSelectedInstantId === id ? null : after.currentSelectedInstantId,
     secondarySelectedInstantId: after.secondarySelectedInstantId === id ? null : after.secondarySelectedInstantId,
   })
-}
+})
 
-export function renameInstant(id: string, label: string) {
+export const renameInstant = undoable('Rename', function renameInstant(id: string, label: string) {
   const inst = entities.getInstant(id)
   if (inst?.label !== label) touchOccurrence(id)
   entities.setInstantLabel(id, label)
   // A todo's `at` carries its name: renaming one renames the other.
   if (inst?.todo?.role === 'at' && label) entities.patchTodo(inst.todo.id, { label })
   view.editInstant(null)
-}
+})
 
-export function deleteInstant(id: string) {
+export const deleteInstant = undoable('Delete instant', function deleteInstant(id: string) {
   const inst = entities.getInstant(id)
   // An occurrence deleted on its own: its date is skipped, so the series doesn't make it again.
   const series = inst?.occurrence ? entities.getGroup(inst.seriesId) : undefined
@@ -813,7 +821,7 @@ export function deleteInstant(id: string) {
     if (inst) focusCursorAt(inst.tsEpochMs)
     else focusNow()
   }
-}
+})
 
 /** A sunrise or sunset that was saved (changed: an alarm, a name, the eye), not a repeat's occurrence. */
 export const isSavedSun = (inst: InstantRecord) => !inst.virtual && !inst.seriesId && isAtSun(inst)
@@ -824,7 +832,7 @@ export const isSavedSun = (inst: InstantRecord) => !inst.virtual && !inst.series
  * and still selected or focused if it was (the same id when it was a computed one first, so
  * nothing jumps); another place's sun just goes, as the rest of that place's do.
  */
-export function revertToComputed(id: string) {
+export const revertToComputed = undoable('Back to computed', function revertToComputed(id: string) {
   const inst = entities.getInstant(id)
   if (!inst || !isSavedSun(inst)) return
   const computed = computedSunFor(inst, useSettings.getState().skyLocation, useEntities.getState().instants)
@@ -848,38 +856,38 @@ export function revertToComputed(id: string) {
     if (wasFocused) focusInstant(computed.id, false)
     if (wasSelected || wasFocused) selectInstant(computed.id)
   } else if (wasFocused) focusCursorAt(inst.tsEpochMs)
-}
+})
 
 // ---------------------------------------------------------------------------
 // Your groups (domain/collections): each instant is in one, Default unless moved; switched off,
 // a group's instants leave the timeline and the lists.
 
 /** A new group; returns its id. */
-export function createCollection(label: string): string {
+export const createCollection = undoable('New group', function createCollection(label: string): string {
   const id = newCollectionId()
   entities.putCollection({ id, label: label.trim() || 'New group' })
   return id
-}
+})
 
-export function renameCollection(id: string, label: string) {
+export const renameCollection = undoable('Rename group', function renameCollection(id: string, label: string) {
   const c = useEntities.getState().collections.find(x => x.id === id)
   if (c && label.trim()) entities.putCollection({ ...c, label: label.trim() })
-}
+})
 
 /** Switches a group on or off (shows or hides its instants). */
-export function setCollectionShown(id: string, shown: boolean) {
+export const setCollectionShown = undoable((_id: string, shown: boolean) => (shown ? 'Show group' : 'Hide group'), function setCollectionShown(id: string, shown: boolean) {
   const c = useEntities.getState().collections.find(x => x.id === id)
   if (!c) return
   const { hidden: _h, ...rest } = c
   void _h
   entities.putCollection(shown ? rest : { ...rest, hidden: true })
-}
+})
 
 /**
  * Deletes a group (never Default). What was in it moves to Default, or, with `withInstants`, is
  * deleted too: its instants (their spans with them) and its repeating series.
  */
-export function deleteCollection(id: string, opts: { withInstants?: boolean } = {}) {
+export const deleteCollection = undoable('Delete group', function deleteCollection(id: string, opts: { withInstants?: boolean } = {}) {
   if (id === DEFAULT_COLLECTION) return
   if (opts.withInstants) {
     const { groups } = useEntities.getState()
@@ -890,10 +898,10 @@ export function deleteCollection(id: string, opts: { withInstants?: boolean } = 
     for (const t of useEntities.getState().todos ?? []) if (t.collectionId === id) entities.removeTodo(t.id)
   }
   entities.removeCollection(id)
-}
+})
 
 /** Moves an instant to a group; a repeat's occurrence moves its whole series. */
-export function setInstantCollection(id: string, collectionId: string) {
+export const setInstantCollection = undoable('Move to group', function setInstantCollection(id: string, collectionId: string) {
   const inst = entities.getInstant(id)
   if (!inst) return
   const series = entities.getGroup(inst.seriesId)
@@ -911,7 +919,7 @@ export function setInstantCollection(id: string, collectionId: string) {
     return
   }
   entities.setInstantCollection(id, collectionId)
-}
+})
 
 // ---------------------------------------------------------------------------
 // Move mode: the instant follows the cursor until confirmed or cancelled.
@@ -996,24 +1004,24 @@ function landMove(mm: MoveMode, ts: number) {
   view.setMoveMode(null)
 }
 
-export function confirmMove() {
+export const confirmMove = undoable('Move', function confirmMove() {
   const mm = v().moveMode
   if (!mm) return
   // Where the view is headed (a tick snap may still be easing there), not where this frame is.
   landMove(mm, v().timeCenter)
   if (mm.spanId && entities.getSpan(mm.spanId)) focusSpan(mm.spanId, false)
   else focusInstant(mm.instantId, false)
-}
+})
 
 /** Move mode, typed: put the moving instant at `ts` and finish the move. */
-export function moveInstantTo(ts: number) {
+export const moveInstantTo = undoable('Move', function moveInstantTo(ts: number) {
   const mm = v().moveMode
   if (!mm) return
   view.setTimeCenter(ts)
   landMove(mm, ts)
   if (mm.spanId && entities.getSpan(mm.spanId)) focusSpan(mm.spanId, false)
   else focusInstant(mm.instantId)
-}
+})
 
 /** Move mode, typed as a clock time: same day as where the instant is being moved to. */
 /** Move mode, typed as a clock time on a day (`dayTs`: any time that day; default the cursor's). */
@@ -1052,7 +1060,7 @@ export function cancelMove() {
  * exists; otherwise new instants are created. The new span is focused and its
  * label editor opened.
  */
-export function saveSpanBetween(aTs: number, bTs: number) {
+export const saveSpanBetween = undoable('Save span', function saveSpanBetween(aTs: number, bTs: number) {
   const ensure = (ts: number) =>
     useEntities.getState().instants.find(i => i.tsEpochMs === ts)?.id ?? entities.createInstant(ts, '')
   const aId = ensure(aTs)
@@ -1060,7 +1068,7 @@ export function saveSpanBetween(aTs: number, bTs: number) {
   const spanId = entities.createSpan(aId, bId, '', { visible: true })
   focusSpan(spanId, false)
   view.editSpan(spanId)
-}
+})
 
 /** Saves a span between two possibly-live times, resolved at the moment of the click. */
 export function saveSpanRefs(a: TimeRef, b: TimeRef) {
@@ -1069,38 +1077,38 @@ export function saveSpanRefs(a: TimeRef, b: TimeRef) {
   saveSpanBetween(resolveTimeRef(a, now, center), resolveTimeRef(b, now, center))
 }
 
-export function renameSpan(id: string, label: string) {
+export const renameSpan = undoable('Rename span', function renameSpan(id: string, label: string) {
   entities.setSpanLabel(id, label)
   view.editSpan(null)
-}
+})
 
 /** Deletes a span. A span to Now is its instant's favorite, so deleting one unfavorites the instant. */
-export function deleteSpan(id: string) {
+export const deleteSpan = undoable('Delete span', function deleteSpan(id: string) {
   const sp = entities.getSpan(id)
   if (sp?.endIsNow) return setFavorite(sp.startInstantId, false)
   view.forgetSpan(id)
   entities.deleteSpan(id)
-}
+})
 
 /** A saved span drawn as a box (the default) or a line (its tools' toggle). */
-export function setSpanLook(id: string, look: 'box' | 'line') {
+export const setSpanLook = undoable('Span look', function setSpanLook(id: string, look: 'box' | 'line') {
   entities.setSpanLook(id, look)
-}
+})
 
-export function toggleSpanVisible(id: string) {
+export const toggleSpanVisible = undoable((id: string) => (entities.getSpan(id)?.visible ? 'Show span' : 'Hide span'), function toggleSpanVisible(id: string) {
   const sp = entities.getSpan(id)
   if (!sp) return
   // A span to Now is shown exactly while its instant is a favorite.
   if (sp.endIsNow) setFavorite(sp.startInstantId, !sp.visible)
   else entities.setSpanVisible(id, !sp.visible)
-}
+})
 
 /** Double-click on a span: focus and fit it, or rename if it's already focused. */
 /**
  * Types a saved span's length: its end moves to that far from its start (the same side as
  * before). A timer's end is its alarm, so this sets the timer's length.
  */
-export function setSpanLength(spanId: string, ms: number) {
+export const setSpanLength = undoable('Span length', function setSpanLength(spanId: string, ms: number) {
   const sp = entities.getSpan(spanId)
   if (!sp || sp.endIsNow) return
   const start = entities.getInstant(sp.startInstantId)
@@ -1110,14 +1118,14 @@ export function setSpanLength(spanId: string, ms: number) {
   const dir = end.tsEpochMs >= start.tsEpochMs ? 1 : -1
   setInstantTime(end.id, start.tsEpochMs + dir * Math.max(0, ms))
   if (v().viewFocusMode === 'span' && v().focusedSpanId === spanId) focusSpan(spanId)
-}
+})
 
 /**
  * Types the length of the span being moved (its move bar's clock; owner 2026-12-01): its end goes
  * that far from its start, as setSpanLength does, and the move goes on with the end riding at its
  * new distance. Whatever else is chained keeps its place in the move.
  */
-export function setMovingSpanLength(ms: number) {
+export const setMovingSpanLength = undoable('Span length', function setMovingSpanLength(ms: number) {
   const mm = v().moveMode
   const sp = mm?.spanId ? entities.getSpan(mm.spanId) : undefined
   if (!mm || !sp || !mm.riders) return
@@ -1126,7 +1134,7 @@ export function setMovingSpanLength(ms: number) {
   const end = entities.getInstant(sp.endInstantId)
   if (!lead || !end) return
   view.setMoveMode({ ...mm, riders: { ...mm.riders, [end.id]: end.tsEpochMs - lead.tsEpochMs } })
-}
+})
 
 /**
  * Moving a span, typed as a clock time (the clocks right of its start's and end's chips): its
@@ -1202,7 +1210,8 @@ export {
  * (a warning never past its instant), and the view goes to the instant, where its bell now is.
  * Returns the ring key of the alarm that rings next.
  */
-export function snoozeAlarm(key: string, minutes = SNOOZE_MINUTES): string | undefined {
+export const snoozeAlarm = (...args: Parameters<typeof snoozeAlarmNow>) => untracked(() => snoozeAlarmNow(...args))
+function snoozeAlarmNow(key: string, minutes = SNOOZE_MINUTES): string | undefined {
   return snoozeAlarmUntil(key, nowTime() + minutes * MINUTE)
 }
 
@@ -1210,7 +1219,8 @@ export function snoozeAlarm(key: string, minutes = SNOOZE_MINUTES): string | und
  * Snoozes an alarm until `at` (a ringing bell dragged later), and goes to its instant. `exact` (a
  * typed length): exactly then, even past the instant (domain/alarms snoozeLanding).
  */
-export function snoozeAlarmUntil(key: string, at: number, exact = false): string | undefined {
+export const snoozeAlarmUntil = (...args: Parameters<typeof snoozeAlarmUntilNow>) => untracked(() => snoozeAlarmUntilNow(...args))
+function snoozeAlarmUntilNow(key: string, at: number, exact = false): string | undefined {
   const next = snoozeUntil(key, at, exact)
   if (next) {
     const { instantId, alarmId } = parseRingKey(next)
@@ -1235,11 +1245,17 @@ export function snoozeLandingFor(key: string, at: number, exact = false): Snooze
  * Cancels all of an instant's alarms (services/AlarmScheduler; adding one back is a tap). On an
  * occurrence, that day's only, offering "Apply to all future" (which then takes no alarms).
  */
-export function cancelAlarms(instantId: string) {
+export const cancelAlarms = undoable('Cancel alarms', function cancelAlarms(instantId: string) {
   cancelAlarmsNow(instantId)
   touchOccurrence(instantId)
   if (entities.getInstant(instantId)?.seriesId) cancelledOccurrence = instantId
-}
+})
+
+/**
+ * A ringing card's "Dismiss all N": the instant's alarms are answered (those still to ring
+ * cancelled), as cancelAlarms does, but it is an answer, so not undoable (dismissing never is).
+ */
+export const dismissAllAlarms = (instantId: string) => untracked(() => cancelAlarms(instantId))
 
 // ---------------------------------------------------------------------------
 // Repeating series (TLC-2; domain/series). Occurrences are ordinary instants made a rolling
@@ -1318,7 +1334,7 @@ export function refreshLocalSeries() {
  * over. Changes do this by themselves (store/entities); this is for the rest. Returns the id, or
  * undefined when it names nothing.
  */
-export function materializeOccurrence(id: string): string | undefined {
+export const materializeOccurrence = undoable('Save occurrence', function materializeOccurrence(id: string): string | undefined {
   const held = entities.getInstant(id)
   if (held) { if (held.virtual) entities.patchInstant(id, () => ({})); return id }
   const sun = parseSunVirtualId(id)
@@ -1345,7 +1361,7 @@ export function materializeOccurrence(id: string): string | undefined {
   entities.addTodos(made.todos)
   entities.addInstants(made.instants)
   return id
-}
+})
 
 /**
  * A computed sunrise or sunset, stored: an instant named for it that remembers it is one (`sun`,
@@ -1369,7 +1385,7 @@ function materializeSunEvent(id: string, event: SunEvent, ts: number): string | 
  * Repeats an instant (it becomes its series' first occurrence), or, on an occurrence, changes
  * how its series repeats from now on.
  */
-export function repeatInstant(id: string, repeat: Repeat) {
+export const repeatInstant = undoable('Repeat', function repeatInstant(id: string, repeat: Repeat) {
   const inst = entities.getInstant(id)
   if (!inst) return
   if (inst.seriesId && entities.getGroup(inst.seriesId)) {
@@ -1391,13 +1407,13 @@ export function repeatInstant(id: string, repeat: Repeat) {
   if (todo) entities.patchTodo(todo.id, { seriesId: series.id, occurrence })
   entities.putGroup(series)
   syncSeries()
-}
+})
 
 /**
  * Repeat > Once on an occurrence: the series stops after it (later occurrences go). If nothing
  * else was ever made by it, this is a plain instant again and the series is gone.
  */
-export function stopRepeating(id: string) {
+export const stopRepeating = undoable('Stop repeating', function stopRepeating(id: string) {
   const inst = entities.getInstant(id)
   const series = entities.getGroup(inst?.seriesId)
   if (!inst?.occurrence || !series) return
@@ -1411,14 +1427,14 @@ export function stopRepeating(id: string) {
   if (inst.todo) entities.patchTodo(inst.todo.id, { seriesId: undefined, occurrence: undefined })
   entities.removeGroup(series.id)
   ui.showSeriesHint(null)
-}
+})
 
 /**
  * "Apply to all future": an edited occurrence's name, time of day and alarms (and a repeating
  * todo's length) become the rule from its date on. Occurrences before it that are still ahead keep the old rule: the series splits
  * there (the old one ends the day before; this one and later ones join a new series).
  */
-export function applyToFutureOccurrences(id: string) {
+export const applyToFutureOccurrences = undoable('Apply to all future', function applyToFutureOccurrences(id: string) {
   const inst = entities.getInstant(id)
   const series = entities.getGroup(inst?.seriesId)
   if (!inst?.occurrence || !series) return
@@ -1449,22 +1465,22 @@ export function applyToFutureOccurrences(id: string) {
   entities.putGroup(old)
   refreshSeries(next.id)
   carryLength()
-}
+})
 
 /** Pauses a series (its untouched occurrences ahead go; none are made) or runs it again. */
-export function setSeriesPaused(seriesId: string, paused: boolean) {
+export const setSeriesPaused = undoable((_id: string, paused: boolean) => (paused ? 'Pause series' : 'Resume series'), function setSeriesPaused(seriesId: string, paused: boolean) {
   const series = entities.getGroup(seriesId)
   if (!series) return
   entities.putGroup({ ...series, paused })
   if (paused) refreshSeries(seriesId)
   else syncSeries()
-}
+})
 
 /**
  * Deletes an occurrence on its own (its date is skipped), or it and all later ones (the series
  * ends the day before; earlier occurrences stay as history).
  */
-export function deleteOccurrences(id: string, which: 'this' | 'later') {
+export const deleteOccurrences = undoable((_id: string, which: 'this' | 'later') => (which === 'later' ? 'Delete this and later' : 'Delete occurrence'), function deleteOccurrences(id: string, which: 'this' | 'later') {
   const inst = entities.getInstant(id)
   const series = entities.getGroup(inst?.seriesId)
   if (!inst?.occurrence || !series || which === 'this') { deleteInstant(id); return }
@@ -1474,14 +1490,14 @@ export function deleteOccurrences(id: string, which: 'this' | 'later') {
   for (const i of useEntities.getState().instants) {
     if (i.seriesId === series.id && i.occurrence && i.occurrence >= date) deleteInstant(i.id)
   }
-}
+})
 
 /**
  * The Alarm button (TLC-3): an alarm at a wall-clock time, with warnings before it (and at the
  * time itself unless `onTime` is false), once (an instant at `at`) or repeating (a series from today). Remembered as a recent alarm. Goes to it.
  * Returns the instant (the first occurrence of a series).
  */
-export function setAlarm(a: { time: string; at: number; repeat: Repeat | null; from?: string; warnings: number[]; label: string; onTime?: boolean; sun?: SunEvent; sound?: AlarmSound; todo?: { durationMs?: number }; zone?: string }): string | undefined {
+export const setAlarm = undoable('Set alarm', function setAlarm(a: { time: string; at: number; repeat: Repeat | null; from?: string; warnings: number[]; label: string; onTime?: boolean; sun?: SunEvent; sound?: AlarmSound; todo?: { durationMs?: number }; zone?: string }): string | undefined {
   const offsets = pickerOffsets(a.warnings, a.onTime !== false)
   if (offsets.length === 0) return
   void primeNotifications()
@@ -1511,14 +1527,14 @@ export function setAlarm(a: { time: string; at: number; repeat: Repeat | null; f
     .sort((x, y) => x.tsEpochMs - y.tsEpochMs)[0]
   if (first) revealInstant(first.id)
   return first?.id
-}
+})
 
 /**
  * Edits a series from the Alarms tab: its name, time of day, repeat and alarms. Its untouched
  * occurrences ahead take the change in place (refreshSeries); ones changed on their own keep
  * theirs.
  */
-export function updateSeries(seriesId: string, patch: Partial<Pick<SeriesRecord, 'label' | 'time' | 'repeat' | 'alarms' | 'sun' | 'sound' | 'todo' | 'zone'>>) {
+export const updateSeries = undoable('Edit series', function updateSeries(seriesId: string, patch: Partial<Pick<SeriesRecord, 'label' | 'time' | 'repeat' | 'alarms' | 'sun' | 'sound' | 'todo' | 'zone'>>) {
   const series = entities.getGroup(seriesId)
   if (!series) return
   const next = { ...series, ...patch }
@@ -1533,21 +1549,21 @@ export function updateSeries(seriesId: string, patch: Partial<Pick<SeriesRecord,
     entities.addTodos(made.todos)
     for (const i of made.instants) if (i.todo) entities.setInstantTodo(i.id, i.todo)
   }
-}
+})
 
 /**
  * Whose clock a series' time is on (#9): a zone (fixed) or LOCAL_ZONE (wherever the phone is). Its
  * time of day stays ("07:00"); its untouched occurrences ahead move to it.
  */
-export function setSeriesZone(seriesId: string, zone: string) {
+export const setSeriesZone = undoable('Repeat time zone', function setSeriesZone(seriesId: string, zone: string) {
   const series = entities.getGroup(seriesId)
   if (!series || series.zone === zone) return
   entities.putGroup({ ...series, zone })
   refreshSeries(seriesId)
-}
+})
 
 /** Ends a series now: its occurrences ahead go (those that passed stay as history). */
-export function endSeries(seriesId: string) {
+export const endSeries = undoable('End series', function endSeries(seriesId: string) {
   const series = entities.getGroup(seriesId)
   if (!series) return
   const next = useEntities.getState().instants
@@ -1555,7 +1571,7 @@ export function endSeries(seriesId: string) {
     .sort((a, b) => a.tsEpochMs - b.tsEpochMs)[0]
   if (next) deleteOccurrences(next.id, 'later')
   else entities.putGroup({ ...series, until: dateKey(Date.now(), seriesZone(series)) })
-}
+})
 
 /** What a ringing alarm's card offers (by ring key). */
 export function ringingChoicesFor(key: string): RingingChoices | null {
@@ -1640,12 +1656,12 @@ function createTodoAt(todo: TodoRecord, ts: number): string {
  * schedules it straight away; a repeat makes a repeating todo (a series marked as todos). Capture
  * never interrupts: nothing else changes (no selection, the view stays put). Returns the todo's id.
  */
-export function addTodo(text: string): string | undefined {
+export const addTodo = undoable('New todo', function addTodo(text: string): string | undefined {
   const input = parseTodoInput(text)
   if (!input.label.trim()) return
   const now = nowTime()
   return addTodoFrom(input, todoInputAt(input, now, getTodoTimes()), now)
-}
+})
 
 /** Makes one todo: a series when it repeats (and has a time), else a record and its `at`. */
 function addTodoFrom(input: { label: string; durationMs?: number; repeat?: Repeat }, at: number | null, now: number): string | undefined {
@@ -1674,7 +1690,7 @@ function addTodoFrom(input: { label: string; durationMs?: number; repeat?: Repea
  * list or from dictation (domain/todoImport readTodoText), as the user left them. A done row
  * ("- [x]") comes in done, with nothing on the timeline. Returns the new todos' ids.
  */
-export function addTodoRows(rows: readonly ImportRow[]): string[] {
+export const addTodoRows = undoable('Add todos', function addTodoRows(rows: readonly ImportRow[]): string[] {
   const now = nowTime()
   const ids: string[] = []
   for (const r of rows) {
@@ -1685,15 +1701,15 @@ export function addTodoRows(rows: readonly ImportRow[]): string[] {
     ids.push(id)
   }
   return ids
-}
+})
 
 /** Schedule an unscheduled todo (or reschedule one: Later). */
-export function scheduleTodo(todoId: string, ts: number) {
+export const scheduleTodo = undoable('Schedule todo', function scheduleTodo(todoId: string, ts: number) {
   const todo = entities.getTodo(todoId)
   if (!todo || todo.status !== 'open') return
   if (todoAt(todoInstants(todoId))) { rescheduleTodo(todoId, ts); return }
   createTodoAt(todo, ts)
-}
+})
 
 /**
  * Later: the plan changed, so its `at` moves to `ts` (Snooze is "remind me again"; this is "do
@@ -1701,7 +1717,7 @@ export function scheduleTodo(todoId: string, ts: number) {
  * and its alarms re-arm at the new time (domain/alarms rearmAfterMove), with one at its time
  * if none is left; the planned block follows.
  */
-export function rescheduleTodo(todoId: string, ts: number) {
+export const rescheduleTodo = undoable('Move todo', function rescheduleTodo(todoId: string, ts: number) {
   const todo = entities.getTodo(todoId)
   const at = todoAt(todoInstants(todoId))
   if (!todo || todo.status !== 'open') return
@@ -1716,7 +1732,7 @@ export function rescheduleTodo(todoId: string, ts: number) {
   // An occurrence moved on its own: the series' rule changes leave it alone.
   if (moved?.seriesId && !moved.seriesEdited) entities.patchInstant(at.id, () => ({ seriesEdited: true }))
   if (v().moveMode?.instantId === at.id) view.setMoveMode(null)
-}
+})
 
 /** Takes a todo's `at` out of time: deleted if none of its alarms rang (a plan that never happened isn't history), else kept as `was`. */
 function unscheduleAt(at: InstantRecord, now: number) {
@@ -1735,17 +1751,17 @@ function unscheduleAt(at: InstantRecord, now: number) {
 }
 
 /** Back to the list: unscheduled again, name kept. */
-export function backToList(todoId: string) {
+export const backToList = undoable('Unschedule', function backToList(todoId: string) {
   const at = todoAt(todoInstants(todoId))
   if (at) unscheduleAt(at, nowTime())
-}
+})
 
 /**
  * The trash on a scheduled todo's chip deletes its schedule, not the todo: Back to the list (its
  * `at` goes if it never rang, else stays as `was`). Then a toast offers the second step, Delete
  * todo ("Laundry is back on the list · Delete todo").
  */
-export function deleteTodoSchedule(todoId: string) {
+export const deleteTodoSchedule = undoable('Unschedule', function deleteTodoSchedule(todoId: string) {
   const todo = entities.getTodo(todoId)
   if (!todo || todo.status !== 'open') return
   const at = todoAt(todoInstants(todoId))
@@ -1754,7 +1770,7 @@ export function deleteTodoSchedule(todoId: string) {
   ui.showToast(TODO_COPY.backOnList(todo.label || formatClockCompact(at.tsEpochMs, false)), {
     label: TODO_COPY.deleteTodo, danger: true, run: () => deleteTodo(todoId),
   })
-}
+})
 
 /**
  * Makes an instant a todo (the ☐ on a selected chip, a ringing alarm's card): a record named for
@@ -1764,7 +1780,7 @@ export function deleteTodoSchedule(todoId: string) {
  * series becomes a repeating todo (each occurrence ahead its own record), as Repeat on a todo
  * does. `name`: an unnamed one opens its name box (the chip's ☐). Returns the todo's id.
  */
-export function makeInstantTodo(id: string, opts: { name?: boolean } = {}): string | undefined {
+export const makeInstantTodo = undoable('Make a todo', function makeInstantTodo(id: string, opts: { name?: boolean } = {}): string | undefined {
   let inst = entities.getInstant(id)
   if (!inst || inst.todo || isFixedTime(inst)) return
   // A held virtual (a repeat's far occurrence) becomes real.
@@ -1792,7 +1808,7 @@ export function makeInstantTodo(id: string, opts: { name?: boolean } = {}): stri
   }
   if (opts.name && !made.label) view.editInstant(id)
   return todoId
-}
+})
 
 /**
  * ✓ Done (the lane's stop on a counting todo, the ringing card, a Todos row, the chip's tool): a
@@ -1802,7 +1818,7 @@ export function makeInstantTodo(id: string, opts: { name?: boolean } = {}): stri
  * rang is let go. The record is done, and it is celebrated (glow, confetti, a ding): at `origin`,
  * the box that was tapped, when given. `at`: when it was done (a charged tap's moment), else Now.
  */
-export function doneTodo(todoId: string, opts: { at?: number; origin?: DoneOrigin } = {}): string | undefined {
+export const doneTodo = undoable('Done', function doneTodo(todoId: string, opts: { at?: number; origin?: DoneOrigin } = {}): string | undefined {
   const todo = entities.getTodo(todoId)
   if (!todo || todo.status !== 'open') return
   const now = opts.at ?? nowTime()
@@ -1827,7 +1843,7 @@ export function doneTodo(todoId: string, opts: { at?: number; origin?: DoneOrigi
   ui.markDropped(doneId)
   ui.celebrate(doneId, todoId, opts.origin)
   return doneId
-}
+})
 
 /** Done boxes charging (completeTodo), by todo: a second tap while one charges does nothing (`true`: travelling to Now). */
 const charging = new Map<string, ReturnType<typeof setTimeout> | true>()
@@ -1878,7 +1894,7 @@ export function completeTodo(todoId: string, origin?: DoneOrigin) {
 }
 
 /** Won't do: the record is dropped; it stops counting (nothing saved) and alarms still to ring are cancelled. */
-export function wontDoTodo(todoId: string) {
+export const wontDoTodo = undoable("Won't do", function wontDoTodo(todoId: string) {
   const todo = entities.getTodo(todoId)
   if (!todo || todo.status !== 'open') return
   const now = nowTime()
@@ -1893,7 +1909,7 @@ export function wontDoTodo(todoId: string) {
     }
   }
   entities.patchTodo(todoId, { status: 'dropped', closedAt: now })
-}
+})
 
 /**
  * ▶ Start: it counts on the timeline until its ✓ (docs/prd_todos.md §4.4), the only way a todo
@@ -1903,7 +1919,7 @@ export function wontDoTodo(todoId: string) {
  * from Now: a ▶ instant at Now (role `start`), so the plan stays where it was. Unscheduled, an
  * `at` at Now. Its ringing alarms are answered and those still to ring cancelled (she is on it).
  */
-export function startTodo(todoId: string, opts: { fromAlarm?: boolean } = {}) {
+export const startTodo = undoable('Start todo', function startTodo(todoId: string, opts: { fromAlarm?: boolean } = {}) {
   const todo = entities.getTodo(todoId)
   if (!todo || todo.status !== 'open') return
   const now = nowTime()
@@ -1932,7 +1948,7 @@ export function startTodo(todoId: string, opts: { fromAlarm?: boolean } = {}) {
   setFavorite(id, true)
   entities.patchTodo(todoId, { startedId: id })
   ui.markDropped(id)
-}
+})
 
 /**
  * ⏸ Pause (docs/prd_todos.md §4.4): the stretch counting now is saved, ending at a ⏸ instant at
@@ -1941,7 +1957,7 @@ export function startTodo(todoId: string, opts: { fromAlarm?: boolean } = {}) {
  * ring cancelled. ▶ Start counts a new stretch; Schedule gives it a time again. No celebration.
  * Not counting: nothing.
  */
-export function pauseTodo(todoId: string) {
+export const pauseTodo = undoable('Pause todo', function pauseTodo(todoId: string) {
   const todo = entities.getTodo(todoId)
   if (!todo || todo.status !== 'open') return
   const now = nowTime()
@@ -1960,7 +1976,7 @@ export function pauseTodo(todoId: string) {
     entities.setInstantTodo(at.id, { id: todoId, role: 'was' })
   }
   entities.patchTodo(todoId, { order: firstOrder(useEntities.getState().todos ?? []) })
-}
+})
 
 /**
  * Not a todo (the struck-through box in a todo chip's tools, a Todos row's ⋯): the opposite of
@@ -1970,7 +1986,7 @@ export function pauseTodo(todoId: string) {
  * cleared. On an occurrence its series stops being a repeating todo, and its occurrences ahead
  * become plain too.
  */
-export function untodo(instantId: string) {
+export const untodo = undoable('Not a todo', function untodo(instantId: string) {
   const inst = entities.getInstant(instantId)
   const todoId = inst?.todo?.id
   if (!inst || !todoId) return
@@ -1988,14 +2004,15 @@ export function untodo(instantId: string) {
     for (const i of todoInstants(id)) entities.setInstantTodo(i.id, null)
     entities.removeTodo(id)
   }
-}
+})
 
 /**
  * Snooze on a todo's card at its time: the todo itself moves to 5 minutes from now (its plan,
  * alarms and block with it: rescheduleTodo), rather than a bell added (owner, 2026-11-21). A warning's
  * snooze stays a reminder (snoozeAlarm).
  */
-export function snoozeTodo(key: string, minutes = SNOOZE_MINUTES) {
+export const snoozeTodo = (...args: Parameters<typeof snoozeTodoNow>) => untracked(() => snoozeTodoNow(...args))
+function snoozeTodoNow(key: string, minutes = SNOOZE_MINUTES) {
   const todo = openTodoOf(entities.getInstant(parseRingKey(key).instantId))
   if (!todo) return
   snoozeTodoUntil(todo.id, Math.round((nowTime() + minutes * MINUTE) / SECOND) * SECOND)
@@ -2009,7 +2026,8 @@ export function snoozeTodo(key: string, minutes = SNOOZE_MINUTES) {
  * may not be on screen. Returns the key that rings next (the notification keeps naming it by the
  * first: domain/nativeNotifications replayAlarmActions).
  */
-export function snoozeElsewhere(key: string, at = Date.now() + SNOOZE_MINUTES * MINUTE): string | undefined {
+export const snoozeElsewhere = (...args: Parameters<typeof snoozeElsewhereNow>) => untracked(() => snoozeElsewhereNow(...args))
+function snoozeElsewhereNow(key: string, at = Date.now() + SNOOZE_MINUTES * MINUTE): string | undefined {
   const { instantId, alarmId } = parseRingKey(key)
   const todoId = todoSnoozed(entities.getInstant(instantId), alarmId, useEntities.getState().todos ?? [])
   if (!todoId) return snoozeUntil(key, at)
@@ -2024,7 +2042,8 @@ export function snoozeElsewhere(key: string, at = Date.now() + SNOOZE_MINUTES * 
  * (snoozeTodoUntil), except from a warning landing before its time, which stays a reminder, exactly
  * as typed (domain/todos typedSnoozeMoves).
  */
-export function snoozeTodoTyped(key: string, ts: number) {
+export const snoozeTodoTyped = (...args: Parameters<typeof snoozeTodoTypedNow>) => untracked(() => snoozeTodoTypedNow(...args))
+function snoozeTodoTypedNow(key: string, ts: number) {
   const inst = entities.getInstant(parseRingKey(key).instantId)
   const todo = openTodoOf(inst)
   if (inst && todo && typedSnoozeMoves(inst, parseRingKey(key).alarmId, ts)) snoozeTodoUntil(todo.id, ts)
@@ -2032,7 +2051,8 @@ export function snoozeTodoTyped(key: string, ts: number) {
 }
 
 /** A todo's ringing card's box at its time: it moves there, shown with Now as a snooze is. */
-export function snoozeTodoUntil(todoId: string, ts: number) {
+export const snoozeTodoUntil = (...args: Parameters<typeof snoozeTodoUntilNow>) => untracked(() => snoozeTodoUntilNow(...args))
+function snoozeTodoUntilNow(todoId: string, ts: number) {
   rescheduleTodo(todoId, ts)
   const at = todoAt(todoInstants(todoId))
   if (!at) return
@@ -2046,17 +2066,17 @@ export function snoozeTodoUntil(todoId: string, ts: number) {
  * its time is still ahead; ▶ Start goes on. With none, it is back on the list. Its ✓ and
  * stretches stay as history.
  */
-export function reopenTodo(todoId: string) {
+export const reopenTodo = undoable('Open again', function reopenTodo(todoId: string) {
   const todo = entities.getTodo(todoId)
   if (!todo || todo.status === 'open') return
   entities.patchTodo(todoId, { status: 'open', closedAt: undefined, startedId: undefined, order: nextOrder(useEntities.getState().todos ?? []) })
-}
+})
 
 /**
  * Deletes a todo: the record goes, and its `at` too if it never rang; every other instant stays
  * as history, its link cleared.
  */
-export function deleteTodo(todoId: string) {
+export const deleteTodo = undoable('Delete todo', function deleteTodo(todoId: string) {
   const now = nowTime()
   stopCounting(todoId)
   for (const i of todoInstants(todoId)) {
@@ -2067,23 +2087,23 @@ export function deleteTodo(todoId: string) {
     else { const kept = entities.getInstant(i.id); if (kept) dropArmedAlarms(kept, now) }
   }
   entities.removeTodo(todoId)
-}
+})
 
 /** Renames a todo (and its `at`, which carries its name). */
-export function renameTodo(todoId: string, label: string) {
+export const renameTodo = undoable('Rename todo', function renameTodo(todoId: string, label: string) {
   const name = label.trim()
   if (!name) return
   entities.patchTodo(todoId, { label: name })
   const at = todoAt(todoInstants(todoId))
   if (at && at.label !== name) { entities.setInstantLabel(at.id, name); touchOccurrence(at.id) }
-}
+})
 
 /**
  * Sets or clears a todo's length (its estimate, drawn as the planned block). On a repeating
  * todo's occurrence, `later` sets it on the occurrences after it too, and on those its series
  * makes from now on (owner 2026-12-03).
  */
-export function setTodoLength(todoId: string, ms: number | null, which: 'this' | 'later' = 'this') {
+export const setTodoLength = undoable('Todo length', function setTodoLength(todoId: string, ms: number | null, which: 'this' | 'later' = 'this') {
   const todo = entities.getTodo(todoId)
   if (!todo) return
   const durationMs = ms && ms > 0 ? ms : undefined
@@ -2097,23 +2117,23 @@ export function setTodoLength(todoId: string, ms: number | null, which: 'this' |
     else delete template.durationMs
     entities.putGroup({ ...series, todo: template })
   }
-}
+})
 
 /**
  * Extra time worked on a todo (its panel's Worked box; owner 2026-11-25): a length said without
  * when, added to what it took. Negative takes some away; none left clears it. Any todo, done or
  * not, with stretches or none.
  */
-export function addTodoExtra(todoId: string, ms: number) {
+export const addTodoExtra = undoable('Time worked', function addTodoExtra(todoId: string, ms: number) {
   const todo = entities.getTodo(todoId)
   if (!todo || !Number.isFinite(ms)) return
   entities.patchTodo(todoId, { extraMs: addExtra(todo.extraMs, ms) })
-}
+})
 
 /** Clears a todo's extra time (it was a mistake). */
-export function clearTodoExtra(todoId: string) {
+export const clearTodoExtra = undoable('Clear time worked', function clearTodoExtra(todoId: string) {
   if (entities.getTodo(todoId)?.extraMs) entities.patchTodo(todoId, { extraMs: undefined })
-}
+})
 
 /**
  * Puts a todo's extra time on the timeline as a stretch (owner 2026-11-25): a ▶ instant at `start`
@@ -2121,7 +2141,7 @@ export function clearTodoExtra(todoId: string) {
  * counts as any stretch does; the extra time is spent. `end` given: from `end` minus its extra
  * time instead (at the cursor). The new stretch is shown. Returns its span's id.
  */
-export function placeTodoExtra(todoId: string, at: { start: number } | { end: number }): string | null {
+export const placeTodoExtra = undoable('Time worked on the timeline', function placeTodoExtra(todoId: string, at: { start: number } | { end: number }): string | null {
   const todo = entities.getTodo(todoId)
   const ms = todo?.extraMs ?? 0
   if (!todo || ms <= 0) return null
@@ -2137,10 +2157,10 @@ export function placeTodoExtra(todoId: string, at: { start: number } | { end: nu
   entities.patchTodo(todoId, { extraMs: undefined })
   if (spanId) showStretch(spanId)
   return spanId ?? null
-}
+})
 
 /** Moves an unscheduled todo in its list: before `beforeId`, or to the end. */
-export function reorderTodo(todoId: string, beforeId: string | null) {
+export const reorderTodo = undoable('Reorder todos', function reorderTodo(todoId: string, beforeId: string | null) {
   const list = (useEntities.getState().todos ?? []).filter(t => t.status === 'open' && t.id !== todoId).sort((a, b) => a.order - b.order)
   const at = beforeId ? list.findIndex(t => t.id === beforeId) : -1
   const next = [...list]
@@ -2148,7 +2168,7 @@ export function reorderTodo(todoId: string, beforeId: string | null) {
   if (!moving) return
   next.splice(at < 0 ? next.length : at, 0, moving)
   next.forEach((t, k) => { if (t.order !== k) entities.patchTodo(t.id, { order: k }) })
-}
+})
 
 /** Goes to a todo's `at` on the timeline (a Todos row), or its ✓ once done. */
 export function showTodo(todoId: string) {
@@ -2223,6 +2243,60 @@ export function openTodos() {
 }
 
 // ---------------------------------------------------------------------------
+// Undo and redo (store/history): every operation above that changes saved data is a command.
+
+/** A move or naming in progress is let go first: undo acts on what was done, not on what is half done. */
+function beforeHistoryStep() {
+  const s = v()
+  if (s.moveMode) view.setMoveMode(null)
+  if (s.movePending) { moveSeq++; view.setMovePending(false) }
+  if (s.editingInstantId) view.editInstant(null)
+  if (s.editingSpanId) view.editSpan(null)
+  ui.closeLaneTools()
+}
+
+/**
+ * After an undo or redo: what refers to records no longer there lets go of them (the view's
+ * selection and focus, a selected bell, an alarm ringing for an instant that is gone), as an
+ * import does. The view stays where it is (undo is data only).
+ */
+function afterHistoryStep() {
+  const { instants, spans } = useEntities.getState()
+  const ids = new Set(instants.map(i => i.id))
+  const spanIds = new Set(spans.map(sp => sp.id))
+  const s = v()
+  if ((s.viewFocusMode === 'instant' && s.focusedInstantId && !ids.has(s.focusedInstantId))
+    || (s.viewFocusMode === 'span' && s.focusedSpanId && !spanIds.has(s.focusedSpanId))) focusCursorAt(frame().center, false)
+  const after = v()
+  const refs = [after.currentSelectedInstantId, after.secondarySelectedInstantId, after.focusedInstantId, after.editingInstantId, ...after.focusHistory]
+  for (const id of new Set(refs)) if (id && !ids.has(id)) view.forgetInstant(id)
+  for (const id of [after.selectedSpanId, after.focusedSpanId, after.editingSpanId]) if (id && !spanIds.has(id)) view.forgetSpan(id)
+  for (const r of useAlarms.getState().ringing) if (!findAlarm(entities.getInstant(r.instantId), r.alarmId)) dismiss(ringKey(r.instantId, r.alarmId))
+  for (const c of useAlarms.getState().chimes) if (!findAlarm(entities.getInstant(c.instantId), c.alarmId)) clearChimeCard(ringKey(c.instantId, c.alarmId))
+  const { selectedBell, seriesHint } = useUi.getState()
+  if (selectedBell && !instants.some(i => i.alarms?.some(a => a.id === selectedBell))) ui.selectBell(null)
+  if (seriesHint && !ids.has(seriesHint)) ui.showSeriesHint(null)
+}
+
+/** Takes back the last operation that changed data (the Undo button, Ctrl+Z, U). */
+export function undo() {
+  beforeHistoryStep()
+  const label = history.undo()
+  if (!label) return
+  afterHistoryStep()
+  ui.showToast(HISTORY_COPY.undone(label), { label: HISTORY_COPY.redo, run: redo })
+}
+
+/** Does again what undo took back (the Redo button, Ctrl+Shift+Z or Ctrl+Y, Shift+U). */
+export function redo() {
+  beforeHistoryStep()
+  const label = history.redo()
+  if (!label) return
+  afterHistoryStep()
+  ui.showToast(HISTORY_COPY.redone(label), { label: HISTORY_COPY.undo, run: undo })
+}
+
+// ---------------------------------------------------------------------------
 // Backup: export and import
 
 /** Everything worth keeping as one backup: the settings and the saved instants and spans. */
@@ -2294,5 +2368,7 @@ export function importBackup(backup: Backup, choice: ImportChoice) {
     for (const i of before.instants) if (!instantIds.has(i.id)) view.forgetInstant(i.id)
     if (lostFocus) focusCursorAt(v().timeCenter, false)
     useEntities.setState(next)
+    // The data was replaced: what undo would put back no longer fits it.
+    history.clear()
   }
 }

@@ -239,3 +239,18 @@ export const LABELS = {
   /** An imported file's Default group, or everything in a file from before groups. */
   importedGroup: 'Imported',
 } as const
+
+/** Undo and redo (store/history): the control bar's buttons and the toast after each step. */
+export const HISTORY_COPY = {
+  undo: 'Undo',
+  redo: 'Redo',
+  /** The buttons' names: "Undo Rename (Ctrl+Z)"; with nothing to undo, the plain word. */
+  undoWhat: (what: string | null) => (what ? `Undo ${what}` : 'Nothing to undo'),
+  redoWhat: (what: string | null) => (what ? `Redo ${what}` : 'Nothing to redo'),
+  /** The toast: "Undone: Delete instant · Redo". */
+  undone: (what: string) => `Undone: ${what}`,
+  redone: (what: string) => `Redone: ${what}`,
+  /** The zoom button and its slider (components/panels/ZoomButton). */
+  zoom: 'Zoom',
+  zoomTitle: 'Time on screen',
+} as const
