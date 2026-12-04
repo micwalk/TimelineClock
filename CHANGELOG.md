@@ -41,6 +41,11 @@ Undo and redo, and one Zoom button.
 - **A todo's panel has a Repeat section** under Duration: a line that says how it repeats
   ("Daily at 7:00a", or "Doesn't repeat"), and **Edit** opens the repeat picker under it (with
   Pause and End series). It was a button among Not a todo and Won't do.
+- **Primary (Settings › Places and zones) no longer replays the side panel opening:** the Agenda
+  drawer and Settings stay where they are, scrolled where they were, while the times change.
+- **A todo's plan, focused, no longer draws over its chip:** its bar goes under the focused chip
+  and its tools. The bar is as thick as a span box's in both orientations and stops short of its
+  ends, as a span box's does.
 - A bell's offset box starts on **−** (before), the usual kind, for an alarm at its instant;
   tap it for + (after).
 

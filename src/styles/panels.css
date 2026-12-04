@@ -1012,6 +1012,8 @@
 
 @keyframes scrim-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes drawer-in { from { translate: -100% 0; } to { translate: 0 0; } }
+/* Open again after a zone's remount (store/ui quietMount): already in place. */
+.agenda-scrim.is-quiet, .agenda-drawer.is-quiet, .settings__panel.is-quiet { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .agenda-scrim, .agenda-drawer { animation: none; }
 }

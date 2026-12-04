@@ -55,7 +55,7 @@ export function PlacesSettings() {
   const keepOpen = (change: () => void) => {
     const before = timelineZone(useSettings.getState().zones)
     change()
-    if (timelineZone(useSettings.getState().zones) !== before) ui.openSettings('places')
+    if (timelineZone(useSettings.getState().zones) !== before) ui.openSettings('places', document.querySelector('.settings__panel')?.scrollTop ?? null)
   }
   const makePrimary = (zone: string, p: Place | undefined) => keepOpen(() => {
     if (p && placeForZone(places, zone)?.id !== p.id) settings.setPlaces(pickPlace(places, p.id, Date.now()))

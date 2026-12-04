@@ -1668,8 +1668,9 @@
 .tl-lane[data-hidden] * { pointer-events: none; }
 .tl-lane--planned { transition: opacity 180ms ease; }
 @media (prefers-reduced-motion: reduce) { .tl-lane--planned { transition: none; } }
-/* Its todo focused (not just selected): the plan's bar draws over the chips, the focused one too. */
-.tl-lane--lines.is-over { z-index: calc(var(--z-popovers) - 1); }
+/* Its todo focused (not just selected): the plan's bar draws over the chips, but under the
+   selected or focused chip and its tools (owner 2026-12-03: over them it hid the chip's text). */
+.tl-lane--lines.is-over { z-index: calc(var(--z-popovers) - 2); }
 /* A plan is a box too (docs/prd_spans.md §3), dashed and hatched: planned, not something that
    happened; a stretch worked is a solid box beside it. Its end is computed, not an instant: its
    half star has no instant line through it. Its todo focused, only its bar rises over the chips:
@@ -1680,8 +1681,22 @@
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) var(--span-box-fill), transparent) 0 5px, transparent 5px 10px);
 }
 .tl-lane--planned .tl-lane__cap--hi::after { display: none; }
+/* Its bar is a box's bar, dashed: as thick as one (4px, 6 emphasized, in both orientations) and
+   stopping short of its half stars as one does (the dashes masked off at --span-cap-gap), with no
+   outline running through the stars; the box's dashed border already says it is a plan. */
+.tl-lane--planned.tl-lane--box .tl-lane__line {
+  top: -2px;
+  height: 4px;
+  outline: none;
+  mask-image: linear-gradient(to right, transparent var(--span-cap-gap), #000 var(--span-cap-gap) calc(100% - var(--span-cap-gap)), transparent calc(100% - var(--span-cap-gap)));
+}
+.tl-lane--planned.tl-lane--box.is-emphasis .tl-lane__line { top: -3px; height: 6px; }
+.timeline[data-orientation='vertical'] .tl-lane--planned.tl-lane--box .tl-lane__line {
+  top: 0;
+  mask-image: linear-gradient(to bottom, transparent var(--span-cap-gap), #000 var(--span-cap-gap) calc(100% - var(--span-cap-gap)), transparent calc(100% - var(--span-cap-gap)));
+}
 .tl-lane--lines.is-over.tl-lane--box { z-index: auto; }
-.tl-lane--lines.is-over.tl-lane--box .tl-lane__line { z-index: calc(var(--z-popovers) - 1); }
+.tl-lane--lines.is-over.tl-lane--box .tl-lane__line { z-index: calc(var(--z-popovers) - 2); }
 .tl-lane--lines.is-over.tl-lane--box .tl-lane__box { z-index: var(--z-lines); }
 
 /* A todo's ☐ / ✓ / ↷ / – before its name. */

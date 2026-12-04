@@ -7,7 +7,7 @@ import { Cog6ToothIcon } from '@heroicons/react/24/outline'
 import { MINUTE } from '../../domain/time.ts'
 import { getTunables, settings, useSettings } from '../../store/settings.ts'
 import { useAlarms } from '../../store/alarms.ts'
-import { ui, useUi } from '../../store/ui.ts'
+import { quietMount, ui, useUi } from '../../store/ui.ts'
 import { AdvancedSettings } from './AdvancedSettings.tsx'
 import { AppVersion } from './AppVersion.tsx'
 import { OfflineStatus } from './OfflineStatus.tsx'
@@ -40,6 +40,7 @@ export function SettingsPanel() {
   const ringMs = useAlarms(s => s.autoDismissMs)
   const unattended = useAlarms(s => s.unattended)
   const open = pos !== null
+  const [quiet, setQuiet] = useState(false)
   const request = useUi(s => s.settingsRequest)
 
   // Asked to open at a section (ui.openSettings, e.g. the sound picker's gear). In the drawer,
@@ -51,9 +52,16 @@ export function SettingsPanel() {
     const moving = drawer && typeof drawer.getAnimations === 'function' ? drawer.getAnimations().map(a => a.finished.catch(() => undefined)) : []
     void Promise.all(moving).then(() => {
       if (!live || !gearRef.current) return
+      // Open again after a zone's remount: where it was scrolled, with no pop-in.
+      const scrollTop = useUi.getState().settingsScrollTop
+      setQuiet(quietMount())
       ui.clearSettingsRequest()
       setPos(panelPosition(gearRef.current.getBoundingClientRect(), window.innerWidth, window.innerHeight))
-      requestAnimationFrame(() => panelRef.current?.querySelector(`[data-settings="${request}"]`)?.scrollIntoView({ block: 'start' }))
+      requestAnimationFrame(() => {
+        const panel = panelRef.current
+        if (panel && scrollTop !== null) panel.scrollTop = scrollTop
+        else panel?.querySelector(`[data-settings="${request}"]`)?.scrollIntoView({ block: 'start' })
+      })
     })
     return () => { live = false }
   }, [request])
@@ -93,12 +101,12 @@ export function SettingsPanel() {
         aria-label="Settings"
         aria-expanded={open}
         title="Settings"
-        onClick={() => setPos(p => (p || !gearRef.current ? null : panelPosition(gearRef.current.getBoundingClientRect(), window.innerWidth, window.innerHeight)))}
+        onClick={() => { setQuiet(false); setPos(p => (p || !gearRef.current ? null : panelPosition(gearRef.current.getBoundingClientRect(), window.innerWidth, window.innerHeight))) }}
       >
         <Cog6ToothIcon aria-hidden />
       </button>
       {open && createPortal(
-        <div ref={panelRef} className="settings__panel glow-box" role="dialog" aria-label="Settings" style={pos}>
+        <div ref={panelRef} className={`settings__panel glow-box${quiet ? ' is-quiet' : ''}`} role="dialog" aria-label="Settings" style={pos}>
           <h2 className="settings__title glow-text">Settings</h2>
           <PreviewSwitch />
 

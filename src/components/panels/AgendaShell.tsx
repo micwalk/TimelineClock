@@ -1,14 +1,16 @@
 // Places the Agenda: inline when docked (bottom or side), or in a modal drawer from the left.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLayout } from '../../store/layout.ts'
-import { ui, useUi } from '../../store/ui.ts'
+import { quietMount, ui, useUi } from '../../store/ui.ts'
 import { Agenda } from './Agenda.tsx'
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 
 function Drawer() {
   const ref = useRef<HTMLDivElement>(null)
+  // Open again after a zone's remount: already in place, no slide in.
+  const [quiet] = useState(quietMount)
 
   useEffect(() => {
     const el = ref.current
@@ -36,8 +38,8 @@ function Drawer() {
 
   return createPortal(
     <>
-      <div className="agenda-scrim" onClick={ui.closeAgenda} />
-      <div ref={ref} className="agenda-drawer glow-box" role="dialog" aria-modal="true" aria-label="Agenda">
+      <div className={`agenda-scrim${quiet ? ' is-quiet' : ''}`} onClick={ui.closeAgenda} />
+      <div ref={ref} className={`agenda-drawer glow-box${quiet ? ' is-quiet' : ''}`} role="dialog" aria-modal="true" aria-label="Agenda">
         <Agenda />
       </div>
     </>,

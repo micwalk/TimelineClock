@@ -25,6 +25,14 @@ export interface PlusMorph { id: string; phase: 'in' }
 /** A part of Settings that can be opened from elsewhere (its section gets `data-settings="<name>"`). */
 export type SettingsSection = 'sounds' | 'places'
 
+// The app remounts on a new timeline zone (ZonedApp). What was open opens again at once, with no
+// opening animation (the drawer sliding in, Settings popping in): nothing moves but the times.
+let quietUntil = 0
+/** ZonedApp, as the zone changes: what mounts in the next moment mounts quietly. */
+export function markZoneRemount() { quietUntil = performance.now() + 600 }
+/** Mounting as part of a zone's remount: skip the opening animation. */
+export const quietMount = () => performance.now() < quietUntil
+
 export interface UiState {
   listTab: ListTab
   /** The group whose zoom strip is open in the Groups tab. */
@@ -53,6 +61,8 @@ export interface UiState {
   helpOpen: boolean
   /** Settings was asked to open at this section (SettingsPanel opens it and clears this). */
   settingsRequest: SettingsSection | null
+  /** Where Settings was scrolled when it asked to open again (a zone's remount): it opens there, not at the section. */
+  settingsScrollTop: number | null
   plusMorph: PlusMorph | null
   /** The Cursor tag's ＋ is away: inside the chip of the instant the cursor is on, or on its way. */
   plusHidden: boolean
@@ -116,6 +126,7 @@ export const useUi = create<UiState>(() => ({
   alarmEditSeries: null,
   helpOpen: false,
   settingsRequest: null,
+  settingsScrollTop: null,
   plusMorph: null,
   plusHidden: false,
   cursorHidden: false,
@@ -166,8 +177,8 @@ export const ui = {
   openHelp: () => useUi.setState({ helpOpen: true }),
   closeHelp: () => useUi.setState({ helpOpen: false }),
   /** Opens Settings at `section`, opening the Agenda drawer first when the gear is in it. */
-  openSettings: (section: SettingsSection) => useUi.setState({ settingsRequest: section, agendaOpen: true }),
-  clearSettingsRequest: () => useUi.setState({ settingsRequest: null }),
+  openSettings: (section: SettingsSection, scrollTop: number | null = null) => useUi.setState({ settingsRequest: section, settingsScrollTop: scrollTop, agendaOpen: true }),
+  clearSettingsRequest: () => useUi.setState({ settingsRequest: null, settingsScrollTop: null }),
   toggleHelp: () => useUi.setState(s => ({ helpOpen: !s.helpOpen })),
   markDropped(id: string) {
     if (dropTimer) clearTimeout(dropTimer)
