@@ -110,7 +110,7 @@ See docs/ARCHITECTURE.md before changing the timeline.
 - **Performance**: 60fps timeline, <2s cold start, <500ms warm start
 - **Accuracy**: Use `performance.now()` for monotonic timing
 - **Notifications**: browser: local notifications while the page runs. Android app: exact native alarm notifications and live notifications (docs/android.md). No Web Push: the server stays static files on Netlify
-- **Accessibility**: Full keyboard support, screen reader friendly, prefers-reduced-motion
+- **Accessibility**: Full keyboard support, screen reader friendly, prefers-reduced-motion. The page itself never zooms (owner 2026-12-04; hooks/noPageZoom: viewport tag, `touch-action: pan-x pan-y` on the root, Safari's gesture events cancelled): only the timeline does, by its own pinch
 - **Internationalization**: 12/24-hour, locale-aware formats, RTL support
 - **Bundle Size**: <500KB initial load, <1MB total with code splitting
 

@@ -46,6 +46,10 @@ Undo and redo, and one Zoom button.
 - **A todo's plan, focused, no longer draws over its chip:** its bar goes under the focused chip
   and its tools. The bar is as thick as a span box's in both orientations and stops short of its
   ends, as a span box's does.
+- **The page no longer pinch-zooms** (the control bar, the Agenda, the whole app in the iPhone
+  home-screen app): only the timeline zooms, by its own pinch. Double-tap zoom is off too.
+- **Fixed: the Zoom slider's popup had a scrollbar on desktop** (it came out 2px too short). The
+  other control-bar menus had the same 2px cut.
 - A bell's offset box starts on **−** (before), the usual kind, for an alarm at its instant;
   tap it for + (after).
 

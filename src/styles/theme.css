@@ -137,6 +137,9 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 html, body, #root { height: 100%; }
+/* The page never pinch- or double-tap-zooms (hooks/noPageZoom); lists still scroll. The timeline
+   zooms by its own pinch (touch-action: none there). */
+html { touch-action: pan-x pan-y; }
 
 body {
   font-family: var(--font-ui);

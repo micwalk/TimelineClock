@@ -23,7 +23,10 @@ export function useAnchoredMenu(open: boolean, close: () => void) {
         width: Math.min(window.innerWidth, vv?.width ?? Infinity),
         height: Math.min(window.innerHeight, vv?.height ?? Infinity),
       }
-      const next = placeMenu(wrap.getBoundingClientRect(), { width: menu.offsetWidth, height: menu.scrollHeight }, viewport)
+      // Its whole height, borders too: scrollHeight leaves them out, and a cap of that alone (the
+      // max-height takes the border box) came out a border short, scrolling by 2px.
+      const height = menu.scrollHeight + menu.offsetHeight - menu.clientHeight
+      const next = placeMenu(wrap.getBoundingClientRect(), { width: menu.offsetWidth, height }, viewport)
       setPlacement(prev => (prev && prev.side === next.side && prev.maxHeight === next.maxHeight && prev.shiftX === next.shiftX ? prev : next))
       if (scrollActive) menu.querySelector<HTMLElement>('.is-active')?.scrollIntoView({ block: 'nearest' })
     }
