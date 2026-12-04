@@ -89,6 +89,16 @@ export const TODO_UI = {
   deleteTodo: 'Delete todo',
   duration: 'Duration',
   noDuration: 'No duration',
+  /** A repeating todo's Duration: also for its later occurrences (and those its series makes). */
+  lengthLater: 'Later ones too',
+  lengthLaterTitle: 'Set this length on the later ones too',
+  /** A todo's panel: how it repeats (a chip's ⟳ tool, in the Todos tab). */
+  repeat: 'Repeat',
+  repeatHead: (at: string) => `Repeat at ${at}`,
+  repeatsHead: (how: string, at: string) => `Repeats ${how} at ${at}`,
+  pauseSeries: 'Pause',
+  resumeSeries: 'Resume',
+  endSeries: 'End series',
   more: 'More',
   /** A Todos row's stopwatch button: its panel (Schedule or Move on top, its length, and the rest). */
   menu: (verb: string) => `${verb} and more`,

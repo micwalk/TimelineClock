@@ -47,7 +47,7 @@ import { InstantLines } from './InstantLines.tsx'
 import { useTimelineInstants } from './timelineInstants.ts'
 import { RepeatPicker } from '../common/RepeatPicker.tsx'
 import { ZoneTimeChoice } from '../common/ZoneTimeChoice.tsx'
-import { describeRepeat } from '../../domain/series.ts'
+import { dateKey, describeRepeat, seriesZone } from '../../domain/series.ts'
 import { sunEventName } from '../../domain/sun.ts'
 import { isAtSun } from '../../domain/sunEvents.ts'
 import { VisibilityEditor } from '../panels/VisibilityEditor.tsx'
@@ -154,6 +154,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   const name = chipName(inst.label)
   const vertical = useLayout(s => s.orientation === 'vertical')
   const unnamed = !inst.label
+  // Its main part: a button, but a plain box while it is being named (it holds the name's text box).
+  const MainTag = editing ? 'span' : 'button'
 
   // The bell beside the chip: its alarms at the instant (still to ring, or ringing). One reads
   // as a bell; more as their count, "2🔔".
@@ -281,36 +283,39 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
           <AlarmBellIcon alarms={atInstant} />
         </button>
       )}
-      <div ref={chipRef} className={`chip chip--saved${editing ? ' chip--editing' : ' glow-box glow-text'}${focused && !editing ? ' chip--full' : ''}${inst.label || borrowed ? '' : ' chip--empty'}${armed || ringingIds.length > 0 ? ' has-alarm' : ''}${todoStatus ? ` is-todo is-todo-${todoStatus}` : ''}${celebrating ? ' is-celebrating' : ''}${popping ? ' is-done-popping' : ''}`}>
+      <div ref={chipRef} className={`chip chip--saved glow-box glow-text${editing ? ' chip--editing' : ''}${focused ? ' chip--full' : ''}${inst.label || borrowed || editing ? '' : ' chip--empty'}${armed || ringingIds.length > 0 ? ' has-alarm' : ''}${todoStatus ? ` is-todo is-todo-${todoStatus}` : ''}${celebrating ? ' is-celebrating' : ''}${popping ? ' is-done-popping' : ''}`}>
         {inst.favorite && (
           <IconButton icon={StarSolid} label="Unfavorite" color={starColor} bare pressed onClick={() => act.toggleFavorite(inst.id)} />
         )}
-        {editing ? (
-          <InlineInput
-            initial={inst.label}
-            ariaLabel="Instant name"
-            multiline
-            placeholder="Name"
-            onCommit={v => act.renameInstant(inst.id, v)}
-            onCancel={() => view.editInstant(null)}
-          />
-        ) : (
-          <>
-          {/* A selected open todo's box is its Done, as on its Todos row; a long-press finds it there. */}
-          {selected && openTodo && !moving && <TodoBoxButton todoId={openTodo} name={displayName(inst.label, 'todo')} />}
-          {unnamed && selected && (
-            <button type="button" className="chip__name-hint" aria-label="Name this instant" onClick={() => view.editInstant(inst.id)}>name…</button>
-          )}
-          <button
-            type="button"
-            className="chip__main"
-            title={`${inst.label ? displayName(inst.label) : 'Instant'} · ${formatDateTime(ts)}. Click to select; double-click to focus, then again to rename`}
-            onClick={onTap}
-            onDoubleClick={() => act.activateInstant(inst.id, firstTap.current?.wasFocused)}
-          >
+        {/* A selected open todo's box is its Done, as on its Todos row; a long-press finds it there. */}
+        {selected && openTodo && !moving && <TodoBoxButton todoId={openTodo} name={displayName(inst.label, 'todo')} />}
+        {unnamed && selected && !editing && (
+          <button type="button" className="chip__name-hint" aria-label="Name this instant" onClick={() => view.editInstant(inst.id)}>name…</button>
+        )}
+        {/* Being named, the chip stays as it is (selected or focused), only its name is a text box
+            (owner 2026-12-03); not a button then, so typing a space doesn't press it. */}
+        <MainTag
+          {...(editing ? {} : {
+            type: 'button' as const,
+            title: `${inst.label ? displayName(inst.label) : 'Instant'} · ${formatDateTime(ts)}. Click to select; double-click to focus, then again to rename`,
+            onClick: onTap,
+            onDoubleClick: () => act.activateInstant(inst.id, firstTap.current?.wasFocused),
+          })}
+          className="chip__main"
+        >
             {atSun && <SunIcon className="chip__sun" aria-label={`at ${sunEventName(inst.sun!.event).toLowerCase()}`} />}
             {todoStatus && !(selected && openTodo && !moving) && <TodoBoxIcon className="chip__todo" state={doneFolded && todoStatus === 'done' ? 'done' : todoStatus} role="img" aria-label={TODO_STATUS_TEXT[todoStatus]} />}
-            {!unnamed ? <span className="chip__name">{name}</span>
+            {editing ? (
+              <InlineInput
+                initial={inst.label}
+                ariaLabel="Instant name"
+                multiline
+                placeholder="Name"
+                className="chip__name chip__name-input"
+                onCommit={v => act.renameInstant(inst.id, v)}
+                onCancel={() => view.editInstant(null)}
+              />
+            ) : !unnamed ? <span className="chip__name">{name}</span>
               : borrowed && <span className="chip__name chip__name--borrowed" title={`${borrowed}: its span's name. Tap name… to name this instant`}>{borrowed}</span>}
             {inst.seriesId && <span className="chip__repeat" aria-label="repeats">{REPEAT_MARK}</span>}
             {focused && !moving ? (
@@ -337,9 +342,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
             {/* Its ✓, folded in: when it was done, "· +12m". */}
             {doneFoldTs !== undefined && <span className="chip__rel">· {TODO_COPY.foldAfter(formatDurationShort(doneFoldTs - ts))}</span>}
             {moving && <LiveText className="chip__rel" compute={f => `· ${formatRelativeShort(f.center - f.now)}`} />}
-          </button>
-          </>
-        )}
+        </MainTag>
       </div>
       {foldedBells(folded.filter(a => a.offsetMs < 0))}
       {/* Vertical: a chip running off the edge pulls this back on screen, over its end (SavedMarker pullTools). */}
@@ -351,7 +354,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       )}
       {seriesHint && !editing && (
         <button type="button" className="tl-col__apply glow-box" onClick={() => act.applyToFutureOccurrences(inst.id)}
-          title="Make every later occurrence like this one: name, time of day and alarms">
+          title={`Make every later occurrence like this one: name, time of day and alarms${openTodo ? ', and how long it takes' : ''}`}>
           {REPEAT_MARK} Apply to all future
         </button>
       )}
@@ -360,9 +363,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
           {SNOOZE_MARK}{foldCount}
         </button>
       )}
-      {(editing || toolsBelow) && (
+      {toolsBelow && (
         <div ref={belowRef} className={`tl-col__below${bellTools ? ' tl-col__below--bell' : ''}${moving ? ' tl-col__below--start' : ''}`}>
-          {editing && <span className="chip__time">{formatClockCompact(ts, true)}</span>}
           {/* Vertical, moving: the badge leads the move's tools, from the chip's left edge, so a wide chip never pushes ✗ off screen. */}
           {moving && <span className="tl-col__badge tl-col__badge--inline glow-box glow-text">Moving</span>}
           {toolsBelow && tools}
@@ -381,7 +383,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
         <TimeEntry
           title={TODO_UI.lengthTitle(displayName(inst.label, 'todo'))}
           className="popover--chip"
-          offset={{ initialMs: todoLength ?? 0, from: displayName(inst.label, 'todo'), unsigned: true, onSubmit: ms => { act.setTodoLength(openTodo, ms); setTypingLength(false) } }}
+          offset={{ initialMs: todoLength ?? 0, from: displayName(inst.label, 'todo'), unsigned: true, onSubmit: ms => { act.setTodoLength(openTodo, ms); if (inst.seriesId) ui.showSeriesHint(inst.id); setTypingLength(false) } }}
           onCancel={() => setTypingLength(false)}
         />
       )}
@@ -471,13 +473,13 @@ function RepeatTool({ inst }: { inst: InstantRecord }) {
   const at = series?.sun ? sunEventName(series.sun.event).toLowerCase() : !series && isAtSun(inst) ? `each ${sunEventName(inst.sun!.event).toLowerCase()}` : formatClockCompact(inst.tsEpochMs, false)
   return (
     <div ref={ref} className="skip-tool">
-      <IconButton icon={ArrowPathIcon} label={series ? `Repeats ${describeRepeat(series.repeat)}: change` : 'Repeat'} color="var(--c-alarm)" bare pressed={open || !!series}
+      <IconButton icon={ArrowPathIcon} label={series ? `Repeats ${describeRepeat(series.repeat, series.from)}: change` : 'Repeat'} color="var(--c-alarm)" bare pressed={open || !!series}
         onClick={() => setOpen(o => !o)} />
       {open && (
         <div ref={menuRef} className="popover popover--chip repeat-menu glow-box" role="dialog" aria-label="Repeat">
-          <div className="repeat-menu__title">{series ? `Repeats ${describeRepeat(series.repeat).toLowerCase()} at ${at}` : isAtSun(inst) ? `Repeat this alarm at ${at}` : `Repeat at ${at}`}</div>
+          <div className="repeat-menu__title">{series ? `Repeats ${describeRepeat(series.repeat, series.from).toLowerCase()} at ${at}` : isAtSun(inst) ? `Repeat this alarm at ${at}` : `Repeat at ${at}`}</div>
           {/* Once: stop repeating (after this one). */}
-          <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} onChange={r => (r ? act.repeatInstant(inst.id, r) : act.stopRepeating(inst.id))} />
+          <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} anchor={dateKey(inst.tsEpochMs, series ? seriesZone(series) : undefined)} onChange={r => (r ? act.repeatInstant(inst.id, r) : act.stopRepeating(inst.id))} />
           {series && !series.sun && <ZoneTimeChoice value={series.zone} onChange={z => act.setSeriesZone(series.id, z)} />}
           {series && (
             <div className="repeat-menu__actions">

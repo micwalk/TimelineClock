@@ -33,7 +33,7 @@ import { SNOOZE_MINUTES, cancelAlarms as cancelAlarmsNow, clearChime as clearChi
 import type { AlarmSound } from '../domain/sounds.ts'
 import type { Repeat, SeriesRecord } from '../domain/series.ts'
 import {
-  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, newOccurrence, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant,
+  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, anchorRepeat, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, newOccurrence, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant,
 } from '../domain/series.ts'
 import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
@@ -42,7 +42,7 @@ import type { TodoRecord } from '../domain/todos.ts'
 import type { ImportRow } from '../domain/todoImport.ts'
 import type { DoneOrigin } from '../domain/doneBurst.ts'
 import {
-  addExtra, countingInstant, todoStretches, hasStretches, firstOrder, makeTodo, newTodoId, nextOrder, parseTodoInput, passedTodos, todoAt, todoInputAt, todoOccurrences, todoSnoozed, typedSnoozeMoves,
+  addExtra, countingInstant, todoStretches, hasStretches, firstOrder, makeTodo, newTodoId, nextOrder, parseTodoInput, passedTodos, thisAndLater, todoAt, todoInputAt, todoOccurrences, todoSnoozed, typedSnoozeMoves,
 } from '../domain/todos.ts'
 import { TODO_COPY } from '../config/labels.ts'
 import type { RingingChoices, SnoozeLanding } from '../domain/alarms.ts'
@@ -1414,8 +1414,8 @@ export function stopRepeating(id: string) {
 }
 
 /**
- * "Apply to all future": an edited occurrence's name, time of day and alarms become the rule from
- * its date on. Occurrences before it that are still ahead keep the old rule: the series splits
+ * "Apply to all future": an edited occurrence's name, time of day and alarms (and a repeating
+ * todo's length) become the rule from its date on. Occurrences before it that are still ahead keep the old rule: the series splits
  * there (the old one ends the day before; this one and later ones join a new series).
  */
 export function applyToFutureOccurrences(id: string) {
@@ -1427,10 +1427,14 @@ export function applyToFutureOccurrences(id: string) {
   cancelledOccurrence = null
   ui.showSeriesHint(null)
   const date = inst.occurrence
+  // A repeating todo's occurrence: its length goes to the later ones too (after the series is saved).
+  const todo = inst.todo?.role === 'at' ? entities.getTodo(inst.todo.id) : undefined
+  const carryLength = () => { if (todo?.seriesId) setTodoLength(todo.id, todo.durationMs ?? null, 'later') }
   if (!occursAheadBefore(series, date, Date.now())) {
     entities.putGroup({ ...series, ...rule })
     entities.patchInstant(id, () => ({ seriesEdited: false }))
     refreshSeries(series.id)
+    carryLength()
     return
   }
   const [old, next] = splitSeries(series, date, rule)
@@ -1444,6 +1448,7 @@ export function applyToFutureOccurrences(id: string) {
   entities.putGroup(next)
   entities.putGroup(old)
   refreshSeries(next.id)
+  carryLength()
 }
 
 /** Pauses a series (its untouched occurrences ahead go; none are made) or runs it again. */
@@ -1476,7 +1481,7 @@ export function deleteOccurrences(id: string, which: 'this' | 'later') {
  * time itself unless `onTime` is false), once (an instant at `at`) or repeating (a series from today). Remembered as a recent alarm. Goes to it.
  * Returns the instant (the first occurrence of a series).
  */
-export function setAlarm(a: { time: string; at: number; repeat: Repeat | null; warnings: number[]; label: string; onTime?: boolean; sun?: SunEvent; sound?: AlarmSound; todo?: { durationMs?: number }; zone?: string }): string | undefined {
+export function setAlarm(a: { time: string; at: number; repeat: Repeat | null; from?: string; warnings: number[]; label: string; onTime?: boolean; sun?: SunEvent; sound?: AlarmSound; todo?: { durationMs?: number }; zone?: string }): string | undefined {
   const offsets = pickerOffsets(a.warnings, a.onTime !== false)
   if (offsets.length === 0) return
   void primeNotifications()
@@ -1496,7 +1501,7 @@ export function setAlarm(a: { time: string; at: number; repeat: Repeat | null; w
     return id
   }
   const series: SeriesRecord = {
-    id: newGroupId(), kind: 'series', label, time: a.time, repeat: a.repeat, alarms: offsets, zone: a.zone ?? displayZone(), from: dateKey(Date.now(), seriesZone({ zone: a.zone ?? displayZone() })), ...(sun ? { sun } : {}), ...sound,
+    id: newGroupId(), kind: 'series', label, time: a.time, repeat: a.repeat, alarms: offsets, zone: a.zone ?? displayZone(), from: a.from ?? dateKey(Date.now(), seriesZone({ zone: a.zone ?? displayZone() })), ...(sun ? { sun } : {}), ...sound,
     ...(a.todo ? { todo: a.todo.durationMs ? { durationMs: a.todo.durationMs } : {} } : {}),
   }
   entities.putGroup(series)
@@ -1647,7 +1652,8 @@ function addTodoFrom(input: { label: string; durationMs?: number; repeat?: Repea
   if (input.repeat && at !== null) {
     const { alarmRings } = useSettings.getState()
     const series: SeriesRecord = {
-      id: newGroupId(), kind: 'series', label: input.label, time: clockKey(at, displayZone()), zone: displayZone(), repeat: input.repeat,
+      // A monthly, yearly or every-N repeat goes from its first date (domain/series anchorRepeat).
+      id: newGroupId(), kind: 'series', label: input.label, time: clockKey(at, displayZone()), zone: displayZone(), repeat: anchorRepeat(input.repeat, dateKey(at, displayZone())),
       alarms: pickerOffsets(alarmRings.warnings, alarmRings.onTime), from: dateKey(now, displayZone()), todo: input.durationMs ? { durationMs: input.durationMs } : {},
     }
     void primeNotifications()
@@ -2072,9 +2078,25 @@ export function renameTodo(todoId: string, label: string) {
   if (at && at.label !== name) { entities.setInstantLabel(at.id, name); touchOccurrence(at.id) }
 }
 
-/** Sets or clears a todo's length (its estimate, drawn as the planned block). */
-export function setTodoLength(todoId: string, ms: number | null) {
-  entities.patchTodo(todoId, { durationMs: ms && ms > 0 ? ms : undefined })
+/**
+ * Sets or clears a todo's length (its estimate, drawn as the planned block). On a repeating
+ * todo's occurrence, `later` sets it on the occurrences after it too, and on those its series
+ * makes from now on (owner 2026-12-03).
+ */
+export function setTodoLength(todoId: string, ms: number | null, which: 'this' | 'later' = 'this') {
+  const todo = entities.getTodo(todoId)
+  if (!todo) return
+  const durationMs = ms && ms > 0 ? ms : undefined
+  if (which === 'this' || !todo.seriesId) { entities.patchTodo(todoId, { durationMs }); return }
+  for (const t of thisAndLater(useEntities.getState().todos ?? [], todo)) entities.patchTodo(t.id, { durationMs })
+  // Its series as it is now (a split moved its `at` to a new one), else the one it was made by.
+  const series = entities.getGroup(todoAt(todoInstants(todoId))?.seriesId ?? todo.seriesId)
+  if (series?.todo) {
+    const template = { ...series.todo }
+    if (durationMs) template.durationMs = durationMs
+    else delete template.durationMs
+    entities.putGroup({ ...series, todo: template })
+  }
 }
 
 /**

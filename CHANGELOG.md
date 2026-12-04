@@ -7,6 +7,27 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.10.3 — 2026-12-03
+
+**Android app:** web only.
+
+- Naming an instant no longer swaps its chip for a bare text box with the time underneath: the
+  chip looks as it does selected or focused (its time, its glow, its tools), and only its name is
+  editable, with a caret in it.
+- A repeating todo shows once in the Todos tab (and the Android list widget): the one in Now, else
+  the next to come, not one row per day for two weeks ahead.
+- A repeating todo's Duration (in its Todos panel) sets the later ones too, and the ones its
+  series makes from now on; untick **⟳ Later ones too** to change only this one. Typed on its chip
+  (⌛), it sets this one and offers **Apply to all future**, which now carries the length as well.
+- A scheduled todo's panel in the Todos tab has a **⟳ Repeat** button (it reads "Daily" etc. once
+  it repeats): the same picker as a chip's ⟳ tool, with Pause and End series.
+- Repeats can now be **Monthly** (on that day of the month; the 31st falls on a shorter month's
+  last day), **Yearly** (on that date), and **every N days, weeks, months or years**: every 2
+  weeks for alternating weeks, on the days you tick. They take their day from the instant you
+  repeat (or, in the Alarm picker, from when it first rings, or a **First** date you pick), and a
+  cadence changed on one occurrence keeps that occurrence. Typed todos read them too: "pay rent
+  9a monthly", "bins 7p every other week", "biweekly", "every 3 months", "yearly", "annually".
+
 ## 0.10.2 — 2026-12-02
 
 **Android app:** web only.

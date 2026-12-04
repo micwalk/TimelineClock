@@ -1411,6 +1411,11 @@
 .todo-dur-pick__label .todo-dur__icon { width: 14px; height: 14px; }
 .todo-dur-pick .alarm-link { min-width: 40px; justify-content: center; }
 .todo-dur-pick .alarm-link.is-on { background: color-mix(in srgb, var(--c-todo) 50%, transparent); color: #fff; }
+/* Duration's head: its title, and on a repeating todo "⟳ Later ones too" at the right. */
+.todo-dur-pick__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.todo-dur-pick .todo-dur-pick__scope { min-width: 0; min-height: 26px; padding: 0 9px; font-size: 12px; }
+/* How it repeats (RepeatPick): the chip's Repeat picker, in the panel. */
+.todo-repeat-pick .repeat-picker { --accent: var(--c-alarm); --halo: var(--c-alarm); }
 /* Time worked, not on the timeline (WorkedPick): its amount with a ×, then where to put it. */
 .todo-worked__extra { display: flex; flex-direction: column; gap: 6px; }
 .todo-worked__amount { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-dim); }

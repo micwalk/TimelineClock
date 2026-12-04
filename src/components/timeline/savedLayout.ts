@@ -38,11 +38,6 @@ import { useTimelineInstants } from './timelineInstants.ts'
 export const CULL_MARGIN_PX = 400
 
 export const CHIP_HEIGHT = 28
-/** Horizontal: a chip being named shows its time in a box under it (.tl-col__below), this much taller. */
-export const EDIT_TIME_EXTRA = 26
-/** Vertical: a chip being named has a row under it (its time, and its tools) this much taller (a tool button 26px and its gap). */
-const TOOL_SIZE = 26
-const TOOLS_GAP_BELOW = 4
 
 /** A bell before its instant (BellMarker): its button (its tools, while selected, take no room). */
 export const BELL_SIZE = 26
@@ -56,17 +51,13 @@ function bellExtent(vertical: boolean): { mainExtent: number; crossExtent: numbe
 export const chipToolsBelow = (o: { moving: boolean; vertical: boolean }) => o.vertical || !o.moving
 
 /**
- * The room the row under a chip takes in the layout: only the time shown while it is being named
- * (`tail` along the time axis in vertical, `below` across it in horizontal). Its tools take none:
- * they draw over the chips under them, never pushing them aside (owner 2026-11-22). `toolsWidth`
- * is always 0 here (kept so callers read one shape).
+ * The room the row under a chip takes in the layout: none. Its tools draw over the chips under
+ * them, never pushing them aside (owner 2026-11-22), and a chip being named keeps its time in the
+ * chip, as when it is selected or focused (owner 2026-12-03). Kept so callers read one shape
+ * (`tail` along the time axis in vertical, `below` across it in horizontal).
  */
-export function chipToolsExtent(
-  _i: InstantRecord,
-  o: { selected: boolean; focused: boolean; moving: boolean; editing: boolean; now: number; vertical: boolean; selectedBell?: string | null },
-): { tail: number; below: number; toolsWidth: number } {
-  const row = o.editing ? (o.vertical ? TOOLS_GAP_BELOW + TOOL_SIZE : EDIT_TIME_EXTRA) : 0
-  return o.vertical ? { tail: row, below: 0, toolsWidth: 0 } : { tail: 0, below: row, toolsWidth: 0 }
+export function chipToolsExtent(): { tail: number; below: number; toolsWidth: number } {
+  return { tail: 0, below: 0, toolsWidth: 0 }
 }
 export const CLUSTER_WIDTH = 46
 export const FOLD_BADGE_WIDTH = 34
@@ -205,7 +196,7 @@ export function layoutItems(instants: readonly InstantRecord[], c: LayoutContext
     const priority = focused ? 0 : selected ? 1 : secondary ? 1.5 : moving || editing ? 2 : ringing ? 3
       : hasArmedAlarm(i, c.now) ? 4 : i.favorite ? 5 : isMinorInstant(i, c.borrowed) ? 6.5 : 6
     // Its tools take room too, so neighbours keep clear of them.
-    const { tail, below, toolsWidth } = chipToolsExtent(i, { selected, focused, moving, editing, now: c.now, vertical, selectedBell: c.selectedBell })
+    const { tail, below, toolsWidth } = chipToolsExtent()
     const rowWidth = below > 0 ? toolsWidth : 0
     return {
       id: i.id,
@@ -643,10 +634,7 @@ function keepClearOfPlus(f: FrameLike, c: SavedLayoutInputs, l: SavedLayout): Sa
     const inst = byId.get(id)
     if (offset === undefined || !inst) continue
     const w = c.widths[id] ?? estimateChipWidth(inst.label)
-    const { tail, below, toolsWidth } = chipToolsExtent(inst, {
-      selected: c.selected === id, focused: c.mode === 'instant' && c.focusedInstantId === id,
-      moving: c.moving === id, editing: c.editing === id, now: f.now, vertical, selectedBell: c.selectedBell,
-    })
+    const { tail, below, toolsWidth } = chipToolsExtent()
     const h = c.heights?.[id] ?? CHIP_HEIGHT
     if (!inBand(offset, vertical ? Math.max(w, toolsWidth) : h)) continue
     const ride = c.riders?.[id]

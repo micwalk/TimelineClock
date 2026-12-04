@@ -14,7 +14,7 @@
 // open todos.
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { Bars2Icon, CalendarDaysIcon, ClockIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
+import { ArrowPathIcon, Bars2Icon, CalendarDaysIcon, ClockIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
 import { MARKS, TODO_COPY, TODO_UI } from '../../config/labels.ts'
@@ -24,7 +24,8 @@ import { doneOrigin } from '../common/doneOrigin.ts'
 import { TODO_DURATIONS_MIN, instantsOf, parsePlaceTime, parseWhen, quickChoices, todoActual, todoReading, todoStretches, hasStretches } from '../../domain/todos.ts'
 import { genieKeyframes, genieMs } from '../../domain/genie.ts'
 import { todoIndex, useTodoSections } from '../../hooks/useTodos.ts'
-import { describeRepeatShort } from '../../domain/series.ts'
+import { dateKey, describeRepeat, describeRepeatShort } from '../../domain/series.ts'
+import { RepeatPicker } from '../common/RepeatPicker.tsx'
 import { formatClockCompact, formatDuration, formatDurationShort, formatMonthDay } from '../../domain/format.ts'
 import { parseTimerInput } from '../../domain/quickCreate.ts'
 import { DAY, MINUTE } from '../../domain/time.ts'
@@ -190,13 +191,23 @@ function WhenPick({ todoId, verb: verbKey, onClose }: { todoId: string; verb: 's
   )
 }
 
-/** How long it takes: — (none), 5m, 15m, 30m, 1h on one line, and under them "Takes [25m]". */
-function LengthPick({ todoId, current, onClose }: { todoId: string; current: number | null; onClose: () => void }) {
-  const setLength = (ms: number | null) => { act.setTodoLength(todoId, ms); onClose() }
+/**
+ * How long it takes: — (none), 5m, 15m, 30m, 1h on one line, and under them "Takes [25m]". A
+ * repeating todo's sets the later ones too unless "⟳ Later ones too" is unticked.
+ */
+function LengthPick({ todoId, current, repeats, onClose }: { todoId: string; current: number | null; repeats: boolean; onClose: () => void }) {
+  const [later, setLater] = useState(true)
+  const setLength = (ms: number | null) => { act.setTodoLength(todoId, ms, repeats && later ? 'later' : 'this'); onClose() }
   const custom = current !== null && !TODO_DURATIONS_MIN.some(m => m * MINUTE === current)
   return (
     <div className="todo-dur-pick" role="group" aria-labelledby={`dur-${todoId}`}>
-      <span className="todo-dur-pick__label" id={`dur-${todoId}`}><HourglassIcon aria-hidden className="todo-dur__icon" />{TODO_UI.duration}</span>
+      <span className="todo-dur-pick__head">
+        <span className="todo-dur-pick__label" id={`dur-${todoId}`}><HourglassIcon aria-hidden className="todo-dur__icon" />{TODO_UI.duration}</span>
+        {repeats && (
+          <button type="button" className={`alarm-link todo-dur-pick__scope glow-box${later ? ' is-on' : ''}`} aria-pressed={later}
+            title={TODO_UI.lengthLaterTitle} onClick={() => setLater(v => !v)}>{MARKS.repeat} {TODO_UI.lengthLater}</button>
+        )}
+      </span>
       <div className="todo-when__line">
         <button type="button" className={`alarm-link glow-box${current === null ? ' is-on' : ''}`} aria-pressed={current === null}
           aria-label={TODO_UI.noDuration} title={TODO_UI.noDuration} onClick={() => setLength(null)}>—</button>
@@ -352,19 +363,58 @@ function WorkedPick({ todoId, extraMs }: { todoId: string; extraMs: number }) {
   )
 }
 
+/**
+ * How it repeats (owner 2026-12-03), as a chip's ⟳ tool does: its `at` repeats (a repeating
+ * todo, each occurrence a todo of its own), or, on an occurrence, its series changes from now on
+ * (Once stops it after this one), pauses or ends.
+ */
+function RepeatPick({ at }: { at: InstantRecord }) {
+  const series = useEntities(s => (at.seriesId ? s.groups?.find(g => g.id === at.seriesId) : undefined))
+  const when = clock(at.tsEpochMs)
+  return (
+    <div className="todo-dur-pick todo-repeat-pick" role="group" aria-labelledby={`repeat-${at.id}`}>
+      <span className="todo-dur-pick__label" id={`repeat-${at.id}`}>
+        <ArrowPathIcon aria-hidden className="todo-dur__icon" />
+        {series ? TODO_UI.repeatsHead(describeRepeat(series.repeat, series.from).toLowerCase(), when) : TODO_UI.repeatHead(when)}
+      </span>
+      <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} anchor={dateKey(at.tsEpochMs)} onChange={r => (r ? act.repeatInstant(at.id, r) : act.stopRepeating(at.id))} />
+      {series && (
+        <div className="todo-when__line">
+          <button type="button" className="alarm-link glow-box" onClick={() => act.setSeriesPaused(series.id, !series.paused)}>
+            {series.paused ? TODO_UI.resumeSeries : TODO_UI.pauseSeries}
+          </button>
+          <button type="button" className="alarm-link alarm-link--all glow-box" onClick={() => act.endSeries(series.id)}>{TODO_UI.endSeries}</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function TodoPanel({ row, verb, onClose }: { row: TodoRow; verb: 'schedule' | 'reschedule' | null; onClose: () => void }) {
   // Worked on (a stretch saved, or counting): it can't stop being a todo.
   const worked = useEntities(s => hasStretches(instantsOf(todoIndex(s.instants), row.todo.id), s.spans, Date.now(), row.todo.startedId))
   const [confirm, setConfirm] = useState(false)
+  const [repeating, setRepeating] = useState(false)
   const id = row.todo.id
   const open = row.todo.status === 'open'
+  // Repeating needs a time of day: an open todo with one (its `at`).
+  const at = open ? row.at : undefined
+  const series = useEntities(s => (at?.seriesId ? s.groups?.find(g => g.id === at.seriesId) : undefined))
   return (
     <div className="todo-when" onClick={e => e.stopPropagation()}>
       {verb && <WhenPick todoId={id} verb={verb} onClose={onClose} />}
-      {open && <LengthPick todoId={id} current={row.todo.durationMs ?? null} onClose={onClose} />}
+      {open && <LengthPick todoId={id} current={row.todo.durationMs ?? null} repeats={!!row.todo.seriesId} onClose={onClose} />}
       <WorkedPick todoId={id} extraMs={row.todo.extraMs ?? 0} />
       <StretchList todoId={id} startedId={row.todo.startedId} done={row.todo.status === 'done'} />
+      {at && repeating && <RepeatPick at={at} />}
       <div className="todo-when__chips todo-when__actions">
+        {/* Repeat: opens how it repeats above (as a chip's ⟳ tool); says how once it does. */}
+        {at && (
+          <button type="button" className={`alarm-link glow-box${repeating ? ' is-on' : ''}`} aria-expanded={repeating}
+            onClick={() => setRepeating(v => !v)}>
+            <ArrowPathIcon aria-hidden className="todo-dur__icon" /> {series ? describeRepeatShort(series.repeat) : TODO_UI.repeat}
+          </button>
+        )}
         {/* Not a todo: its instant stays on the timeline as a plain one (alarms and all). */}
         {open && row.at && !worked && (
           <button type="button" className="alarm-link glow-box" onClick={() => { act.untodo(row.at!.id); onClose() }}
