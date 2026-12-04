@@ -94,8 +94,12 @@ export const TODO_UI = {
   lengthLaterTitle: 'Set this length on the later ones too',
   /** A todo's panel: how it repeats (a chip's ⟳ tool, in the Todos tab). */
   repeat: 'Repeat',
-  repeatHead: (at: string) => `Repeat at ${at}`,
-  repeatsHead: (how: string, at: string) => `Repeats ${how} at ${at}`,
+  /** Its line under the Repeat heading: "Daily at 7:00a", "Doesn't repeat". */
+  repeatsLine: (how: string, at: string) => `${how} at ${at}`,
+  noRepeat: 'Doesn’t repeat',
+  paused: 'paused',
+  editRepeat: 'Edit',
+  editRepeatDone: 'Done',
   pauseSeries: 'Pause',
   resumeSeries: 'Resume',
   endSeries: 'End series',

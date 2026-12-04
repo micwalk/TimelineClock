@@ -364,19 +364,27 @@ function WorkedPick({ todoId, extraMs }: { todoId: string; extraMs: number }) {
 }
 
 /**
- * How it repeats (owner 2026-12-03), as a chip's ⟳ tool does: its `at` repeats (a repeating
- * todo, each occurrence a todo of its own), or, on an occurrence, its series changes from now on
- * (Once stops it after this one), pauses or ends.
+ * How it repeats (owner 2026-12-03): a section like Duration, its line saying how ("Daily at
+ * 7:00a", "Doesn't repeat") and Edit opening the picker under it, as a chip's ⟳ tool does: its
+ * `at` repeats (a repeating todo, each occurrence a todo of its own), or, on an occurrence, its
+ * series changes from now on (Once stops it after this one), pauses or ends.
  */
 function RepeatPick({ at }: { at: InstantRecord }) {
   const series = useEntities(s => (at.seriesId ? s.groups?.find(g => g.id === at.seriesId) : undefined))
+  const [editing, setEditing] = useState(false)
   const when = clock(at.tsEpochMs)
   return (
     <div className="todo-dur-pick todo-repeat-pick" role="group" aria-labelledby={`repeat-${at.id}`}>
-      <span className="todo-dur-pick__label" id={`repeat-${at.id}`}>
-        <ArrowPathIcon aria-hidden className="todo-dur__icon" />
-        {series ? TODO_UI.repeatsHead(describeRepeat(series.repeat, series.from).toLowerCase(), when) : TODO_UI.repeatHead(when)}
+      <span className="todo-dur-pick__head">
+        <span className="todo-dur-pick__label" id={`repeat-${at.id}`}><ArrowPathIcon aria-hidden className="todo-dur__icon" />{TODO_UI.repeat}</span>
+        <button type="button" className={`alarm-link todo-dur-pick__scope glow-box${editing ? ' is-on' : ''}`} aria-expanded={editing}
+          aria-label={editing ? TODO_UI.editRepeatDone : `${TODO_UI.editRepeat} ${TODO_UI.repeat.toLowerCase()}`}
+          onClick={() => setEditing(v => !v)}>{editing ? TODO_UI.editRepeatDone : TODO_UI.editRepeat}</button>
       </span>
+      <span className="todo-repeat-pick__now">
+        {series ? TODO_UI.repeatsLine(describeRepeat(series.repeat, series.from), when) + (series.paused ? ` · ${TODO_UI.paused}` : '') : TODO_UI.noRepeat}
+      </span>
+      {editing && <>
       <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} anchor={dateKey(at.tsEpochMs)} onChange={r => (r ? act.repeatInstant(at.id, r) : act.stopRepeating(at.id))} />
       {series && (
         <div className="todo-when__line">
@@ -386,6 +394,7 @@ function RepeatPick({ at }: { at: InstantRecord }) {
           <button type="button" className="alarm-link alarm-link--all glow-box" onClick={() => act.endSeries(series.id)}>{TODO_UI.endSeries}</button>
         </div>
       )}
+      </>}
     </div>
   )
 }
@@ -394,27 +403,18 @@ function TodoPanel({ row, verb, onClose }: { row: TodoRow; verb: 'schedule' | 'r
   // Worked on (a stretch saved, or counting): it can't stop being a todo.
   const worked = useEntities(s => hasStretches(instantsOf(todoIndex(s.instants), row.todo.id), s.spans, Date.now(), row.todo.startedId))
   const [confirm, setConfirm] = useState(false)
-  const [repeating, setRepeating] = useState(false)
   const id = row.todo.id
   const open = row.todo.status === 'open'
   // Repeating needs a time of day: an open todo with one (its `at`).
   const at = open ? row.at : undefined
-  const series = useEntities(s => (at?.seriesId ? s.groups?.find(g => g.id === at.seriesId) : undefined))
   return (
     <div className="todo-when" onClick={e => e.stopPropagation()}>
       {verb && <WhenPick todoId={id} verb={verb} onClose={onClose} />}
       {open && <LengthPick todoId={id} current={row.todo.durationMs ?? null} repeats={!!row.todo.seriesId} onClose={onClose} />}
+      {at && <RepeatPick at={at} />}
       <WorkedPick todoId={id} extraMs={row.todo.extraMs ?? 0} />
       <StretchList todoId={id} startedId={row.todo.startedId} done={row.todo.status === 'done'} />
-      {at && repeating && <RepeatPick at={at} />}
       <div className="todo-when__chips todo-when__actions">
-        {/* Repeat: opens how it repeats above (as a chip's ⟳ tool); says how once it does. */}
-        {at && (
-          <button type="button" className={`alarm-link glow-box${repeating ? ' is-on' : ''}`} aria-expanded={repeating}
-            onClick={() => setRepeating(v => !v)}>
-            <ArrowPathIcon aria-hidden className="todo-dur__icon" /> {series ? describeRepeatShort(series.repeat) : TODO_UI.repeat}
-          </button>
-        )}
         {/* Not a todo: its instant stays on the timeline as a plain one (alarms and all). */}
         {open && row.at && !worked && (
           <button type="button" className="alarm-link glow-box" onClick={() => { act.untodo(row.at!.id); onClose() }}

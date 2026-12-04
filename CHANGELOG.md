@@ -38,6 +38,9 @@ Undo and redo, and one Zoom button.
 - **Fixed: a repeating todo's length typed on the timeline** (its chip's ⌛, or its plan's chip)
   changed only that day's. It sets the later ones too now, as the Todos panel does; untick
   **⟳ Later ones too** there to change one alone.
+- **A todo's panel has a Repeat section** under Duration: a line that says how it repeats
+  ("Daily at 7:00a", or "Doesn't repeat"), and **Edit** opens the repeat picker under it (with
+  Pause and End series). It was a button among Not a todo and Won't do.
 - A bell's offset box starts on **−** (before), the usual kind, for an alarm at its instant;
   tap it for + (after).
 
