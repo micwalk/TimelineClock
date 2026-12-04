@@ -275,13 +275,44 @@
 .timeline[data-orientation='vertical'] .tl-col__below--start { min-width: 0; }
 .timeline[data-orientation='vertical'] .tl-col__below--start .tl-col__tools { margin-left: 0; }
 .tl-col__below .tl-col__badge--inline { position: static; transform: none; }
-/* While renaming, the input is the one box: the chip around it draws nothing, hovered or not
-   (a tap leaves a sticky hover on phones). Doubled class: .chip's rules come later. */
+/* While renaming, the chip looks as it does selected or focused: only its name is a text box,
+   drawn as the name itself (no box of its own), a caret in it. Doubled class: .chip's rules come
+   later; a tap leaves a sticky hover on phones. */
 .chip.chip--editing,
-.chip.chip--editing:hover { background: none; padding: 0; cursor: default; }
-/* Its name box grows taller as a long name wraps; the chip (and the time under it) with it. */
+.chip.chip--editing:hover { background: var(--box-bg); cursor: text; }
+/* A long name wraps as you type: the chip grows taller with it. */
 .chip--saved.chip--editing { height: auto; min-height: 28px; }
-.chip--editing .chip-input { margin: 0; }
+.chip--saved.chip--editing .chip__main { padding-block: 4px; }
+.chip__name.chip__name-input {
+  display: block;
+  flex-shrink: 0;
+  field-sizing: content;
+  width: max-content;
+  min-width: 2ch;
+  max-width: 190px;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.2;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: none;
+  resize: none;
+  outline: none;
+  caret-color: var(--accent);
+}
+.chip--full .chip__name.chip__name-input { max-width: 220px; }
+.chip__name-input::placeholder { color: var(--ink-faint); }
+.chip__name-input::selection { background: color-mix(in srgb, var(--accent) 40%, transparent); }
 
 /* "⟲N": snoozes folded into this chip. The chip shifts left so chip + badge (34px) stay centered on the line. */
 .tl-col__chip.has-fold { transform: translateX(calc(-50% - 17px)); }
@@ -358,6 +389,7 @@
 .chip__repeat { color: var(--c-alarm); font: 800 13px/1 var(--font-ui); }
 /* At a sunrise or sunset: a sun before the name. */
 .chip__sun { flex: none; width: 14px; height: 14px; color: var(--c-sun); filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-sun)); }
+.chip__sun-place { flex: none; font: 600 11px/1 var(--font-mono); color: var(--ink-dim); letter-spacing: 0.02em; }
 .tl-col__apply {
   --accent: var(--c-alarm);
   position: absolute;
@@ -380,6 +412,8 @@
 .repeat-menu__actions { display: flex; gap: 6px; }
 .repeat-picker { display: flex; flex-direction: column; gap: 8px; }
 .repeat-picker__row, .repeat-picker__days, .repeat-picker__every { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+/* "Time in" (#9): whose clock a repeat is on. */
+.zone-time__label { font: 600 12px/1 var(--font-ui); color: var(--ink-dim); margin-right: 2px; }
 /* Choice chips glow softly (a row of them at full glow is a wall of light): a fraction of the
    global --glow, taken on the row so the chips can use it without referring to themselves. */
 .repeat-picker, .alarm-pick__row { --glow-soft: calc(var(--glow) * 0.3); }
@@ -398,6 +432,12 @@
 .repeat-chip.is-on, .repeat-day.is-on { --accent: var(--c-alarm); background: color-mix(in srgb, var(--c-alarm) 35%, transparent); color: #fff; }
 .repeat-every { min-width: 24px; text-align: center; font-weight: 700; }
 .repeat-every__unit { color: var(--ink-dim); font: 600 13px/1 var(--font-ui); }
+/* Every N … days | weeks | months | years: one segmented control, the picked unit lit. */
+.repeat-units { display: inline-flex; border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent); }
+.repeat-unit { height: 30px; padding: 0 8px; background: none; color: var(--ink-dim); font: 600 13px/1 var(--font-ui); }
+.repeat-unit + .repeat-unit { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ink) 22%, transparent); }
+.repeat-unit:hover { color: var(--ink); }
+.repeat-unit.is-on { background: color-mix(in srgb, var(--c-alarm) 35%, transparent); color: #fff; }
 
 /* A computed occurrence (past the horizon, shown only): its bells aren't handles until it is
    tapped (and stored); the chip itself is. */
@@ -493,6 +533,7 @@
   text-align: left;
 }
 .skip-menu__item:hover { background: var(--box-bg-raised); }
+.popover.skip-menu--danger { --accent: var(--c-danger); }
 .skip-menu__note { color: var(--ink-dim); font: 600 12px/1.1 var(--font-ui); }
 /* A tint over the opaque box (--box-bg-strong is a gradient over a colour, so it can't go in color-mix): no line shows through. */
 .chip-bell.is-selected, .chip-bell.is-selected:hover { background: linear-gradient(color-mix(in srgb, var(--c-alarm) 32%, transparent), color-mix(in srgb, var(--c-alarm) 32%, transparent)), var(--box-bg-strong); box-shadow: 0 0 0 2px var(--c-alarm), 0 0 calc(10px * var(--glow)) var(--c-alarm); }
@@ -631,12 +672,17 @@
 .tl-tag__sub { font: 600 14px/1.1 var(--font-mono); color: var(--ink-dim); }
 /* Zoomed out to days: which day it is (with the year far out). */
 .tl-tag__date { font: 700 13px/1.1 var(--font-ui); letter-spacing: 0.02em; color: var(--ink); }
+/* The second zone's time (#9), in the second labels' colour. */
+.tl-tag__zone2 { font: 600 13px/1.1 var(--font-mono); color: var(--tick-label-zone2); }
 .tl-tag__menu { left: 50%; transform: translateX(-50%); }
 .tl-tag__box .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
-.tl-tag__menu-item { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+/* The Cursor and Now tags' menus: their tools move the cursor, so they are the cursor's colour. */
+.tl-tag__menu.tl-tag__menu--cursor { --accent: var(--c-cursor); --halo: var(--c-cursor); }
+/* Beside its icon: panels.css' .menu__item (display: block) loads later, so this needs the menu too. */
+.tl-tag__menu .tl-tag__menu-item { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .tl-tag__menu-icon { width: 16px; height: 16px; flex: none; color: var(--accent); }
 
 /* Hiding the cursor (LiveTags): the Cursor tag folds into its arrowhead on the axis and the
@@ -1257,6 +1303,53 @@
 }
 .tl-agenda-btn svg { width: 22px; height: 22px; }
 .tl-agenda-btn:hover { color: var(--ink); }
+/* The zone pill (#9): the label columns' headings, "LA ⇄ NY" (the second zone first, over its
+   column). Vertical: at the top of the label column, right of the ☰. Horizontal: at the far left,
+   between the two label rows. */
+.zone-pill { position: absolute; z-index: var(--z-controls); }
+/* Its menu over the tags and chips. */
+.zone-pill:has(.zone-pill__menu) { z-index: 60; }
+.timeline[data-orientation='vertical'] .zone-pill { top: 6px; left: 8px; }
+.timeline[data-orientation='vertical']:has(.tl-agenda-btn) .zone-pill { left: calc(var(--agenda-btn-size) + 14px); }
+.timeline[data-orientation='horizontal'] .zone-pill { left: 8px; top: calc(var(--tl-axis) - 78px); }
+/* Above both label rows (the primary's at most 45px above the axis, the second's 22px above that). */
+.timeline[data-orientation='horizontal'] .zone-pill[data-second] { top: calc(var(--tl-axis) - 100px); }
+.zone-pill__btn {
+  --accent: var(--tick-label-zone2);
+  --halo: var(--c-axis-glow);
+  display: inline-flex;
+  align-items: stretch;
+  height: 26px;
+  padding: 0 3px;
+  border-radius: 13px;
+  background: var(--box-bg-strong);
+  font: 700 12px/1 var(--font-mono);
+  letter-spacing: 0.04em;
+}
+.zone-pill__part {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+.zone-pill__part:hover, .zone-pill__part:focus-visible { background: rgba(255, 255, 255, 0.08); }
+.zone-pill__second { color: var(--tick-label-zone2); }
+.zone-pill__swap { padding: 0 3px; }
+.zone-pill__sep { align-self: center; color: var(--ink-faint); }
+.zone-pill__icon { width: 13px; height: 13px; color: var(--ink-dim); }
+.zone-pill__picked { width: 11px; height: 11px; color: var(--ink-dim); }
+.zone-pill__menu { position: absolute; top: calc(100% + 6px); left: 0; min-width: 210px; max-height: min(70vh, 460px); overflow-y: auto; }
+.zone-pill__head { padding: 8px 12px 2px; font: 600 11px/1.2 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint); }
+.zone-pill__menu .menu__item { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.zone-pill__menu .is-on { color: var(--accent, var(--ink)); }
+.zone-pill__more { border-top: 1px solid var(--line, rgba(255, 255, 255, 0.1)); margin-top: 4px; }
 /* Beside the ☰ button, the header's row lines up with it. */
 .timeline[data-orientation='horizontal'] .tl-agenda-btn ~ .tl-context .tl-context__label { top: calc(4px + (var(--agenda-btn-size) - 19px) / 2); }
 
@@ -1473,6 +1566,11 @@
 }
 
 /* Time entry: a clock time's date (the phone's own picker) and an offset's days */
+.time-entry__zones { display: flex; justify-content: center; gap: 4px; margin-top: 10px; padding: 3px; border-radius: 9px; background: var(--surface); }
+.time-entry__zone { flex: 1; max-width: 72px; padding: 5px 8px; border-radius: 7px; font: 650 13px/1 var(--font-ui); color: var(--ink-dim); white-space: nowrap; }
+.time-entry__zone.is-on { color: #fff; background: color-mix(in srgb, var(--c-cursor) 40%, transparent); }
+.time-entry__landing { margin: 6px 0 0; text-align: center; font-size: 13px; color: var(--tick-label-zone2, var(--ink-dim)); }
+.tl-tag__zone1 { font-weight: 600; opacity: 0.85; }
 .time-entry__date { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; font: 700 12px/1 var(--font-ui); color: var(--ink-dim); }
 .time-entry__date input { padding: 5px 8px; border-radius: 7px; border: 1px solid rgba(148, 163, 184, 0.35); background: var(--surface-raised); color: var(--ink); font: 600 14px/1 var(--font-mono); color-scheme: dark; }
 /* The days, boxed like a pair of hh:mm:ss: the number over its unit. */
@@ -1570,8 +1668,9 @@
 .tl-lane[data-hidden] * { pointer-events: none; }
 .tl-lane--planned { transition: opacity 180ms ease; }
 @media (prefers-reduced-motion: reduce) { .tl-lane--planned { transition: none; } }
-/* Its todo focused (not just selected): the plan's bar draws over the chips, the focused one too. */
-.tl-lane--lines.is-over { z-index: calc(var(--z-popovers) - 1); }
+/* Its todo focused (not just selected): the plan's bar draws over the chips, but under the
+   selected or focused chip and its tools (owner 2026-12-03: over them it hid the chip's text). */
+.tl-lane--lines.is-over { z-index: calc(var(--z-popovers) - 2); }
 /* A plan is a box too (docs/prd_spans.md §3), dashed and hatched: planned, not something that
    happened; a stretch worked is a solid box beside it. Its end is computed, not an instant: its
    half star has no instant line through it. Its todo focused, only its bar rises over the chips:
@@ -1582,8 +1681,22 @@
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) var(--span-box-fill), transparent) 0 5px, transparent 5px 10px);
 }
 .tl-lane--planned .tl-lane__cap--hi::after { display: none; }
+/* Its bar is a box's bar, dashed: as thick as one (4px, 6 emphasized, in both orientations) and
+   stopping short of its half stars as one does (the dashes masked off at --span-cap-gap), with no
+   outline running through the stars; the box's dashed border already says it is a plan. */
+.tl-lane--planned.tl-lane--box .tl-lane__line {
+  top: -2px;
+  height: 4px;
+  outline: none;
+  mask-image: linear-gradient(to right, transparent var(--span-cap-gap), #000 var(--span-cap-gap) calc(100% - var(--span-cap-gap)), transparent calc(100% - var(--span-cap-gap)));
+}
+.tl-lane--planned.tl-lane--box.is-emphasis .tl-lane__line { top: -3px; height: 6px; }
+.timeline[data-orientation='vertical'] .tl-lane--planned.tl-lane--box .tl-lane__line {
+  top: 0;
+  mask-image: linear-gradient(to bottom, transparent var(--span-cap-gap), #000 var(--span-cap-gap) calc(100% - var(--span-cap-gap)), transparent calc(100% - var(--span-cap-gap)));
+}
 .tl-lane--lines.is-over.tl-lane--box { z-index: auto; }
-.tl-lane--lines.is-over.tl-lane--box .tl-lane__line { z-index: calc(var(--z-popovers) - 1); }
+.tl-lane--lines.is-over.tl-lane--box .tl-lane__line { z-index: calc(var(--z-popovers) - 2); }
 .tl-lane--lines.is-over.tl-lane--box .tl-lane__box { z-index: var(--z-lines); }
 
 /* A todo's ☐ / ✓ / ↷ / – before its name. */

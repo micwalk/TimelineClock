@@ -20,6 +20,8 @@ export const MARKS = {
   todoPause: '⏸',
   /** A length in text (an import preview's "⌛ 20m"); drawn as HourglassIcon elsewhere. */
   length: '⌛',
+  /** An offset in text (a distance from something, before or after it); drawn as OffsetIcon elsewhere. */
+  offset: '↦',
 } as const
 
 /**
@@ -87,6 +89,20 @@ export const TODO_UI = {
   deleteTodo: 'Delete todo',
   duration: 'Duration',
   noDuration: 'No duration',
+  /** A repeating todo's Duration: also for its later occurrences (and those its series makes). */
+  lengthLater: 'Later ones too',
+  lengthLaterTitle: 'Set this length on the later ones too',
+  /** A todo's panel: how it repeats (a chip's ⟳ tool, in the Todos tab). */
+  repeat: 'Repeat',
+  /** Its line under the Repeat heading: "Daily at 7:00a", "Doesn't repeat". */
+  repeatsLine: (how: string, at: string) => `${how} at ${at}`,
+  noRepeat: 'Doesn’t repeat',
+  paused: 'paused',
+  editRepeat: 'Edit',
+  editRepeatDone: 'Done',
+  pauseSeries: 'Pause',
+  resumeSeries: 'Resume',
+  endSeries: 'End series',
   more: 'More',
   /** A Todos row's stopwatch button: its panel (Schedule or Move on top, its length, and the rest). */
   menu: (verb: string) => `${verb} and more`,
@@ -226,4 +242,19 @@ export const LABELS = {
   defaultGroup: 'Default',
   /** An imported file's Default group, or everything in a file from before groups. */
   importedGroup: 'Imported',
+} as const
+
+/** Undo and redo (store/history): the control bar's buttons and the toast after each step. */
+export const HISTORY_COPY = {
+  undo: 'Undo',
+  redo: 'Redo',
+  /** The buttons' names: "Undo Rename (Ctrl+Z)"; with nothing to undo, the plain word. */
+  undoWhat: (what: string | null) => (what ? `Undo ${what}` : 'Nothing to undo'),
+  redoWhat: (what: string | null) => (what ? `Redo ${what}` : 'Nothing to redo'),
+  /** The toast: "Undone: Delete instant · Redo". */
+  undone: (what: string) => `Undone: ${what}`,
+  redone: (what: string) => `Redone: ${what}`,
+  /** The zoom button and its slider (components/panels/ZoomButton). */
+  zoom: 'Zoom',
+  zoomTitle: 'Time on screen',
 } as const

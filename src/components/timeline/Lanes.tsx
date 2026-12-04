@@ -22,6 +22,7 @@ import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
 import { IconButton } from '../common/IconButton.tsx'
 import { HourglassIcon } from '../common/HourglassIcon.tsx'
+import { OffsetIcon } from '../common/OffsetIcon.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
 import { doneOrigin } from '../common/doneOrigin.ts'
 import type { EndTarget, LaneVariant } from './SpanLane.tsx'
@@ -486,7 +487,7 @@ function MoveLane({ lane, toolsOpen }: { lane: Extract<BottomLane, { kind: 'movi
       chipLabel={`How far ${name} moved: double-tap to type it`}
       onChipClick={() => ui.toggleLaneTools(lane.key)}
       onChipDoubleClick={() => setTyping(true)}
-      tools={() => ({ left: <IconButton icon={HourglassIcon} label="Type how far to move it" color="var(--c-cursor)" bare onClick={() => setTyping(true)} /> })}
+      tools={() => ({ left: <IconButton icon={OffsetIcon} label="Type how far to move it" color="var(--c-cursor)" bare onClick={() => setTyping(true)} /> })}
       below={typing ? (
         <TimeEntry
           title={`Move ${name} by`}
@@ -574,7 +575,7 @@ function PlanLane({ lane, over }: { lane: Extract<BottomLane, { kind: 'block' }>
         <TimeEntry
           title={TODO_UI.lengthTitle(b.label)}
           className="popover--chip"
-          offset={{ initialMs: b.end - b.start, from: b.label, unsigned: true, onSubmit: ms => { act.setTodoLength(todoId, ms); setTyping(false) } }}
+          offset={{ initialMs: b.end - b.start, from: b.label, unsigned: true, onSubmit: ms => { act.setTodoLength(todoId, ms, 'later'); setTyping(false) } }}
           onCancel={() => setTyping(false)}
         />
       ) : undefined}

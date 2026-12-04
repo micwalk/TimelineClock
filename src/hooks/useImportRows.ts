@@ -7,12 +7,10 @@ import { describeRepeatShort } from '../domain/series.ts'
 import { formatClockCompact, formatDurationShort, formatMonthDay } from '../domain/format.ts'
 import { MARKS, TODO_UI } from '../config/labels.ts'
 import { getTodoTimes } from '../store/settings.ts'
+import { dispDayStart, sameDispDay, zoneFmt } from '../domain/zones.ts'
 
 const whenText = (ts: number, now: number) => {
-  const d = new Date(ts)
-  const n = new Date(now)
-  const tomorrow = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1).toDateString()
-  const day = d.toDateString() === n.toDateString() ? '' : d.toDateString() === tomorrow ? 'Tomorrow ' : `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${formatMonthDay(ts, now)} `
+  const day = sameDispDay(ts, now) ? '' : sameDispDay(ts, dispDayStart(now, 1)) ? 'Tomorrow ' : `${zoneFmt('importRows.weekday', { weekday: 'short' }).format(ts)} ${formatMonthDay(ts, now)} `
   return `${day}${formatClockCompact(ts, false)}`
 }
 

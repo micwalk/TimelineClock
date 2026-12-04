@@ -12,6 +12,8 @@ import { useAlarms } from '../../store/alarms.ts'
 import { formatClockCompact } from '../../domain/format.ts'
 import { MINUTE } from '../../domain/time.ts'
 import { nextSunEvent } from '../../domain/sun.ts'
+import * as actions from '../../store/actions.ts'
+import { TODO_UI } from '../../config/labels.ts'
 
 function Columns() {
   useSavedLayoutSource()
@@ -19,7 +21,8 @@ function Columns() {
 }
 
 beforeEach(() => {
-  useSettings.setState({ tunables: {} })
+  // No sky location (the zone's city would add sunrise and sunset chips).
+  useSettings.setState({ tunables: {}, skyLocation: null })
   engine.cancelTransition()
   useEntities.setState({ instants: [], spans: [] })
   useView.setState(initialViewState())
@@ -218,16 +221,21 @@ describe('layering', () => {
 })
 
 describe('chip polish: renaming and vertical tools', () => {
-  it('shows one box while renaming, with the time under it', () => {
+  it('renaming keeps the chip as it is (its box, its time in it): only the name is a text box', () => {
     const t = twentyMinutesAgo()
     const id = entities.createInstant(t, 'Tea')
     useView.setState({ currentSelectedInstantId: id, editingInstantId: id })
     const { container } = render(<Columns />)
     const input = screen.getByRole('textbox', { name: 'Instant name' })
     expect(container.querySelectorAll('input, textarea')).toHaveLength(1)
-    expect(input.closest('.glow-box')).toBe(input)
-    expect(container.querySelector('.chip--editing')).not.toBeNull()
-    expect(screen.getByText(formatClockCompact(t, true))).toHaveClass('chip__time')
+    expect(input).toHaveClass('chip__name')
+    const chip = container.querySelector('.chip--editing')
+    expect(chip).toHaveClass('glow-box')
+    expect(chip!.contains(input)).toBe(true)
+    // Not inside a button (typing a space would press it).
+    expect(input.closest('button')).toBeNull()
+    expect(chip!.querySelector('.chip__time')).not.toBeNull()
+    expect(container.querySelector('.tl-col__below > .chip__time')).toBeNull()
   })
 
   it('while naming, a tool ends naming (the name commits) and does its thing, without taking focus first', () => {
@@ -334,5 +342,26 @@ describe('marks', () => {
     fireEvent.keyDown(screen.getByRole('slider', { name: 'Label up to' }), { key: 'ArrowRight' })
     expect(useSettings.getState().groupVisibility.g1).toEqual({ label: 'week', mark: 'decade' })
     expect(entities.getInstant(occ)?.visibility).toBeUndefined()
+  })
+})
+
+describe('a repeating todo’s length typed on its chip', () => {
+  it('sets the later ones too (owner 2026-12-03), as its Todos panel does', () => {
+    useEntities.setState({ groups: [], todos: [] })
+    // Today's occurrence 20 minutes ahead, so its chip is on screen.
+    const d = new Date(engine.getFrame().now + 20 * MINUTE)
+    const clock = `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}${d.getHours() < 12 ? 'a' : 'p'}`
+    actions.addTodo(`feed cats ${clock} daily 5m`)
+    const series = useEntities.getState().groups[0]
+    const first = useEntities.getState().instants.filter(i => i.seriesId === series.id).sort((a, b) => a.tsEpochMs - b.tsEpochMs)[0]
+    render(<Columns />)
+    act(() => actions.selectInstant(first.id))
+    fireEvent.click(screen.getByRole('button', { name: TODO_UI.lengthTool }))
+    fireEvent.change(screen.getByRole('textbox', { name: /^Length/ }), { target: { value: '20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    const mine = useEntities.getState().todos.filter(t => t.seriesId === series.id)
+    expect(mine.length).toBeGreaterThan(1)
+    expect(mine.every(t => t.durationMs === 20 * MINUTE)).toBe(true)
+    expect(entities.getGroup(series.id)!.todo).toEqual({ durationMs: 20 * MINUTE })
   })
 })

@@ -12,6 +12,7 @@
 // ("+2y 5mo" for about 900 days). Under day precision a length is elapsed time ("+2d 2h").
 import { formatClockCompact, formatDurationHMS } from './format.ts'
 import { DAY, HOUR, MINUTE, SECOND } from './time.ts'
+import { dispDayStart, dispParts, dispTime, zoneFmt } from './zones.ts'
 
 /** How finely the cursor speaks, in ms: a step of the ladder below (`MONTH_MS`, `YEAR_MS` for months and years). */
 export type CursorUnit = number
@@ -32,21 +33,31 @@ export function cursorUnit(msPerPx: number, unitPx: number): CursorUnit {
 
 /** `ts` rounded to the nearest `step` within its hour (local time; whole hours from local midnight). */
 function roundTo(ts: number, step: number): number {
-  const d = new Date(ts)
-  const base = step >= HOUR ? new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() : new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()).getTime()
+  const d = dispParts(ts)
+  const base = step >= HOUR ? dispTime(d.year, d.month, d.day) : dispTime(d.year, d.month, d.day, d.hour)
   return base + Math.round((ts - base) / step) * step
 }
 
-/** The cursor's clock: "3:41:35p", "3:45p", "4:00p"; "" once hours aren't told apart (the date line says the day). */
-export function cursorClock(ts: number, unit: CursorUnit): string {
-  if (unit < MINUTE) return formatClockCompact(roundTo(ts, unit), true)
-  if (unit < HOUR) return formatClockCompact(roundTo(ts, unit), false)
-  if (unit < DAY) return formatClockCompact(roundTo(ts, HOUR), false)
-  return ''
+/**
+ * The moment the cursor's clock says at `unit`: `ts` rounded to it (to the hour from hours up).
+ * Rounded once, in the timeline's zone, so every zone's clock on the tag names the same moment.
+ */
+export const cursorRound = (ts: number, unit: CursorUnit): number => roundTo(ts, Math.min(unit, HOUR))
+
+/** Whether the cursor's clock shows seconds at `unit`. */
+export const cursorSeconds = (unit: CursorUnit) => unit < MINUTE
+
+/**
+ * The cursor's clock: "3:41:35p", "3:45p", "4:00p"; "" once hours aren't told apart (the date line
+ * says the day). In `zone` (a second zone's line), the same moment on that zone's clock.
+ */
+export function cursorClock(ts: number, unit: CursorUnit, zone?: string): string {
+  if (unit >= DAY) return ''
+  return formatClockCompact(cursorRound(ts, unit), cursorSeconds(unit), zone)
 }
 
-const monthYearFmt = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' })
-const yearFmt = new Intl.DateTimeFormat(undefined, { year: 'numeric' })
+const monthYearFmt = () => zoneFmt('cp.monthYear', { month: 'short', year: 'numeric' })
+const yearFmt = () => zoneFmt('cp.year', { year: 'numeric' })
 
 /**
  * The cursor's date line at month or year precision ("Nov 2026", "2026"); null: the usual day
@@ -54,13 +65,13 @@ const yearFmt = new Intl.DateTimeFormat(undefined, { year: 'numeric' })
  * 2027 reads "2027", not "2028"), as the day label names its day.
  */
 export function cursorCoarseDate(ts: number, unit: CursorUnit): string | null {
-  if (unit === MONTH_MS) return monthYearFmt.format(ts)
-  if (unit >= YEAR_MS) return yearFmt.format(ts)
+  if (unit === MONTH_MS) return monthYearFmt().format(ts)
+  if (unit >= YEAR_MS) return yearFmt().format(ts)
   return null
 }
 
-/** Local midnight of `ts`'s day. */
-const dayStart = (ts: number) => { const d = new Date(ts); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }
+/** Midnight of `ts`'s day (display zone). */
+const dayStart = (ts: number) => dispDayStart(ts)
 
 /** Midnights crossed from `a` to `b` (b ≥ a): calendar days, whatever the hours. */
 export function calendarDays(a: number, b: number): number {
@@ -70,15 +81,16 @@ export function calendarDays(a: number, b: number): number {
 
 /** Whole calendar months from `a` to `b` (b ≥ a), and the days left after them. */
 export function calendarMonths(a: number, b: number): { months: number; days: number } {
-  const da = new Date(a)
-  const db = new Date(b)
-  let months = (db.getFullYear() - da.getFullYear()) * 12 + db.getMonth() - da.getMonth()
-  const landed = (m: number) => new Date(da.getFullYear(), da.getMonth() + m, Math.min(da.getDate(), daysIn(da.getFullYear(), da.getMonth() + m))).getTime()
+  const da = dispParts(a)
+  const db = dispParts(b)
+  let months = (db.year - da.year) * 12 + db.month - da.month
+  const landed = (m: number) => dispTime(da.year, da.month + m, Math.min(da.day, daysIn(da.year, da.month - 1 + m)))
   if (months > 0 && landed(months) > dayStart(b)) months--
   return { months, days: calendarDays(landed(months), b) }
 }
 
-const daysIn = (y: number, m: number) => new Date(y, m + 1, 0).getDate()
+/** Days in month `m` (0-based, may overflow) of year `y`. */
+const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
 
 /** Elapsed time rounded to `step`, in its two largest units down to the step's unit: "2h 5m", "2d 2h", "45s"; "" when it rounds to nothing. */
 function elapsed(ms: number, step: number): string {

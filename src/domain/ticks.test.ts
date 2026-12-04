@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { addCalendar, firstCalendarBoundaryAtOrBefore, firstDurationBoundaryAtOrBefore, formatTickLabel, generateTicks, labelSpacingPx, nearestFinestTick, pickTickTiers, TICK_UNITS } from './ticks.ts'
 import { DAY, HOUR, MINUTE } from './time.ts'
+import { setViewZone } from './zones.ts'
 
 const SCREEN = 1400
 
@@ -182,5 +183,28 @@ describe('zoomed out to years', () => {
     // A lifetime (150 years): 50-year labels, decades between.
     expect(pickTickTiers(1400 / (150 * 365 * DAY)).map(u => u.calendar)).toEqual(['decade', 'year50', 'century'])
     expect(new Date(firstCalendarBoundaryAtOrBefore(t, 'century')).getFullYear()).toBe(2000)
+  })
+})
+
+describe('a picked zone to read in', () => {
+  afterEach(() => setViewZone(null))
+
+  it('ticks on that zone’s midnights, hours and months, and labels in it', () => {
+    setViewZone('Asia/Kolkata')
+    // Sat Dec 5 2026, 10:00 UTC = 3:30p IST.
+    const t = Date.UTC(2026, 11, 5, 10)
+    expect(firstCalendarBoundaryAtOrBefore(t, 'day')).toBe(Date.UTC(2026, 11, 4, 18, 30))
+    expect(firstCalendarBoundaryAtOrBefore(t, 'month')).toBe(Date.UTC(2026, 10, 30, 18, 30))
+    expect(firstDurationBoundaryAtOrBefore(t + 10 * MINUTE, HOUR)).toBe(Date.UTC(2026, 11, 5, 9, 30))
+    expect(firstDurationBoundaryAtOrBefore(t, 6 * HOUR)).toBe(Date.UTC(2026, 11, 5, 6, 30))
+    expect(addCalendar(Date.UTC(2026, 11, 4, 18, 30), 'month', 1)).toBe(Date.UTC(2026, 11, 31, 18, 30))
+    expect(formatTickLabel(Date.UTC(2026, 11, 5, 9, 30), { ms: HOUR })).toBe('3PM')
+  })
+
+  it('keeps a day’s wall clock across that zone’s clock change, not the phone’s', () => {
+    setViewZone('America/New_York')
+    // Sun Nov 1 2026: New York falls back. Midnight to midnight is 25 hours there.
+    const sat = Date.UTC(2026, 10, 1, 4)
+    expect(addCalendar(sat, 'day', 1) - sat).toBe(25 * HOUR)
   })
 })

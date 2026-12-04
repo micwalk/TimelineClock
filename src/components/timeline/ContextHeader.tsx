@@ -9,6 +9,7 @@ import { useLayout } from '../../store/layout.ts'
 import { contextBoundaries, contextUnitFor, formatContext, stickyPlace } from '../../domain/tickContext.ts'
 import { labelSpacingPx } from '../../domain/ticks.ts'
 import { placeAlong } from './axisPlace.ts'
+import { displayZone } from '../../domain/zones.ts'
 
 /** Space between a label pushed off and the next one's boundary, px. */
 const GAP_PX = 10
@@ -57,7 +58,9 @@ export function ContextHeader() {
     if (up !== s.up) { s.up = up; root.classList.toggle('is-up', up) }
     const unit = contextUnitFor(f.pxPerMs, labelSpacingPx(f.orientation))
     const times = unit ? contextBoundaries(f.start, f.end, unit) : []
-    const keys = times.map(t => `${unit}:${t}`)
+    // Keyed by the phone's zone too: its boundaries and text change with it (#9).
+    const zone = displayZone()
+    const keys = times.map(t => `${zone}|${unit}:${t}`)
     const keep = new Set(keys)
     for (const [key, l] of s.labels) {
       if (keep.has(key)) continue

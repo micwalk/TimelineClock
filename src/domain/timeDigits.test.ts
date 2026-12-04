@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { HOUR, MINUTE, SECOND } from './time.ts'
-import { cleanDigits, clockFromParts, digitDisplay, digitsToParts, msToParts, partsDisplay, partsToMs } from './timeDigits.ts'
+import { setViewZone } from './zones.ts'
+import { cleanDigits, clockFromParts, clockInZone, digitDisplay, digitsToParts, msToParts, partsDisplay, partsToMs } from './timeDigits.ts'
 
 describe('digit entry', () => {
   it('fills hours and minutes from the right for up to four digits', () => {
@@ -63,5 +64,24 @@ describe('clock times', () => {
   it('rejects impossible times', () => {
     expect(clockFromParts({ h: 9, m: 75, s: 0 }, false)).toBeNull()
     expect(clockFromParts({ h: 24, m: 0, s: 0 }, false)).toBeNull()
+  })
+})
+
+describe('clockInZone', () => {
+  it('reads a time typed in another zone as the timeline zone reads it', () => {
+    setViewZone('America/Los_Angeles')
+    try {
+      // 7:00 PM Sat Dec 5 2026 in New York is 4:00 PM in Los Angeles.
+      const r = clockInZone(2026, 12, 5, { h: 19, m: 0, s: 0 }, 'America/New_York')
+      expect(r.ts).toBe(Date.UTC(2026, 11, 6, 0, 0, 0))
+      expect(r.t).toEqual({ h: 16, m: 0, s: 0 })
+      // 1:30 AM Sun in New York is the evening before in Los Angeles.
+      const early = clockInZone(2026, 12, 6, { h: 1, m: 30, s: 0 }, 'America/New_York')
+      expect(early.t).toEqual({ h: 22, m: 30, s: 0 })
+      // Typed in the timeline's own zone it is unchanged.
+      expect(clockInZone(2026, 12, 5, { h: 9, m: 15, s: 5 }, 'America/Los_Angeles').t).toEqual({ h: 9, m: 15, s: 5 })
+    } finally {
+      setViewZone(null)
+    }
   })
 })

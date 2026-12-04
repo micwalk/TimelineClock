@@ -4,15 +4,16 @@
 // Now, the Now tag has a ＋ of its own (the Cursor's is gone then): pinned across the axis on
 // the Now line, it never moves or merges with anything (chips may pass under it).
 import { useRef } from 'react'
-import { StarIcon as StarOutline } from '@heroicons/react/24/outline'
-import { ClockIcon, EyeSlashIcon, LockClosedIcon, LockOpenIcon, MapPinIcon, PlusSmallIcon } from '@heroicons/react/20/solid'
+import { ClockIcon, EyeSlashIcon, LockClosedIcon, LockOpenIcon, MapPinIcon } from '@heroicons/react/20/solid'
+import { OffsetIcon } from '../common/OffsetIcon.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { DAY, SECOND } from '../../domain/time.ts'
-import { YEAR_ZOOM_MS, formatClockCompact, formatDayLabel, formatRelativeShort } from '../../domain/format.ts'
+import { YEAR_ZOOM_MS, formatClockCompact, formatDayLabel, formatRelativeShort, formatZoneClock } from '../../domain/format.ts'
+import { RELATIVE, timelineZone, zoneShort } from '../../domain/places.ts'
 import type { CursorUnit } from '../../domain/cursorPrecision.ts'
-import { cursorClock, cursorCoarseDate, cursorOffset, cursorUnit, nowName, showsClock } from '../../domain/cursorPrecision.ts'
-import { getTunables } from '../../store/settings.ts'
+import { cursorClock, cursorCoarseDate, cursorOffset, cursorRound, cursorSeconds, cursorUnit, nowName, showsClock } from '../../domain/cursorPrecision.ts'
+import { getTunables, useSettings } from '../../store/settings.ts'
 import { useEntities, useSpanNames } from '../../store/entities.ts'
 import { referenceName } from '../../domain/spanNames.ts'
 import { useView } from '../../store/view.ts'
@@ -79,32 +80,69 @@ function clockPopover(anchor: 'now' | 'cursor') {
   )
 }
 
+/**
+ * A tag's line in the second zone (#9; Settings › Places, on by default): "4:50p LA", "2:00a Sun NY".
+ * The free cursor's (`unit`) is rounded exactly as its own clock is (domain/cursorPrecision
+ * `cursorRound`): the same moment, to the same step, seconds and all.
+ */
+function SecondTime({ at, unit }: { at: (f: Frame) => number; unit?: (f: Frame) => CursorUnit }) {
+  const on = useSettings(s => s.tagsShowSecondary)
+  const zone = useSettings(s => s.zones.secondary)
+  const places = useSettings(s => s.places)
+  if (!on || !zone || zone === RELATIVE) return null
+  const text = (f: Frame) => {
+    const u = unit?.(f)
+    return u === undefined
+      ? formatZoneClock(at(f), zone, zoneShort(places, zone))
+      : formatZoneClock(cursorRound(at(f), u), zone, zoneShort(places, zone), cursorSeconds(u))
+  }
+  return <>{' '}<LiveText className="tl-tag__zone2" compute={text} /></>
+}
+
+/**
+ * Whose Now it is, while the second labels are another zone's: "NOW (NY)" (the timeline's zone; the
+ * second time beside it names its own). Nothing with one zone or relative labels: there is no doubt.
+ */
+function NowZone() {
+  const zones = useSettings(s => s.zones)
+  const places = useSettings(s => s.places)
+  if (!zones.secondary || zones.secondary === RELATIVE) return null
+  return <span className="tl-tag__zone1"> ({zoneShort(places, timelineZone(zones))})</span>
+}
+
 export function NowTag() {
   const focused = useView(s => s.viewFocusMode === 'now')
   const menuOpen = useUi(s => s.tagMenu === 'now')
-  const clockOpen = useUi(s => s.timeInput?.kind === 'clock' && s.timeInput.anchor === 'now')
+  // The Now tag's popover: a time to go to, or an offset from Now (owner 2026-12-03).
+  const input = useUi(s => (s.timeInput?.kind === 'clock' && s.timeInput.anchor === 'now' ? 'clock' : s.timeInput?.kind === 'duration' && s.timeInput.reference === 'now' && s.timeInput.anchor === 'now' ? 'offset' : null))
   const dateMode = useFrameValue(tagDateMode)
+  // Its tools move the cursor, as the Cursor tag's do, in its menu's style and colour: a time, an offset from Now.
   const items: TagMenuItem[] = [
-    { label: 'Save as favorite', icon: StarOutline, onSelect: () => act.dropInstant({ favorite: true }) },
-    { label: 'Set cursor to a time…', icon: ClockIcon, onSelect: () => ui.openTimeInput({ kind: 'clock', anchor: 'now' }) },
+    { label: 'Type a time…', icon: ClockIcon, onSelect: () => ui.openTimeInput({ kind: 'clock', anchor: 'now' }) },
+    { label: 'Offset from Now…', icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now', anchor: 'now' }) },
   ]
+  const popover = input === 'clock' ? clockPopover('now') : input === 'offset' ? (
+    <DurationPopover title="Offset from Now" from="Now" initialMs={0} onCancel={ui.closeTimeInput}
+      onSubmit={ms => { if (act.applyOffset(ms, 'now')) ui.closeTimeInput() }} />
+  ) : undefined
   return (
-    <Marker className={`is-now${focused ? ' is-focused' : ''}${menuOpen || clockOpen ? ' has-popover' : ''}`} ariaLabel="Now" getPos={f => f.pos(f.now)}>
+    <Marker className={`is-now${focused ? ' is-focused' : ''}${menuOpen || input ? ' has-popover' : ''}`} ariaLabel="Now" getPos={f => f.pos(f.now)}>
       <ArrowTag
-        hint={focused ? 'Tap for tools; double-tap to add a named instant at Now' : 'Tap for tools; double-tap to go to Now'}
+        hint={focused ? 'Tap to go to a time or an offset; double-tap to add a named instant at Now' : 'Tap to go to a time or an offset; double-tap to go to Now'}
         measure="now"
         onClick={() => ui.toggleTagMenu('now')}
         onDoubleClick={() => { ui.closeTagMenu(); act.activateNow() }}
         menuOpen={menuOpen}
         onDismissMenu={ui.closeTagMenu}
-        menu={<TagMenu label="Now tools" items={items} onClose={ui.closeTagMenu} />}
-        popover={clockOpen ? clockPopover('now') : undefined}
+        menu={<TagMenu label="Now tools" items={items} onClose={ui.closeTagMenu} className="tl-tag__menu--cursor" />}
+        popover={popover}
         action={focused ? { label: 'Drop an instant at Now and name it', onClick: () => act.dropAndName(act.nowTime()) } : undefined}
       >
         {/* The spaces keep words apart in the accessible name; flex layout ignores them. */}
-        <span className="tl-tag__caption">NOW</span>{' '}
+        <span className="tl-tag__caption">NOW<NowZone /></span>{' '}
         {/* Always the time; zoomed out to days, the date too. */}
         <LiveText compute={f => formatClockCompact(f.now, true)} />
+        <SecondTime at={f => f.now} />
         {dateMode > 0 && <>{' '}<LiveText className="tl-tag__date" compute={f => formatDayLabel(f.now, f.now, dateMode === 2)} /></>}
       </ArrowTag>
     </Marker>
@@ -204,20 +242,19 @@ export function CursorTag() {
   const items: TagMenuItem[] = onInstant ? [
     { label: 'Save span to Now', icon: MapPinIcon, onSelect: () => act.saveSpanRefs(onInstant.tsEpochMs, 'now') },
     { label: 'Type a time…', icon: ClockIcon, onSelect: () => ui.openTimeInput({ kind: 'clock', anchor: 'cursor' }) },
-    { label: 'Offset from Now…', icon: PlusSmallIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now' }) },
+    { label: 'Offset from Now…', icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now' }) },
   ] : [
     { label: locked ? 'Unlock from Now' : 'Lock offset to Now', icon: locked ? LockClosedIcon : LockOpenIcon, onSelect: act.toggleCursorLock },
     { label: 'Save span to Now', icon: MapPinIcon, onSelect: () => act.saveSpanRefs('center', 'now') },
     ...(selected ? [{ label: `Save span to ${name}`, icon: MapPinIcon, onSelect: () => act.saveSpanRefs(selected.tsEpochMs, 'center') }] : []),
     { label: 'Type a time…', icon: ClockIcon, onSelect: () => ui.openTimeInput({ kind: 'clock', anchor: 'cursor' }) },
-    { label: 'Offset from Now…', icon: PlusSmallIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now' }) },
-    ...(selected ? [{ label: `Offset from ${name}…`, icon: PlusSmallIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'selected' }) }] : []),
-    { label: 'Save as favorite', icon: StarOutline, onSelect: () => act.dropInstant({ favorite: true }) },
+    { label: 'Offset from Now…', icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now' }) },
+    ...(selected ? [{ label: `Offset from ${name}…`, icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'selected' }) }] : []),
   ]
 
   let popover = null
   if (timeInput?.kind === 'clock' && timeInput.anchor === 'cursor') popover = clockPopover('cursor')
-  else if (timeInput?.kind === 'duration' && (timeInput.reference === 'now' || (selected && !onInstant))) {
+  else if (timeInput?.kind === 'duration' && !(timeInput.reference === 'now' && timeInput.anchor === 'now') && (timeInput.reference === 'now' || (selected && !onInstant))) {
     const reference = timeInput.reference
     popover = (
       <DurationPopover
@@ -261,7 +298,7 @@ export function CursorTag() {
         onDoubleClick={() => { if (onInstant) return; ui.closeTagMenu(); act.dropInstant() }}
         menuOpen={menuOpen}
         onDismissMenu={ui.closeTagMenu}
-        menu={<TagMenu label="Cursor tools" items={items} onClose={ui.closeTagMenu} />}
+        menu={<TagMenu label="Cursor tools" items={items} onClose={ui.closeTagMenu} className="tl-tag__menu--cursor" />}
         popover={popover ?? undefined}
       >
         {/* Zoomed out to days, which day (and year) it is, over the time. */}
@@ -273,11 +310,12 @@ export function CursorTag() {
         {onInstant ? (
           <>
             {formatClockCompact(onInstant.tsEpochMs, true)}{' '}
+            <SecondTime at={() => onInstant.tsEpochMs} />{' '}
             <LiveText className="tl-tag__sub" compute={f => formatRelativeShort(onInstant.tsEpochMs - f.now)} />
           </>
         ) : (
           <>
-            {showsClock(unit) && <><LiveText compute={f => cursorClock(shownTime(f), unitAt(f))} />{' '}</>}
+            {showsClock(unit) && <><LiveText compute={f => cursorClock(shownTime(f), unitAt(f))} /><SecondTime at={shownTime} unit={unitAt} />{' '}</>}
             <LiveText className="tl-tag__sub" compute={f => offsetText(nowName(unitAt(f)), f.now, shownTime(f), unitAt(f))} />
           </>
         )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_RING_DEFAULTS, parseSunWord, parseWarningList, sanitizeRingDefaults, hour24, isAmbiguous, nextAt, onceAt, parseAlarmTime, parseWarning, pickerOffsets, pushRecentAlarm, sanitizeRecentAlarms, soonerIsPm, warnText } from './alarmPicker.ts'
+import { DEFAULT_RING_DEFAULTS, offsetChipOrder, offsetChipText, parseSunWord, parseWarningList, sanitizeRingDefaults, hour24, isAmbiguous, nextAt, onceAt, parseAlarmTime, parseWarning, pickerOffsets, pushRecentAlarm, sanitizeRecentAlarms, soonerIsPm, warnText } from './alarmPicker.ts'
 import { HOUR, MINUTE } from './time.ts'
 
 const at = (d: number, h: number, m = 0) => new Date(2026, 9, d, h, m).getTime()
@@ -120,5 +120,21 @@ describe('onceAt', () => {
     expect(onceAt(7, 30, at(12, 9), '2027-03-09')).toBe(new Date(2027, 2, 9, 7, 30).getTime())
     expect(onceAt(19, 0, at(12, 9), '2026-10-12')).toBe(at(12, 19))
     expect(onceAt(7, 0, at(12, 9), '2026-10-12')).toBeNull()
+  })
+})
+
+describe('alarm offsets before and after (owner 2026-12-03)', () => {
+  it('reads + as after, − or nothing as before', () => {
+    expect(parseWarning('20')).toBe(20 * MINUTE)
+    expect(parseWarning('−20')).toBe(20 * MINUTE)
+    expect(parseWarning('-1h30')).toBe(90 * MINUTE)
+    expect(parseWarning('+10')).toBe(-10 * MINUTE)
+    expect(parseWarning('+ 10m')).toBe(-10 * MINUTE)
+    expect(parseWarning('+')).toBeNull()
+  })
+  it('orders the alarms earliest first, and the chips before, then after', () => {
+    expect(pickerOffsets([-10 * MINUTE, 5 * MINUTE, 30 * MINUTE], true)).toEqual([30 * MINUTE, 5 * MINUTE, 0, -10 * MINUTE])
+    expect(pickerOffsets([-10 * MINUTE], false)).toEqual([-10 * MINUTE])
+    expect([-10 * MINUTE, 30 * MINUTE, -5 * MINUTE, 5 * MINUTE].sort(offsetChipOrder).map(offsetChipText)).toEqual(['−5m', '−30m', '+5m', '+10m'])
   })
 })

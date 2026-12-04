@@ -6,8 +6,8 @@ export type ListTab = 'instants' | 'favorites' | 'todos' | 'spans' | 'alarms' | 
 
 /** Which time-entry popover is open, if any. */
 export type TimeInputTarget =
-  /** Cursor offset from Now, from the Cursor tag's tools. */
-  | { kind: 'duration'; reference: 'now' }
+  /** Cursor offset from Now, from the Cursor tag's tools (or the Now tag's: `anchor` 'now'). */
+  | { kind: 'duration'; reference: 'now'; anchor?: 'now' }
   /** Cursor offset from the selected instant, from the Cursor tag's tools. */
   | { kind: 'duration'; reference: 'selected' }
   /** Wall-clock time for the cursor, from the Now or Cursor tag's tools. */
@@ -23,7 +23,15 @@ export type TagMenu = 'now' | 'cursor'
 export interface PlusMorph { id: string; phase: 'in' }
 
 /** A part of Settings that can be opened from elsewhere (its section gets `data-settings="<name>"`). */
-export type SettingsSection = 'sounds'
+export type SettingsSection = 'sounds' | 'places'
+
+// The app remounts on a new timeline zone (ZonedApp). What was open opens again at once, with no
+// opening animation (the drawer sliding in, Settings popping in): nothing moves but the times.
+let quietUntil = 0
+/** ZonedApp, as the zone changes: what mounts in the next moment mounts quietly. */
+export function markZoneRemount() { quietUntil = performance.now() + 600 }
+/** Mounting as part of a zone's remount: skip the opening animation. */
+export const quietMount = () => performance.now() < quietUntil
 
 export interface UiState {
   listTab: ListTab
@@ -53,6 +61,8 @@ export interface UiState {
   helpOpen: boolean
   /** Settings was asked to open at this section (SettingsPanel opens it and clears this). */
   settingsRequest: SettingsSection | null
+  /** Where Settings was scrolled when it asked to open again (a zone's remount): it opens there, not at the section. */
+  settingsScrollTop: number | null
   plusMorph: PlusMorph | null
   /** The Cursor tag's ＋ is away: inside the chip of the instant the cursor is on, or on its way. */
   plusHidden: boolean
@@ -60,6 +70,12 @@ export interface UiState {
   cursorHidden: boolean
   /** The alarm (by id) whose bell was tapped: its tools show until the next outside tap. */
   selectedBell: string | null
+  /**
+   * The selected bell whose offset box is open. Kept here, not in the tools: a bell folding into
+   * its chip or out of it (a phone keyboard shrinks the screen, so the zoom packs times closer)
+   * draws its tools elsewhere, and the box stays open.
+   */
+  typingBell: string | null
   /** The bell being dragged (its alarm's id): it follows the pointer (timeline/bellDrag). */
   draggingBell: string | null
   /** An occurrence of a repeating series just edited on its own: its chip offers "Apply to all future" for a while. */
@@ -80,6 +96,8 @@ export interface UiState {
   foundTodo: { id: string; n: number } | null
   /** A short note over the timeline with one choice (components/common/Toast); gone by itself after TOAST_MS. */
   toast: Toast | null
+  /** The zone the "where are you?" box asks about (components/panels/PlaceModal; #9), or none. */
+  placeAsk: string | null
 }
 
 /**
@@ -108,10 +126,12 @@ export const useUi = create<UiState>(() => ({
   alarmEditSeries: null,
   helpOpen: false,
   settingsRequest: null,
+  settingsScrollTop: null,
   plusMorph: null,
   plusHidden: false,
   cursorHidden: false,
   selectedBell: null,
+  typingBell: null,
   draggingBell: null,
   seriesHint: null,
   captureOpen: false,
@@ -120,6 +140,7 @@ export const useUi = create<UiState>(() => ({
   charging: null,
   foundTodo: null,
   toast: null,
+  placeAsk: null,
 }))
 
 /** How long a toast stays. */
@@ -156,8 +177,8 @@ export const ui = {
   openHelp: () => useUi.setState({ helpOpen: true }),
   closeHelp: () => useUi.setState({ helpOpen: false }),
   /** Opens Settings at `section`, opening the Agenda drawer first when the gear is in it. */
-  openSettings: (section: SettingsSection) => useUi.setState({ settingsRequest: section, agendaOpen: true }),
-  clearSettingsRequest: () => useUi.setState({ settingsRequest: null }),
+  openSettings: (section: SettingsSection, scrollTop: number | null = null) => useUi.setState({ settingsRequest: section, settingsScrollTop: scrollTop, agendaOpen: true }),
+  clearSettingsRequest: () => useUi.setState({ settingsRequest: null, settingsScrollTop: null }),
   toggleHelp: () => useUi.setState(s => ({ helpOpen: !s.helpOpen })),
   markDropped(id: string) {
     if (dropTimer) clearTimeout(dropTimer)
@@ -174,7 +195,8 @@ export const ui = {
   closeLaneTools: () => useUi.setState({ laneTools: null }),
   setPlusMorph: (plusMorph: PlusMorph | null) => useUi.setState({ plusMorph }),
   setPlusHidden: (plusHidden: boolean) => useUi.setState({ plusHidden }),
-  selectBell: (selectedBell: string | null) => useUi.setState({ selectedBell }),
+  selectBell: (selectedBell: string | null) => useUi.setState(s => ({ selectedBell, typingBell: s.typingBell === selectedBell ? s.typingBell : null })),
+  setTypingBell: (typingBell: string | null) => useUi.setState({ typingBell }),
   setDraggingBell: (draggingBell: string | null) => useUi.setState({ draggingBell }),
   setCapture: (captureOpen: boolean) => useUi.setState({ captureOpen }),
   setTodoDraft: (todoDraft: string | null) => useUi.setState({ todoDraft }),
@@ -203,6 +225,7 @@ export const ui = {
     useUi.setState({ toast: { n, text, ...(action ? { action } : {}) } })
     toastTimer = setTimeout(() => { toastTimer = null; useUi.setState(s => (s.toast?.n === n ? { toast: null } : s)) }, TOAST_MS)
   },
+  askPlace: (zone: string | null) => useUi.setState({ placeAsk: zone }),
   closeToast() {
     if (toastTimer) clearTimeout(toastTimer)
     toastTimer = null

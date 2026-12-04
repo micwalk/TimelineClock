@@ -9,8 +9,13 @@ import { useEffect, useRef } from 'react'
 import { useFrameListener } from '../../engine/hooks.ts'
 import type { Frame } from '../../engine/viewportEngine.ts'
 import { engine } from '../../engine/viewportEngine.ts'
-import { generateTicks, labelSpacingPx } from '../../domain/ticks.ts'
-import { TICK_LABEL, tickLabelBox, tickLineBox } from '../../domain/tickPaint.ts'
+import { generateTicks, labelSpacingPx, relativeTickLabel, zoneTickLabels } from '../../domain/ticks.ts'
+import { TICK_LABEL, ZONE_LABEL_MIN_X, tickLabelBox, tickLineBox, zoneLabelBelow, zoneLabelBox } from '../../domain/tickPaint.ts'
+import type { Box } from '../../domain/tickPaint.ts'
+import { RELATIVE } from '../../domain/places.ts'
+import { DAY, MINUTE } from '../../domain/time.ts'
+import { displayZone } from '../../domain/zones.ts'
+import { useSettings } from '../../store/settings.ts'
 import { translateMain as translate } from './axisPlace.ts'
 
 /** How far past each end of the screen ticks are painted, as a share of the screen's length. */
@@ -18,12 +23,12 @@ const MARGIN = 0.25
 /** The longest a tick line reaches from the axis (domain/ticks halfHeight), px. */
 const MAX_HALF_HEIGHT = 10
 
-interface Tokens { glowColor: string; labelBg: string; glow: number; font: string }
+interface Tokens { glowColor: string; labelBg: string; glow: number; font: string; zone2: string }
 
 function readTokens(el: Element): Tokens {
   const cs = getComputedStyle(el)
   const v = (name: string) => cs.getPropertyValue(name).trim()
-  return { glowColor: v('--c-axis-glow') || '#3b82f6', labelBg: v('--tick-label-bg') || '#000', glow: parseFloat(v('--glow')) || 0, font: v('--font-mono') || 'monospace' }
+  return { glowColor: v('--c-axis-glow') || '#3b82f6', labelBg: v('--tick-label-bg') || '#000', glow: parseFloat(v('--glow')) || 0, font: v('--font-mono') || 'monospace', zone2: v('--tick-label-zone2') || '#c8b8ff' }
 }
 
 /** Sizes a canvas to `w` × `h` CSS px at the screen's density, placed at (x, y); writes only what changed. */
@@ -46,7 +51,9 @@ export function TickLayer({ axis }: { axis: number }) {
     orientation: 'horizontal' as Frame['orientation'],
     tokens: null as Tokens | null,
     widths: new Map<string, number>(),
-    texts: [] as { text: string; font: string; a: number; x: number; y: number }[],
+    texts: [] as { text: string; font: string; a: number; x: number; y: number; zone2: boolean }[],
+    /** The phone's zone, the second labels and (relative ones) Now's step they were painted for (#9). */
+    zoneKey: '',
   }).current
 
   // Theme or glow changed (--glow is written on the root; the sky style is an attribute), or a
@@ -59,6 +66,9 @@ export function TickLayer({ axis }: { axis: number }) {
     return () => { mo.disconnect(); document.fonts?.removeEventListener('loadingdone', refresh) }
   }, [s])
 
+  // The second labels changed (Settings, the pill, arriving in another zone): paint again.
+  useEffect(() => useSettings.subscribe((n, p) => { if (n.zones !== p.zones) engine.requestFrame() }), [])
+
   useFrameListener(f => {
     const li = linesInner.current, la = labelsInner.current, lc = linesCanvas.current, lb = labelsCanvas.current
     if (!li || !la || !lc || !lb) return
@@ -67,14 +77,26 @@ export function TickLayer({ axis }: { axis: number }) {
       s.pxPerMs === 0 || zoomed ||
       f.mainSize !== s.mainSize || f.crossSize !== s.crossSize || axis !== s.axis ||
       f.dir !== s.dir || f.orientation !== s.orientation ||
-      f.start < s.start || f.end > s.end
+      f.start < s.start || f.end > s.end || zoneKeyOf(f) !== s.zoneKey
     if (stale) paint(f, lc, lb)
     const shift = translate(f.orientation, s.dir * (s.center - f.center) * f.pxPerMs)
     li.style.transform = shift
     la.style.transform = shift
   })
 
+  /**
+   * What the labels' text depends on beyond the view: the phone's zone (Android changes it on
+   * arrival), the second labels, and for relative ones the minute (second, zoomed in) Now is in.
+   */
+  function zoneKeyOf(f: Frame): string {
+    const secondary = useSettings.getState().zones.secondary
+    const step = labelSpacingPx(f.orientation) / f.pxPerMs < MINUTE ? 1000 : MINUTE
+    return `${displayZone()}|${secondary ?? ''}|${secondary === RELATIVE ? Math.floor(f.now / step) : ''}`
+  }
+
   function paint(f: Frame, lc: HTMLCanvasElement, lb: HTMLCanvasElement) {
+    s.zoneKey = zoneKeyOf(f)
+    const secondary = useSettings.getState().zones.secondary
     const range = f.end - f.start
     s.start = f.start - range * MARGIN
     s.end = f.end + range * MARGIN
@@ -143,7 +165,36 @@ export function TickLayer({ axis }: { axis: number }) {
       // An opaque pill so no line shows through; the fade is on the text, not the pill.
       bctx.roundRect(box.x, box.y, box.w, box.h, TICK_LABEL.radius)
       const a = Math.round(labelAlpha * 20) / 20
-      if (a > 0) texts.push({ text, font: f2, a, x: box.x + box.w / 2, y: box.y + box.h / 2 })
+      if (a > 0) texts.push({ text, font: f2, a, x: box.x + box.w / 2, y: box.y + box.h / 2, zone2: false })
+      // The second label (#9): another zone's time at this tick, or its distance to Now, on the
+      // side of the label away from the axis, the same size, in its own colour.
+      if (!secondary || !tick.labelUnit) continue
+      // The longest form that fits on screen (a day's date, then shorter: "Fri 4", "Fri"); in
+      // vertical, a date none of whose forms fit beside its label goes whole under it.
+      const forms = secondary === RELATIVE ? [relativeTickLabel(tick.t, f.now, tick.labelUnit)] : zoneTickLabels(tick.t, tick.labelUnit, secondary)
+      // A date (day ticks and coarser) keeps clear of the context spine, or goes under its label.
+      const wide = f.orientation === 'vertical' && tick.labelUnit.ms >= DAY
+      const minX = wide ? ZONE_LABEL_MIN_X : 0
+      const width2 = (text2: string) => {
+        const key2 = `${f2}|${text2}`
+        let w2 = s.widths.get(key2)
+        if (w2 === undefined) {
+          if (f2 !== font) { font = f2; bctx.font = font }
+          w2 = bctx.measureText(text2).width
+          s.widths.set(key2, w2)
+        }
+        return w2
+      }
+      let placed: { text: string; box: Box } | null = null
+      for (const text2 of forms) {
+        const box2 = zoneLabelBox(f.orientation, box, along, width2(text2))
+        if (box2.x >= minX && box2.y >= 0) { placed = { text: text2, box: box2 }; break }
+      }
+      if (!placed && wide && forms.length > 0) placed = { text: forms[0], box: zoneLabelBelow(box, width2(forms[0])) }
+      if (!placed) continue
+      const box2 = placed.box
+      bctx.roundRect(box2.x, box2.y, box2.w, box2.h, TICK_LABEL.radius)
+      if (a > 0) texts.push({ text: placed.text, font: f2, a, x: box2.x + box2.w / 2, y: box2.y + box2.h / 2, zone2: true })
     }
     lctx.fillStyle = 'rgba(255, 255, 255, 0.92)'
     lctx.shadowColor = tk.glowColor
@@ -159,9 +210,11 @@ export function TickLayer({ axis }: { axis: number }) {
     bctx.shadowColor = tk.glowColor
     bctx.shadowBlur = 6 * tk.glow * dpr
     let alpha = -1
+    let zone2 = false
     for (const t of texts) {
       if (t.font !== font) { font = t.font; bctx.font = font }
       if (t.a !== alpha) { alpha = t.a; bctx.globalAlpha = alpha }
+      if (t.zone2 !== zone2) { zone2 = t.zone2; bctx.fillStyle = zone2 ? tk.zone2 : '#fff' }
       bctx.fillText(t.text, t.x, t.y)
     }
   }

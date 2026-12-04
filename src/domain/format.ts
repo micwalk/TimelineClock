@@ -3,24 +3,36 @@ import { MARKS } from '../config/labels.ts'
 import { DAY, HOUR, MINUTE, SECOND } from './time.ts'
 import { displayName } from './entities.ts'
 import { parseSnoozeLabel } from './alarms.ts'
+import { dispParts, dispTime, sameDispDay, wallParts, zoneFmt } from './zones.ts'
 
 const pad2 = (n: number) => n.toString().padStart(2, '0')
 
-/** "hh:mm:ss AM" in local time. */
+/** "hh:mm:ss AM" in the display zone. */
 export function formatClock12h(ts: number): string {
-  const d = new Date(ts)
-  const h = d.getHours()
+  const d = dispParts(ts)
+  const h = d.hour
   const displayHour = h === 0 ? 12 : h > 12 ? h - 12 : h
-  return `${pad2(displayHour)}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())} ${h >= 12 ? 'PM' : 'AM'}`
+  return `${pad2(displayHour)}:${pad2(d.minute)}:${pad2(d.second)} ${h >= 12 ? 'PM' : 'AM'}`
 }
 
-/** Compact local clock for chips and tags: "6:00p", or "6:04:13p" with seconds. */
-export function formatClockCompact(ts: number, withSeconds: boolean): string {
-  const d = new Date(ts)
-  const h = d.getHours()
+/** Compact clock for chips and tags: "6:00p", or "6:04:13p" with seconds; in the display zone, or `zone`. */
+export function formatClockCompact(ts: number, withSeconds: boolean, zone?: string): string {
+  const d = zone ? wallParts(ts, zone) : dispParts(ts)
+  const h = d.hour
   const hour = h % 12 === 0 ? 12 : h % 12
-  const seconds = withSeconds ? `:${pad2(d.getSeconds())}` : ''
-  return `${hour}:${pad2(d.getMinutes())}${seconds}${h >= 12 ? 'p' : 'a'}`
+  const seconds = withSeconds ? `:${pad2(d.second)}` : ''
+  return `${hour}:${pad2(d.minute)}${seconds}${h >= 12 ? 'p' : 'a'}`
+}
+
+/**
+ * A time in a second zone, for the Now and Cursor tags (#9): "4:50p LA", with that zone's weekday
+ * when its day isn't the phone's ("2:00a Sun NY"); `withSeconds` as the tag's own clock has them.
+ */
+export function formatZoneClock(ts: number, zone: string, short: string, withSeconds = false): string {
+  const there = wallParts(ts, zone)
+  const here = wallParts(ts)
+  const day = there.day !== here.day ? ` ${zoneFmt('fmt.weekday', { weekday: 'short' }, zone).format(ts)}` : ''
+  return `${formatClockCompact(ts, withSeconds, zone)}${day} ${short}`
 }
 
 /**
@@ -111,30 +123,29 @@ export function formatRelativeCoarse(ms: number): string {
   return `${ms >= 0 ? '+' : '-'}${formatDurationCoarse(ms)}`
 }
 
-const dateTimeFmt = new Intl.DateTimeFormat(undefined, {
-  year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit',
-})
-export const formatDateTime = (ts: number) => dateTimeFmt.format(ts)
+// Formatters follow the phone's zone (domain/zones zoneFmt: one made once would keep the zone it was made in).
+const dateTimeFmt = () => zoneFmt('fmt.dateTime', { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })
+export const formatDateTime = (ts: number) => dateTimeFmt().format(ts)
 
-const shortDateFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
-export const formatShortDate = (ts: number) => shortDateFmt.format(ts)
+const shortDateFmt = () => zoneFmt('fmt.shortDate', { weekday: 'short', month: 'short', day: 'numeric' })
+export const formatShortDate = (ts: number) => shortDateFmt().format(ts)
 
-const yearFmt = new Intl.DateTimeFormat(undefined, { year: 'numeric' })
-const monthDayFmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
+const yearFmt = () => zoneFmt('fmt.year', { year: 'numeric' })
+const monthDayFmt = () => zoneFmt('fmt.monthDay', { month: 'short', day: 'numeric' })
 
 /** Half a year or more on screen: dates say their year even this year. */
 export const YEAR_ZOOM_MS = 180 * DAY
 
 /** "Sat, Oct 24", with the year when it isn't `now`'s or `withYear` ("Sat, Apr 3, 2027"). */
 export function formatDayLabel(ts: number, now: number, withYear = false): string {
-  const other = new Date(ts).getFullYear() !== new Date(now).getFullYear()
-  return formatShortDate(ts) + (other || withYear ? `, ${yearFmt.format(ts)}` : '')
+  const other = dispParts(ts).year !== dispParts(now).year
+  return formatShortDate(ts) + (other || withYear ? `, ${yearFmt().format(ts)}` : '')
 }
 
 /** "Oct 24", with the year when it isn't `now`'s or `withYear` ("Oct 24, 2027"). */
 export function formatMonthDay(ts: number, now: number, withYear = false): string {
-  const other = new Date(ts).getFullYear() !== new Date(now).getFullYear()
-  return monthDayFmt.format(ts) + (other || withYear ? `, ${yearFmt.format(ts)}` : '')
+  const other = dispParts(ts).year !== dispParts(now).year
+  return monthDayFmt().format(ts) + (other || withYear ? `, ${yearFmt().format(ts)}` : '')
 }
 
 /**
@@ -150,12 +161,10 @@ export function formatChipTime(ts: number, now: number, visibleMs: number, withS
 
 /** Calendar days covered by [start, end], e.g. "Thu, Oct 2" or "Thu, Oct 2 – Sat, Oct 4". */
 export function formatDateRange(start: number, end: number, now: number): string {
-  const a = new Date(start)
-  const b = new Date(end)
-  const sameDay = a.toDateString() === b.toDateString()
-  const yearSuffix = (d: Date) => (d.getFullYear() !== new Date(now).getFullYear() ? `, ${yearFmt.format(d)}` : '')
-  const fa = formatShortDate(start) + yearSuffix(a)
-  return sameDay ? fa : `${fa} – ${formatShortDate(end)}${yearSuffix(b)}`
+  const sameDay = sameDispDay(start, end)
+  const yearSuffix = (t: number) => (dispParts(t).year !== dispParts(now).year ? `, ${yearFmt().format(t)}` : '')
+  const fa = formatShortDate(start) + yearSuffix(start)
+  return sameDay ? fa : `${fa} – ${formatShortDate(end)}${yearSuffix(end)}`
 }
 
 // --- Time entry ---
@@ -187,11 +196,10 @@ export function to24h(hour12: number, pm: boolean): number {
   return pm ? h + 12 : h
 }
 
-/** Same calendar day as `dayOf`, at the given local wall-clock time. */
+/** Same calendar day as `dayOf`, at the given wall-clock time in the display zone. */
 export function atClockTimeOnDay(dayOf: number, hours24: number, minutes: number, seconds: number): number {
-  const d = new Date(dayOf)
-  d.setHours(hours24, minutes, seconds, 0)
-  return d.getTime()
+  const d = dispParts(dayOf)
+  return dispTime(d.year, d.month, d.day, hours24, minutes, seconds)
 }
 
 /** Marks a snooze in short names: "Test Alarm ⟲2" (config/labels). */

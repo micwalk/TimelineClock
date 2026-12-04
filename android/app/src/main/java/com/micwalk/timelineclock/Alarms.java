@@ -5,6 +5,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.text.format.DateFormat;
 import android.util.Log;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -82,6 +83,9 @@ final class Alarms {
                 s.ringText = d.ringText;
                 s.liveId = d.liveId;
                 s.sound = d.sound;
+                s.wallDate = d.wallDate;
+                s.wallTime = d.wallTime;
+                s.wallOffsetMs = d.wallOffsetMs;
             }
             AlarmStore.saveAlarms(c, stored);
             for (AlarmSpec d : plan.ringNow) ring(c, d, now);
@@ -214,6 +218,32 @@ final class Alarms {
     }
 
     /** After a restart or an app update: set the alarms again, and catch up on what came due meanwhile. */
+    /**
+     * The phone changed time zone (#9; Android does on arrival): alarms of repeats on local time
+     * ("wherever I am") move to the same wall-clock time in the new zone, so 7:00 stays 7:00 with
+     * the app closed. Repeats fixed to a zone and one-off alarms keep their moments. The page plans
+     * the same when it next runs (store/actions refreshLocalSeries) and syncs what it finds.
+     */
+    static void zoneChanged(Context c) {
+        synchronized (AlarmStore.LOCK) {
+            long now = System.currentTimeMillis();
+            Map<Integer, AlarmSpec> stored = AlarmStore.alarms(c);
+            int moved = 0;
+            for (AlarmSpec s : stored.values()) {
+                if (!AlarmSpec.SCHEDULED.equals(s.state) || s.wallDate.isEmpty() || s.wallTime.isEmpty()) continue;
+                long at = s.wallAt(ZoneId.systemDefault());
+                if (at <= 0 || at == s.at) continue;
+                s.at = at;
+                moved++;
+                // Passed in the new zone: the page drops it when it next syncs; don't ring it now.
+                if (at > now) schedule(c, s);
+                else cancelWakeUp(c, s);
+            }
+            AlarmStore.saveAlarms(c, stored);
+            Diag.log(c, "zone changed to " + ZoneId.systemDefault() + ": moved " + moved);
+        }
+    }
+
     static void restore(Context c) {
         synchronized (AlarmStore.LOCK) {
             long now = System.currentTimeMillis();
@@ -327,6 +357,12 @@ final class Alarms {
     }
 
     /** setAlarmClock: exact, wakes the phone, not delayed by Doze, shown as the next alarm. */
+    /** Takes back an alarm's wake-up (zoneChanged: it passed in the new zone). */
+    private static void cancelWakeUp(Context c, AlarmSpec s) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        if (am != null) am.cancel(NotificationViews.alarmBroadcast(c, AlarmReceiver.ACTION_FIRE, s.id));
+    }
+
     private static void schedule(Context c, AlarmSpec s) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         if (am == null) return;

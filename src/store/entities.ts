@@ -45,6 +45,13 @@ export const useEntities = create<EntitiesState>(() => {
   return { instants: syncAlarmVisibility(instants, Date.now()), spans, groups: loadGroups(), collections: loadCollections(), todos: loadTodos() }
 })
 
+// Series stored before zones (#9) were just given the phone's zone (sanitizeGroups): save that now,
+// while the phone is still where they were made, so a later trip doesn't restamp them.
+{
+  const raw = loadJson<unknown>(GROUPS_KEY, [])
+  if (Array.isArray(raw) && raw.some(g => g && typeof g === 'object' && !('zone' in g))) saveJson(GROUPS_KEY, useEntities.getState().groups)
+}
+
 useEntities.subscribe((s, prev) => {
   // Virtual instants held while selected are never saved.
   if (s.instants !== prev.instants) saveJson(INSTANTS_KEY, storedInstants(s.instants))

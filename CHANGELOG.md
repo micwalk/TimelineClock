@@ -7,6 +7,184 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.11.0 — 2026-12-03
+
+**Android app:** web only.
+
+Undo and redo, and one Zoom button.
+
+- **Undo** and **Redo** sit side by side in the control bar as curved arrows (left of Previous;
+  in vertical, side by side at the left, under Zoom). They take back, or do again, the last change to your
+  instants, spans, todos and alarms: dropping, naming, deleting, moving, favoriting, hiding,
+  a span's length or look, an alarm added, dragged, given a sound or cancelled, a repeat set or
+  changed, a todo added, scheduled, started, paused, done, made from an instant or made a plain
+  instant again, groups, the stopwatch, a repeat's zone, a sunrise or sunset taken back to
+  computed (↶), and the rest. Up to 100 steps back. One tap is one step,
+  however much it made (a Timer's start, end, span and alarm), and dragging a bell or a
+  Visibility handle is one step too. Their names say what they would undo ("Undo Rename").
+- Keys: **Ctrl+Z** (or **U**) undoes; **Ctrl+Shift+Z**, **Ctrl+Y** (or **Shift+U**) redo.
+- After an undo, a note at the bottom says what was undone ("Undone: Delete instant"), with a
+  button to redo it (and the other way round).
+- Dismissing or snoozing an alarm is not undone, and an alarm that has rung never rings again
+  because of an undo. Where you are looking (pan, zoom, focus) is not part of it either. The
+  history lasts until the page reloads; importing a backup clears it.
+- **Zoom** replaces Zoom out and Zoom in: one magnifier button that opens a slider of how much
+  time is on screen, from a minute to a century. Slide it and the timeline zooms as you go; tap a
+  length (1h, 1d, 1w…) or use the arrow keys to ease to it. Pinch, the wheel and I / O still zoom,
+  and the slider follows them.
+- **Fixed: a bell's offset box closed as soon as it opened on a phone** when the bell stood
+  apart from its chip: the keyboard shrank the screen, the bell folded into its chip, and the
+  box went with it. It stays open now.
+- **Fixed: a repeating todo's length typed on the timeline** (its chip's ⌛, or its plan's chip)
+  changed only that day's. It sets the later ones too now, as the Todos panel does; untick
+  **⟳ Later ones too** there to change one alone.
+- **A todo's panel has a Repeat section** under Duration: a line that says how it repeats
+  ("Daily at 7:00a", or "Doesn't repeat"), and **Edit** opens the repeat picker under it (with
+  Pause and End series). It was a button among Not a todo and Won't do.
+- **Primary (Settings › Places and zones) no longer replays the side panel opening:** the Agenda
+  drawer and Settings stay where they are, scrolled where they were, while the times change.
+- **A todo's plan, focused, no longer draws over its chip:** its bar goes under the focused chip
+  and its tools. The bar is as thick as a span box's in both orientations and stops short of its
+  ends, as a span box's does.
+- **The page no longer pinch-zooms** (the control bar, the Agenda, the whole app in the iPhone
+  home-screen app): only the timeline zooms, by its own pinch. Double-tap zoom is off too.
+- **Fixed: the Zoom slider's popup had a scrollbar on desktop** (it came out 2px too short). The
+  other control-bar menus had the same 2px cut.
+- **Typing a time or an offset, ± and AM/PM (and a zone) keep the keyboard up**: before, a tap
+  on them took the focus from the field and a phone's keyboard closed.
+- A bell's offset box starts on **−** (before), the usual kind, for an alarm at its instant;
+  tap it for + (after).
+
+## 0.10.3 — 2026-12-03
+
+**Android app:** web only.
+
+- Naming an instant no longer swaps its chip for a bare text box with the time underneath: the
+  chip looks as it does selected or focused (its time, its glow, its tools), and only its name is
+  editable, with a caret in it.
+- A repeating todo shows once in the Todos tab (and the Android list widget): the one in Now, else
+  the next to come, not one row per day for two weeks ahead.
+- A repeating todo's Duration (in its Todos panel) sets the later ones too, and the ones its
+  series makes from now on; untick **⟳ Later ones too** to change only this one. Typed on its chip
+  (⌛), it sets this one and offers **Apply to all future**, which now carries the length as well.
+- A scheduled todo's panel in the Todos tab has a **⟳ Repeat** button (it reads "Daily" etc. once
+  it repeats): the same picker as a chip's ⟳ tool, with Pause and End series.
+- Repeats can now be **Monthly** (on that day of the month; the 31st falls on a shorter month's
+  last day), **Yearly** (on that date), and **every N days, weeks, months or years**: every 2
+  weeks for alternating weeks, on the days you tick. They take their day from the instant you
+  repeat (or, in the Alarm picker, from when it first rings, or a **First** date you pick), and a
+  cadence changed on one occurrence keeps that occurrence. Typed todos read them too: "pay rent
+  9a monthly", "bins 7p every other week", "biweekly", "every 3 months", "yearly", "annually".
+
+## 0.10.2 — 2026-12-02
+
+**Android app:** web only.
+
+World clock, continued (#9).
+
+- **Settings › Places and zones, simpler.** Each place has a **Primary** button that picks the
+  zone the timeline reads in (no more drop-down), and Settings stays open when you use it. The
+  Sky section comes first; both sections keep their long explanations behind a **(?)** (hover
+  or tap).
+- **Fixed: deleting the place the timeline reads in.** The timeline goes back to your phone's
+  zone (and second labels that would then repeat it go too); before, it kept reading in the
+  deleted place's zone.
+- **The zone the timeline reads in is the app's current zone.** "Today", **Wherever I am**
+  repeats, sunrise and sunset, and typed times all go by it. Swap to New York and a 7:00
+  Wherever-I-am alarm rings at 7:00 New York time; repeats fixed to a zone don't move. The
+  phone's zone sets it only on first open and when the phone changes zone. Moving lets go of a
+  zone you picked: the timeline reads in the new zone and the one it read in goes beside it.
+- **Pick the zone the timeline reads in.** It is the phone's by default and follows the phone.
+  The zone pill is always at the top now ("LA" alone with no second labels). Its **⇄** swaps the
+  timeline's zone and the second labels' zone. Tap the names for a menu: **Timeline reads** (the
+  phone's zone or a place), **Second labels** (a place, Relative to Now, None) and Places….
+  Ticks, chips, the cursor, typed times and the Agenda all read in the picked zone.
+- **Second labels match the ticks.** At day zoom they say that zone's date ("Fri Dec 4"), not
+  an hour, and at month zoom its month. They show even when they say the same as the primary,
+  so the column has no gaps. A date too wide to sit beside its label goes under it. In
+  horizontal, the pill sits above both label rows.
+- **One place for a location.** Settings › Places and zones lists your phone's zone first, even
+  before it is a saved place. Each row's pin sets where that place is (zip, city, coordinates
+  or your position). The sky and sunrise and sunset take the location of your zone's place, so
+  adding Los Angeles by zip sets the sun too. Settings › Sky shows that location and links to
+  it. The place list is tidier: a short-name pill, the name with its zone, offset and
+  coordinates, then the pin and the trash.
+- **The sun follows the zone the timeline reads in.** Switch to New York and you get New York's
+  sunrise and sunset, from its place, or from its city if you haven't saved one.
+- **Sunrise and sunset chips say whose sun they are:** "Sunset 4:43p (LA)". Sunsets of
+  more than one place can be on the timeline at once: one you tapped or set an alarm on before
+  switching zones, or a sun repeat made somewhere else. Each keeps the place it was for. A
+  repeat at sunrise or sunset finds its day on its own zone's clock. Before, it read the date on
+  the phone's clock, which happened to give the right day but no longer had to. A computed
+  sunset left over from a place you've since switched from can no longer be saved with the new
+  place's coordinates.
+- **Type a time in another zone.** The time entry (G, the NOW button's long-press, a moving
+  chip's clock) has a row of zones at its bottom when there is more than one: the timeline's first and picked,
+  then the second labels' and your places'. Pick NY and type 7 PM: the date is New York's and a
+  line under it says where that lands here ("= 4:00p LA").
+- **The Now tag's menu matches the Cursor tag's**, both in the cursor's colour (their tools move
+  the cursor): Type a time… and Offset from Now…. Save as favorite is gone from both menus (never
+  used). A double-tap on the Now tag still goes to Now. Their icons sit beside their words again
+  (they had dropped above them).
+- **A new icon for offsets**, a bar with an arrow away from it (↦): a distance from something,
+  before or after it. Not the hourglass, which is a length. It marks typing when a bell rings,
+  the cursor's Offset from Now and how far a move goes.
+- **Alarms can ring after their instant.** Drag a bell later than its chip, or type its offset
+  with + (after) or − (before). In the Alarm picker's Rings row, type "+10" for an alarm 10
+  minutes after the time ("+10m" chip); warnings stay "−15m". A notification for one says
+  "Rice, 10m ago".
+- **The Now tag says whose Now it is** while a second zone's labels show: "NOW (LA)". Not with
+  one zone or with Relative labels.
+- **Pin a computed instant to keep it.** A computed sunrise or sunset (or a repeat's far
+  occurrence) has a **📌** in its tools: it stays, saved and listed, as any change would make it.
+- **A saved sunrise or sunset can go back to computed.** One you pinned or changed (an alarm, a
+  name, a favorite, hidden) has a red **↶** in its tools. It forgets the changes and the computed one
+  shows again in its place; another place's sun just goes. If alarms still to ring or spans to
+  it would go too, it asks first.
+- **Delete tools on chips are plain red icons**, like everywhere else, no longer in a glowing box.
+- **The cursor's second time rounds as its own clock does**: the same moment, to the same step
+  (it read the minute down while the cursor's clock read the nearest 5 minutes). And the cursor
+  says more at each zoom: a step shows once it spans 2 pixels, not 4.
+- **A zone with no place uses its city.** Its sunrise and sunset come from the city the zone is
+  named for, offline, so they show at once. Arriving there, the "where are you?" box says
+  "Using Chicago for now". Closing it keeps that.
+- **Several places in one zone** (Seattle and Los Angeles). The one you used last is in use,
+  else the one you added last; a row's **Use** picks another. Arriving in that zone, the box
+  asks which place you're in, with that one picked if you just close it. Adding a place no
+  longer replaces another place in the same zone.
+
+## 0.10.1 — 2026-12-02
+
+**Android app:** install again. Alarms of repeats set to **Wherever I am** move to the same
+clock time when the phone changes time zone, even with the app closed. Everything else is web
+only.
+
+World clock, part 1 (#9, docs/prd_world_clock.md).
+
+- **Repeats keep the time zone they were made in.** A 7:00 wake-up made in Los Angeles rings at
+  7:00 Los Angeles time (10:00 in New York). Repeats you already have are given the phone's zone
+  now, the first time this version opens, so open it once before you travel. A repeat can instead
+  follow you: its **Time in** row (the ⟳ tool, the Alarm picker) has **Wherever I am** (7:00 on
+  the phone's clock wherever it is) and a choice for each zone. The Alarms tab says when a repeat
+  is on another zone's clock ("7:00a LA").
+- **The app follows the phone's time zone.** When Android changes it on arrival, the timeline
+  reads in the new zone, and the zone you left becomes the **second labels**. Without a reload,
+  every label, chip and list reads in the new zone. Before, labels could mix the two zones until
+  a reload.
+- **Second labels:** another zone's time beside each tick label, on the same ticks, in a dimmer
+  lavender. In vertical it is the column left of the times; in horizontal, the row above them.
+  A zone a half hour off reads "9:30PM". Where that zone's day begins, its label says the day
+  ("Sat"). Or **Relative to Now**: each tick's distance to Now ("+2h 47m").
+- The **Now and Cursor tags** add the second zone's time ("4:50p LA", "2:00a Sun NY"). Turn this
+  off in Settings › Places and zones.
+- **The zone pill** (`LA ⇄ NY`, at the top of the label column; far left in horizontal) heads the
+  two columns. A tap picks the second labels: a place, Relative to Now, or none.
+- **Places:** Settings › Places and zones lists them: each has a short name for labels, its zone
+  and its location. Add one by zip or city (its zone comes with it). Your sky location becomes
+  the place for your zone. Arriving in a zone with no place, a small box asks where you are, for
+  the sky and sunrise and sunset. **Later** leaves the sun off there rather than showing the old
+  place's sunsets.
+
 ## 0.10.0 — 2026-12-01
 
 **Android app:** web only.

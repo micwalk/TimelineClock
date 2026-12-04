@@ -11,6 +11,7 @@ import { DAY, MINUTE } from './time.ts'
 import type { SunEvent } from './sun.ts'
 import type { AlarmSound } from './sounds.ts'
 import { DEFAULT_TONE, isSound } from './sounds.ts'
+import { dispParts, dispTime } from './zones.ts'
 
 export interface AlarmTime {
   h: number
@@ -64,17 +65,16 @@ export function hour24(t: AlarmTime, pm: boolean): number {
 
 /** The next time the clock reads h:m after `now`: today, or tomorrow. */
 export function nextAt(h24: number, m: number, now: number): number {
-  const d = new Date(now)
-  const today = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h24, m).getTime()
+  const d = dispParts(now)
+  const today = dispTime(d.year, d.month, d.day, h24, m)
   if (today > now) return today
-  const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, h24, m).getTime()
-  return t
+  return dispTime(d.year, d.month, d.day + 1, h24, m)
 }
 
-/** h:m on a local date ("YYYY-MM-DD"). */
+/** h:m on a date ("YYYY-MM-DD") in the display zone. */
 export function atOnDate(h24: number, m: number, date: string): number {
   const [y, mo, d] = date.split('-').map(Number)
-  return new Date(y, mo - 1, d, h24, m).getTime()
+  return dispTime(y, mo, d, h24, m)
 }
 
 /** When a one-off alarm rings: h:m on `date` if one is picked, else the next time today or tomorrow; null once that date's time has passed. */
@@ -137,15 +137,26 @@ export function parseWarningList(text: string): number[] | null {
 /** "5m", "1h", "1h 30m". */
 export const warnText = (ms: number) => formatTimerLength(ms)
 
-/** A typed warning length ("20", "20m", "1h30", "1:30"), under a day; null when it isn't one. */
+/**
+ * A typed offset ("20", "20m", "1h30", "1:30", "−20": that long before; "+20": that long after),
+ * under a day, as an alarm offset (before positive, after negative); null when it isn't one.
+ */
 export function parseWarning(text: string): number | null {
-  const ms = parseTimerInput(text)
-  return ms !== null && ms < DAY ? ms : null
+  const m = /^\s*([+\-−]?)\s*(.*)$/.exec(text)!
+  const ms = parseTimerInput(m[2])
+  if (ms === null || ms <= 0 || ms >= DAY) return null
+  return m[1] === '+' ? -ms : ms
 }
 
-/** The alarms an alarm set from the picker gets: its warnings (latest first), then the one at its time unless left out. */
+/** A picker chip for an alarm offset: "−15m" (before), "+10m" (after). */
+export const offsetChipText = (offsetMs: number) => (offsetMs > 0 ? `−${warnText(offsetMs)}` : `+${warnText(-offsetMs)}`)
+
+/** Picker chips' order: before (nearest first), then after (nearest first). */
+export const offsetChipOrder = (a: number, b: number) => (a > 0 ? a : 2 * DAY - a) - (b > 0 ? b : 2 * DAY - b)
+
+/** The alarms an alarm set from the picker gets, earliest first: warnings before it, the one at its time unless left out, those after. */
 export const pickerOffsets = (warnings: readonly number[], onTime: boolean) =>
-  [...new Set(warnings.filter(w => w > 0))].sort((a, b) => b - a).concat(onTime ? [0] : [])
+  [...new Set([...warnings.filter(w => w !== 0), ...(onTime ? [0] : [])])].sort((a, b) => b - a)
 
 // ---------------------------------------------------------------------------
 // Recently set alarms: one tap sets the same again.
@@ -186,7 +197,7 @@ export function sanitizeRecentAlarms(raw: unknown): RecentAlarm[] {
     if (typeof r.time !== 'string' || !CLOCK_RE.test(r.time)) return []
     const repeat = r.repeat === null ? null : sanitizeRepeat(r.repeat)
     if (repeat === null && r.repeat !== null) return []
-    const warnings = Array.isArray(r.warnings) ? r.warnings.filter((w): w is number => typeof w === 'number' && w > 0 && w < DAY) : []
+    const warnings = Array.isArray(r.warnings) ? r.warnings.filter((w): w is number => typeof w === 'number' && w !== 0 && Math.abs(w) < DAY) : []
     const onTime = r.onTime === false && warnings.length > 0 ? { onTime: false as const } : {}
     const sun = r.sun === 'sunrise' || r.sun === 'sunset' ? { sun: r.sun as SunEvent } : {}
     const sound = isSound(r.sound) ? { sound: r.sound } : {}

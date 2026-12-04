@@ -88,14 +88,14 @@ describe('stored alarms', () => {
     const [b] = sanitizeInstants([{ id: 'i_2', tsEpochMs: 5, label: 'x', alarm: false }])
     expect(b).toEqual({ id: 'i_2', tsEpochMs: 5, label: 'x' })
   })
-  it('keep well-formed alarms only, with distinct ids; only a snooze rings after its instant', () => {
+  it('keep well-formed alarms only, with distinct ids; any may ring after its instant', () => {
     const [a] = sanitizeInstants([{ id: 'i', tsEpochMs: 5, label: '', alarms: [
       { id: 'a', offsetMs: 60_000, answered: 'dismissed' }, { id: 'a', offsetMs: 1 }, { id: 'b', offsetMs: -5 }, { id: 'c' }, 'junk',
       { id: 'd', offsetMs: 0, answered: 'maybe' }, { id: 'e', offsetMs: -MINUTE, snoozeOf: 'a', answered: 'snoozed' },
       { id: 'f', offsetMs: 0, answered: 'skipped' },
     ] }])
     expect(a.alarms).toEqual([
-      { id: 'a', offsetMs: 60_000, answered: 'dismissed' }, { id: 'b', offsetMs: 0 }, { id: 'd', offsetMs: 0 },
+      { id: 'a', offsetMs: 60_000, answered: 'dismissed' }, { id: 'b', offsetMs: -5 }, { id: 'd', offsetMs: 0 },
       { id: 'e', offsetMs: -MINUTE, snoozeOf: 'a', answered: 'snoozed' },
     ])
   })

@@ -35,6 +35,11 @@ export interface BellOptions {
   /** Closer than this (px) to its instant, a bell folds into the instant's chip. */
   collapsePx: number
   dragging: { alarmId: string; ringTs: number } | null
+  /**
+   * The selected bell: drawn off screen too, as a selected chip is, so its tools (and a box being
+   * typed in) stay open when a phone's keyboard shrinks the screen past it.
+   */
+  keep?: string | null
 }
 
 /** Still to ring, or ringing now. */
@@ -68,7 +73,7 @@ export function bellsToShow(instants: readonly InstantRecord[], o: BellOptions):
         continue
       }
       // Off screen, a bell still counts while its line to its instant crosses the screen.
-      if (Math.max(ringTs, inst.tsEpochMs) < o.lo || Math.min(ringTs, inst.tsEpochMs) > o.hi) continue
+      if (alarm.id !== o.keep && (Math.max(ringTs, inst.tsEpochMs) < o.lo || Math.min(ringTs, inst.tsEpochMs) > o.hi)) continue
       shown.push({ inst, alarm, ringTs, past: !live })
     }
     if (into.length) folded[inst.id] = into.sort((a, b) => b.offsetMs - a.offsetMs).map(a => a.id).join(',')

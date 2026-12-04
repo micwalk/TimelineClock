@@ -1,4 +1,5 @@
-// Controls under the timeline: navigation; NOW with the clock (long-press: zoom out until Now
+// Controls under the timeline: Undo and Redo (always side by side), navigation, Zoom (its time-on-screen
+// slider); NOW with the clock (long-press: zoom out until Now
 // shows, #23; following Now, it types a time to go to instead, #15) over ＋ (drop at Now or the cursor;
 // on an instant, its name to rename it); the Stopwatch, Timer and Alarm buttons, and Todo (the
 // Todos tab). Long-press (or the caret) on the ± buttons picks the cursor step.
@@ -6,7 +7,7 @@ import { MARKS } from '../../config/labels.ts'
 import { useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import {
-  BellIcon, ChevronDownIcon, ChevronLeftIcon, PencilIcon, ChevronRightIcon, ChevronUpIcon, MagnifyingGlassMinusIcon, MagnifyingGlassPlusIcon,
+  BellIcon, ChevronDownIcon, ChevronLeftIcon, PencilIcon, ChevronRightIcon, ChevronUpIcon,
 } from '@heroicons/react/20/solid'
 import { TIME_INCREMENT_OPTIONS, incrementOption } from '../../domain/time.ts'
 import type { TimeIncrement } from '../../domain/time.ts'
@@ -15,6 +16,8 @@ import { LONG_PRESS_MS, useLongPress } from '../../hooks/useLongPress.ts'
 import { CtlButton } from './CtlButton.tsx'
 import { StopwatchButton, TimerButton, TodoButton } from './QuickButtons.tsx'
 import { AlarmButton } from './AlarmButton.tsx'
+import { HistoryButtons } from './HistoryButtons.tsx'
+import { ZoomButton } from './ZoomButton.tsx'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { formatClockCompact } from '../../domain/format.ts'
 import { useView, view } from '../../store/view.ts'
@@ -163,20 +166,21 @@ export function ControlBar() {
 
 
   if (vertical) {
-    // A two-row grid that follows the screen: row 1 is "− ▲ step-up", row 2 is "+ ▼ step-down", column 4 is
-    // NOW over ＋, then Stopwatch over Timer, and Alarm over Todo.
+    // A two-row grid that follows the screen: column 1 is Zoom over Undo and Redo (side by side,
+    // always together; owner 2026-12-04), then "▲ step-up" over "▼ step-down", NOW over ＋,
+    // Stopwatch over Timer, and Alarm over Todo.
     // "Up the screen" is earlier when the future runs down (dir 1) and later when it runs up (dir -1).
     const up: 1 | -1 = dir === 1 ? -1 : 1
     const down: 1 | -1 = up === 1 ? -1 : 1
     return (
       <nav className="controls controls--vertical" aria-label="Timeline controls">
-        <CtlButton icon={MagnifyingGlassMinusIcon} label="Zoom out (O)" style={cell(1, 1)} onClick={act.zoomOut}>Zoom out</CtlButton>
+        <ZoomButton style={cell(1, 1)} />
+        <HistoryButtons style={cell(2, 1)} />
         <CtlButton icon={ChevronUpIcon} label={up < 0 ? 'Previous instant (A)' : 'Next instant (D)'} data-nav="up" style={cell(1, 2)}
           onClick={() => act.goToAdjacentInstant(up)}>{up < 0 ? 'Previous' : 'Next'}</CtlButton>
         <IncrementButton direction={up} cell={cell(1, 3)} compact />
         {/* The column is narrow: the time without seconds fits. */}
         <div className="controls__now-col" style={cell(1, 4, 2)}><NowButton seconds={false} /><ActionButton /></div>
-        <CtlButton icon={MagnifyingGlassPlusIcon} label="Zoom in (I)" style={cell(2, 1)} onClick={act.zoomIn}>Zoom in</CtlButton>
         <CtlButton icon={ChevronDownIcon} label={down < 0 ? 'Previous instant (A)' : 'Next instant (D)'} data-nav="down" style={cell(2, 2)}
           onClick={() => act.goToAdjacentInstant(down)}>{down < 0 ? 'Previous' : 'Next'}</CtlButton>
         <IncrementButton direction={down} cell={cell(2, 3)} compact />
@@ -194,7 +198,7 @@ export function ControlBar() {
   return (
     <nav className="controls controls--horizontal" aria-label="Timeline controls">
       <div className="controls__side is-before">
-        <CtlButton icon={MagnifyingGlassMinusIcon} label="Zoom out (O)" onClick={act.zoomOut}>Zoom out</CtlButton>
+        <HistoryButtons />
         <CtlButton icon={ChevronLeftIcon} label="Previous instant (A)" onClick={() => act.goToAdjacentInstant(-1)}>Previous</CtlButton>
         <IncrementButton direction={-1} />
       </div>
@@ -206,7 +210,7 @@ export function ControlBar() {
       <div className="controls__side is-after">
         <IncrementButton direction={1} />
         <CtlButton icon={ChevronRightIcon} label="Next instant (D)" onClick={() => act.goToAdjacentInstant(1)}>Next</CtlButton>
-        <CtlButton icon={MagnifyingGlassPlusIcon} label="Zoom in (I)" onClick={act.zoomIn}>Zoom in</CtlButton>
+        <ZoomButton />
       </div>
       <div className="controls__todo">
         <TodoButton />

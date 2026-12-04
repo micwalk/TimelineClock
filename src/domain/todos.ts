@@ -15,11 +15,12 @@ import { TODO_COPY } from '../config/labels.ts'
 import type { InstantRecord, SpanRecord } from './entities.ts'
 import type { TimeBlock } from './blocks.ts'
 import type { GroupRecord, Repeat } from './series.ts'
-import { EVERY_DAY, WEEKDAYS, WEEKENDS, dateKey } from './series.ts'
+import { EVERY_DAY, REPEAT_MAX_EVERY, WEEKDAYS, WEEKENDS, dateKey, repeatEvery } from './series.ts'
 import type { AlarmTime } from './alarmPicker.ts'
 import { hour24, isAmbiguous, nextAt, parseAlarmTime, soonerIsPm } from './alarmPicker.ts'
 import { parseTimerInput } from './quickCreate.ts'
 import { DAY, MINUTE } from './time.ts'
+import { dispParts, dispTime, displayZone } from './zones.ts'
 
 export type TodoStatus = 'open' | 'done' | 'dropped' | 'passed'
 
@@ -260,9 +261,9 @@ export function parsePlaceTime(text: string, extraMs: number, now: number): { st
   if (!time || extraMs <= 0) return null
   // An ambiguous 1–12 takes whichever of AM/PM was latest before now.
   const latest = (pm: boolean) => {
-    const d = new Date(now)
-    const at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour24(time, pm), time.m).getTime()
-    return at <= now ? at : new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, hour24(time, pm), time.m).getTime()
+    const d = dispParts(now)
+    const at = dispTime(d.year, d.month, d.day, hour24(time, pm), time.m)
+    return at <= now ? at : dispTime(d.year, d.month, d.day - 1, hour24(time, pm), time.m)
   }
   const at = isAmbiguous(time) ? Math.max(latest(false), latest(true)) : latest(false)
   return until ? { start: at - extraMs, end: at } : { start: at, end: at + extraMs }
@@ -308,23 +309,26 @@ export interface TodoSections {
   doneToday: number
 }
 
-/** The Todos tab's sections. Day boundaries are local (the device's calendar). */
+/** The Todos tab's sections (a repeating todo's next occurrence only). Day boundaries are local (the device's calendar). */
 export function todoSections(todos: readonly TodoRecord[], byTodo: ReadonlyMap<string, readonly InstantRecord[]>, now: number): TodoSections {
   const out: TodoSections = { active: [], now: [], today: [], upcoming: [], unscheduled: [], done: [], doneToday: 0 }
-  const today = dateKey(now)
+  const today = dateKey(now, displayZone())
+  // A repeating todo shows one occurrence at a time.
+  const later = laterOccurrences(todos)
   for (const todo of todos) {
+    if (later.has(todo.id)) continue
     const mine = instantsOf(byTodo, todo.id)
     const state = todoState(todo, mine, now)
     const at = todoAt(mine)
     const row: TodoRow = { todo, state, ...(at ? { at } : {}) }
     if (state === 'counting') out.active.push(row)
     else if (state === 'waiting') out.now.push(row)
-    else if (state === 'scheduled') (at && dateKey(at.tsEpochMs) === today ? out.today : out.upcoming).push(row)
+    else if (state === 'scheduled') (at && dateKey(at.tsEpochMs, displayZone()) === today ? out.today : out.upcoming).push(row)
     else if (state === 'unscheduled' || state === 'paused') out.unscheduled.push(row)
     else {
       const closed = todo.closedAt ?? todo.createdAt
       if (closed >= now - DAY) out.done.push(row)
-      if (state === 'done' && dateKey(closed) === today) out.doneToday++
+      if (state === 'done' && dateKey(closed, displayZone()) === today) out.doneToday++
     }
   }
   const atTs = (r: TodoRow) => r.at?.tsEpochMs ?? Infinity
@@ -372,6 +376,32 @@ export function todoOccurrences(made: readonly InstantRecord[], groups: readonly
     return { ...i, todo: { id: t.id, role: 'at' as const } }
   })
   return { instants, todos }
+}
+
+/**
+ * Later open occurrences of each repeating todo, to leave out of the Todos tab (owner 2026-12-03:
+ * one at a time): every open todo of a series but its earliest open one (the one in Now, else the
+ * next to come). Closed ones are history and always show.
+ */
+export function laterOccurrences(todos: readonly TodoRecord[]): Set<string> {
+  const first = new Map<string, TodoRecord>()
+  for (const t of todos) {
+    if (t.status !== 'open' || !t.seriesId || !t.occurrence) continue
+    const f = first.get(t.seriesId)
+    if (!f || t.occurrence < f.occurrence!) first.set(t.seriesId, t)
+  }
+  const out = new Set<string>()
+  for (const t of todos) if (t.status === 'open' && t.seriesId && t.occurrence && first.get(t.seriesId) !== t) out.add(t.id)
+  return out
+}
+
+/**
+ * The open occurrences of `todo`'s series from its date on (itself included): what a length set
+ * "for later ones too" changes. Just `todo` when it isn't a repeat's occurrence.
+ */
+export function thisAndLater(todos: readonly TodoRecord[], todo: TodoRecord): TodoRecord[] {
+  if (!todo.seriesId || !todo.occurrence) return [todo]
+  return todos.filter(t => t.id === todo.id || (t.status === 'open' && t.seriesId === todo.seriesId && !!t.occurrence && t.occurrence >= todo.occurrence!))
 }
 
 /** The arrival times of each series' stored occurrences, by series, in date order. */
@@ -457,7 +487,7 @@ export interface TodoInput {
   /** "today", "tonight", "tomorrow". */
   day?: 'today' | 'tonight' | 'tomorrow'
   durationMs?: number
-  /** "daily", "weekdays", "weekends", "every 3 days" (only with a time: a series needs one). */
+  /** "daily", "weekdays", "weekends", "every 3 days", "biweekly", "monthly", "yearly" (only with a time: a series needs one). */
   repeat?: Repeat
 }
 
@@ -523,7 +553,11 @@ export function parseTodoInput(text: string): TodoInput {
   return { label, ...out }
 }
 
-/** Repeat words ending at `k`: "daily", "weekdays", "weekends", "every day", "every other day", "every 3 days". */
+/**
+ * Repeat words ending at `k`: "daily", "weekdays", "weekends", "every day", "every other day",
+ * "every 3 days", "weekly", "biweekly", "every other week", "every 3 weeks", "monthly", "every
+ * month", "every 2 months", "yearly", "annually", "every year".
+ */
 function repeatWords(words: readonly string[], k: number): { repeat: Repeat; at: number[] } | null {
   const w = (j: number) => (j >= 0 ? words[j].toLowerCase().replace(/[.,;]$/, '') : '')
   const one = w(k)
@@ -536,6 +570,23 @@ function repeatWords(words: readonly string[], k: number): { repeat: Repeat; at:
     const every = Number(w(k - 1))
     if (every >= 1 && every <= 365) return { repeat: { kind: 'interval', every }, at: [k - 2, k - 1, k] }
   }
+  // Weeks, months and years (owner 2026-12-03): their day comes from the first date (series anchorRepeat).
+  const unit = (word: string, every: number): Repeat | null =>
+    word === 'week' || word === 'weeks' ? { kind: 'weekly', days: [], ...(every > 1 ? { every } : {}) }
+      : word === 'month' || word === 'months' ? { kind: 'monthly', ...(every > 1 ? { every } : {}) }
+      : word === 'year' || word === 'years' ? { kind: 'yearly', ...(every > 1 ? { every } : {}) }
+      : null
+  const single: Record<string, Repeat> = {
+    weekly: { kind: 'weekly', days: [] }, biweekly: { kind: 'weekly', days: [], every: 2 }, fortnightly: { kind: 'weekly', days: [], every: 2 },
+    monthly: { kind: 'monthly' }, yearly: { kind: 'yearly' }, annually: { kind: 'yearly' },
+  }
+  if (single[one]) return { repeat: single[one], at: [k] }
+  if (w(k - 1) === 'every') { const r = unit(one, 1); if (r && !one.endsWith('s')) return { repeat: r, at: [k - 1, k] } }
+  if (w(k - 1) === 'other' && w(k - 2) === 'every') { const r = unit(one, 2); if (r && !one.endsWith('s')) return { repeat: r, at: [k - 2, k - 1, k] } }
+  if (/^\d{1,3}$/.test(w(k - 1)) && w(k - 2) === 'every' && one.endsWith('s')) {
+    const r = unit(one, Number(w(k - 1)))
+    if (r && Number(w(k - 1)) >= 1 && repeatEvery(r) <= REPEAT_MAX_EVERY[r.kind]) return { repeat: r, at: [k - 2, k - 1, k] }
+  }
   return null
 }
 
@@ -547,8 +598,8 @@ export interface TodoTimes { tonight: { h: number; m: number }; tomorrow: { h: n
 export const DEFAULT_TODO_TIMES: TodoTimes = { tonight: { h: 19, m: 0 }, tomorrow: { h: 9, m: 0 } }
 
 const onDay = (now: number, plusDays: number, h: number, m: number) => {
-  const d = new Date(now)
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + plusDays, h, m).getTime()
+  const d = dispParts(now)
+  return dispTime(d.year, d.month, d.day + plusDays, h, m)
 }
 
 /**

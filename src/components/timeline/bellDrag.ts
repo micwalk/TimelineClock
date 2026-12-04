@@ -1,16 +1,15 @@
 // Dragging an alarm's bell along time (TLC-1): the bell beside a chip, or a bell of its own.
 // The bell keeps the pointer (data-no-pan stops the timeline panning) and follows it:
 // - a ringing bell, later: let go, and it is snoozed until there (TLC-2);
-// - a snooze after its instant, anywhere from Now on;
-// - any other bell, earlier than its instant. On release it rings that long before; let go
-//   close to the instant and it goes back onto the chip (offset 0).
+// - any other bell, earlier or later than its instant (owner 2026-12-03: an alarm may ring after
+//   it). On release it rings that long before or after; let go close to the instant and it goes
+//   back onto the chip (offset 0).
 // Never into the past. Its time while dragged lives here, not in React state: the layout and
 // the bell read it each frame (bellDragAt).
 import type React from 'react'
 import { engine } from '../../engine/viewportEngine.ts'
 import type { Frame } from '../../engine/viewportEngine.ts'
 import { labelSpacingPx, pickTickTiers } from '../../domain/ticks.ts'
-import { clamp } from '../../domain/time.ts'
 import { entities } from '../../store/entities.ts'
 import { getTunables } from '../../store/settings.ts'
 import { ui } from '../../store/ui.ts'
@@ -51,8 +50,6 @@ export function startBellDrag(e: React.PointerEvent<HTMLElement>, instantId: str
   const startRing = inst.tsEpochMs - alarm.offsetMs
   const key = ringKey(instantId, alarmId)
   const snoozing = isAlarmRinging(key)
-  // Free to go past its instant: a ringing bell (snoozed there) or a snooze already after it.
-  const pastInstant = snoozing || alarm.offsetMs < 0
   const t = getTunables()
   const threshold = e.pointerType === 'mouse' ? t.dragThresholdMousePx : t.dragThresholdTouchPx
   let moved = false
@@ -71,9 +68,8 @@ export function startBellDrag(e: React.PointerEvent<HTMLElement>, instantId: str
     const f = engine.sample()
     const at = f.time(f.pos(startRing) + d)
     const instTs = entities.getInstant(instantId)?.tsEpochMs ?? inst.tsEpochMs
-    const latest = pastInstant ? Infinity : instTs
-    // Never in the past; earlier than its instant unless it may go past it.
-    drag = { instantId, alarmId, ringTs: clamp(instTs - offsetAt(f, instTs, at), Math.min(f.now, latest), latest) }
+    // Never in the past.
+    drag = { instantId, alarmId, ringTs: Math.max(instTs - offsetAt(f, instTs, at), f.now) }
     engine.invalidate()
   }
   const finish = (ev: PointerEvent) => {

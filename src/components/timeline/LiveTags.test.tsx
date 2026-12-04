@@ -64,14 +64,16 @@ describe('NowTag', () => {
     expect(useView.getState()).toMatchObject({ viewFocusMode: 'now', editingInstantId: inst.id, currentSelectedInstantId: inst.id })
   })
 
-  it('opens its tools on click: save as favorite, set a time', () => {
+  it('a tap opens its two tools, as the Cursor tag’s menu has them: a time, an offset from Now', () => {
     render(<NowTag />)
     fireEvent.click(screen.getByRole('button', { name: /^now/i }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Save as favorite' }))
-    expect(useEntities.getState().instants[0].favorite).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: /^now/i }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Set cursor to a time…' }))
+    expect(screen.getAllByRole('menuitem').map(b => b.textContent)).toEqual(['Type a time…', 'Offset from Now…'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Type a time…' }))
     expect(screen.getByRole('dialog', { name: 'Set cursor time' })).toBeInTheDocument()
+    act(() => useUi.setState({ timeInput: null }))
+    fireEvent.click(screen.getByRole('button', { name: /^now/i }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Offset from Now…' }))
+    expect(screen.getByRole('dialog', { name: 'Offset from Now' })).toBeInTheDocument()
   })
 })
 
@@ -191,16 +193,11 @@ describe('CursorTag', () => {
     expect(screen.queryByRole('button', { name: 'Drop an instant at the cursor and name it' })).toBeNull()
   })
 
-  it('Save as favorite from the cursor menu keeps the cursor and drops a nameless favorite', () => {
+  it('its menu has no Save as favorite (never used)', () => {
     cursorMode()
     render(<CursorTag />)
     fireEvent.click(screen.getByRole('button', { name: /^Cursor/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Save as favorite' }))
-    const [inst] = useEntities.getState().instants
-    expect(inst.favorite).toBe(true)
-    expect(inst.label).toBe('')
-    expect(useView.getState()).toMatchObject({ viewFocusMode: 'cursor', editingInstantId: null, currentSelectedInstantId: null })
-    expect(screen.getByRole('button', { name: /^Cursor/ })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Save as favorite' })).toBeNull()
   })
 })
 

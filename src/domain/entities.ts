@@ -74,7 +74,7 @@ export interface AlarmRecord {
   id: string
   /**
    * How long before its instant it rings, ms: > 0 a warning before it, 0 at it, < 0 after it
-   * (only a snooze of the alarm at the instant rings after it).
+   * (a snooze, or an alarm dragged or typed after it).
    */
   offsetMs: number
   /** A snooze: the alarm it snoozed (which is answered 'snoozed'). */
@@ -125,8 +125,8 @@ function sanitizeAlarms(data: unknown): AlarmRecord[] {
     // `done: true` was 0.3's answered alarm.
     const answered = typeof r.answered === 'string' && ANSWERS.includes(r.answered) ? r.answered as AlarmAnswer : r.done === true ? 'dismissed' : undefined
     const snoozeOf = typeof r.snoozeOf === 'string' ? r.snoozeOf : undefined
-    // Only a snooze rings after its instant.
-    const offsetMs = snoozeOf ? r.offsetMs : Math.max(0, r.offsetMs)
+    // Any alarm may ring after its instant (owner 2026-12-03), a snooze or not.
+    const offsetMs = r.offsetMs
     return [{ id: r.id, offsetMs, ...(snoozeOf ? { snoozeOf } : {}), ...(answered ? { answered } : {}), ...(isSound(r.sound) ? { sound: r.sound } : {}) }]
   })
 }

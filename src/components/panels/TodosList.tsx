@@ -14,7 +14,7 @@
 // open todos.
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { Bars2Icon, CalendarDaysIcon, ClockIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
+import { ArrowPathIcon, Bars2Icon, CalendarDaysIcon, ClockIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
 import { MARKS, TODO_COPY, TODO_UI } from '../../config/labels.ts'
@@ -24,7 +24,8 @@ import { doneOrigin } from '../common/doneOrigin.ts'
 import { TODO_DURATIONS_MIN, instantsOf, parsePlaceTime, parseWhen, quickChoices, todoActual, todoReading, todoStretches, hasStretches } from '../../domain/todos.ts'
 import { genieKeyframes, genieMs } from '../../domain/genie.ts'
 import { todoIndex, useTodoSections } from '../../hooks/useTodos.ts'
-import { describeRepeatShort } from '../../domain/series.ts'
+import { dateKey, describeRepeat, describeRepeatShort } from '../../domain/series.ts'
+import { RepeatPicker } from '../common/RepeatPicker.tsx'
 import { formatClockCompact, formatDuration, formatDurationShort, formatMonthDay } from '../../domain/format.ts'
 import { parseTimerInput } from '../../domain/quickCreate.ts'
 import { DAY, MINUTE } from '../../domain/time.ts'
@@ -43,10 +44,11 @@ import { useImportRows } from '../../hooks/useImportRows.ts'
 import { isList, readTodoText } from '../../domain/todoImport.ts'
 import { TimeEntry } from '../timeline/TimeEntryPopover.tsx'
 import { reducedMotion } from '../../engine/viewportEngine.ts'
+import { dispParts, dispTime, sameDispDay } from '../../domain/zones.ts'
 
 const byMinute = (f: { now: number }) => Math.floor(f.now / 60_000)
 /** When, plainly: the clock time today, else with its date ("Nov 22 9:00a"). */
-const whenText = (ts: number, now: number) => (new Date(ts).toDateString() === new Date(now).toDateString() ? clock(ts) : `${formatMonthDay(ts, now)} ${clock(ts)}`)
+const whenText = (ts: number, now: number) => (sameDispDay(ts, now) ? clock(ts) : `${formatMonthDay(ts, now)} ${clock(ts)}`)
 const bySecond = (f: { now: number }) => Math.floor(f.now / 1000)
 const clock = (ts: number) => formatClockCompact(ts, false)
 const length = (ms: number) => formatDurationShort(ms)
@@ -180,7 +182,7 @@ function WhenPick({ todoId, verb: verbKey, onClose }: { todoId: string; verb: 's
         <TimeEntry
           title={`${verb}: when`}
           className="popover--inline"
-          clock={{ initialTs: now + 60 * 60_000, onSubmit: (t, day) => { const d = new Date(day); put(new Date(d.getFullYear(), d.getMonth(), d.getDate(), t.h, t.m, t.s).getTime()) } }}
+          clock={{ initialTs: now + 60 * 60_000, onSubmit: (t, day) => { const d = dispParts(day); put(dispTime(d.year, d.month, d.day, t.h, t.m, t.s)) } }}
           offset={{ initialMs: 60 * 60_000, from: 'Now', unsigned: true, onSubmit: ms => put(Date.now() + ms) }}
           onCancel={() => setPicking(false)}
         />
@@ -189,13 +191,23 @@ function WhenPick({ todoId, verb: verbKey, onClose }: { todoId: string; verb: 's
   )
 }
 
-/** How long it takes: — (none), 5m, 15m, 30m, 1h on one line, and under them "Takes [25m]". */
-function LengthPick({ todoId, current, onClose }: { todoId: string; current: number | null; onClose: () => void }) {
-  const setLength = (ms: number | null) => { act.setTodoLength(todoId, ms); onClose() }
+/**
+ * How long it takes: — (none), 5m, 15m, 30m, 1h on one line, and under them "Takes [25m]". A
+ * repeating todo's sets the later ones too unless "⟳ Later ones too" is unticked.
+ */
+function LengthPick({ todoId, current, repeats, onClose }: { todoId: string; current: number | null; repeats: boolean; onClose: () => void }) {
+  const [later, setLater] = useState(true)
+  const setLength = (ms: number | null) => { act.setTodoLength(todoId, ms, repeats && later ? 'later' : 'this'); onClose() }
   const custom = current !== null && !TODO_DURATIONS_MIN.some(m => m * MINUTE === current)
   return (
     <div className="todo-dur-pick" role="group" aria-labelledby={`dur-${todoId}`}>
-      <span className="todo-dur-pick__label" id={`dur-${todoId}`}><HourglassIcon aria-hidden className="todo-dur__icon" />{TODO_UI.duration}</span>
+      <span className="todo-dur-pick__head">
+        <span className="todo-dur-pick__label" id={`dur-${todoId}`}><HourglassIcon aria-hidden className="todo-dur__icon" />{TODO_UI.duration}</span>
+        {repeats && (
+          <button type="button" className={`alarm-link todo-dur-pick__scope glow-box${later ? ' is-on' : ''}`} aria-pressed={later}
+            title={TODO_UI.lengthLaterTitle} onClick={() => setLater(v => !v)}>{MARKS.repeat} {TODO_UI.lengthLater}</button>
+        )}
+      </span>
       <div className="todo-when__line">
         <button type="button" className={`alarm-link glow-box${current === null ? ' is-on' : ''}`} aria-pressed={current === null}
           aria-label={TODO_UI.noDuration} title={TODO_UI.noDuration} onClick={() => setLength(null)}>—</button>
@@ -244,11 +256,11 @@ function StretchList({ todoId, startedId, done }: { todoId: string; startedId?: 
   const doneAt = done ? mine.filter(i => i.todo?.role === 'done').reduce<InstantRecord | null>((a, i) => (!a || i.tsEpochMs > a.tsEpochMs ? i : a), null) : null
   if (list.length === 0 && !doneAt) return null
   const leave = () => { if (useLayout.getState().agendaPlacement === 'drawer') ui.closeAgenda() }
-  const today = new Date().toDateString()
+  const now = Date.now()
   // Seconds for a short one ("1:09:12p – 1:09:40p"), else to the minute; the date if not today.
   const when = (ts: number, short: boolean) => {
     const c = formatClockCompact(ts, short)
-    return new Date(ts).toDateString() === today ? c : `${formatMonthDay(ts, Date.now())} ${c}`
+    return sameDispDay(ts, now) ? c : `${formatMonthDay(ts, now)} ${c}`
   }
   return (
     <div className="todo-stretches" role="list" aria-label="Stretches">
@@ -341,12 +353,48 @@ function WorkedPick({ todoId, extraMs }: { todoId: string; extraMs: number }) {
             <TimeEntry
               title={TODO_UI.placePick}
               className="popover--inline"
-              clock={{ initialTs: cursor - extraMs, onSubmit: (t, day) => { const d = new Date(day); place({ start: new Date(d.getFullYear(), d.getMonth(), d.getDate(), t.h, t.m, t.s).getTime() }) } }}
+              clock={{ initialTs: cursor - extraMs, onSubmit: (t, day) => { const d = dispParts(day); place({ start: dispTime(d.year, d.month, d.day, t.h, t.m, t.s) }) } }}
               onCancel={() => setPicking(false)}
             />
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * How it repeats (owner 2026-12-03): a section like Duration, its line saying how ("Daily at
+ * 7:00a", "Doesn't repeat") and Edit opening the picker under it, as a chip's ⟳ tool does: its
+ * `at` repeats (a repeating todo, each occurrence a todo of its own), or, on an occurrence, its
+ * series changes from now on (Once stops it after this one), pauses or ends.
+ */
+function RepeatPick({ at }: { at: InstantRecord }) {
+  const series = useEntities(s => (at.seriesId ? s.groups?.find(g => g.id === at.seriesId) : undefined))
+  const [editing, setEditing] = useState(false)
+  const when = clock(at.tsEpochMs)
+  return (
+    <div className="todo-dur-pick todo-repeat-pick" role="group" aria-labelledby={`repeat-${at.id}`}>
+      <span className="todo-dur-pick__head">
+        <span className="todo-dur-pick__label" id={`repeat-${at.id}`}><ArrowPathIcon aria-hidden className="todo-dur__icon" />{TODO_UI.repeat}</span>
+        <button type="button" className={`alarm-link todo-dur-pick__scope glow-box${editing ? ' is-on' : ''}`} aria-expanded={editing}
+          aria-label={editing ? TODO_UI.editRepeatDone : `${TODO_UI.editRepeat} ${TODO_UI.repeat.toLowerCase()}`}
+          onClick={() => setEditing(v => !v)}>{editing ? TODO_UI.editRepeatDone : TODO_UI.editRepeat}</button>
+      </span>
+      <span className="todo-repeat-pick__now">
+        {series ? TODO_UI.repeatsLine(describeRepeat(series.repeat, series.from), when) + (series.paused ? ` · ${TODO_UI.paused}` : '') : TODO_UI.noRepeat}
+      </span>
+      {editing && <>
+      <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} anchor={dateKey(at.tsEpochMs)} onChange={r => (r ? act.repeatInstant(at.id, r) : act.stopRepeating(at.id))} />
+      {series && (
+        <div className="todo-when__line">
+          <button type="button" className="alarm-link glow-box" onClick={() => act.setSeriesPaused(series.id, !series.paused)}>
+            {series.paused ? TODO_UI.resumeSeries : TODO_UI.pauseSeries}
+          </button>
+          <button type="button" className="alarm-link alarm-link--all glow-box" onClick={() => act.endSeries(series.id)}>{TODO_UI.endSeries}</button>
+        </div>
+      )}
+      </>}
     </div>
   )
 }
@@ -357,10 +405,13 @@ function TodoPanel({ row, verb, onClose }: { row: TodoRow; verb: 'schedule' | 'r
   const [confirm, setConfirm] = useState(false)
   const id = row.todo.id
   const open = row.todo.status === 'open'
+  // Repeating needs a time of day: an open todo with one (its `at`).
+  const at = open ? row.at : undefined
   return (
     <div className="todo-when" onClick={e => e.stopPropagation()}>
       {verb && <WhenPick todoId={id} verb={verb} onClose={onClose} />}
-      {open && <LengthPick todoId={id} current={row.todo.durationMs ?? null} onClose={onClose} />}
+      {open && <LengthPick todoId={id} current={row.todo.durationMs ?? null} repeats={!!row.todo.seriesId} onClose={onClose} />}
+      {at && <RepeatPick at={at} />}
       <WorkedPick todoId={id} extraMs={row.todo.extraMs ?? 0} />
       <StretchList todoId={id} startedId={row.todo.startedId} done={row.todo.status === 'done'} />
       <div className="todo-when__chips todo-when__actions">

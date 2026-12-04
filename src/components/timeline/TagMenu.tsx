@@ -9,9 +9,10 @@ export interface TagMenuItem {
 
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
 
-export function TagMenu({ label, items, onClose }: { label: string; items: TagMenuItem[]; onClose: () => void }) {
+/** `className`: more classes on the menu (the Now tag's is cursor-coloured). */
+export function TagMenu({ label, items, onClose, className }: { label: string; items: TagMenuItem[]; onClose: () => void; className?: string }) {
   return (
-    <div className="menu tl-tag__menu glow-box" role="menu" aria-label={label} data-no-pan onPointerDown={stop} onClick={stop} onDoubleClick={stop}>
+    <div className={`menu tl-tag__menu glow-box${className ? ` ${className}` : ''}`} role="menu" aria-label={label} data-no-pan onPointerDown={stop} onClick={stop} onDoubleClick={stop}>
       {items.map((item, index) => (
         <button
           key={`${index}:${item.label}`}

@@ -6,6 +6,8 @@ export interface GeoPlace {
   lon: number
   /** "San Francisco, California, US". */
   name: string
+  /** Its IANA zone, when the lookup gave one ("America/Los_Angeles"; #9). */
+  zone?: string
 }
 
 /** "37.77, -122.42" (or with a space, or N/S/E/W-less degrees): coordinates, else null. */
@@ -25,10 +27,10 @@ export function parseGeocodeResults(json: unknown): GeoPlace[] {
   const out: GeoPlace[] = []
   for (const r of results) {
     if (!r || typeof r !== 'object') continue
-    const { latitude, longitude, name, admin1, country_code } = r as Record<string, unknown>
+    const { latitude, longitude, name, admin1, country_code, timezone } = r as Record<string, unknown>
     if (typeof latitude !== 'number' || typeof longitude !== 'number' || typeof name !== 'string') continue
     const parts = [name, typeof admin1 === 'string' && admin1 !== name ? admin1 : '', typeof country_code === 'string' ? country_code : '']
-    out.push({ lat: latitude, lon: longitude, name: parts.filter(Boolean).join(', ') })
+    out.push({ lat: latitude, lon: longitude, name: parts.filter(Boolean).join(', '), ...(typeof timezone === 'string' && timezone ? { zone: timezone } : {}) })
   }
   return out
 }
