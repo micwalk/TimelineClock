@@ -14,7 +14,7 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 Undo and redo, and one Zoom button.
 
 - **Undo** and **Redo** sit side by side in the control bar as curved arrows (left of Previous;
-  in vertical, stacked at the left). They take back, or do again, the last change to your
+  in vertical, side by side at the left, under Zoom). They take back, or do again, the last change to your
   instants, spans, todos and alarms: dropping, naming, deleting, moving, favoriting, hiding,
   a span's length or look, an alarm added, dragged, given a sound or cancelled, a repeat set or
   changed, a todo added, scheduled, started, paused, done, made from an instant or made a plain

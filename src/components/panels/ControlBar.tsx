@@ -166,27 +166,28 @@ export function ControlBar() {
 
 
   if (vertical) {
-    // A two-row grid that follows the screen: column 1 is Undo over Redo (always together), then
-    // "▲ step-up" over "▼ step-down", Zoom, NOW over ＋, Stopwatch over Timer, and Alarm over Todo.
+    // A two-row grid that follows the screen: column 1 is Zoom over Undo and Redo (side by side,
+    // always together; owner 2026-12-04), then "▲ step-up" over "▼ step-down", NOW over ＋,
+    // Stopwatch over Timer, and Alarm over Todo.
     // "Up the screen" is earlier when the future runs down (dir 1) and later when it runs up (dir -1).
     const up: 1 | -1 = dir === 1 ? -1 : 1
     const down: 1 | -1 = up === 1 ? -1 : 1
     return (
       <nav className="controls controls--vertical" aria-label="Timeline controls">
-        <HistoryButtons style={cell(1, 1, 2)} />
+        <ZoomButton style={cell(1, 1)} />
+        <HistoryButtons style={cell(2, 1)} />
         <CtlButton icon={ChevronUpIcon} label={up < 0 ? 'Previous instant (A)' : 'Next instant (D)'} data-nav="up" style={cell(1, 2)}
           onClick={() => act.goToAdjacentInstant(up)}>{up < 0 ? 'Previous' : 'Next'}</CtlButton>
         <IncrementButton direction={up} cell={cell(1, 3)} compact />
-        <ZoomButton style={cell(1, 4, 2)} />
         {/* The column is narrow: the time without seconds fits. */}
-        <div className="controls__now-col" style={cell(1, 5, 2)}><NowButton seconds={false} /><ActionButton /></div>
+        <div className="controls__now-col" style={cell(1, 4, 2)}><NowButton seconds={false} /><ActionButton /></div>
         <CtlButton icon={ChevronDownIcon} label={down < 0 ? 'Previous instant (A)' : 'Next instant (D)'} data-nav="down" style={cell(2, 2)}
           onClick={() => act.goToAdjacentInstant(down)}>{down < 0 ? 'Previous' : 'Next'}</CtlButton>
         <IncrementButton direction={down} cell={cell(2, 3)} compact />
-        <StopwatchButton style={cell(1, 6)} />
-        <TimerButton style={cell(2, 6)} />
-        <AlarmButton style={cell(1, 7)} />
-        <TodoButton style={cell(2, 7)} />
+        <StopwatchButton style={cell(1, 5)} />
+        <TimerButton style={cell(2, 5)} />
+        <AlarmButton style={cell(1, 6)} />
+        <TodoButton style={cell(2, 6)} />
       </nav>
     )
   }

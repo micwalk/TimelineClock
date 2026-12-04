@@ -1019,12 +1019,12 @@
 }
 
 /* Vertical timeline: the bar stays at the bottom as a two-row grid that follows the screen.
-   Column 1: Undo over Redo. Row 1: up, step up. Row 2: down, step down. Column 4: Zoom; column 5:
-   NOW over ＋; then Stopwatch over Timer, Alarm over Todo.
+   Column 1: Zoom over Undo and Redo, side by side (owner 2026-12-04). Row 1: up, step up. Row 2:
+   down, step down. Column 4: NOW over ＋; then Stopwatch over Timer, Alarm over Todo.
    Cells are placed inline (ControlBar.tsx); the screen is narrow, so labels are icons and compact steps. */
 .controls--vertical {
   display: grid;
-  grid-template-columns: 0.75fr 0.85fr 1.55fr 0.7fr 1fr 1.6fr 1.2fr;
+  grid-template-columns: 1.3fr 0.85fr 1.55fr 1fr 1.6fr 1.2fr;
   grid-template-rows: repeat(2, minmax(44px, auto));
   gap: 8px 6px;
   padding: 8px 12px 10px;
@@ -1054,8 +1054,8 @@
 .controls--vertical .ctl-anchor > .ctl-btn, .controls--vertical .ctl-pair > .ctl-btn,
 .controls--vertical .ctl-btn--quick { flex: 1 1 0; height: auto; min-height: 44px; min-width: 0; justify-content: center; padding: 0 4px; }
 .controls--vertical .ctl-pair .ctl-btn__text { display: none; }
-/* Undo over Redo, sharing column 1. */
-.controls--vertical .ctl-history { flex-direction: column; gap: 4px; min-width: 0; }
+/* Undo beside Redo, under Zoom in column 1. */
+.controls--vertical .ctl-history { flex-direction: row; gap: 4px; min-width: 0; }
 .controls--vertical .ctl-history > .ctl-btn { flex: 1 1 0; height: auto; min-height: 0; min-width: 0; justify-content: center; padding: 0 4px; }
 
 /* The big red button is a ＋ while following Now (drop an instant) and NOW otherwise. */

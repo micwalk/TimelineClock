@@ -57,25 +57,25 @@ describe('the vertical bar', () => {
     useView.setState({ viewFocusMode: 'cursor', timeCenter: engine.getFrame().now - 60 * MINUTE })
   })
 
-  it('is a two-row grid: Undo over Redo, up and step up over down and step down, Zoom, NOW over ＋', () => {
+  it('is a two-row grid: Zoom over Undo and Redo, up and step up over down and step down, NOW over ＋', () => {
     render(<ControlBar />)
     expect(screen.getByRole('navigation').className).toContain('controls--vertical')
-    // Column 1, both rows: Undo over Redo, always together.
+    // Column 1: Zoom, then Undo and Redo side by side under it (owner 2026-12-04).
+    expect(cellOf(byName(/^Zoom/))).toBe('1/1')
     const pair = screen.getByRole('group', { name: /^Undo and redo/ })
-    expect(pair.style.gridRow).toBe('1 / span 2')
+    expect(pair.style.gridRow).toBe('2')
     expect(pair.style.gridColumn).toBe('1')
     expect(pair.contains(byName(/^Nothing to undo/))).toBe(true)
     expect(pair.contains(byName(/^Nothing to redo/))).toBe(true)
     expect(cellOf(byName(/^Previous instant/))).toBe('1/2')
     expect(cellOf(byName(/^Back 30 minutes/))).toBe('1/3')
-    expect(cellOf(byName(/^Zoom/))).toBe('1/4')
-    // Column 5, both rows: NOW over ＋ (at the free cursor here).
+    // Column 4, both rows: NOW over ＋ (at the free cursor here).
     const col = byName(/^Focus Now/).closest('.controls__now-col') as HTMLElement
     expect(col.style.gridRow).toBe('1 / span 2')
-    expect(col.style.gridColumn).toBe('5')
+    expect(col.style.gridColumn).toBe('4')
     expect(col.contains(byName(/^Drop an instant at the cursor/))).toBe(true)
-    expect(cellOf(byName(/^Start a stopwatch/))).toBe('1/6')
-    expect(cellOf(byName(/^Start a timer/))).toBe('2/6')
+    expect(cellOf(byName(/^Start a stopwatch/))).toBe('1/5')
+    expect(cellOf(byName(/^Start a timer/))).toBe('2/5')
     expect(cellOf(byName(/^Next instant/))).toBe('2/2')
     expect(cellOf(byName(/^Forward 30 minutes/))).toBe('2/3')
   })
