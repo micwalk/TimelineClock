@@ -80,6 +80,17 @@ describe('TimeEntry', () => {
     expect(onSubmit).toHaveBeenCalledWith(-13 * MINUTE)
   })
 
+  it('± keeps the field focused (a phone keyboard stays up) and still flips the sign', () => {
+    render(<TimeEntry title="t" offset={{ initialMs: 0, from: 'Now', onSubmit: () => {} }} onCancel={() => {}} />)
+    field().focus()
+    const sign = screen.getByRole('button', { name: /After Now/ })
+    // A press that moves no focus: its mousedown is cancelled.
+    expect(fireEvent.mouseDown(sign)).toBe(false)
+    fireEvent.click(sign)
+    expect(document.activeElement).toBe(field())
+    expect(screen.getByRole('button', { name: /Before Now/ })).toBeTruthy()
+  })
+
   it('an alarm’s offset at 0 starts on before (−): warnings are the usual kind', () => {
     const onSubmit = vi.fn()
     render(<TimeEntry title="t" offset={{ initialMs: 0, from: 'Rice', before: true, onSubmit }} onCancel={() => {}} />)

@@ -50,6 +50,8 @@ Undo and redo, and one Zoom button.
   home-screen app): only the timeline zooms, by its own pinch. Double-tap zoom is off too.
 - **Fixed: the Zoom slider's popup had a scrollbar on desktop** (it came out 2px too short). The
   other control-bar menus had the same 2px cut.
+- **Typing a time or an offset, ± and AM/PM (and a zone) keep the keyboard up**: before, a tap
+  on them took the focus from the field and a phone's keyboard closed.
 - A bell's offset box starts on **−** (before), the usual kind, for an alarm at its instant;
   tap it for + (after).
 

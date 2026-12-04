@@ -94,6 +94,12 @@ function clockParts(ts: number, zone: string): { parts: TimeParts; pm: boolean }
 
 type Mode = 'clock' | 'offset'
 
+/**
+ * A button pressed while typing (±, AM/PM, a zone) leaves the focus in the field: a phone's
+ * keyboard stays up (owner 2026-12-04). The press still taps; only the focus doesn't move.
+ */
+const keepFocus = (e: React.MouseEvent) => e.preventDefault()
+
 /** "YYYY-MM-DD" in `zone` for a date input. */
 const dateValue = (ts: number, zone: string) => {
   const d = wallParts(ts, zone)
@@ -182,7 +188,7 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
       )}
       <div className="time-entry">
         {mode === 'offset' && !offset?.unsigned && (
-          <button type="button" className={`time-entry__toggle glow-box${negative ? ' is-on' : ''}`} onClick={() => setNegative(n => !n)}
+          <button type="button" className={`time-entry__toggle glow-box${negative ? ' is-on' : ''}`} onMouseDown={keepFocus} onClick={() => setNegative(n => !n)}
             aria-label={negative ? `Before ${offset?.from} (tap for after)` : `After ${offset?.from} (tap for before)`}>
             {negative ? '−' : '+'}
           </button>
@@ -207,7 +213,7 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
           onCancel={onCancel}
         />
         {mode === 'clock' && (
-          <button type="button" className={`time-entry__toggle glow-box${pm ? ' is-on' : ''}`} onClick={() => setPm(p => !p)} aria-label="Toggle AM/PM">
+          <button type="button" className={`time-entry__toggle glow-box${pm ? ' is-on' : ''}`} onMouseDown={keepFocus} onClick={() => setPm(p => !p)} aria-label="Toggle AM/PM">
             {pm ? 'PM' : 'AM'}
           </button>
         )}
@@ -230,7 +236,7 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
       {mode === 'clock' && clock && choices.length > 1 && (
         <div className="time-entry__zones" role="radiogroup" aria-label="Time in">
           {choices.map(z => (
-            <button key={z} type="button" role="radio" aria-checked={zone === z} aria-label={placeForZone(places, z)?.name ?? zoneCity(z)} className={`time-entry__zone${zone === z ? ' is-on' : ''}`} onClick={() => pickZone(z)}>
+            <button key={z} type="button" role="radio" aria-checked={zone === z} aria-label={placeForZone(places, z)?.name ?? zoneCity(z)} className={`time-entry__zone${zone === z ? ' is-on' : ''}`} onMouseDown={keepFocus} onClick={() => pickZone(z)}>
               {zoneShort(places, z)}
             </button>
           ))}
