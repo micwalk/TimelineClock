@@ -153,6 +153,22 @@ export function addPlace(places: readonly Place[], zone: string, loc: SkyLocatio
   return [...places, { id: id(), name, short: shortPlaceName(name).slice(0, SHORT_MAX), zone, lat: loc.lat, lon: loc.lon, addedAt: now }]
 }
 
+/**
+ * Deletes a place. When it was the last of its zone and that zone is in use, the zone goes with it
+ * (owner 2026-12-03: deleting the place shown left the timeline reading a zone with no row to see
+ * or change it): the timeline goes back to the phone's zone, the second labels to none. The
+ * phone's own zone stays (it always has its row).
+ */
+export function removePlace(places: readonly Place[], zones: ZoneSettings, placeId: string): { places: Place[]; zones: ZoneSettings } {
+  const gone = places.find(p => p.id === placeId)
+  const rest = places.filter(p => p.id !== placeId)
+  if (!gone || rest.some(p => p.zone === gone.zone) || gone.zone === zones.primary) return { places: rest, zones }
+  const secondary = zones.secondary === gone.zone ? null : zones.secondary
+  // Back on the phone's zone, second labels that were the phone's would say the same: none.
+  const next: ZoneSettings = zones.view === gone.zone ? { primary: zones.primary, secondary: secondary === zones.primary ? null : secondary } : { ...zones, secondary }
+  return { places: rest, zones: next }
+}
+
 /** One place's coordinates set to `loc`. */
 export const setPlaceLocation = (places: readonly Place[], placeId: string, loc: SkyLocation): Place[] =>
   places.map(p => (p.id === placeId ? { ...p, lat: loc.lat, lon: loc.lon } : p))

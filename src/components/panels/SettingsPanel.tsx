@@ -15,8 +15,9 @@ import { ShellStatus } from './ShellStatus.tsx'
 import { PreviewSwitch } from './PreviewSwitch.tsx'
 import { ShellDiagnostics } from './ShellDiagnostics.tsx'
 import { DataSettings } from './DataSettings.tsx'
-import { SkySettings } from './SkySettings.tsx'
-import { PlacesSettings } from './PlacesSettings.tsx'
+import { SkyHelp, SkySettings } from './SkySettings.tsx'
+import { PlacesHelp, PlacesSettings } from './PlacesSettings.tsx'
+import { InfoTip } from '../common/InfoTip.tsx'
 import { panelPosition } from './panelPosition.ts'
 import { parseWarningList, warnText } from '../../domain/alarmPicker.ts'
 import { SoundSettings } from './SoundSettings.tsx'
@@ -160,14 +161,14 @@ export function SettingsPanel() {
             </label>
           </section>
 
-          <section className="settings__group" data-settings="places">
-            <h3>Places and zones</h3>
-            <PlacesSettings />
+          <section className="settings__group">
+            <h3>Sky <InfoTip label="About the sky">{<SkyHelp />}</InfoTip></h3>
+            <SkySettings />
           </section>
 
-          <section className="settings__group">
-            <h3>Sky</h3>
-            <SkySettings />
+          <section className="settings__group" data-settings="places">
+            <h3>Places and zones <InfoTip label="About places and zones">{<PlacesHelp />}</InfoTip></h3>
+            <PlacesSettings />
           </section>
 
           <section className="settings__group">

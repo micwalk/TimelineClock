@@ -42,8 +42,15 @@ export function SkySettings() {
           <button type="button" className="sky-settings__clear" onClick={() => document.querySelector('[data-settings="places"]')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>{ownPlace ? 'Change' : 'Set'} in Places</button>
         </span>
       </div>
-      <p className="sky-settings__note">Sunrise and sunset show on the timeline once a location is set; switch each on or off in the Agenda’s <b>Groups</b> tab.</p>
-      <p className="sky-settings__note">A zip or city is looked up once at open-meteo.com; sunrise, sunset and twilight are then worked out on this device, offline.</p>
+    </>
+  )
+}
+
+/** Settings › Sky's (?): what the location is for, and the one lookup online. */
+export function SkyHelp() {
+  return (
+    <>
+      The sky follows the sun at the location of the timeline’s zone (its place in Places and zones, else the zone’s city). Sunrise and sunset show as chips too; switch each on or off in the Agenda’s <b>Groups</b> tab. A zip or city is looked up once at open-meteo.com; sunrise, sunset and twilight are then worked out on this device, offline.
     </>
   )
 }

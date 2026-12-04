@@ -13,6 +13,13 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 
 World clock, continued (#9).
 
+- **Settings › Places and zones, simpler.** Each place has a **Primary** button that picks the
+  zone the timeline reads in (no more drop-down), and Settings stays open when you use it. The
+  Sky section comes first; both sections keep their long explanations behind a **(?)** (hover
+  or tap).
+- **Fixed: deleting the place the timeline reads in.** The timeline goes back to your phone's
+  zone (and second labels that would then repeat it go too); before, it kept reading in the
+  deleted place's zone.
 - **The zone the timeline reads in is the app's current zone.** "Today", **Wherever I am**
   repeats, sunrise and sunset, and typed times all go by it. Swap to New York and a 7:00
   Wherever-I-am alarm rings at 7:00 New York time; repeats fixed to a zone don't move. The

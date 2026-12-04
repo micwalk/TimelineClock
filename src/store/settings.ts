@@ -14,7 +14,7 @@ import { sanitizeRingDefaults } from '../domain/alarmPicker.ts'
 import type { TodoTimes } from '../domain/todos.ts'
 import { DEFAULT_TODO_TIMES, parseClockSetting } from '../domain/todos.ts'
 import type { Place, SkyLocation, ZoneSettings } from '../domain/places.ts'
-import { arrive, chooseTimelineZone, sanitizePlaces, sanitizeSkyLocation, sanitizeZones, swapZones, timelineZone, withZoneLocation, zoneSkyLocation } from '../domain/places.ts'
+import { arrive, chooseTimelineZone, removePlace, sanitizePlaces, sanitizeSkyLocation, sanitizeZones, swapZones, timelineZone, withZoneLocation, zoneSkyLocation } from '../domain/places.ts'
 import { phoneZone, setViewZone } from '../domain/zones.ts'
 
 export type VerticalDir = 'down' | 'up'
@@ -197,6 +197,11 @@ export const settings = {
   /** The saved places (the sky follows the timeline zone's: see `skyLocation` below). */
   setPlaces: (places: Place[]) => useSettings.setState({ places: sanitizePlaces(places) }),
   /** The zone the timeline reads in (the phone's: follow the phone again). */
+  /** Deletes a place; the last of a zone in use takes that zone with it (domain/places removePlace). */
+  removePlace: (placeId: string) => useSettings.setState(s => {
+    const r = removePlace(s.places, s.zones, placeId)
+    return { places: sanitizePlaces(r.places), zones: r.zones }
+  }),
   setTimelineZone: (zone: string) => useSettings.setState(s => ({ zones: chooseTimelineZone(s.zones, zone) })),
   /** The zone pill's tap: the timeline's zone and the second labels' trade places. */
   swapZones: () => useSettings.setState(s => ({ zones: swapZones(s.zones) })),

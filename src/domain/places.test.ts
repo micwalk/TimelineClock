@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RELATIVE, addPlace, arrive, chooseTimelineZone, pickPlace, placeForZone, placeLocation, placeName, placesInZone, sanitizePlaces, sanitizeZones, setPlaceLocation, swapZones, timelineZone, withZoneLocation, zoneChoices, zoneDefaultLocation, zoneShort, zoneSkyLocation } from './places.ts'
+import { RELATIVE, addPlace, arrive, chooseTimelineZone, pickPlace, placeForZone, placeLocation, placeName, placesInZone, sanitizePlaces, sanitizeZones, setPlaceLocation, swapZones, timelineZone, removePlace, withZoneLocation, zoneChoices, zoneDefaultLocation, zoneShort, zoneSkyLocation } from './places.ts'
 import type { Place } from './places.ts'
 import { formatZoneClock } from './format.ts'
 import { relativeTickLabel, zoneTickLabels } from './ticks.ts'
@@ -148,5 +148,29 @@ describe('zoneChoices', () => {
     expect(zoneChoices({ primary: 'America/New_York', secondary: RELATIVE, view: 'Europe/London' }, places))
       .toEqual(['Europe/London', 'America/New_York', 'America/Los_Angeles'])
     expect(zoneChoices({ primary: 'America/New_York', secondary: null }, [])).toEqual(['America/New_York'])
+  })
+})
+
+describe('removePlace', () => {
+  const LA = 'America/Los_Angeles'
+  const NY = 'America/New_York'
+  const places = [
+    { id: 'la', name: 'Los Angeles', short: 'LA', zone: LA },
+    { id: 'sea', name: 'Seattle', short: 'SEA', zone: LA },
+    { id: 'ny', name: 'New York', short: 'NY', zone: NY },
+  ]
+  it('the last place of the zone the timeline reads in: back to the phone’s zone', () => {
+    const r = removePlace(places, { primary: LA, secondary: LA, view: NY }, 'ny')
+    expect(r.places.map(p => p.id)).toEqual(['la', 'sea'])
+    // The second labels were the phone's zone, now the timeline's: none.
+    expect(r.zones).toEqual({ primary: LA, secondary: null })
+    expect(removePlace(places, { primary: LA, secondary: 'Europe/London', view: NY }, 'ny').zones).toEqual({ primary: LA, secondary: 'Europe/London' })
+  })
+  it('the last place of the second labels’ zone: no second labels', () => {
+    expect(removePlace(places, { primary: LA, secondary: NY }, 'ny').zones).toEqual({ primary: LA, secondary: null })
+  })
+  it('a zone with another place left, or the phone’s zone, stays', () => {
+    expect(removePlace(places, { primary: NY, secondary: LA }, 'sea').zones).toEqual({ primary: NY, secondary: LA })
+    expect(removePlace(places, { primary: NY, secondary: LA }, 'ny').zones).toEqual({ primary: NY, secondary: LA })
   })
 })
