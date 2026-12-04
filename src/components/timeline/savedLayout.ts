@@ -387,6 +387,7 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
       now: f.now, pos: f.pos, lo, hi, ringingKeys, revealPast,
       collapsePx: getTunables().bellCollapsePx,
       dragging: drag && drag.alarmId === c.draggingBell ? drag : null,
+      keep: c.selectedBell,
     })
     const bellKey = `${bells.shown.map(b => b.alarm.id).join(',')}|${Object.entries(bells.folded).map(([k, n]) => `${k}:${n}`).join(',')}`
 

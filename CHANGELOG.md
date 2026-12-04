@@ -32,6 +32,11 @@ Undo and redo, and one Zoom button.
   time is on screen, from a minute to a century. Slide it and the timeline zooms as you go; tap a
   length (1h, 1d, 1w…) or use the arrow keys to ease to it. Pinch, the wheel and I / O still zoom,
   and the slider follows them.
+- **Fixed: a bell's offset box closed as soon as it opened on a phone** when the bell stood
+  apart from its chip: the keyboard shrank the screen, the bell folded into its chip, and the
+  box went with it. It stays open now.
+- A bell's offset box starts on **−** (before), the usual kind, for an alarm at its instant;
+  tap it for + (after).
 
 ## 0.10.3 — 2026-12-03
 

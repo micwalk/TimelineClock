@@ -109,8 +109,11 @@ export interface TimeEntryProps {
   title: string
   /** A wall-clock time on a day; `onSubmit` gets 24-hour parts and the moment (both as the timeline's zone reads it, whatever zone it was typed in). */
   clock?: { initialTs: number; onSubmit: (t: TimeParts, dayTs: number) => void }
-  /** A signed offset from `from` ("Now", an instant's name); `unsigned`: a length, with no before/after switch. */
-  offset?: { initialMs: number; from: string; unsigned?: boolean; onSubmit: (ms: number) => void }
+  /**
+   * A signed offset from `from` ("Now", an instant's name); `unsigned`: a length, with no
+   * before/after switch; `before`: the switch starts on − (before) when `initialMs` is 0.
+   */
+  offset?: { initialMs: number; from: string; unsigned?: boolean; before?: boolean; onSubmit: (ms: number) => void }
   initialMode?: Mode
   onCancel: () => void
   className?: string
@@ -132,7 +135,7 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
   const initialTs = clock?.initialTs ?? Date.now()
   const startClock = clock ? clockParts(initialTs, zone) : null
   const [pm, setPm] = useState(startClock?.pm ?? false)
-  const [negative, setNegative] = useState((offset?.initialMs ?? 0) < 0)
+  const [negative, setNegative] = useState((offset?.initialMs ?? 0) < 0 || (offset?.initialMs === 0 && !!offset.before))
   const [date, setDate] = useState(() => dateValue(initialTs, here))
   // An offset's whole days, in their own box; the hh:mm:ss box takes the rest.
   const startAbs = Math.abs(offset?.initialMs ?? 0)

@@ -60,6 +60,12 @@ export interface UiState {
   cursorHidden: boolean
   /** The alarm (by id) whose bell was tapped: its tools show until the next outside tap. */
   selectedBell: string | null
+  /**
+   * The selected bell whose offset box is open. Kept here, not in the tools: a bell folding into
+   * its chip or out of it (a phone keyboard shrinks the screen, so the zoom packs times closer)
+   * draws its tools elsewhere, and the box stays open.
+   */
+  typingBell: string | null
   /** The bell being dragged (its alarm's id): it follows the pointer (timeline/bellDrag). */
   draggingBell: string | null
   /** An occurrence of a repeating series just edited on its own: its chip offers "Apply to all future" for a while. */
@@ -114,6 +120,7 @@ export const useUi = create<UiState>(() => ({
   plusHidden: false,
   cursorHidden: false,
   selectedBell: null,
+  typingBell: null,
   draggingBell: null,
   seriesHint: null,
   captureOpen: false,
@@ -177,7 +184,8 @@ export const ui = {
   closeLaneTools: () => useUi.setState({ laneTools: null }),
   setPlusMorph: (plusMorph: PlusMorph | null) => useUi.setState({ plusMorph }),
   setPlusHidden: (plusHidden: boolean) => useUi.setState({ plusHidden }),
-  selectBell: (selectedBell: string | null) => useUi.setState({ selectedBell }),
+  selectBell: (selectedBell: string | null) => useUi.setState(s => ({ selectedBell, typingBell: s.typingBell === selectedBell ? s.typingBell : null })),
+  setTypingBell: (typingBell: string | null) => useUi.setState({ typingBell }),
   setDraggingBell: (draggingBell: string | null) => useUi.setState({ draggingBell }),
   setCapture: (captureOpen: boolean) => useUi.setState({ captureOpen }),
   setTodoDraft: (todoDraft: string | null) => useUi.setState({ todoDraft }),

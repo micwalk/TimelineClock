@@ -80,6 +80,15 @@ describe('TimeEntry', () => {
     expect(onSubmit).toHaveBeenCalledWith(-13 * MINUTE)
   })
 
+  it('an alarm’s offset at 0 starts on before (−): warnings are the usual kind', () => {
+    const onSubmit = vi.fn()
+    render(<TimeEntry title="t" offset={{ initialMs: 0, from: 'Rice', before: true, onSubmit }} onCancel={() => {}} />)
+    expect(screen.getByRole('button', { name: /Before Rice/ })).toHaveTextContent('−')
+    fireEvent.change(field(), { target: { value: '10' } })
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    expect(onSubmit).toHaveBeenCalledWith(-10 * MINUTE)
+  })
+
   it('clock times use AM/PM, take 24-hour input, and flag impossible ones', () => {
     const onSubmit = vi.fn()
     render(<TimeEntry title="t" clock={{ initialTs: new Date(2026, 0, 1, 8, 0).getTime(), onSubmit }} onCancel={() => {}} />)

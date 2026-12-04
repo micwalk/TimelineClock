@@ -586,7 +586,9 @@ function FoldedBells({ inst, alarms, selected, ringing }: { inst: InstantRecord;
  * not on the ringing card), or delete it.
  */
 function BellTools({ inst, alarm }: { inst: InstantRecord; alarm: AlarmRecord }) {
-  const [typing, setTyping] = useState(false)
+  // In the store (ui.typingBell), so the box stays open when the bell folds into its chip or out.
+  const typing = useUi(s => s.typingBell === alarm.id)
+  const setTyping = (on: boolean) => ui.setTypingBell(on ? alarm.id : null)
   const canTodo = !inst.todo && !alarm.answered && !isFixedTime(inst)
   const makeTodo = TODO_COPY.makeTodo(inst.seriesId ? displayName(inst.label, 'occurrence') : null)
   return (
@@ -600,7 +602,7 @@ function BellTools({ inst, alarm }: { inst: InstantRecord; alarm: AlarmRecord })
         <TimeEntry
           title={`When it rings, from ${displayName(inst.label, formatClockCompact(inst.tsEpochMs, false))}`}
           className="popover--chip"
-          offset={{ initialMs: -alarm.offsetMs, from: endpointName(inst), onSubmit: ms => { act.setAlarmOffset(inst.id, alarm.id, -ms); setTyping(false) } }}
+          offset={{ initialMs: -alarm.offsetMs, from: endpointName(inst), before: true, onSubmit: ms => { act.setAlarmOffset(inst.id, alarm.id, -ms); setTyping(false) } }}
           onCancel={() => setTyping(false)}
         />
       )}
