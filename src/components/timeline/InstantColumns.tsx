@@ -383,7 +383,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
         <TimeEntry
           title={TODO_UI.lengthTitle(displayName(inst.label, 'todo'))}
           className="popover--chip"
-          offset={{ initialMs: todoLength ?? 0, from: displayName(inst.label, 'todo'), unsigned: true, onSubmit: ms => { act.setTodoLength(openTodo, ms); if (inst.seriesId) ui.showSeriesHint(inst.id); setTypingLength(false) } }}
+          offset={{ initialMs: todoLength ?? 0, from: displayName(inst.label, 'todo'), unsigned: true, onSubmit: ms => { act.setTodoLength(openTodo, ms, 'later'); setTypingLength(false) } }}
           onCancel={() => setTypingLength(false)}
         />
       )}

@@ -575,7 +575,7 @@ function PlanLane({ lane, over }: { lane: Extract<BottomLane, { kind: 'block' }>
         <TimeEntry
           title={TODO_UI.lengthTitle(b.label)}
           className="popover--chip"
-          offset={{ initialMs: b.end - b.start, from: b.label, unsigned: true, onSubmit: ms => { act.setTodoLength(todoId, ms); setTyping(false) } }}
+          offset={{ initialMs: b.end - b.start, from: b.label, unsigned: true, onSubmit: ms => { act.setTodoLength(todoId, ms, 'later'); setTyping(false) } }}
           onCancel={() => setTyping(false)}
         />
       ) : undefined}

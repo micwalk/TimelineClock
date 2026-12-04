@@ -2101,7 +2101,8 @@ export const renameTodo = undoable('Rename todo', function renameTodo(todoId: st
 /**
  * Sets or clears a todo's length (its estimate, drawn as the planned block). On a repeating
  * todo's occurrence, `later` sets it on the occurrences after it too, and on those its series
- * makes from now on (owner 2026-12-03).
+ * makes from now on (owner 2026-12-03): what the timeline's ⌛ and plan chip do; only the
+ * Todos panel, its "⟳ Later ones too" unticked, sets one alone.
  */
 export const setTodoLength = undoable('Todo length', function setTodoLength(todoId: string, ms: number | null, which: 'this' | 'later' = 'this') {
   const todo = entities.getTodo(todoId)

@@ -35,6 +35,9 @@ Undo and redo, and one Zoom button.
 - **Fixed: a bell's offset box closed as soon as it opened on a phone** when the bell stood
   apart from its chip: the keyboard shrank the screen, the bell folded into its chip, and the
   box went with it. It stays open now.
+- **Fixed: a repeating todo's length typed on the timeline** (its chip's ⌛, or its plan's chip)
+  changed only that day's. It sets the later ones too now, as the Todos panel does; untick
+  **⟳ Later ones too** there to change one alone.
 - A bell's offset box starts on **−** (before), the usual kind, for an alarm at its instant;
   tap it for + (after).
 

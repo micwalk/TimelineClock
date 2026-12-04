@@ -12,6 +12,8 @@ import { useAlarms } from '../../store/alarms.ts'
 import { formatClockCompact } from '../../domain/format.ts'
 import { MINUTE } from '../../domain/time.ts'
 import { nextSunEvent } from '../../domain/sun.ts'
+import * as actions from '../../store/actions.ts'
+import { TODO_UI } from '../../config/labels.ts'
 
 function Columns() {
   useSavedLayoutSource()
@@ -340,5 +342,26 @@ describe('marks', () => {
     fireEvent.keyDown(screen.getByRole('slider', { name: 'Label up to' }), { key: 'ArrowRight' })
     expect(useSettings.getState().groupVisibility.g1).toEqual({ label: 'week', mark: 'decade' })
     expect(entities.getInstant(occ)?.visibility).toBeUndefined()
+  })
+})
+
+describe('a repeating todo’s length typed on its chip', () => {
+  it('sets the later ones too (owner 2026-12-03), as its Todos panel does', () => {
+    useEntities.setState({ groups: [], todos: [] })
+    // Today's occurrence 20 minutes ahead, so its chip is on screen.
+    const d = new Date(engine.getFrame().now + 20 * MINUTE)
+    const clock = `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}${d.getHours() < 12 ? 'a' : 'p'}`
+    actions.addTodo(`feed cats ${clock} daily 5m`)
+    const series = useEntities.getState().groups[0]
+    const first = useEntities.getState().instants.filter(i => i.seriesId === series.id).sort((a, b) => a.tsEpochMs - b.tsEpochMs)[0]
+    render(<Columns />)
+    act(() => actions.selectInstant(first.id))
+    fireEvent.click(screen.getByRole('button', { name: TODO_UI.lengthTool }))
+    fireEvent.change(screen.getByRole('textbox', { name: /^Length/ }), { target: { value: '20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    const mine = useEntities.getState().todos.filter(t => t.seriesId === series.id)
+    expect(mine.length).toBeGreaterThan(1)
+    expect(mine.every(t => t.durationMs === 20 * MINUTE)).toBe(true)
+    expect(entities.getGroup(series.id)!.todo).toEqual({ durationMs: 20 * MINUTE })
   })
 })
