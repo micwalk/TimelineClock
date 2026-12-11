@@ -307,7 +307,7 @@ describe('a todo’s Repeat section (owner 2026-12-03)', () => {
     expect(section).toHaveTextContent('Doesn’t repeat')
     expect(section.querySelector('.repeat-picker')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Edit repeat' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Daily' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar' }))
     expect(repeatSection()).toHaveTextContent('Daily at 11:59p')
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(repeatSection().querySelector('.repeat-picker')).toBeNull()

@@ -202,6 +202,34 @@ export const ALARM_UI = {
   mute: 'Mute',
 } as const
 
+/** The repeat picker's words (components/common/RepeatPicker): units, its hours of the day and how it ends. */
+export const REPEAT_UI = {
+  /** The three ways to repeat (owner 2026-12-10). */
+  modes: { once: 'Once', calendar: 'Calendar', interval: 'Interval' },
+  every: 'Every',
+  everyCalendarHint: 'Every 2 weeks, months or years',
+  units: { min: 'min', hours: 'hours', days: 'days', weeks: 'weeks', months: 'months', years: 'years' },
+  /** An interval's hours of the day, and its days. */
+  between: 'Between',
+  allDay: 'All day',
+  onlyOn: 'Only on',
+  ends: 'Ends',
+  /** Under Ends: they may be ticked together. */
+  endsHint: 'whichever comes first',
+  occurrences: 'Occurrences',
+  duration: 'Duration',
+  durationPlaceholder: '4h, 3d',
+  until: 'Until',
+  onTimePlaceholder: 'time',
+  /** Under the Ends options: where it ends. */
+  never: 'Never ends',
+  lastOne: (when: string, count: number | null) => `Last one ${when}${count === null ? '' : count > 999 ? ' · 999+ times' : ` · ${count === 1 ? 'once' : `${count} times`}`}`,
+  noneLeft: 'None left before it ends',
+  /** A typed clock time it can't read. */
+  badTime: 'Type a time: 10, 10p, 22:00',
+  badLength: 'Type a length: 4h, 90m, 3d, 2w',
+} as const
+
 /**
  * Names an unnamed instant borrows from the spans it ends (domain/spanNames, docs/prd_spans.md §2):
  * on its chip a start says its span's name; in references (the Agenda, the Cursor tag, alarms)

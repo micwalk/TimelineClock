@@ -7,7 +7,7 @@ import { useSettings } from '../../store/settings.ts'
 
 beforeEach(() => {
   useEntities.setState({ instants: [], spans: [], groups: [] })
-  useSettings.setState({ alarmRings: { onTime: true, warnings: [], choices: [], sound: 'tone1' } })
+  useSettings.setState({ alarmRings: { onTime: true, warnings: [], choices: [], sound: 'tone1', frequentSound: 'chime' } })
 })
 afterEach(() => rtlAct(() => ui.setAlarmMenu(false)))
 
@@ -34,7 +34,7 @@ describe('Alarm picker: a date for a one-off alarm', () => {
     fireEvent.change(screen.getByRole('textbox', { name: /^Time/ }), { target: { value: '7:30a' } })
     fireEvent.change(screen.getByLabelText('Date (empty: today or tomorrow)'), { target: { value: '2020-01-01' } })
     expect(screen.getByText('That has passed: pick a later date or time')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Daily' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar' }))
     expect(screen.queryByLabelText('Date (empty: today or tomorrow)')).toBeNull()
   })
 })

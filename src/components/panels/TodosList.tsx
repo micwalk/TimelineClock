@@ -21,10 +21,10 @@ import { MARKS, TODO_COPY, TODO_UI } from '../../config/labels.ts'
 import type { TodoRow } from '../../domain/todos.ts'
 import type { InstantRecord } from '../../domain/entities.ts'
 import { doneOrigin } from '../common/doneOrigin.ts'
-import { TODO_DURATIONS_MIN, instantsOf, parsePlaceTime, parseWhen, quickChoices, todoActual, todoReading, todoStretches, hasStretches } from '../../domain/todos.ts'
+import { TODO_DURATIONS_MIN, instantsOf, parsePlaceTime, parseWhen, quickChoices, todoActual, todoReading, todoStretches, todoEndsText, hasStretches } from '../../domain/todos.ts'
 import { genieKeyframes, genieMs } from '../../domain/genie.ts'
 import { todoIndex, useTodoSections } from '../../hooks/useTodos.ts'
-import { dateKey, describeRepeat, describeRepeatShort } from '../../domain/series.ts'
+import { clockKey, dateKey, describeRepeat, describeRepeatShort, endsOf, endsText } from '../../domain/series.ts'
 import { RepeatPicker } from '../common/RepeatPicker.tsx'
 import { formatClockCompact, formatDuration, formatDurationShort, formatMonthDay } from '../../domain/format.ts'
 import { parseTimerInput } from '../../domain/quickCreate.ts'
@@ -100,7 +100,7 @@ export function AddBox({ autoFocus, onAdded, onCancel, takesDraft }: { autoFocus
   const read = one && !many ? [
     one.at !== null ? whenText(one.at, Date.now()) : '',
     one.durationMs ? <Duration ms={one.durationMs} exact /> : '',
-    one.repeat ? describeRepeatShort(one.repeat) : '',
+    one.repeat ? [describeRepeatShort(one.repeat, one.startClock), todoEndsText(one.ends)].filter(Boolean).join(', ') : '',
   ].filter(Boolean) : []
   const clear = () => { setText(''); pick.reset(); setFromDraft(false) }
   const submit = () => {
@@ -382,10 +382,14 @@ function RepeatPick({ at }: { at: InstantRecord }) {
           onClick={() => setEditing(v => !v)}>{editing ? TODO_UI.editRepeatDone : TODO_UI.editRepeat}</button>
       </span>
       <span className="todo-repeat-pick__now">
-        {series ? TODO_UI.repeatsLine(describeRepeat(series.repeat, series.from), when) + (series.paused ? ` · ${TODO_UI.paused}` : '') : TODO_UI.noRepeat}
+        {series ? TODO_UI.repeatsLine([describeRepeat(series.repeat, series.from, series.time), endsText(series, Date.now())].filter(Boolean).join(', '), when) + (series.paused ? ` · ${TODO_UI.paused}` : '') : TODO_UI.noRepeat}
       </span>
       {editing && <>
-      <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} anchor={dateKey(at.tsEpochMs)} onChange={r => (r ? act.repeatInstant(at.id, r) : act.stopRepeating(at.id))} />
+      {/* Todos repeat like everything else (owner 2026-12-10): every N minutes or hours too. */}
+      <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} anchor={dateKey(at.tsEpochMs)} onChange={r => (r ? act.repeatInstant(at.id, r) : act.stopRepeating(at.id))}
+        time={series?.time ?? clockKey(at.tsEpochMs)} onTime={series ? t => act.setSeriesTime(series.id, t, at.id) : undefined}
+        ends={series ? endsOf(series) : undefined} onEnds={series ? e => act.setSeriesEnds(series.id, e, series.endsBy?.since ?? at.tsEpochMs) : undefined}
+        start={at.tsEpochMs} from={series?.from} zone={series?.zone} />
       {series && (
         <div className="todo-when__line">
           <button type="button" className="alarm-link glow-box" onClick={() => act.setSeriesPaused(series.id, !series.paused)}>
@@ -470,7 +474,7 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
   const sub: ReactNode = (() => {
     if (state === 'waiting' && at) return dotted([TODO_COPY.since(clock(at.tsEpochMs)), dur])
     if (state === 'paused') return dotted([TODO_COPY.soFar(length(todoActual(mine, spans, Date.now(), undefined, todo.extraMs).ms)), todo.durationMs ? TODO_COPY.planned(length(todo.durationMs)) : ''])
-    if (state === 'scheduled' && at) return dotted([whenText(at.tsEpochMs, Date.now()), dur, series ? `${MARKS.repeat} ${describeRepeatShort(series.repeat)}` : ''])
+    if (state === 'scheduled' && at) return dotted([whenText(at.tsEpochMs, Date.now()), dur, series ? `${MARKS.repeat} ${describeRepeatShort(series.repeat, series.time)}` : ''])
     if (state === 'unscheduled') return todo.extraMs ? dotted([TODO_COPY.soFar(length(todo.extraMs)), dur]) : (dur ?? '')
     return null
   })()

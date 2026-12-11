@@ -31,22 +31,23 @@ import type { NotificationKind } from '../domain/nativeNotifications.ts'
 import { liveTapTarget } from '../domain/nativeNotifications.ts'
 import { SNOOZE_MINUTES, cancelAlarms as cancelAlarmsNow, clearChime as clearChimeCard, dismiss, dismissInstant, isAlarmRinging, primeNotifications, snoozeUntil } from '../services/AlarmScheduler.ts'
 import type { AlarmSound } from '../domain/sounds.ts'
-import type { Repeat, SeriesRecord } from '../domain/series.ts'
+import { isFrequent } from '../domain/sounds.ts'
+import type { Repeat, RepeatEnds, SeriesRecord } from '../domain/series.ts'
 import {
-  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, anchorRepeat, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, newOccurrence, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant,
+  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, minutesOfDay, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, newOccurrence, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant,
 } from '../domain/series.ts'
 import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
 import type { AlarmRecord, InstantRecord } from '../domain/entities.ts'
-import type { TodoRecord } from '../domain/todos.ts'
+import type { TodoEnds, TodoRecord } from '../domain/todos.ts'
 import type { ImportRow } from '../domain/todoImport.ts'
 import type { DoneOrigin } from '../domain/doneBurst.ts'
 import {
-  addExtra, countingInstant, todoStretches, hasStretches, firstOrder, makeTodo, newTodoId, nextOrder, parseTodoInput, passedTodos, thisAndLater, todoAt, todoInputAt, todoOccurrences, todoSnoozed, typedSnoozeMoves,
+  addExtra, countingInstant, todoEnds, windowFirst, todoStretches, hasStretches, firstOrder, makeTodo, newTodoId, nextOrder, parseTodoInput, passedTodos, thisAndLater, todoAt, todoInputAt, todoOccurrences, todoSnoozed, typedSnoozeMoves,
 } from '../domain/todos.ts'
 import { HISTORY_COPY, TODO_COPY } from '../config/labels.ts'
 import type { RingingChoices, SnoozeLanding } from '../domain/alarms.ts'
-import { pickerOffsets } from '../domain/alarmPicker.ts'
+import { pickerOffsets, relativeEnds } from '../domain/alarmPicker.ts'
 import type { SunEvent } from '../domain/sun.ts'
 import { sunEventName } from '../domain/sun.ts'
 import { computedSunFor, isAtSun, parseSunVirtualId } from '../domain/sunEvents.ts'
@@ -1385,12 +1386,23 @@ function materializeSunEvent(id: string, event: SunEvent, ts: number): string | 
  * Repeats an instant (it becomes its series' first occurrence), or, on an occurrence, changes
  * how its series repeats from now on.
  */
-export const repeatInstant = undoable('Repeat', function repeatInstant(id: string, repeat: Repeat) {
+export const repeatInstant = undoable('Repeat', function repeatInstant(id: string, repeat: Repeat, opts: { time?: string } = {}) {
   const inst = entities.getInstant(id)
   if (!inst) return
   if (inst.seriesId && entities.getGroup(inst.seriesId)) {
     const series = entities.getGroup(inst.seriesId)!
-    entities.putGroup({ ...series, repeat })
+    const zone = seriesZone(series)
+    const toMinutes = isMinutesRepeat(repeat)
+    const shapeChanges = toMinutes !== isMinutesRepeat(series.repeat)
+    // Switched between days and minutes: it runs from this occurrence at its time (so this one
+    // stays one), and its key takes the new shape. Sun times are daily: minutes run on the clock.
+    const time = opts.time ?? (shapeChanges ? clockKey(inst.tsEpochMs, zone) : series.time)
+    const next: SeriesRecord = { ...series, ...(shapeChanges ? { from: dateKey(inst.tsEpochMs, zone) } : {}), repeat, time }
+    if (toMinutes) delete next.sun
+    // Made more often than hourly with no sound of its own: it chimes (owner 2026-12-10).
+    if (isFrequent(repeat) && !isFrequent(series.repeat) && !series.sound) next.sound = useSettings.getState().alarmRings.frequentSound
+    entities.putGroup(recountEnds(next))
+    if (toMinutes || shapeChanges) rekeyOccurrence(id, next)
     refreshSeries(series.id)
     return
   }
@@ -1402,7 +1414,15 @@ export const repeatInstant = undoable('Repeat', function repeatInstant(id: strin
   const series: SeriesRecord = todo
     ? { ...made, todo: todo.durationMs ? { durationMs: todo.durationMs } : {}, ...(todo.collectionId ? { collectionId: todo.collectionId } : {}) }
     : made
-  const occurrence = dateKey(inst.tsEpochMs, seriesZone(series))
+  if (opts.time) series.time = opts.time
+  if (isMinutesRepeat(repeat)) delete series.sun
+  // More often than hourly, with alarms that have no sound of their own: they chime (an alarm set to Tone 3 keeps it).
+  if (isFrequent(repeat) && !series.sound) {
+    const sound = useSettings.getState().alarmRings.frequentSound
+    series.sound = sound
+    if (inst.alarms?.length) entities.patchInstant(id, i => ({ alarms: (i.alarms ?? []).map(a => (a.sound || a.answered ? a : { ...a, sound })) }))
+  }
+  const occurrence = occurrenceKeyOf(series, inst.tsEpochMs)
   entities.patchInstant(id, () => ({ seriesId: series.id, occurrence, seriesEdited: false }))
   if (todo) entities.patchTodo(todo.id, { seriesId: series.id, occurrence })
   entities.putGroup(series)
@@ -1418,7 +1438,7 @@ export const stopRepeating = undoable('Stop repeating', function stopRepeating(i
   const series = entities.getGroup(inst?.seriesId)
   if (!inst?.occurrence || !series) return
   const date = inst.occurrence
-  entities.putGroup({ ...series, until: series.until && series.until < date ? series.until : date })
+  entities.putGroup(endAt(series, date))
   for (const i of useEntities.getState().instants) {
     if (i.seriesId === series.id && i.occurrence && i.occurrence > date) deleteInstant(i.id)
   }
@@ -1439,6 +1459,8 @@ export const applyToFutureOccurrences = undoable('Apply to all future', function
   const series = entities.getGroup(inst?.seriesId)
   if (!inst?.occurrence || !series) return
   const rule = ruleFromOccurrence(inst, seriesZone(series))
+  // A minutes repeat's time is its beat's or window's start, not this slot's (minutesRule).
+  if (isMinutesRepeat(series.repeat)) Object.assign(rule, minutesRule(series, inst))
   if (cancelledOccurrence === id) rule.alarms = []
   cancelledOccurrence = null
   ui.showSeriesHint(null)
@@ -1447,13 +1469,15 @@ export const applyToFutureOccurrences = undoable('Apply to all future', function
   const todo = inst.todo?.role === 'at' ? entities.getTodo(inst.todo.id) : undefined
   const carryLength = () => { if (todo?.seriesId) setTodoLength(todo.id, todo.durationMs ?? null, 'later') }
   if (!occursAheadBefore(series, date, Date.now())) {
-    entities.putGroup({ ...series, ...rule })
+    const next: SeriesRecord = { ...series, ...rule }
+    entities.putGroup(next)
     entities.patchInstant(id, () => ({ seriesEdited: false }))
+    if (isMinutesRepeat(series.repeat)) rekeyOccurrence(id, next)
     refreshSeries(series.id)
     carryLength()
     return
   }
-  const [old, next] = splitSeries(series, date, rule)
+  const [old, next] = splitSeries(series, date, rule, undefined, inst.tsEpochMs)
   // Occurrences move to the new series before it is saved: saving a series makes its missing
   // occurrences at once (services/seriesSync), and these dates must already be taken.
   for (const i of useEntities.getState().instants) {
@@ -1463,6 +1487,7 @@ export const applyToFutureOccurrences = undoable('Apply to all future', function
   }
   entities.putGroup(next)
   entities.putGroup(old)
+  if (isMinutesRepeat(series.repeat)) rekeyOccurrence(id, next)
   refreshSeries(next.id)
   carryLength()
 })
@@ -1485,8 +1510,7 @@ export const deleteOccurrences = undoable((_id: string, which: 'this' | 'later')
   const series = entities.getGroup(inst?.seriesId)
   if (!inst?.occurrence || !series || which === 'this') { deleteInstant(id); return }
   const date = inst.occurrence
-  const prev = dateKey(occurrenceTs(series, date) - DAY, seriesZone(series))
-  entities.putGroup({ ...series, until: series.until && series.until < prev ? series.until : prev })
+  entities.putGroup(endBefore(series, date))
   for (const i of useEntities.getState().instants) {
     if (i.seriesId === series.id && i.occurrence && i.occurrence >= date) deleteInstant(i.id)
   }
@@ -1497,11 +1521,20 @@ export const deleteOccurrences = undoable((_id: string, which: 'this' | 'later')
  * time itself unless `onTime` is false), once (an instant at `at`) or repeating (a series from today). Remembered as a recent alarm. Goes to it.
  * Returns the instant (the first occurrence of a series).
  */
-export const setAlarm = undoable('Set alarm', function setAlarm(a: { time: string; at: number; repeat: Repeat | null; from?: string; warnings: number[]; label: string; onTime?: boolean; sun?: SunEvent; sound?: AlarmSound; todo?: { durationMs?: number }; zone?: string }): string | undefined {
+export const setAlarm = undoable('Set alarm', function setAlarm(a: {
+  time: string; at: number; repeat: Repeat | null; from?: string; warnings: number[]; label: string; onTime?: boolean; sun?: SunEvent; sound?: AlarmSound; todo?: { durationMs?: number }; zone?: string
+  /** How a repeat ends (the Ends options), counted from its first one (`at`). */
+  ends?: RepeatEnds
+  /** Remembered with a recent alarm: it started now. */
+  startsNow?: true
+}): string | undefined {
   const offsets = pickerOffsets(a.warnings, a.onTime !== false)
   if (offsets.length === 0) return
   void primeNotifications()
-  quick.rememberAlarm({ time: a.time, repeat: a.repeat, warnings: a.warnings, label: a.label, ...(a.onTime === false ? { onTime: false } : {}), ...(a.sun ? { sun: a.sun } : {}), ...(a.sound ? { sound: a.sound } : {}), ...(a.todo ? { todo: a.todo } : {}) })
+  quick.rememberAlarm({
+    time: a.time, repeat: a.repeat, warnings: a.warnings, label: a.label, ...(a.onTime === false ? { onTime: false } : {}), ...(a.sun ? { sun: a.sun } : {}), ...(a.sound ? { sound: a.sound } : {}), ...(a.todo ? { todo: a.todo } : {}),
+    ...(a.repeat && a.ends && relativeEnds(a.ends) ? { ends: relativeEnds(a.ends)! } : {}), ...(a.repeat && a.startsNow ? { startsNow: true as const } : {}),
+  })
   const sound = a.sound ? { sound: a.sound } : {}
   // At sunrise or sunset (the location in Settings): it follows the sun, and is named for it unless named.
   const loc = useSettings.getState().skyLocation
@@ -1516,10 +1549,13 @@ export const setAlarm = undoable('Set alarm', function setAlarm(a: { time: strin
     revealInstant(id)
     return id
   }
-  const series: SeriesRecord = {
+  const made: SeriesRecord = {
     id: newGroupId(), kind: 'series', label, time: a.time, repeat: a.repeat, alarms: offsets, zone: a.zone ?? displayZone(), from: a.from ?? dateKey(Date.now(), seriesZone({ zone: a.zone ?? displayZone() })), ...(sun ? { sun } : {}), ...sound,
     ...(a.todo ? { todo: a.todo.durationMs ? { durationMs: a.todo.durationMs } : {} } : {}),
   }
+  // Sun times are daily: a repeat every N minutes or hours runs on the clock.
+  if (isMinutesRepeat(made.repeat)) delete made.sun
+  const series = a.ends && hasEnds(a.ends) ? withEnds(made, a.ends, a.at) : made
   entities.putGroup(series)
   syncSeries()
   const first = useEntities.getState().instants
@@ -1539,7 +1575,7 @@ export const updateSeries = undoable('Edit series', function updateSeries(series
   if (!series) return
   const next = { ...series, ...patch }
   if ('todo' in patch && !patch.todo) delete next.todo
-  entities.putGroup(next)
+  entities.putGroup(recountEnds(next))
   refreshSeries(seriesId)
   // Made a repeating todo: its occurrences ahead that have no todo yet get one.
   if (next.todo) {
@@ -1558,7 +1594,7 @@ export const updateSeries = undoable('Edit series', function updateSeries(series
 export const setSeriesZone = undoable('Repeat time zone', function setSeriesZone(seriesId: string, zone: string) {
   const series = entities.getGroup(seriesId)
   if (!series || series.zone === zone) return
-  entities.putGroup({ ...series, zone })
+  entities.putGroup(recountEnds({ ...series, zone }))
   refreshSeries(seriesId)
 })
 
@@ -1570,8 +1606,96 @@ export const endSeries = undoable('End series', function endSeries(seriesId: str
     .filter(i => i.seriesId === seriesId && i.occurrence && i.tsEpochMs > Date.now())
     .sort((a, b) => a.tsEpochMs - b.tsEpochMs)[0]
   if (next) deleteOccurrences(next.id, 'later')
-  else entities.putGroup({ ...series, until: dateKey(Date.now(), seriesZone(series)) })
+  else if (isMinutesRepeat(series.repeat)) entities.putGroup(fixEnds({ ...series, untilTs: Math.min(series.untilTs ?? Infinity, Date.now()) }))
+  else entities.putGroup(fixEnds({ ...series, until: dateKey(Date.now(), seriesZone(series)) }))
 })
+
+/**
+ * Sets how a series ends (the Ends options, any together: Occurrences, Duration, Until; none to
+ * run on), Occurrences and Duration counted from `since` (the occurrence the picker is on; else
+ * what they counted from before, else now). Only the rule changes: occurrences past the new end
+ * go, and ones it lets back in are made.
+ */
+export const setSeriesEnds = undoable('Repeat ends', function setSeriesEnds(seriesId: string, ends: RepeatEnds, since?: number) {
+  const series = entities.getGroup(seriesId)
+  if (!series) return
+  entities.putGroup(withEnds(series, ends, since ?? series.endsBy?.since ?? Date.now()))
+  refreshSeries(seriesId)
+})
+
+/**
+ * A series' time of day (a minutes repeat's window start, "HH:MM"), from the ⟳ tool's Hours row:
+ * its untouched occurrences ahead move. `keepId`, the occurrence the tool is on, moves to the
+ * nearest slot of the new rule (it would otherwise go with the slots the rule no longer has).
+ */
+export const setSeriesTime = undoable('Repeat hours', function setSeriesTime(seriesId: string, time: string, keepId?: string) {
+  const series = entities.getGroup(seriesId)
+  if (!series || series.time === time) return
+  const next = recountEnds({ ...series, time })
+  entities.putGroup(next)
+  const keep = keepId ? entities.getInstant(keepId) : undefined
+  if (keep?.occurrence && isMinutesRepeat(next.repeat) && !occursOn(next, keep.occurrence)) {
+    const span = next.repeat.every * MINUTE
+    const near = [...occurrencesBetween(next, keep.tsEpochMs - span - 1, keep.tsEpochMs + span)]
+      .sort((a, b) => Math.abs(a.ts - keep.tsEpochMs) - Math.abs(b.ts - keep.tsEpochMs))[0]
+    const taken = near && useEntities.getState().instants.some(i => i.seriesId === seriesId && i.occurrence === near.key)
+    if (near && !taken) {
+      entities.patchInstant(keep.id, () => ({ tsEpochMs: near.ts, occurrence: near.key }))
+      if (keep.todo) entities.patchTodo(keep.todo.id, { occurrence: near.key })
+    }
+  }
+  refreshSeries(seriesId)
+})
+
+// --- Occurrence keys: dates, or a minutes repeat's slots ---------------------------------------
+
+/** The key an occurrence at `ts` has in `series`: its date, or for a repeat every N minutes or hours its slot. */
+const occurrenceKeyOf = (series: SeriesRecord, ts: number) => (isMinutesRepeat(series.repeat) ? slotKey(ts, seriesZone(series)) : dateKey(ts, seriesZone(series)))
+
+/** An occurrence's key after its series' rule changed shape (days ↔ minutes) or its beat moved. */
+function rekeyOccurrence(id: string, series: SeriesRecord) {
+  const inst = entities.getInstant(id)
+  if (!inst) return
+  const occurrence = occurrenceKeyOf(series, inst.tsEpochMs)
+  if (inst.occurrence === occurrence) return
+  entities.patchInstant(id, () => ({ occurrence }))
+  if (inst.todo) entities.patchTodo(inst.todo.id, { occurrence })
+}
+
+/** A series that ends with occurrence `key` (inclusive). */
+function endAt(series: SeriesRecord, key: string): SeriesRecord {
+  if (!isSlotKey(key)) return fixEnds({ ...series, until: series.until && series.until < key ? series.until : key })
+  const ts = occurrenceTs(series, key)
+  return Number.isFinite(ts) ? fixEnds({ ...series, untilTs: Math.min(series.untilTs ?? Infinity, ts) }) : series
+}
+
+/** A series that ends just before occurrence `key`: the day before, or a moment before a slot. */
+function endBefore(series: SeriesRecord, key: string): SeriesRecord {
+  if (isSlotKey(key)) {
+    const ts = occurrenceTs(series, key)
+    return Number.isFinite(ts) ? fixEnds({ ...series, untilTs: Math.min(series.untilTs ?? Infinity, ts - 1) }) : series
+  }
+  const prev = dateKey(occurrenceTs(series, key) - DAY, seriesZone(series))
+  return fixEnds({ ...series, until: series.until && series.until < prev ? series.until : prev })
+}
+
+/**
+ * "Apply to all future" on a minutes repeat's occurrence: around the clock, its beat restarts at
+ * the occurrence (moved, the beat moves with it); windowed, the window shifts by as much as the
+ * slot moved (unmoved, it stays), as long as it still fits in the day.
+ */
+function minutesRule(series: SeriesRecord, inst: InstantRecord): Partial<SeriesRecord> {
+  const r = series.repeat
+  const zone = seriesZone(series)
+  if (!isMinutesRepeat(r) || !inst.occurrence) return {}
+  if (!r.end) return { time: clockKey(inst.tsEpochMs, zone), from: dateKey(inst.tsEpochMs, zone) }
+  const shift = Math.round((inst.tsEpochMs - occurrenceTs(series, inst.occurrence)) / MINUTE)
+  const start = minutesOfDay(series.time) + shift
+  const end = minutesOfDay(r.end) + shift
+  if (!Number.isFinite(shift) || shift === 0 || start < 0 || end >= 24 * 60) return { time: series.time }
+  const clock = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
+  return { time: clock(start), repeat: { ...r, end: clock(end) } }
+}
 
 /** What a ringing alarm's card offers (by ring key). */
 export function ringingChoicesFor(key: string): RingingChoices | null {
@@ -1660,18 +1784,30 @@ export const addTodo = undoable('New todo', function addTodo(text: string): stri
   const input = parseTodoInput(text)
   if (!input.label.trim()) return
   const now = nowTime()
-  return addTodoFrom(input, todoInputAt(input, now, getTodoTimes()), now)
+  const first = windowFirst(input.repeat, todoInputAt(input, now, getTodoTimes()), now)
+  return addTodoFrom({ ...input, startClock: first.startClock }, first.at, now)
 })
 
-/** Makes one todo: a series when it repeats (and has a time), else a record and its `at`. */
-function addTodoFrom(input: { label: string; durationMs?: number; repeat?: Repeat }, at: number | null, now: number): string | undefined {
+/**
+ * Makes one todo: a series when it repeats (and has a time; every N minutes or hours from now
+ * without one), else a record and its `at`. A repeat's typed end ("for 4h", "10 times", "until
+ * 6p") counts from its first one; one more often than hourly chimes (owner 2026-12-10).
+ */
+function addTodoFrom(input: { label: string; durationMs?: number; repeat?: Repeat; ends?: TodoEnds; startClock?: string }, at: number | null, now: number): string | undefined {
   if (input.repeat && at !== null) {
     const { alarmRings } = useSettings.getState()
-    const series: SeriesRecord = {
+    const zone = displayZone()
+    // Every N minutes or hours from now: its beat counts from the first one's day.
+    const from = isMinutesRepeat(input.repeat) && !input.repeat.end ? dateKey(at, zone) : dateKey(now, zone)
+    const made: SeriesRecord = {
       // A monthly, yearly or every-N repeat goes from its first date (domain/series anchorRepeat).
-      id: newGroupId(), kind: 'series', label: input.label, time: clockKey(at, displayZone()), zone: displayZone(), repeat: anchorRepeat(input.repeat, dateKey(at, displayZone())),
-      alarms: pickerOffsets(alarmRings.warnings, alarmRings.onTime), from: dateKey(now, displayZone()), todo: input.durationMs ? { durationMs: input.durationMs } : {},
+      // Within hours of the day, its time is the window's start (`at` is its first one from now).
+      id: newGroupId(), kind: 'series', label: input.label, time: input.startClock ?? clockKey(at, zone), zone, repeat: anchorRepeat(input.repeat, dateKey(at, zone)),
+      alarms: pickerOffsets(alarmRings.warnings, alarmRings.onTime), from, todo: input.durationMs ? { durationMs: input.durationMs } : {},
+      ...(isFrequent(input.repeat) ? { sound: alarmRings.frequentSound } : {}),
     }
+    const first = nextOccurrence(made, now)?.ts ?? at
+    const series = input.ends ? withEnds(made, todoEnds(input.ends, first), first) : made
     void primeNotifications()
     entities.putGroup(series)
     syncSeries()
@@ -1695,7 +1831,7 @@ export const addTodoRows = undoable('Add todos', function addTodoRows(rows: read
   const ids: string[] = []
   for (const r of rows) {
     if (!r.label.trim()) continue
-    const id = addTodoFrom({ label: r.label.trim(), durationMs: r.durationMs, repeat: r.repeat }, r.done ? null : r.at, now)
+    const id = addTodoFrom({ label: r.label.trim(), durationMs: r.durationMs, repeat: r.repeat, ends: r.ends, startClock: r.startClock }, r.done ? null : r.at, now)
     if (!id) continue
     if (r.done) entities.patchTodo(id, { status: 'done', closedAt: now })
     ids.push(id)

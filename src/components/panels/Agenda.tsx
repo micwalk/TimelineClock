@@ -3,7 +3,8 @@
 import { memo, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { StarIcon as StarOutline } from '@heroicons/react/24/outline'
-import { StarIcon as StarSolid, BellAlertIcon } from '@heroicons/react/24/solid'
+import { StarIcon as StarSolid } from '@heroicons/react/24/solid'
+import { AlarmBellIcon } from '../common/BellIcons.tsx'
 import { EyeIcon, EyeSlashIcon, PencilIcon, TrashIcon } from '@heroicons/react/20/solid'
 import { useFrameValue } from '../../engine/hooks.ts'
 import { LiveText } from '../../engine/LiveText.tsx'
@@ -87,7 +88,7 @@ const SavedRow = memo(function SavedRow({ inst, focused, selected, isPast }: { i
         <IconButton icon={inst.favorite ? StarSolid : StarOutline} label={inst.favorite ? 'Unfavorite' : 'Favorite'}
           color="var(--c-favorite)" bare pressed={!!inst.favorite} onClick={() => act.toggleFavorite(inst.id)} />
         <span className={inst.label ? '' : 'is-empty'}>{referenceName(names, inst)}</span>
-        {openAlarms(inst).length > 0 && <BellAlertIcon className="list-row__bell" aria-label="Alarm set" />}
+        {openAlarms(inst).length > 0 && <AlarmBellIcon alarms={openAlarms(inst)} className="list-row__bell" label="Alarm set" />}
         <IconButton icon={inst.hidden ? EyeSlashIcon : EyeIcon} label={inst.hidden ? 'Visibility (hidden)' : 'Visibility'}
           className={`list-row__eye${inst.hidden ? ' is-hidden' : ''}`} color={inst.hidden ? 'var(--ink-dim)' : 'var(--ink-faint)'} bare pressed={visOpen || !!inst.hidden}
           onClick={() => ui.setVisibilityOpen(visOpen ? null : inst.id)} />

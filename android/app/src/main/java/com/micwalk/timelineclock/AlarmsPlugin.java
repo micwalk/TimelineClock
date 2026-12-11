@@ -153,7 +153,7 @@ public class AlarmsPlugin extends Plugin {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             JSArray sounds = new JSArray();
             List<String> ids = new ArrayList<>(java.util.Arrays.asList(NotificationChannels.TONES));
-            ids.add(NotificationChannels.CHIME);
+            ids.addAll(java.util.Arrays.asList(NotificationChannels.CHIMES));
             for (String id : ids) {
                 NotificationChannel ch = nm != null ? nm.getNotificationChannel(id) : null;
                 Uri uri = ch != null ? ch.getSound() : null;

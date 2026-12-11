@@ -276,7 +276,7 @@ final class Alarms {
      * countdown gone, and the unanswered timeout. A chime only sounds once (chime).
      */
     private static void ring(Context c, AlarmSpec s, long since) {
-        if (NotificationChannels.CHIME.equals(s.sound)) {
+        if (NotificationChannels.isChime(s.sound)) {
             chime(c, s);
             return;
         }
@@ -351,7 +351,7 @@ final class Alarms {
     private static void stop(Context c, AlarmSpec s) {
         cancelAlarm(c, AlarmReceiver.ACTION_FIRE, s.id);
         cancelAlarm(c, AlarmReceiver.ACTION_RING_END, s.id);
-        boolean chimed = NotificationChannels.CHIME.equals(s.sound) && AlarmSpec.DISMISSED.equals(s.state);
+        boolean chimed = NotificationChannels.isChime(s.sound) && AlarmSpec.DISMISSED.equals(s.state);
         if (!chimed) NotificationViews.cancel(c, NotificationViews.TAG_RING, s.id);
         Ringer.stop(c, s.id);
     }

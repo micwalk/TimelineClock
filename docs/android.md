@@ -20,6 +20,9 @@ What it adds:
   screen; swiping it away dismisses it) or the ring time in Settings runs out. Tapping the
   notification itself silences it and opens the app; it stays until answered. Answers given
   there reach the app the next time it runs.
+  Repeats are sent 14 days ahead; one every N minutes or hours sends its next 12 (Android allows
+  the app 64 alarms in all), so left closed long enough it goes quiet until the app runs again.
+  Chimes (Glass, Ding-dong) are their own channels, "Chime 1" and "Chime 2", sounding once.
 - **Live notifications**: a running timer counts down, and a running stopwatch counts up, on
   the lock screen and in the notification shade. At zero a timer's countdown turns into its
   ringing alarm.

@@ -12,6 +12,12 @@ import { stopwatchPhase, stopwatchStartLabel } from './quickCreate.ts'
 
 /** Android keeps at most 500 alarms per app; the soonest this many are plenty. */
 export const MAX_NATIVE_ALARMS = 64
+/**
+ * The most native alarms one repeat every N minutes or hours takes (soonest first), so a chime
+ * every minute can't push every other alarm out. The page tops them up as they ring while it
+ * runs; with the app closed it rings this many more times and stops until the app is opened.
+ */
+export const MAX_NATIVE_PER_SUBDAILY = 12
 
 /**
  * A stable positive 31-bit notification id for a key (an instant id): Android notification
@@ -120,31 +126,57 @@ export function desiredNativeAlarms(
   ringMs: number,
   defaultSound: AlarmSound = DEFAULT_TONE,
   localSeries: ReadonlyMap<string, string> = new Map(),
+  subdaily: ReadonlySet<string> = new Set(),
 ): NativeAlarm[] {
   const byId = new Map(instants.map(i => [i.id, i]))
-  return desiredNativeAlarmTexts(instants, spans, now, ringMs).map(({ alarm, ...n }) => {
+  return desiredNativeAlarmTexts(instants, spans, now, ringMs, subdaily).map(({ alarm, ...n }) => {
     const inst = byId.get(parseRingKey(n.instantId).instantId)
     const time = inst?.seriesId ? localSeries.get(inst.seriesId) : undefined
-    const wall = inst?.occurrence && time && !inst.seriesEdited && !alarm.snoozeOf ? { wallDate: inst.occurrence, wallTime: time, wallOffsetMs: alarm.offsetMs } : {}
+    const key = inst?.occurrence
+    // A windowed minutes repeat's slot carries its own wall time ("YYYY-MM-DDTHH:MM").
+    const at = time === SLOT_TIME ? (key && key[13] === ':' ? { date: key.slice(0, 10), time: key.slice(11, 16) } : null) : key && time ? { date: key, time } : null
+    const wall = at && !inst?.seriesEdited && !alarm.snoozeOf ? { wallDate: at.date, wallTime: at.time, wallOffsetMs: alarm.offsetMs } : {}
     return { ...n, sound: soundOf(alarm, defaultSound), ...wall }
   })
 }
 
-/** The repeats on local time (#9), by id, with their time of day: what desiredNativeAlarms marks as wall-clock alarms. */
-export function localSeriesTimes(groups: readonly { id: string; zone?: string; time: string; sun?: unknown }[]): Map<string, string> {
-  return new Map(groups.filter(g => g.zone === 'local' && !g.sun).map(g => [g.id, g.time]))
+/** localSeriesTimes' time for a windowed minutes repeat: each occurrence's own, from its slot key. */
+export const SLOT_TIME = '*'
+
+type SeriesLike = { id: string; zone?: string; time: string; sun?: unknown; repeat?: { kind: string; end?: string } }
+
+/**
+ * The repeats on local time (#9), by id, with their time of day: what desiredNativeAlarms marks as
+ * wall-clock alarms. A windowed minutes repeat's time is each slot's (SLOT_TIME); a continuous one
+ * runs in elapsed time, so its alarms stay where they are on a zone change (the page re-plans).
+ */
+export function localSeriesTimes(groups: readonly SeriesLike[]): Map<string, string> {
+  return new Map(groups.filter(g => g.zone === 'local' && !g.sun && !(g.repeat?.kind === 'minutes' && !g.repeat.end))
+    .map(g => [g.id, g.repeat?.kind === 'minutes' ? SLOT_TIME : g.time]))
 }
+
+/** The repeats every N minutes or hours, by id: desiredNativeAlarms gives each at most MAX_NATIVE_PER_SUBDAILY. */
+export const subdailySeriesIds = (groups: readonly SeriesLike[]): Set<string> => new Set(groups.filter(g => g.repeat?.kind === 'minutes').map(g => g.id))
 
 function desiredNativeAlarmTexts(
   instants: readonly InstantRecord[],
   spans: readonly SpanRecord[],
   now: number,
   ringMs: number,
+  subdaily: ReadonlySet<string> = new Set(),
 ): (Omit<NativeAlarm, 'sound'> & { alarm: AlarmRecord })[] {
   const ids = alarmNotificationIds(instants)
+  const taken = new Map<string, number>()
+  const underCap = ({ inst }: { inst: InstantRecord }) => {
+    if (!inst.seriesId || !subdaily.has(inst.seriesId)) return true
+    const k = (taken.get(inst.seriesId) ?? 0) + 1
+    taken.set(inst.seriesId, k)
+    return k <= MAX_NATIVE_PER_SUBDAILY
+  }
   return instants
     .flatMap(inst => (inst.alarms ?? []).filter(a => !a.answered && ringTime(inst, a) > now - ringMs).map(alarm => ({ inst, alarm, at: ringTime(inst, alarm) })))
     .sort((a, b) => a.at - b.at)
+    .filter(underCap)
     .slice(0, MAX_NATIVE_ALARMS)
     .map(({ inst, alarm, at }) => {
       const key = ringKey(inst.id, alarm.id)

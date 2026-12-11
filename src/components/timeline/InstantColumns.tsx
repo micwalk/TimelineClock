@@ -4,8 +4,8 @@ import { MARKS, SPAN_NAMES, TODO_COPY, TODO_UI } from '../../config/labels.ts'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { StarIcon as StarOutline, BellIcon as BellOutline, BellAlertIcon as BellAlertOutline } from '@heroicons/react/24/outline'
-import { StarIcon as StarSolid, BellAlertIcon, BellIcon as BellSolid } from '@heroicons/react/24/solid'
+import { StarIcon as StarOutline, BellIcon as BellOutline } from '@heroicons/react/24/outline'
+import { StarIcon as StarSolid } from '@heroicons/react/24/solid'
 import { ArrowPathIcon, ArrowUturnLeftIcon, ArrowsRightLeftIcon, SunIcon, BellSlashIcon, CheckIcon, ClockIcon, EyeIcon, EyeSlashIcon, MapPinIcon, MusicalNoteIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import { useFrameValue, useFrameValueWhile } from '../../engine/hooks.ts'
 import { LiveText } from '../../engine/LiveText.tsx'
@@ -27,6 +27,7 @@ import { getTunables, useSettings } from '../../store/settings.ts'
 import { sunPlaceShort } from '../../domain/places.ts'
 import { soundOf } from '../../domain/sounds.ts'
 import { SoundChips, SoundSettingsButton } from '../common/SoundPicker.tsx'
+import { AlarmBellIcon } from '../common/BellIcons.tsx'
 import { NotTodoIcon, TodoBoxIcon } from '../common/TodoIcons.tsx'
 import { HourglassIcon } from '../common/HourglassIcon.tsx'
 import { OffsetIcon } from '../common/OffsetIcon.tsx'
@@ -47,7 +48,7 @@ import { InstantLines } from './InstantLines.tsx'
 import { useTimelineInstants } from './timelineInstants.ts'
 import { RepeatPicker } from '../common/RepeatPicker.tsx'
 import { ZoneTimeChoice } from '../common/ZoneTimeChoice.tsx'
-import { dateKey, describeRepeat, seriesZone } from '../../domain/series.ts'
+import { clockKey, dateKey, describeRepeat, endsOf, endsText, isMinutesRepeat, seriesZone } from '../../domain/series.ts'
 import { sunEventName } from '../../domain/sun.ts'
 import { isAtSun } from '../../domain/sunEvents.ts'
 import { VisibilityEditor } from '../panels/VisibilityEditor.tsx'
@@ -471,15 +472,21 @@ function RepeatTool({ inst }: { inst: InstantRecord }) {
   const series = useEntities(s => (inst.seriesId ? s.groups?.find(g => g.id === inst.seriesId) : undefined))
   // At a sunset it repeats at each day's sunset.
   const at = series?.sun ? sunEventName(series.sun.event).toLowerCase() : !series && isAtSun(inst) ? `each ${sunEventName(inst.sun!.event).toLowerCase()}` : formatClockCompact(inst.tsEpochMs, false)
+  const minutes = isMinutesRepeat(series?.repeat)
+  const rule = series ? [describeRepeat(series.repeat, series.from, series.time), endsText(series, Date.now())].filter(Boolean).join(', ') : ''
   return (
     <div ref={ref} className="skip-tool">
-      <IconButton icon={ArrowPathIcon} label={series ? `Repeats ${describeRepeat(series.repeat, series.from)}: change` : 'Repeat'} color="var(--c-alarm)" bare pressed={open || !!series}
+      <IconButton icon={ArrowPathIcon} label={series ? `Repeats ${rule}: change` : 'Repeat'} color="var(--c-alarm)" bare pressed={open || !!series}
         onClick={() => setOpen(o => !o)} />
       {open && (
         <div ref={menuRef} className="popover popover--chip repeat-menu glow-box" role="dialog" aria-label="Repeat">
-          <div className="repeat-menu__title">{series ? `Repeats ${describeRepeat(series.repeat, series.from).toLowerCase()} at ${at}` : isAtSun(inst) ? `Repeat this alarm at ${at}` : `Repeat at ${at}`}</div>
+          <div className="repeat-menu__title">{series ? `Repeats ${rule.charAt(0).toLowerCase()}${rule.slice(1)}${minutes ? '' : ` at ${at}`}` : isAtSun(inst) ? `Repeat this alarm at ${at}` : `Repeat at ${at}`}</div>
           {/* Once: stop repeating (after this one). */}
-          <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} anchor={dateKey(inst.tsEpochMs, series ? seriesZone(series) : undefined)} onChange={r => (r ? act.repeatInstant(inst.id, r) : act.stopRepeating(inst.id))} />
+          <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} anchor={dateKey(inst.tsEpochMs, series ? seriesZone(series) : undefined)}
+            onChange={r => (r ? act.repeatInstant(inst.id, r) : act.stopRepeating(inst.id))}
+            time={series?.time ?? clockKey(inst.tsEpochMs)} onTime={series ? t => act.setSeriesTime(series.id, t, inst.id) : undefined}
+            ends={series ? endsOf(series) : undefined} onEnds={series ? e => act.setSeriesEnds(series.id, e, series.endsBy?.since ?? inst.tsEpochMs) : undefined}
+            start={inst.tsEpochMs} from={series?.from} zone={series?.zone} />
           {series && !series.sun && <ZoneTimeChoice value={series.zone} onChange={z => act.setSeriesZone(series.id, z)} />}
           {series && (
             <div className="repeat-menu__actions">
@@ -613,17 +620,6 @@ function BellTools({ inst, alarm }: { inst: InstantRecord; alarm: AlarmRecord })
 /** An off-set bell's 📌: it becomes an instant of its own where it rings (a past one too). */
 function PinBellTool({ inst, alarm }: { inst: InstantRecord; alarm: AlarmRecord }) {
   return <IconButton icon={MapPinIcon} label="Make an instant here" color={bellColor} bare onClick={() => act.pinBell(inst.id, alarm.id)} />
-}
-
-/**
- * A bell's icon: an alarm (a tone that rings until answered) has the ringing waves; a chime (a
- * notification, once) is a plain bell. Hollow for history. Several: waves if any of them rings.
- */
-function AlarmBellIcon({ alarms, past = false }: { alarms: readonly AlarmRecord[]; past?: boolean }) {
-  const fallback = useSettings(s => s.alarmRings.sound)
-  const rings = alarms.some(a => soundOf(a, fallback) !== 'chime')
-  const Icon = past ? (rings ? BellAlertOutline : BellOutline) : (rings ? BellAlertIcon : BellSolid)
-  return <Icon aria-hidden />
 }
 
 /** A bell's sound (domain/sounds): a tone that rings until answered, or the chime. */

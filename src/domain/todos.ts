@@ -14,8 +14,8 @@
 import { TODO_COPY } from '../config/labels.ts'
 import type { InstantRecord, SpanRecord } from './entities.ts'
 import type { TimeBlock } from './blocks.ts'
-import type { GroupRecord, Repeat } from './series.ts'
-import { EVERY_DAY, REPEAT_MAX_EVERY, WEEKDAYS, WEEKENDS, dateKey, repeatEvery } from './series.ts'
+import type { GroupRecord, Repeat, RepeatEnds, SeriesRecord } from './series.ts'
+import { EVERY_DAY, OCCURRENCE_KEY, REPEAT_MAX_EVERY, WEEKDAYS, WEEKENDS, clockKey, dateKey, endsLengthText, isMinutesRepeat, nextOccurrence, parseEndsLength, repeatEvery, startNowTs } from './series.ts'
 import type { AlarmTime } from './alarmPicker.ts'
 import { hour24, isAmbiguous, nextAt, parseAlarmTime, soonerIsPm } from './alarmPicker.ts'
 import { parseTimerInput } from './quickCreate.ts'
@@ -73,8 +73,6 @@ export const newTodoId = () => `t_${randomId()}`
 /** The longest length a todo takes (as a timer's). */
 const MAX_LENGTH_MS = 100 * 60 * MINUTE
 
-const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
-
 /** The well-formed todo records in untrusted JSON (storage or an imported file), with distinct ids. */
 export function sanitizeTodos(data: unknown): TodoRecord[] {
   if (!Array.isArray(data)) return []
@@ -88,7 +86,7 @@ export function sanitizeTodos(data: unknown): TodoRecord[] {
     const length = num(r.durationMs)
     const extra = num(r.extraMs)
     const closedAt = num(r.closedAt)
-    const series = typeof r.seriesId === 'string' && r.seriesId && typeof r.occurrence === 'string' && DATE_KEY.test(r.occurrence)
+    const series = typeof r.seriesId === 'string' && r.seriesId && typeof r.occurrence === 'string' && OCCURRENCE_KEY.test(r.occurrence)
     return [{
       id: r.id,
       label: typeof r.label === 'string' ? r.label : '',
@@ -487,8 +485,35 @@ export interface TodoInput {
   /** "today", "tonight", "tomorrow". */
   day?: 'today' | 'tonight' | 'tomorrow'
   durationMs?: number
-  /** "daily", "weekdays", "weekends", "every 3 days", "biweekly", "monthly", "yearly" (only with a time: a series needs one). */
+  /**
+   * "daily", "weekdays", "weekends", "every 3 days", "biweekly", "monthly", "yearly" (only with a
+   * time: a series needs one), or "every 20 min", "every 2 hours", "hourly" (no time: from now),
+   * with "9a-9p" or "between 9a and 9p" the hours it runs.
+   */
   repeat?: Repeat
+  /** How a repeat ends: "for 4h", "10 times", "until 6p". */
+  ends?: TodoEnds
+}
+
+/** A typed repeat's end: Duration, Occurrences, or a clock time it runs until (the first one after it starts). */
+export interface TodoEnds { lengthMs?: number; count?: number; untilClock?: AlarmTime }
+
+/** A typed repeat's end, as a series' Ends options, its clock time the first after `start`. */
+export function todoEnds(e: TodoEnds, start: number): RepeatEnds {
+  let untilTs: number | undefined
+  if (e.untilClock) {
+    const t = e.untilClock
+    const am = nextAt(hour24(t, false), t.m, start)
+    untilTs = isAmbiguous(t) ? Math.min(am, nextAt(hour24(t, true), t.m, start)) : am
+  }
+  return { ...(e.lengthMs ? { lengthMs: e.lengthMs } : {}), ...(e.count ? { count: e.count } : {}), ...(untilTs !== undefined ? { untilTs } : {}) }
+}
+
+/** A typed repeat's end in words: "for 4h", "10×", "until 6:00p". */
+export function todoEndsText(e: TodoEnds | undefined): string {
+  if (!e) return ''
+  const clock = (t: AlarmTime) => `${t.h}${t.m ? `:${String(t.m).padStart(2, '0')}` : ''}${t.meridiem ? t.meridiem[0] : ''}`
+  return [e.lengthMs ? `for ${endsLengthText(e.lengthMs)}` : '', e.count ? `${e.count}×` : '', e.untilClock ? `until ${clock(e.untilClock)}` : ''].filter(Boolean).join(', ')
 }
 
 /** A length with its unit: "20m", "1h", "1h30", "45min", "2 hours" is two words and isn't one. */
@@ -496,6 +521,34 @@ const LENGTH_TOKEN = /^\d+(?:\.\d+)?(?:h(?:\d{1,2}m?)?|hrs?|hours?|m|mins?|minut
 /** A time that can't be anything else: "3p", "3pm", "3:30p", "15:30", "7:05am". */
 const TIME_TOKEN = /^(?:\d{1,2}(?::\d{2})?\s*(?:a|p|am|pm)|\d{1,2}:\d{2})$/
 const DAY_WORDS: Record<string, TodoInput['day']> = { today: 'today', tonight: 'tonight', tomorrow: 'tomorrow', tmrw: 'tomorrow', tmr: 'tomorrow' }
+/** The hours a repeat every N minutes or hours runs, as one word: "9a-9p", "7:30a–10p" (one side says a or p). */
+const WINDOW_TOKEN = /^(\d{1,2}(?::\d{2})?(?:a|p|am|pm)?)[-–](\d{1,2}(?::\d{2})?(?:a|p|am|pm)?)$/
+const UNTIL_WORDS = new Set(['until', 'till', 'til'])
+
+/**
+ * A repeat within hours of the day ("every 2 hours 9a-9p"): its first one from now (today's next
+ * slot, not tomorrow's start) and its window's start ("HH:MM", the series' time). Others: `at`.
+ */
+export function windowFirst(repeat: Repeat | undefined, at: number | null, now: number): { at: number | null; startClock?: string } {
+  if (at === null || !isMinutesRepeat(repeat) || !repeat.end) return { at }
+  const zone = displayZone()
+  const time = clockKey(at, zone)
+  const probe: SeriesRecord = { id: '', kind: 'series', label: '', time, zone, repeat, alarms: [], from: dateKey(now, zone) }
+  return { at: nextOccurrence(probe, now)?.ts ?? at, startClock: time }
+}
+
+/** A window's start and end as "HH:MM": an end without a or p comes after the start. Null if it doesn't end after it starts. */
+export function windowClocks(a: AlarmTime, b: AlarmTime): { start: AlarmTime; end: string } | null {
+  const bh = b.meridiem ? hour24(b, false) : b.h
+  // "1-5p" starts in the afternoon too; "9-9p" in the morning.
+  const ah = a.meridiem ? hour24(a, false) : b.meridiem === 'pm' && a.h < (b.h % 12 || 12) && a.h < 12 ? a.h + 12 : a.h
+  const startMin = ah * 60 + a.m
+  let endMin = bh * 60 + b.m
+  if (!b.meridiem && b.h <= 12 && endMin <= startMin) endMin += 12 * 60
+  if (endMin <= startMin || endMin >= 24 * 60) return null
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return { start: { h: ah % 12 || 12, m: a.m, meridiem: ah >= 12 ? 'pm' : 'am' }, end: `${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}` }
+}
 
 /**
  * Reads the Add box: a name, then (in any order at its end) a time, a day word, a length and a
@@ -507,10 +560,57 @@ export function parseTodoInput(text: string): TodoInput {
   const used = new Set<number>()
   const out: Omit<TodoInput, 'label'> = {}
   let repeatAt: number[] = []
+  // A repeat's end and hours: kept only if a repeat is found (else they stay in the name).
+  let forLen: { ms: number; at: number[] } | null = null
+  let window: { a: AlarmTime; b: AlarmTime; at: number[] } | null = null
+  const ends: TodoEnds = {}
+  const endsAt: number[] = []
   let k = words.length - 1
   while (k >= 0) {
     const w = words[k].toLowerCase().replace(/[.,;]$/, '')
     const prev = k > 0 ? words[k - 1].toLowerCase() : ''
+    const before = k > 1 ? words[k - 2].toLowerCase() : ''
+    // "for 4h", "for 2 days": a repeat's Duration, or how long it takes (decided below).
+    if (!forLen && prev === 'for' && /\d/.test(w) && !/^\d+$/.test(w)) {
+      const ms = parseEndsLength(w)
+      if (ms !== null) { forLen = { ms, at: [k - 1, k] }; k -= 2; continue }
+    }
+    if (!forLen && before === 'for' && /^\d{1,4}$/.test(prev) && /^[a-z]+$/.test(w)) {
+      const ms = parseEndsLength(`${prev}${w}`)
+      if (ms !== null) { forLen = { ms, at: [k - 2, k - 1, k] }; k -= 3; continue }
+    }
+    if (ends.count === undefined && w === 'times' && /^\d{1,3}$/.test(prev) && Number(prev) >= 1) {
+      ends.count = Number(prev)
+      endsAt.push(k - 1, k)
+      k -= 2
+      continue
+    }
+    if (!ends.untilClock && UNTIL_WORDS.has(prev)) {
+      const t = parseAlarmTime(w)
+      if (t) { ends.untilClock = t; endsAt.push(k - 1, k); k -= 2; continue }
+    }
+    if (!window) {
+      const m = WINDOW_TOKEN.exec(w)
+      const a = m ? parseAlarmTime(m[1]) : null
+      const b = m ? parseAlarmTime(m[2]) : null
+      if (a && b && (a.meridiem || b.meridiem)) { window = { a, b, at: [k] }; k--; continue }
+      if (prev === 'and' && k >= 3 && words[k - 3].toLowerCase() === 'between') {
+        const a2 = parseAlarmTime(before)
+        const b2 = parseAlarmTime(w)
+        if (a2 && b2) { window = { a: a2, b: b2, at: [k - 3, k - 2, k - 1, k] }; k -= 4; continue }
+      }
+    }
+    // A repeat before a length: "every 20m" is a repeat, not 20 minutes long.
+    if (!out.repeat) {
+      const r = repeatWords(words, k)
+      if (r) {
+        out.repeat = r.repeat
+        repeatAt = r.at
+        for (const j of r.at) used.add(j)
+        k = Math.min(...r.at) - 1
+        continue
+      }
+    }
     if (!out.durationMs && LENGTH_TOKEN.test(w)) {
       const ms = parseTimerInput(w)
       if (ms === null) break
@@ -531,22 +631,32 @@ export function parseTodoInput(text: string): TodoInput {
       used.add(k--)
       continue
     }
-    if (!out.repeat) {
-      const r = repeatWords(words, k)
-      if (r) {
-        out.repeat = r.repeat
-        repeatAt = r.at
-        for (const j of r.at) used.add(j)
-        k = Math.min(...r.at) - 1
-        continue
-      }
-    }
     break
   }
-  // A series needs a time of day: without one the words stay in the name.
-  if (out.repeat && !out.time) {
+  // Hours of the day are a repeat every N minutes or hours': its window, starting at its time.
+  const minutes = out.repeat?.kind === 'minutes' ? out.repeat : null
+  const clocks = window && minutes ? windowClocks(window.a, window.b) : null
+  if (window && minutes && clocks) {
+    out.repeat = { ...minutes, end: clocks.end }
+    out.time = clocks.start
+    for (const j of window.at) used.add(j)
+  }
+  // A series needs a time of day (a repeat every N minutes or hours starts now without one): else
+  // the words stay in the name.
+  if (out.repeat && !out.time && !minutes) {
     for (const j of repeatAt) used.delete(j)
     delete out.repeat
+  }
+  // "for 4h" ends a repeat when longer than its interval (a day, for daily and slower); else it is
+  // how long it takes ("stretch every 2 hours for 5m").
+  if (forLen) {
+    const ends_ = out.repeat && (minutes ? forLen.ms > minutes.every * MINUTE : forLen.ms >= DAY)
+    if (ends_) { ends.lengthMs = forLen.ms; endsAt.push(...forLen.at) }
+    else if (!out.durationMs && forLen.ms < DAY) { out.durationMs = forLen.ms; for (const j of forLen.at) used.add(j) }
+  }
+  if (out.repeat && (ends.lengthMs || ends.count || ends.untilClock)) {
+    out.ends = ends
+    for (const j of endsAt) used.add(j)
   }
   const label = words.filter((_, j) => !used.has(j)).join(' ')
   if (!label) return { label: text.trim() }
@@ -561,6 +671,22 @@ export function parseTodoInput(text: string): TodoInput {
 function repeatWords(words: readonly string[], k: number): { repeat: Repeat; at: number[] } | null {
   const w = (j: number) => (j >= 0 ? words[j].toLowerCase().replace(/[.,;]$/, '') : '')
   const one = w(k)
+  // Every N minutes or hours (owner 2026-12-10): "hourly", "every hour", "every half hour",
+  // "every 20 min", "every 2 hours", "every 20m", "every 1h30".
+  const mins = (n: number, at: number[]) => (n >= 1 && n <= REPEAT_MAX_EVERY.minutes ? { repeat: { kind: 'minutes', every: n } as Repeat, at } : null)
+  if (one === 'hourly') return mins(60, [k])
+  if ((one === 'hour' || one === 'hr') && w(k - 1) === 'every') return mins(60, [k - 1, k])
+  if (one === 'minute' && w(k - 1) === 'every') return mins(1, [k - 1, k])
+  if (one === 'hour' && w(k - 1) === 'half' && w(k - 2) === 'every') return mins(30, [k - 2, k - 1, k])
+  if (w(k - 1) === 'every' && /^\d+(?:m|mins?|h|hrs?|h\d{1,2}m?)$/.test(one)) {
+    const ms = parseTimerInput(one)
+    if (ms !== null && ms % MINUTE === 0) return mins(ms / MINUTE, [k - 1, k])
+  }
+  if (w(k - 2) === 'every' && /^\d{1,4}$/.test(w(k - 1))) {
+    const n = Number(w(k - 1))
+    if (/^(?:m|mins?|minutes?)$/.test(one)) return mins(n, [k - 2, k - 1, k])
+    if (/^(?:h|hrs?|hours?)$/.test(one)) return mins(n * 60, [k - 2, k - 1, k])
+  }
   if (one === 'daily' || one === 'everyday') return { repeat: { kind: 'weekly', days: [...EVERY_DAY] }, at: [k] }
   if (one === 'weekdays') return { repeat: { kind: 'weekly', days: [...WEEKDAYS] }, at: [k] }
   if (one === 'weekends') return { repeat: { kind: 'weekly', days: [...WEEKENDS] }, at: [k] }
@@ -607,8 +733,10 @@ const onDay = (now: number, plusDays: number, h: number, m: number) => {
  * alarm does; an ambiguous "at 7" takes the sooner of AM and PM), on the day named; "tonight" or
  * "tomorrow" alone take their times from Settings.
  */
-export function todoInputAt(input: Pick<TodoInput, 'time' | 'day'>, now: number, times: TodoTimes = DEFAULT_TODO_TIMES): number | null {
+export function todoInputAt(input: Pick<TodoInput, 'time' | 'day' | 'repeat'>, now: number, times: TodoTimes = DEFAULT_TODO_TIMES): number | null {
   const { time, day } = input
+  // Every N minutes or hours with no time: from now, the first one an interval on (as the Alarm picker does).
+  if (!time && !day && isMinutesRepeat(input.repeat ?? null)) return startNowTs(input.repeat!, now)
   if (!time) {
     if (day === 'tonight') return onDay(now, 0, times.tonight.h, times.tonight.m) > now ? onDay(now, 0, times.tonight.h, times.tonight.m) : null
     if (day === 'tomorrow') return onDay(now, 1, times.tomorrow.h, times.tomorrow.m)

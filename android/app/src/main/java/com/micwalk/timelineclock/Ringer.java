@@ -125,7 +125,7 @@ final class Ringer {
             if (uri == null) return null;
             Ringtone r = RingtoneManager.getRingtone(c, uri);
             if (r == null) return null;
-            boolean chime = NotificationChannels.CHIME.equals(NotificationChannels.forSound(sound));
+            boolean chime = NotificationChannels.isChime(sound);
             r.setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(chime ? AudioAttributes.USAGE_NOTIFICATION : AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)

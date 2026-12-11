@@ -26,6 +26,7 @@ import { HOUR } from '../../domain/time.ts'
 import { instantVisibility, longestSpans } from '../../domain/reach.ts'
 import { doneFolds, instantsByTodo, plannedBlocks } from '../../domain/todos.ts'
 import type { TimeBlock } from '../../domain/blocks.ts'
+import type { Repeat } from '../../domain/series.ts'
 import { planFolds } from '../../domain/blocks.ts'
 import { spanNamesOf } from '../../domain/spanNames.ts'
 import type { SpanRecord } from '../../domain/entities.ts'
@@ -306,6 +307,8 @@ export interface SavedLayoutInputs {
   tunables: unknown
   /** How each group shows by zoom (settings), by group key. */
   groupVisibility: Readonly<Record<string, Visibility>>
+  /** Each series' rule, by id: a repeat's default visibility follows how often it repeats. Absent = none. */
+  seriesRepeats?: ReadonlyMap<string, Repeat>
   laneCount: number
   /** Endpoints of the selected or focused span: shown even when hidden. Absent = none. */
   revealIds?: readonly string[]
@@ -371,7 +374,7 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
     const unnamedReachMs = getTunables().unnamedReachHours * HOUR
     const visibilityOf = (i: InstantRecord): Visibility => {
       const g = recurringGroupOf(i)
-      const group = g ? groupVisibility(g, c.groupVisibility) : null
+      const group = g ? groupVisibility(g, c.groupVisibility, c.seriesRepeats?.get(g)) : null
       return instantVisibility(i, { now: f.now, countdown: !!i.favorite || hasArmedAlarm(i, f.now), longestSpanMs: longest.get(i.id) ?? 0, unnamedReachMs, group })
     }
     const stageOf = (i: InstantRecord): Stage => (ringingInstants.has(i.id) ? 'label' : stageAt(visibilityOf(i), visibleMs))
@@ -700,10 +703,12 @@ export function useSavedLayoutSource(laneCount = 0): number {
   const heights = useChipWidths(s => s.heights)
   const tunables = useSettings(s => s.tunables) // tunable changes re-run the layout
   const groupVisibility = useSettings(s => s.groupVisibility) // so do the groups' visibility
+  const groups = useEntities(s => s.groups)
+  const seriesRepeats = useMemo(() => new Map((groups ?? []).map(g => [g.id, g.repeat])), [groups])
   useEffect(() => { useChipWidths.getState().prune(new Set(instants.map(i => i.id))) }, [instants])
   const inputs = useMemo<SavedLayoutInputs>(
-    () => ({ orientation, dir, instants, ...v, ringing, ...bellUi, widths, heights, tunables, groupVisibility, laneCount, revealIds, spans, plans }),
-    [orientation, dir, instants, v, ringing, bellUi, widths, heights, tunables, groupVisibility, laneCount, revealIds, spans, plans],
+    () => ({ orientation, dir, instants, ...v, ringing, ...bellUi, widths, heights, tunables, groupVisibility, seriesRepeats, laneCount, revealIds, spans, plans }),
+    [orientation, dir, instants, v, ringing, bellUi, widths, heights, tunables, groupVisibility, seriesRepeats, laneCount, revealIds, spans, plans],
   )
   // Set during render so the children rendering next (the chips) read these inputs.
   source.inputs = inputs

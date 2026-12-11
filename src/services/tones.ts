@@ -133,6 +133,17 @@ export const TONE_PRESETS: Record<AlarmSound, TonePreset> = {
       return [...struck(ctx, out, t, midi(88), 1.8, 0.4, BELL, BELL_W), ...struck(ctx, out, t + 0.22, midi(83), 2, 0.4, BELL, BELL_W)]
     },
   },
+  /**
+   * Chime 2: a soft wooden "ding-dong", a major third down on marimba bars, low and short, so it
+   * reads apart from Glass when the two alternate (a chime every 20 minutes, another on the hour).
+   */
+  chime2: {
+    name: 'Ding-dong',
+    cycle: 1.4,
+    play(ctx, out, t) {
+      return [...struck(ctx, out, t, midi(76), 0.9, 0.5, BAR, BAR_W), ...struck(ctx, out, t + 0.32, midi(72), 1.1, 0.5, BAR, BAR_W)]
+    },
+  },
 }
 
 /**

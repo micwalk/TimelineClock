@@ -438,6 +438,46 @@
 .repeat-unit + .repeat-unit { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ink) 22%, transparent); }
 .repeat-unit:hover { color: var(--ink); }
 .repeat-unit.is-on { background: color-mix(in srgb, var(--c-alarm) 35%, transparent); color: #fff; }
+.repeat-chip:disabled { opacity: 0.35; cursor: default; }
+/* The count is a button: a tap types one (25, 90). */
+.repeat-every--tap { height: 30px; padding: 0 4px; border-radius: 6px; background: none; color: var(--ink); font: 700 14px/1 var(--font-mono); }
+.repeat-every--tap:hover { background: rgba(255, 255, 255, 0.06); }
+.repeat-every--box { width: 44px; height: 30px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--c-alarm) 55%, transparent); background: rgba(0, 0, 0, 0.3); color: var(--ink); font: 700 14px/1 var(--font-mono); }
+/* Hours of the day (every N minutes or hours) and Ends: a label, chips, small boxes. */
+.repeat-picker__hours, .repeat-picker__ends-row, .repeat-picker__end { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+/* Once | Calendar | Interval: a full-width segmented switch, the picker's first choice. */
+.repeat-modes { display: flex; align-self: stretch; }
+.repeat-modes .repeat-unit { flex: 1; height: 34px; font-size: 14px; }
+.repeat-picker__unit { color: var(--ink-dim); font: 600 13px/1 var(--font-ui); }
+/* Ends: each option ticks on its own, its control beside it. */
+.repeat-picker__ends { display: flex; flex-direction: column; gap: 6px; }
+.repeat-picker__hint { color: var(--ink-faint); font-weight: 500; }
+.repeat-chip--tick { min-width: 142px; text-align: left; }
+.repeat-chip--tick::before { content: '☐ '; }
+.repeat-chip--tick.is-on::before { content: '☑ '; }
+.repeat-picker__label { min-width: 44px; color: var(--ink-dim); font: 650 12px/1 var(--font-ui); }
+.repeat-picker__window, .repeat-picker__inline, .repeat-picker__count { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-dim); font: 600 13px/1 var(--font-ui); }
+.repeat-picker__window.is-off .repeat-clock { opacity: 0.45; }
+.repeat-clock, .repeat-date {
+  --accent: color-mix(in srgb, var(--c-alarm) 55%, transparent);
+  --glow: var(--glow-soft);
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: none;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  font: 700 13px/1 var(--font-mono);
+}
+.repeat-clock { width: 8.5ch; text-align: center; }
+.repeat-clock.is-bad { --accent: var(--c-danger); }
+.repeat-clock:disabled { opacity: 1; color: var(--ink-dim); }
+.repeat-date { font-family: var(--font-ui); color-scheme: dark; }
+.repeat-picker__note { margin: 4px 0 0; color: var(--ink-dim); font: 600 12px/1.2 var(--font-ui); }
+/* A sound's bell (components/common/BellIcons): the shaking bell for a tone, the plain one for a chime. */
+.sound-icon { width: 18px; height: 18px; flex: none; color: var(--c-alarm); }
+.sound-pick__choice .sound-icon { align-self: center; }
+.sound-pick__choice .sound-pick__name { flex: 1; }
 
 /* A computed occurrence (past the horizon, shown only): its bells aren't handles until it is
    tapped (and stored); the chip itself is. */

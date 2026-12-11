@@ -23,7 +23,8 @@
 // instead; Done is a quiet link there. Its Snooze is a reminder before its time, and so is its box
 // while what's typed lands before it; typed to its time or later, the todo moves there. Making an alarm a todo is in its bell's tools, before it
 // rings (owner, 2026-11-22: on the card it comes too late).
-import { BellAlertIcon, BellIcon, SpeakerXMarkIcon } from '@heroicons/react/24/solid'
+import { SpeakerXMarkIcon } from '@heroicons/react/24/solid'
+import { ChimeBellIcon, ToneBellIcon } from '../common/BellIcons.tsx'
 import { EyeSlashIcon, PlayIcon } from '@heroicons/react/20/solid'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { formatClockCompact, formatRelativeShort } from '../../domain/format.ts'
@@ -217,7 +218,7 @@ export function RingingAlarms() {
   return (
     <aside className={`alarm-panel glow-box${ringingNow ? '' : ' is-chime'}${muted ? ' is-muted' : ''}`} role={ringingNow ? 'alertdialog' : 'status'} aria-label={ringingNow ? 'Alarm ringing' : 'Chime'}>
       <header className="alarm-panel__header glow-text">
-        {ringingNow ? <BellAlertIcon className="alarm-panel__bell" aria-hidden /> : <BellIcon className="alarm-panel__bell" aria-hidden />}
+        {ringingNow ? <ToneBellIcon className="alarm-panel__bell" /> : <ChimeBellIcon className="alarm-panel__bell" />}
         <span>{ringingNow ? 'Alarm' : 'Chime'}</span>
         {/* Mute every ringing alarm (in the Android app, its sound and vibration): the cards stay, to answer. */}
         {ringingNow && (

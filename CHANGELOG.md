@@ -7,6 +7,50 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.12.0 — 2026-12-10
+
+**Android app:** install again (a new notification channel, Chime 2; chimes are now "Chime 1"
+and "Chime 2").
+
+Repeats every N minutes or hours, ways to end them, a second chime, and bells that say which
+sound they make.
+
+- **Every N minutes or hours**: the repeat picker (the ⟳ tool, the Alarm picker, a todo's
+  Repeat) adds **min** and **hours** to days, weeks, months and years; the stepper goes 1, 2, 5,
+  10, 15, 20, 30, 45 minutes, then whole hours. **All day** runs around the clock from the first
+  one (every 20 minutes from 2:03p, across midnight and clock changes); or set **Hours**, say
+  9:00a–9:00p, and pick the days with the presets or the day letters. Monthly and yearly don't
+  go with minutes.
+- The repeat picker has three modes: **Once**, **Calendar** (daily, weekdays, weekends, chosen
+  days, monthly, yearly, and Every 2 weeks, months or years) and **Interval** (every N minutes,
+  hours or days; minutes and hours run All day or **Between** two times, **Only on** the days
+  you tick). **Every** can be turned off again.
+- **Ends**, for every repeat, tick any together: **Occurrences** (how many), **Duration** ("4h",
+  "3d", "2w") and **Until** a date, with a time if you like; whichever comes first ends it, none
+  ticked never ends. The picker says when the last one is and how many times it rings ("Last
+  one 4:03p · 17 times"). Occurrences and Duration are counted again when you change the repeat.
+- Type them in the Todos box: "stretch every 2 hours 9a-9p", "packing every 20 min for 4h",
+  "drink water every 30 min until 6p", "hourly", "10 times". With no time, every N minutes or
+  hours starts now. Said aloud too: "check the roast every twenty minutes for two hours".
+- In the Alarm picker, a minutes or hours repeat with the time box empty starts now: the first
+  one is now plus the interval. Recent alarms remember Occurrences and Duration, not a clock time.
+- Repeats under an hour apart start as a **chime** (one sound, nothing to answer) unless you
+  pick a tone; Settings › Alarms › Sounds says which chime ("Repeats under an hour apart").
+  Hourly and slower keep your default tone.
+- A second chime, **Ding-dong**. Glass is Chime 1.
+- **Bells**: an alarm that rings until answered is a bell shaking (tilted, with motion arcs);
+  a chime is a plain, still bell. Everywhere: on the timeline, in the sound lists, the Agenda,
+  the control bar and the ringing card.
+- **Visibility follows how often a repeat comes**: a series keeps its Labels out to about three
+  of its occurrences on screen and its Marks out to about 300. Every 20 minutes: Labels up to an
+  hour, Marks up to 3 days; daily: 3 days and a year (it was 10 years); yearly: a year and a
+  century. A repeat's own setting (the Groups tab) still wins.
+- Minutes and hours repeats keep the next 2 days (at most 96) ahead; the Android app gets the
+  next 12 of each, so with the app closed for long they go quiet until it runs again.
+- Backups: a minutes repeat is `{ "kind": "minutes", "every": N }`, with `"end"` and `"days"`
+  for hours in the day, and a series may end at a moment (`untilTs`). Older versions leave
+  minutes repeats out when they import such a file. The import skill documents both.
+
 ## 0.11.0 — 2026-12-03
 
 **Android app:** web only.

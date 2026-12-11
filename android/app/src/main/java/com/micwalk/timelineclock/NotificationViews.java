@@ -68,7 +68,7 @@ final class NotificationViews {
     static void cancelChimes(Context c) {
         NotificationManagerCompat nm = NotificationManagerCompat.from(c);
         for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
-            if (NotificationChannels.CHIME.equals(n.getNotification().getChannelId())) nm.cancel(n.getTag(), n.getId());
+            if (NotificationChannels.isChime(n.getNotification().getChannelId())) nm.cancel(n.getTag(), n.getId());
         }
     }
 
@@ -151,12 +151,12 @@ final class NotificationViews {
     }
 
     /**
-     * A chime: its name and line, sounding once on the Chime channel (`silent`: Ringer plays it,
+     * A chime: its name and line, sounding once on its chime's channel (`silent`: Ringer plays it,
      * the app being open, or an alarm rings); nothing to answer, a tap opens the app. A group of
      * its own, so it never bundles a ringing alarm's Dismiss and Snooze away.
      */
     static Notification chime(Context c, AlarmSpec s, boolean silent) {
-        return new NotificationCompat.Builder(c, NotificationChannels.CHIME)
+        return new NotificationCompat.Builder(c, NotificationChannels.forSound(s.sound))
             .setSilent(silent)
             .setGroup("tc-chime-" + s.id)
             .setSmallIcon(R.drawable.ic_stat_timeline)
