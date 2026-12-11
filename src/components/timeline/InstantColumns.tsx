@@ -1,6 +1,6 @@
 // Saved instant markers: a line (in the shared lines layer, InstantLines) plus one compact chip,
 // placed along the time axis each frame with its animated layout offsets (chipPlacement).
-import { MARKS, SPAN_NAMES, TODO_COPY, TODO_UI } from '../../config/labels.ts'
+import { MARKS, NOTE_UI, SPAN_NAMES, TODO_COPY, TODO_UI } from '../../config/labels.ts'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -41,6 +41,9 @@ import { bellDragAt, consumeBellDragClick, startBellDrag } from './bellDrag.ts'
 import * as act from '../../store/actions.ts'
 import { IconButton } from '../common/IconButton.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
+import { NoteText } from '../common/NoteText.tsx'
+import { NoteEditor } from '../common/NoteEditor.tsx'
+import { PencilSquareIcon } from '@heroicons/react/24/outline'
 import { ClusterChip } from './ClusterChip.tsx'
 import { TimeEntry } from './TimeEntryPopover.tsx'
 import { chipToolsBelow, useChipWidth, useChipWidths, useSavedLayoutStructure } from './savedLayout.ts'
@@ -234,6 +237,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       {!fixed && <IconButton icon={ArrowsRightLeftIcon} label="Move instant" color="var(--c-cursor)" bare onClick={() => act.enterMove(inst.id)} />}
       {/* A sunrise or sunset already shows every day: repeating one only means something with an alarm on it. */}
       {(inst.seriesId || (!atShift && !atSeason && (!atSun || openAlarms(inst).length > 0))) && <RepeatTool inst={inst} />}
+      {/* A note (#36): free text, links clickable; shown under the chip while selected or focused. */}
+      <NoteTool inst={inst} />
       {/* The eye: how far out it stays (chip, mark, gone), or hidden everywhere. */}
       <VisibilityTool inst={inst} />
       {/* A sunrise or sunset isn't deleted (the sun still sets): a computed one is pinned (📌), a saved one goes back to computed (↶).
@@ -259,6 +264,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   // Tools sit in a row under the chip (beside a moving chip in horizontal, whose badge is under it);
   // a selected bell's start under the bell in vertical.
   const toolsBelow = toolButtons !== null && chipToolsBelow({ moving, vertical })
+  // Its note, under the tools while it is selected (a bell's tools aside) or focused: drawn over, taking no room (#36).
+  const noteShown = !!inst.note && (selected || focused) && !moving && !editing && !bellSelected
   const bellTools = bellSelected && !moving
   // While the chip is being named, a tool keeps the pointer from taking focus (the row would
   // shift as the name box closes, under the tap), ends naming (the name commits), then acts.
@@ -364,11 +371,12 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
           {SNOOZE_MARK}{foldCount}
         </button>
       )}
-      {toolsBelow && (
+      {(toolsBelow || noteShown) && (
         <div ref={belowRef} className={`tl-col__below${bellTools ? ' tl-col__below--bell' : ''}${moving ? ' tl-col__below--start' : ''}`}>
           {/* Vertical, moving: the badge leads the move's tools, from the chip's left edge, so a wide chip never pushes ✗ off screen. */}
           {moving && <span className="tl-col__badge tl-col__badge--inline glow-box glow-text">Moving</span>}
           {toolsBelow && tools}
+          {noteShown && <NoteText note={inst.note!} className="chip__note glow-box" lines={focused ? 8 : 3} />}
         </div>
       )}
       {!toolsBelow && tools}
@@ -439,6 +447,30 @@ const chipZoom = (f: { start: number; end: number; now: number }) => {
 const REPEAT_MARK = MARKS.repeat
 
 /** The eye on a selected chip: its Visibility (components/panels/VisibilityEditor) in a popover. */
+/** The note tool (#36): opens a box to type the instant's note; Save or Enter keeps it, empty removes it. */
+function NoteTool({ inst }: { inst: InstantRecord }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  usePopoverDismiss(ref, () => setOpen(false), open)
+  useKeepOnScreen(menuRef, open)
+  const label = inst.note ? NOTE_UI.toolEdit : NOTE_UI.tool
+  return (
+    <div ref={ref} className="skip-tool">
+      <IconButton icon={PencilSquareIcon} label={label} color={inst.note ? 'var(--c-note)' : 'var(--ink-dim)'} bare pressed={open}
+        onClick={() => setOpen(o => !o)} />
+      {open && (
+        <div ref={menuRef} className="popover popover--chip note-menu glow-box" role="dialog" aria-label={NOTE_UI.title}>
+          <div className="repeat-menu__title">{NOTE_UI.title}</div>
+          <NoteEditor initial={inst.note ?? ''}
+            onCommit={text => { act.setInstantNote(inst.id, text); setOpen(false) }}
+            onCancel={() => setOpen(false)} />
+        </div>
+      )}
+    </div>
+  )
+}
+
 function VisibilityTool({ inst }: { inst: InstantRecord }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)

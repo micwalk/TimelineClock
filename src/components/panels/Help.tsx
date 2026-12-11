@@ -144,6 +144,7 @@ function HelpContent() {
             <li>In a browser, alarms ring while the app is open. The <a href={ANDROID_URL} target="_blank" rel="noreferrer">Android app</a> also rings them when it’s closed, and shows a running timer or stopwatch in the notifications.</li>
             <li>Typing a time: digits fill from the right, so <b>930</b> is 9:30 and <b>13</b> is 13 minutes. A clock time starts with the hour: <b>9</b> is 9:00.</li>
             <li>Moving an instant (the arrows in a selected chip’s tools): drag the timeline, or tap the moving chip to type the time or an offset from Now. A lane in the cursor’s colour runs from where it was to where it is going, with how far (“+20m”); double-tap its chip to type how far to move it (it moves there; ✓ or Enter lands it).</li>
+            <li>The <b>note</b> tool (pencil on a page) on a selected chip adds free text to an instant: details, what you did last time, links. It shows under the chip while selected or focused and on its Agenda row; a span's row shows its start's note. Enter saves, Shift+Enter starts a new line, and an empty note is removed.</li>
             <li>The <b>eye</b> on a selected chip or an Agenda row opens its <b>Visibility</b>: Label, Mark and Hidden by zoom, Auto, or Hide everywhere (its spans stay).</li>
           </ul>
         </section>

@@ -110,6 +110,8 @@ Daylight saving matters: the same zone has different UTC offsets in summer and w
 | `favorite` | boolean | optional | Tracks its span to Now: a lane that always shows, counting down to it (ahead) or up from it (past). **Write that span too** (see Spans to Now): a favorite with alarms but no span to Now is taken for old data and stops being a favorite. Use it for the one or two things that matter, not for everything. |
 | `alarms` | Alarm[] | optional | See Alarms. |
 | `collectionId` | string | optional | Its group's id (see Groups). Leave it out for Default. |
+| `note` | string | optional | Free text shown under its chip when selected and on its Agenda row: details, what you did last time, links (`http`/`https` links are clickable). Line breaks (`
+`) are kept; up to 4000 characters. Leave it out rather than write `""`. A span has no note of its own: it shows its start's. |
 | `visibility` | object | optional | Overrides when it shows as you zoom out: `{ "label": Z, "mark": Z }`. Up to `label` time on screen it has its chip; up to `mark` it is a short line on the axis; beyond that it is hidden. `Z` is one of `"hour"`, `"6h"`, `"day"`, `"3d"`, `"week"`, `"month"`, `"quarter"`, `"year"`, `"decade"`, `"century"`, `"always"`, or a number of ms. `label` must not exceed `mark`. Usually leave it out: the app's own rule (from `createdAt`, alarms and spans) is good. |
 | `todo` | object | todos only | `{ "id": "t_…", "role": "at" \| "done" \| "start" \| "pause" }`: this instant belongs to that todo (see Todos). |
 | `hidden` | boolean | avoid | Hidden from the timeline. Don't write it unless asked. |
@@ -158,7 +160,8 @@ A span is the stretch between two instants, both in the same file:
 ```json
 {
   "instants": [
-    { "id": "i_oven_on", "tsEpochMs": 1795646400000, "label": "Oven on", "createdAt": 1795646400000 },
+    { "id": "i_oven_on", "tsEpochMs": 1795646400000, "label": "Oven on", "createdAt": 1795646400000,
+      "note": "425°F, middle rack. Recipe: https://example.com/roast-chicken" },
     { "id": "i_oven_off", "tsEpochMs": 1795649100000, "label": "Chicken out", "createdAt": 1795649100000 }
   ],
   "spans": [

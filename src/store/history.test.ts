@@ -30,6 +30,19 @@ const spans = () => useEntities.getState().spans
 const todos = () => useEntities.getState().todos
 
 describe('undo and redo', () => {
+  it('a note (#36) is one step; empty clears it, and undo brings it back', () => {
+    const id = act.dropInstant()
+    act.setInstantNote(id, '  oven 425\nhttps://example.com  ')
+    expect(entities.getInstant(id)?.note).toBe('oven 425\nhttps://example.com')
+    expect(useHistory.getState().undo).toBe('Note')
+    act.setInstantNote(id, '   ')
+    expect(entities.getInstant(id)?.note).toBeUndefined()
+    act.undo()
+    expect(entities.getInstant(id)?.note).toBe('oven 425\nhttps://example.com')
+    act.undo()
+    expect(entities.getInstant(id)?.note).toBeUndefined()
+  })
+
   it('takes back a dropped instant and brings the same one back', () => {
     const id = act.dropInstant()
     expect(useHistory.getState()).toEqual({ undo: 'New instant', redo: null })
