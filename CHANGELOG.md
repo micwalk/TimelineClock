@@ -47,6 +47,19 @@ sound they make.
   century. A repeat's own setting (the Groups tab) still wins.
 - Minutes and hours repeats keep the next 2 days (at most 96) ahead; the Android app gets the
   next 12 of each, so with the app closed for long they go quiet until it runs again.
+- **Notes on instants** (#36): a selected chip's note tool (before the eye; teal when it has
+  one) adds free text: details, what you did last time, links (http and https links can be
+  tapped). Shift+Enter starts a new line, Enter saves, and an empty note is removed. A note shows
+  under its chip while it's selected (3 lines) or focused (8), over the chips below, and on its
+  Agenda row; a span's row shows its start's note. Notes are kept in backups.
+- **A span's reading as % left** (#27): a selected span's eye has **Read as** Length or **% left**
+  ("62% left", with more decimals as you zoom in), for long spans such as a lifetime. Kept in
+  backups.
+- **Relative to Now** (#50): the zone pill's "Timeline reads" can be Relative to Now. The ticks
+  are offsets from Now ("+30m", "−2h", "+3d", "+6mo"; from a day on, calendar days, months and
+  years), the Now and Cursor tags show the offset first and the clock under it, and the second
+  labels show the clock beside the offsets. Everything else (today, typed times, repeats, the
+  sun) keeps the zone it read before; ⇄ swaps the two.
 - Backups: a minutes repeat is `{ "kind": "minutes", "every": N }`, with `"end"` and `"days"`
   for hours in the day, and a series may end at a moment (`untilTs`). Older versions leave
   minutes repeats out when they import such a file. The import skill documents both.
