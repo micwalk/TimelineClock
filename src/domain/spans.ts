@@ -2,6 +2,7 @@
 import type { InstantRecord, SpanRecord } from './entities.ts'
 import { chipName, durationStep, formatClockCompact, formatDuration } from './format.ts'
 import { SECOND } from './time.ts'
+import { formatPercentLeft, percentTicksFast } from './spanPercent.ts'
 
 /**
  * A time that may be fixed or follow the live clock / the view center (cursor). `{ center }`: that
@@ -153,6 +154,24 @@ export function spanReadingValue(a: TimeRef, b: TimeRef, f: ReadingFrame): strin
 export function spanReadingTicks(a: TimeRef, b: TimeRef, f: ReadingFrame): boolean {
   const [start, end] = orderedEnds(a, b, f.now, f.center)
   return start <= f.now && f.now <= end && durationStep(end - f.now, { msPerPx: 1 / f.pxPerMs }) < SECOND
+}
+
+/** A span read as a percent (#27): "62% left", as many decimals as the zoom calls for (domain/spanPercent). */
+export function spanPercentValue(a: TimeRef, b: TimeRef, f: ReadingFrame): string {
+  const [start, end] = orderedEnds(a, b, f.now, f.center)
+  return formatPercentLeft(start, end, f.now, 1 / f.pxPerMs)
+}
+
+/** Whether a percent reading changes within a second (a short span read finely): it then wants every frame. */
+export function spanPercentTicks(a: TimeRef, b: TimeRef, f: ReadingFrame): boolean {
+  const [start, end] = orderedEnds(a, b, f.now, f.center)
+  return percentTicksFast(start, end, f.now, 1 / f.pxPerMs)
+}
+
+/** Beside a percent, its whole length small ("/80y"), always: the percent alone doesn't say it. */
+export function spanPercentTotal(a: TimeRef, b: TimeRef, f: ReadingFrame): string {
+  const [start, end] = orderedEnds(a, b, f.now, f.center)
+  return `/${formatDuration(end - start, { msPerPx: 1 / f.pxPerMs })}`
 }
 
 /** Beside the time left, the whole length small ("/3:00"); nothing when the span doesn't contain Now. */

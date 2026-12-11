@@ -1599,6 +1599,8 @@
 .span-look__opt.is-on { color: #fff; background: color-mix(in srgb, var(--c-span) 35%, transparent); }
 .span-look__opt:focus-visible { outline: 2px solid var(--c-span); outline-offset: -3px; }
 .span-look__icon { width: 20px; height: 20px; color: var(--c-span); }
+/* The % option's icon: the sign itself, the size of the other icons. */
+.span-look__pct { display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; line-height: 1; }
 .visibility-menu .zoom-strip { padding-left: 18px; padding-right: 18px; }
 
 /* A mark's hit area (InstantLines): a band along its stub, so a tap selects it (then it is a Label). */

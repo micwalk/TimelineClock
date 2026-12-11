@@ -223,6 +223,12 @@ export const SPAN_NAMES = {
   drawAs: 'Draw as',
   box: 'Box',
   line: 'Line',
+  /** The span's eye: what its reading says (#27): its length, or how much of it is left. */
+  readAs: 'Read as',
+  readLength: 'Length',
+  readPercent: '% left',
+  /** A span read as a percent: "62% left" (100% before it starts, 0% once it ends). */
+  percentLeft: (p: string) => `${p}% left`,
 } as const
 
 /** Names of instants the app computes. */
