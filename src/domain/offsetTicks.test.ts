@@ -32,6 +32,8 @@ describe('offsetTickLabel', () => {
 
 describe('offsetTickAt: calendar steps from Now', () => {
   it('steps months by the calendar, clamped to short months', () => {
+    // On UTC's clock: no clock change between these dates (the next test covers those).
+    setViewZone('UTC')
     const jan31 = Date.UTC(2026, 0, 31, 9, 30)
     expect(offsetTickAt(unit('month'), jan31, 1)).toBe(Date.UTC(2026, 1, 28, 9, 30))
     expect(offsetTickAt(unit('month'), jan31, 2)).toBe(Date.UTC(2026, 2, 31, 9, 30))
