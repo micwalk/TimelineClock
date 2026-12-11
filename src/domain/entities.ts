@@ -6,6 +6,7 @@ import type { Visibility } from './displayGroups.ts'
 import { sanitizeVisibility } from './displayGroups.ts'
 import type { AlarmSound } from './sounds.ts'
 import { isSound } from './sounds.ts'
+import { sanitizeNote } from './notes.ts'
 
 export interface InstantRecord {
   id: string
@@ -33,6 +34,8 @@ export interface InstantRecord {
   sun?: SunAnchor
   /** Made by a todo (domain/todos): which one, and its part (`at`: when it is to be done; `done`: where it was). */
   todo?: TodoLink
+  /** Free text (#36, domain/notes): what you did last time, links, details. Absent = none; never empty. */
+  note?: string
   /**
    * A virtual instant: computed, never stored. A repeat's occurrence past the horizon (domain/series
    * virtualOccurrences) or a sunrise or sunset (domain/sunEvents). Selected or focused, it is held
@@ -140,12 +143,14 @@ export function sanitizeInstants(data: unknown): InstantRecord[] {
   return data
     .filter((x): x is InstantRecord => !!x && typeof x.id === 'string' && typeof x.tsEpochMs === 'number' && Number.isFinite(x.tsEpochMs))
     .map(x => {
-      const { alarm, alarms, sun, createdAt, visibility, collectionId, todo, ...rest } = x as InstantRecord & { alarm?: unknown }
+      const { alarm, alarms, sun, createdAt, visibility, collectionId, todo, note, ...rest } = x as InstantRecord & { alarm?: unknown }
       const list = alarms !== undefined ? sanitizeAlarms(alarms) : alarm === true ? [{ id: legacyAlarmId(x.id), offsetMs: 0 }] : []
       const anchor = sanitizeSunAnchor(sun)
       const link = sanitizeTodoLink(todo)
+      const text = sanitizeNote(note)
       return { ...rest, label: typeof x.label === 'string' ? x.label : '', ...(list.length > 0 ? { alarms: list } : {}), ...(anchor ? { sun: anchor } : {}),
         ...(link ? { todo: link } : {}),
+        ...(text ? { note: text } : {}),
         ...(typeof createdAt === 'number' && Number.isFinite(createdAt) ? { createdAt } : {}),
         ...(typeof collectionId === 'string' && collectionId && collectionId !== 'default' ? { collectionId } : {}),
         ...(sanitizeVisibility(visibility) ? { visibility: sanitizeVisibility(visibility)! } : {}) }

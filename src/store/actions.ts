@@ -1,5 +1,6 @@
 // User-level operations that touch several stores and/or the viewport engine.
 // Components and hotkeys call these; they are the app's behavior in one place.
+import { sanitizeNote } from '../domain/notes.ts'
 import { engine, reducedMotion } from '../engine/viewportEngine.ts'
 import type { Frame } from '../engine/viewportEngine.ts'
 import { noteLaneFlow } from '../engine/laneFlow.ts'
@@ -803,6 +804,13 @@ export const renameInstant = undoable('Rename', function renameInstant(id: strin
   // A todo's `at` carries its name: renaming one renames the other.
   if (inst?.todo?.role === 'at' && label) entities.patchTodo(inst.todo.id, { label })
   view.editInstant(null)
+})
+
+/** A note on an instant (#36): free text; empty clears it. Not a change to an occurrence's rule (no seriesEdited). */
+export const setInstantNote = undoable('Note', function setInstantNote(id: string, text: string) {
+  const note = sanitizeNote(text)
+  if (entities.getInstant(id)?.note === note) return
+  entities.patchInstant(id, () => ({ note }))
 })
 
 export const deleteInstant = undoable('Delete instant', function deleteInstant(id: string) {

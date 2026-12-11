@@ -10,7 +10,7 @@ import { DEFAULT_COLLECTION } from './collections.ts'
 import { NOW_SENTINEL, syncFavorites } from './entities.ts'
 
 /** The fields the skill lets an agent write (instants and spans keep unknown fields, so they are checked by name). */
-const INSTANT_KEYS = ['id', 'tsEpochMs', 'label', 'createdAt', 'favorite', 'alarms', 'collectionId', 'visibility', 'todo', 'hidden']
+const INSTANT_KEYS = ['id', 'tsEpochMs', 'label', 'createdAt', 'favorite', 'alarms', 'collectionId', 'visibility', 'todo', 'hidden', 'note']
 const ALARM_KEYS = ['id', 'offsetMs', 'sound', 'answered']
 const SPAN_KEYS = ['id', 'startInstantId', 'endInstantId', 'label', 'visible', 'endIsNow']
 const RESERVED = /^(v:|sun:|dst:|season:)/

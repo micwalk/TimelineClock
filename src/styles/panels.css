@@ -1531,3 +1531,6 @@
 
 /* Won't do (the Todos ⋯ menu, a todo's ringing card): a box of its own, quieter than the rest. */
 .todo-when .alarm-link.alarm-link--wont, .alarm-card .alarm-link.alarm-link--wont { --accent: color-mix(in srgb, var(--ink) 45%, transparent); color: var(--ink-dim); }
+
+/* An instant's note (#36) on its Agenda row (a span's row shows its start's): a full-width line under the row, two lines at most. */
+.list-row__note { grid-column: 1 / -1; margin-top: -6px; color: var(--ink-dim); font: 400 13px/1.35 var(--font-ui); -webkit-line-clamp: 2; }

@@ -258,3 +258,15 @@ export const HISTORY_COPY = {
   zoom: 'Zoom',
   zoomTitle: 'Time on screen',
 } as const
+
+/** Words for notes on instants (#36): the chip's note tool, its box, the Agenda. */
+export const NOTE_UI = {
+  tool: 'Note',
+  toolEdit: 'Edit note',
+  title: 'Note',
+  placeholder: 'Details, links, what you did last time…',
+  hint: 'Enter saves · Shift+Enter new line · empty removes it',
+  save: 'Save',
+  /** On a span's chip: whose note it shows (its start's). */
+  fromStart: (name: string) => `Note on ${name}`,
+} as const

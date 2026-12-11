@@ -6,6 +6,7 @@ import { StarIcon as StarOutline } from '@heroicons/react/24/outline'
 import { StarIcon as StarSolid, BellAlertIcon } from '@heroicons/react/24/solid'
 import { EyeIcon, EyeSlashIcon, PencilIcon, TrashIcon } from '@heroicons/react/20/solid'
 import { useFrameValue } from '../../engine/hooks.ts'
+import { NoteText } from '../common/NoteText.tsx'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { formatDateTime, formatDurationCoarse, formatRelativeCoarse } from '../../domain/format.ts'
 import type { InstantRecord } from '../../domain/entities.ts'
@@ -94,6 +95,7 @@ const SavedRow = memo(function SavedRow({ inst, focused, selected, isPast }: { i
       </div>
       <div className="list-row__dt mono">{formatDateTime(inst.tsEpochMs)}</div>
       <Relative ts={inst.tsEpochMs} />
+      {inst.note && <NoteText note={inst.note} className="list-row__note note-text" lines={2} />}
     </div>
     {visOpen && (
       <div className="list-row__visibility" onClick={e => e.stopPropagation()}>
@@ -231,6 +233,8 @@ function SpanRow({ row, focused }: { row: SpanRowData; focused: boolean }) {
           <IconButton icon={TrashIcon} label="Delete span" color="var(--c-danger)" bare onClick={() => act.deleteSpan(row.r.span.id)} />
         )}
       </div>
+      {/* A span has no note of its own: it shows its start's (#36). */}
+      {row.kind === 'saved' && start.note && <NoteText note={start.note} className="list-row__note note-text" lines={2} />}
     </div>
   )
 }
