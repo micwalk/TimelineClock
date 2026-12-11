@@ -45,7 +45,11 @@ export interface Place {
   usedAt?: number
 }
 
-/** Second labels: another zone's time, or the distance to Now. */
+/**
+ * Relative to Now: as the second labels, each tick's distance to Now; as what the timeline reads
+ * (`view`, #50, prototype), the ticks themselves are offsets from Now ("+30m"), Now stands still
+ * and times flow past.
+ */
 export const RELATIVE = 'relative'
 
 export interface ZoneSettings {
@@ -53,8 +57,17 @@ export interface ZoneSettings {
   primary: string
   /** The second labels: an IANA zone, RELATIVE, or none. */
   secondary: string | null
-  /** The zone the timeline reads in, when the user picked one other than the phone's. */
+  /**
+   * What the timeline reads, when the user picked other than the phone's zone: a zone, or
+   * RELATIVE (offsets from Now, #50).
+   */
   view?: string
+  /**
+   * Reading RELATIVE, the zone underneath it, when not the phone's: the zone read before Relative
+   * was picked. Everything that needs a clock (today, typed times, local repeats, the sun, the
+   * context header, the tags' clock line) reads in it (`timelineZone`).
+   */
+  under?: string
 }
 
 const SHORT_MAX = 4
@@ -92,27 +105,54 @@ export function sanitizeZones(raw: unknown, phone: string): ZoneSettings {
   const r = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
   const primary = isValidZone(r.primary) ? r.primary : phone
   const secondary = r.secondary === RELATIVE || isValidZone(r.secondary) ? r.secondary as string : null
+  if (r.view === RELATIVE) {
+    return isValidZone(r.under) && r.under !== primary ? { primary, secondary, view: RELATIVE, under: r.under } : { primary, secondary, view: RELATIVE }
+  }
   return isValidZone(r.view) && r.view !== primary ? { primary, secondary, view: r.view } : { primary, secondary }
 }
 
-/** The zone the timeline reads in: the one picked, else the phone's. */
-export const timelineZone = (zones: ZoneSettings): string => zones.view ?? zones.primary
+/** What the timeline reads: a zone or RELATIVE (the one picked, else the phone's zone). */
+export const timelineReading = (zones: ZoneSettings): string => zones.view ?? zones.primary
+
+/** The timeline reads relative to Now (#50). */
+export const readsRelative = (zones: ZoneSettings): boolean => zones.view === RELATIVE
+
+/**
+ * The zone the timeline's clock reads in: the one picked, else the phone's. Reading relative to
+ * Now, the zone underneath (`under`, else the phone's).
+ */
+export const timelineZone = (zones: ZoneSettings): string =>
+  zones.view === RELATIVE ? zones.under ?? zones.primary : zones.view ?? zones.primary
+
+/** The zone for domain/zones setViewZone: the timeline's clock zone, null when it is the phone's. */
+export function viewZoneOf(zones: ZoneSettings): string | null {
+  const z = timelineZone(zones)
+  return z === zones.primary ? null : z
+}
 
 /**
  * The timeline reads in `zone` (the phone's zone: back to following the phone). When the second
  * labels were that zone, they take the one the timeline read in, so the two trade places.
  */
 export function chooseTimelineZone(zones: ZoneSettings, zone: string): ZoneSettings {
-  const was = timelineZone(zones)
+  const was = timelineReading(zones)
   if (zone === was) return zones
+  const primary = zones.primary
+  if (zone === RELATIVE) {
+    // The clock goes beside the offsets (unless the second labels already read another zone), and
+    // the zone read until now stays underneath.
+    const real = timelineZone(zones)
+    const secondary = !zones.secondary || zones.secondary === RELATIVE ? real : zones.secondary
+    return real === primary ? { primary, secondary, view: RELATIVE } : { primary, secondary, view: RELATIVE, under: real }
+  }
   const secondary = zones.secondary === zone ? was : zones.secondary
-  return zone === zones.primary ? { primary: zones.primary, secondary } : { primary: zones.primary, secondary, view: zone }
+  return zone === primary ? { primary, secondary } : { primary, secondary, view: zone }
 }
 
 /** The zone pill's tap: the second labels' zone and the timeline's trade places. */
 export function swapZones(zones: ZoneSettings): ZoneSettings {
   const second = zones.secondary
-  if (!second || second === RELATIVE) return zones
+  if (!second) return zones
   return chooseTimelineZone(zones, second)
 }
 
@@ -239,7 +279,9 @@ export function renamePlace(places: readonly Place[], placeId: string, name: str
 export function arrive(zones: ZoneSettings, phone: string): ZoneSettings {
   if (zones.primary === phone) return zones
   const was = timelineZone(zones)
-  return { primary: phone, secondary: was === phone ? zones.primary : was }
+  const secondary = was === phone ? zones.primary : was
+  // Reading relative to Now goes on, over the new zone (the one left goes beside it).
+  return readsRelative(zones) ? { primary: phone, secondary, view: RELATIVE } : { primary: phone, secondary }
 }
 
 /** Close enough to be the same place: coordinates are kept to two places. */

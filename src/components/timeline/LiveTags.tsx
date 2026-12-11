@@ -10,7 +10,7 @@ import { useFrameValue } from '../../engine/hooks.ts'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { DAY, SECOND } from '../../domain/time.ts'
 import { YEAR_ZOOM_MS, formatClockCompact, formatDayLabel, formatRelativeShort, formatZoneClock } from '../../domain/format.ts'
-import { RELATIVE, timelineZone, zoneShort } from '../../domain/places.ts'
+import { RELATIVE, readsRelative, timelineZone, zoneShort } from '../../domain/places.ts'
 import type { CursorUnit } from '../../domain/cursorPrecision.ts'
 import { cursorClock, cursorCoarseDate, cursorOffset, cursorRound, cursorSeconds, cursorUnit, nowName, showsClock } from '../../domain/cursorPrecision.ts'
 import { getTunables, useSettings } from '../../store/settings.ts'
@@ -116,6 +116,9 @@ export function NowTag() {
   // The Now tag's popover: a time to go to, or an offset from Now (owner 2026-12-03).
   const input = useUi(s => (s.timeInput?.kind === 'clock' && s.timeInput.anchor === 'now' ? 'clock' : s.timeInput?.kind === 'duration' && s.timeInput.reference === 'now' && s.timeInput.anchor === 'now' ? 'offset' : null))
   const dateMode = useFrameValue(tagDateMode)
+  // Reading relative to Now (#50), NOW is the offset (it is where the offsets count from): the
+  // clock goes second, small.
+  const relative = useSettings(s => readsRelative(s.zones))
   // Its tools move the cursor, as the Cursor tag's do, in its menu's style and colour: a time, an offset from Now.
   const items: TagMenuItem[] = [
     { label: 'Type a time…', icon: ClockIcon, onSelect: () => ui.openTimeInput({ kind: 'clock', anchor: 'now' }) },
@@ -141,7 +144,7 @@ export function NowTag() {
         {/* The spaces keep words apart in the accessible name; flex layout ignores them. */}
         <span className="tl-tag__caption">NOW<NowZone /></span>{' '}
         {/* Always the time; zoomed out to days, the date too. */}
-        <LiveText compute={f => formatClockCompact(f.now, true)} />
+        <LiveText className={relative ? 'tl-tag__sub' : undefined} compute={f => formatClockCompact(f.now, true)} />
         <SecondTime at={f => f.now} />
         {dateMode > 0 && <>{' '}<LiveText className="tl-tag__date" compute={f => formatDayLabel(f.now, f.now, dateMode === 2)} /></>}
       </ArrowTag>
@@ -152,6 +155,8 @@ export function NowTag() {
 export function CursorTag() {
   // Shown for the free cursor and while the cursor sits on a focused instant (then in the "on an instant" colour); never in Now or move mode.
   const freeCursor = useView(s => s.viewFocusMode === 'cursor' && !s.moveMode && !s.movePending)
+  // Reading relative to Now (#50): the offset from Now first and big, the clock second.
+  const relative = useSettings(s => readsRelative(s.zones))
   const focusedId = useView(s => (s.viewFocusMode === 'instant' && !s.moveMode ? s.focusedInstantId : null))
   const focusedInst = useEntities(s => (focusedId ? s.instants.find(i => i.id === focusedId) : undefined))
   const visible = freeCursor || !!focusedInst
@@ -307,11 +312,23 @@ export function CursorTag() {
             <LiveText className="tl-tag__date" compute={f => (onInstant ? null : cursorCoarseDate(shownTime(f), unitAt(f))) ?? formatDayLabel(onInstant ? onInstant.tsEpochMs : shownTime(f), f.now, dateMode === 2)} />{' '}
           </>
         )}
-        {onInstant ? (
+        {onInstant && relative ? (
+          // Reading relative to Now (#50): the offset first and big, the clock second.
+          <>
+            <LiveText compute={f => formatRelativeShort(onInstant.tsEpochMs - f.now)} />{' '}
+            <span className="tl-tag__sub">{formatClockCompact(onInstant.tsEpochMs, true)}</span>
+            <SecondTime at={() => onInstant.tsEpochMs} />
+          </>
+        ) : onInstant ? (
           <>
             {formatClockCompact(onInstant.tsEpochMs, true)}{' '}
             <SecondTime at={() => onInstant.tsEpochMs} />{' '}
             <LiveText className="tl-tag__sub" compute={f => formatRelativeShort(onInstant.tsEpochMs - f.now)} />
+          </>
+        ) : relative ? (
+          <>
+            <LiveText compute={f => offsetText(nowName(unitAt(f)), f.now, shownTime(f), unitAt(f))} />
+            {showsClock(unit) && <>{' '}<LiveText className="tl-tag__sub" compute={f => cursorClock(shownTime(f), unitAt(f))} /><SecondTime at={shownTime} unit={unitAt} /></>}
           </>
         ) : (
           <>

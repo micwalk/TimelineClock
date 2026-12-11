@@ -19,6 +19,8 @@ import type { SettingsState } from './settings.ts'
 import { getTodoTimes, getTunables, sanitizeSettings, useSettings } from './settings.ts'
 import type { Visibility } from '../domain/displayGroups.ts'
 import { labelSpacingPx, nearestFinestTick } from '../domain/ticks.ts'
+import { nearestOffsetTick } from '../domain/offsetTicks.ts'
+import { readsRelative } from '../domain/places.ts'
 import { ui, useUi } from './ui.ts'
 import { sanitizeAlarmPrefs, useAlarms } from './alarms.ts'
 import type { Backup, ImportMode } from '../domain/backup.ts'
@@ -420,7 +422,10 @@ export function endPan({ snap = true, land = null }: { snap?: boolean; land?: La
   if (land && !v().moveMode) { landOn(land, true); return }
   if (!snap || !useSettings.getState().tickSnap) return
   const f = frame()
-  const tick = nearestFinestTick(f.center, f.pxPerMs, labelSpacingPx(f.orientation))
+  // Reading relative to Now (#50), the ticks are offsets from Now: snap to those.
+  const tick = readsRelative(useSettings.getState().zones)
+    ? nearestOffsetTick(f.center, f.now, f.pxPerMs, labelSpacingPx(f.orientation))
+    : nearestFinestTick(f.center, f.pxPerMs, labelSpacingPx(f.orientation))
   if (tick === f.center || Math.abs(tick - f.center) * f.pxPerMs > getTunables().tickSnapPx) return
   engine.beginTransition(getTunables().tickSnapEaseMs)
   view.setTimeCenter(tick)

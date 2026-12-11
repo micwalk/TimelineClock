@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RELATIVE, addPlace, arrive, chooseTimelineZone, pickPlace, placeForZone, placeLocation, placeName, placesInZone, sanitizePlaces, sanitizeZones, setPlaceLocation, swapZones, timelineZone, removePlace, withZoneLocation, zoneChoices, zoneDefaultLocation, zoneShort, zoneSkyLocation } from './places.ts'
+import { RELATIVE, addPlace, arrive, chooseTimelineZone, pickPlace, placeForZone, placeLocation, placeName, placesInZone, sanitizePlaces, sanitizeZones, readsRelative, setPlaceLocation, swapZones, timelineReading, viewZoneOf, timelineZone, removePlace, withZoneLocation, zoneChoices, zoneDefaultLocation, zoneShort, zoneSkyLocation } from './places.ts'
 import type { Place } from './places.ts'
 import { formatZoneClock } from './format.ts'
 import { relativeTickLabel, zoneTickLabels } from './ticks.ts'
@@ -121,7 +121,7 @@ describe('picking the zone the timeline reads in', () => {
     expect(swapped).toEqual({ primary: LA, secondary: LA, view: NY })
     expect(timelineZone(swapped)).toBe(NY)
     expect(swapZones(swapped)).toEqual({ primary: LA, secondary: NY })
-    expect(swapZones({ primary: LA, secondary: RELATIVE })).toEqual({ primary: LA, secondary: RELATIVE })
+    expect(swapZones({ primary: LA, secondary: RELATIVE })).toEqual({ primary: LA, secondary: LA, view: RELATIVE }) // #50: relative swaps like a zone
     expect(chooseTimelineZone({ primary: LA, secondary: null }, IST)).toEqual({ primary: LA, secondary: null, view: IST })
   })
 
@@ -172,5 +172,39 @@ describe('removePlace', () => {
   it('a zone with another place left, or the phone’s zone, stays', () => {
     expect(removePlace(places, { primary: NY, secondary: LA }, 'sea').zones).toEqual({ primary: NY, secondary: LA })
     expect(removePlace(places, { primary: NY, secondary: LA }, 'ny').zones).toEqual({ primary: NY, secondary: LA })
+  })
+})
+
+describe('reading relative to Now (#50)', () => {
+  const LA = 'America/Los_Angeles', NY = 'America/New_York', LON = 'Europe/London'
+  it('is a reading like a zone: picked, swapped, kept through sanitizing', () => {
+    const base = { primary: LA, secondary: NY }
+    const rel = chooseTimelineZone(base, RELATIVE)
+    expect(rel).toEqual({ primary: LA, secondary: NY, view: RELATIVE })
+    expect(readsRelative(rel)).toBe(true)
+    expect(timelineReading(rel)).toBe(RELATIVE)
+    expect(timelineZone(rel)).toBe(LA)
+    expect(sanitizeZones(rel, LA)).toEqual(rel)
+    // ⇄ trades it with the second labels like any pair.
+    const swapped = swapZones(rel)
+    expect(swapped).toEqual({ primary: LA, secondary: RELATIVE, view: NY })
+    expect(swapZones(swapped)).toEqual({ primary: LA, secondary: NY, view: RELATIVE, under: NY })
+  })
+  it('keeps the zone read before underneath, for the clock, and puts the clock beside it', () => {
+    const rel = chooseTimelineZone({ primary: LA, secondary: null, view: NY }, RELATIVE)
+    expect(rel).toEqual({ primary: LA, secondary: NY, view: RELATIVE, under: NY })
+    expect(timelineZone(rel)).toBe(NY)
+    expect(viewZoneOf(rel)).toBe(NY)
+    expect(viewZoneOf(chooseTimelineZone({ primary: LA, secondary: null }, RELATIVE))).toBeNull()
+    // Picking a zone reads the clock again.
+    expect(chooseTimelineZone(rel, LA)).toEqual({ primary: LA, secondary: NY })
+  })
+  it('goes on reading relative after arriving somewhere new, over the new zone', () => {
+    const next = arrive({ primary: LA, secondary: null, view: RELATIVE }, LON)
+    expect(next).toEqual({ primary: LON, secondary: LA, view: RELATIVE })
+    expect(timelineZone(next)).toBe(LON)
+  })
+  it('drops a bad zone underneath', () => {
+    expect(sanitizeZones({ primary: LA, secondary: null, view: RELATIVE, under: 'Mars/Base' }, LA)).toEqual({ primary: LA, secondary: null, view: RELATIVE })
   })
 })
