@@ -299,5 +299,7 @@ export const entities = {
   setSpanVisible: (id: string, visible: boolean) => patchSpan(id, { visible }),
   /** Box (the default: the field is dropped) or line (docs/prd_spans.md). */
   setSpanLook: (id: string, look: 'box' | 'line') => patchSpan(id, { look: look === 'line' ? 'line' : undefined }),
+  /** Its length (the default: the field is dropped) or the percent left (#27). */
+  setSpanReading: (id: string, reading: 'length' | 'percent') => patchSpan(id, { reading: reading === 'percent' ? 'percent' : undefined }),
 
 }

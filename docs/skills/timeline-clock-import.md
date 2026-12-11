@@ -179,6 +179,7 @@ A span is the stretch between two instants, both in the same file:
 | `visible` | boolean | recommended | `true`: its lane always shows. Without it, the lane shows only while one of its ends is selected. Write `true`. |
 | `endIsNow` | `true` | favorites only | It runs to Now (see below). Leave it out otherwise. |
 | `look` | string | optional | How it is drawn: leave it out for a box from the axis to its lane (the default), or `"line"` for a thin bar. |
+| `reading` | string | optional | What its label says: leave it out for its length (the time left while it contains Now), or `"percent"` for how much of it is left ("62% left"; 100% before it starts, 0% after). Suits a long span watched zoomed out, such as a lifetime. Spans to Now ignore it. |
 
 - The app drops a span when either of its instants is missing from the file.
 - Spans may overlap and nest. The app stacks them in lanes, with a long span outside the shorter

@@ -1109,6 +1109,11 @@ export const setSpanLook = undoable('Span look', function setSpanLook(id: string
   entities.setSpanLook(id, look)
 })
 
+/** A saved span read as its length (the default) or the percent left (#27; its eye's Read as). */
+export const setSpanReading = undoable('Span reading', function setSpanReading(id: string, reading: 'length' | 'percent') {
+  entities.setSpanReading(id, reading)
+})
+
 export const toggleSpanVisible = undoable((id: string) => (entities.getSpan(id)?.visible ? 'Show span' : 'Hide span'), function toggleSpanVisible(id: string) {
   const sp = entities.getSpan(id)
   if (!sp) return
