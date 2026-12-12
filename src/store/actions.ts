@@ -37,7 +37,7 @@ import type { AlarmSound } from '../domain/sounds.ts'
 import { isFrequent } from '../domain/sounds.ts'
 import type { Repeat, RepeatEnds, SeriesRecord } from '../domain/series.ts'
 import {
-  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, minutesOfDay, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills,
+  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, minutesOfDay, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, restartAfterDone, endsFrom,
 } from '../domain/series.ts'
 import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
@@ -2068,6 +2068,7 @@ export const doneTodo = undoable('Done', function doneTodo(todoId: string, opts:
     } else dropArmedAlarms(after, now)
   }
   entities.patchTodo(todoId, { status: 'done', closedAt: now, startedId: undefined })
+  makeNextAfterDone(todoId, now)
   ui.markDropped(doneId)
   ui.celebrate(doneId, todoId, opts.origin)
   return doneId
@@ -2137,6 +2138,7 @@ export const wontDoTodo = undoable("Won't do", function wontDoTodo(todoId: strin
     }
   }
   entities.patchTodo(todoId, { status: 'dropped', closedAt: now })
+  makeNextAfterDone(todoId, now)
 })
 
 /**
@@ -2298,6 +2300,67 @@ export const reopenTodo = undoable('Open again', function reopenTodo(todoId: str
   const todo = entities.getTodo(todoId)
   if (!todo || todo.status === 'open') return
   entities.patchTodo(todoId, { status: 'open', closedAt: undefined, startedId: undefined, order: nextOrder(useEntities.getState().todos ?? []) })
+  // After done: the next one made when it closed goes again (made anew when it is done again).
+  const series = entities.getGroup(todo.seriesId)
+  if (series && nextAfterDone(series)) entities.deleteInstants(laterOpenOccurrences(series.id, todo.occurrence))
+})
+
+/** A repeating todo's open occurrences after `key` that nothing was done to (no edit, alarm answered, stretch). */
+function laterOpenOccurrences(seriesId: string, key: string | undefined): string[] {
+  const { instants, todos, spans } = useEntities.getState()
+  const open = new Set((todos ?? []).filter(t => t.seriesId === seriesId && t.status === 'open').map(t => t.id))
+  return storedInstants(instants).filter(i => i.seriesId === seriesId && i.todo?.role === 'at' && open.has(i.todo.id) && !!i.occurrence && (key === undefined || i.occurrence > key)
+    && !i.seriesEdited && !i.alarms?.some(a => a.answered) && !spans.some(sp => sp.startInstantId === i.id || sp.endInstantId === i.id)).map(i => i.id)
+}
+
+/**
+ * A repeating todo whose next one comes after done (SeriesTodo.after; an air filter): closed (done
+ * or dropped) at `ts`, its series counts again from then (domain/series restartAfterDone) and its
+ * next one is made, one step on. Not while another of its occurrences is still open, nor past its
+ * end: a count of Occurrences counts those made; Duration and Until as they say.
+ */
+function makeNextAfterDone(todoId: string, ts: number) {
+  const todo = entities.getTodo(todoId)
+  const series = entities.getGroup(todo?.seriesId)
+  if (!todo || !series || series.paused || !nextAfterDone(series)) return
+  const { todos, instants } = useEntities.getState()
+  if ((todos ?? []).some(t => t.seriesId === series.id && t.status === 'open')) return
+  const restarted = restartAfterDone(series, ts)
+  const made = storedInstants(instants).filter(i => i.seriesId === series.id && i.todo?.role === 'at').length
+  const count = series.endsBy?.count
+  // Its other ends, not the count (worked out for the schedule, which this isn't).
+  const { count: _c, since, ...others } = series.endsBy ?? { since: 0 }
+  void _c
+  const next: SeriesRecord = series.endsBy ? { ...fixEnds(restarted), ...endsFrom(restarted, others, since), endsBy: series.endsBy } : restarted
+  entities.putGroup(next)
+  if (count !== undefined && made >= count) return
+  const first = nextOccurrence(next, ts)
+  if (!first || storedInstants(useEntities.getState().instants).some(i => i.seriesId === series.id && i.occurrence === first.date)) return
+  const out = todoOccurrences([newOccurrence(next, first.date, { instant: newInstantId, alarm: newAlarmId })], [next], newTodoId, Date.now())
+  entities.addTodos(out.todos)
+  entities.addInstants(out.instants)
+}
+
+/**
+ * When a repeating todo's next one comes (owner 2026-12-12): on its schedule ('schedule', the
+ * bins every Tuesday, done or not), or one step after the last was done ('done', an air filter).
+ * To after done, the untouched ones planned ahead go but the first still open.
+ */
+export const setTodoRepeatAfter = undoable('Next one', function setTodoRepeatAfter(seriesId: string, after: 'schedule' | 'done') {
+  const series = entities.getGroup(seriesId)
+  if (!series?.todo || nextAfterDone(series) === (after === 'done')) return
+  const { after: _a, ...todo } = series.todo
+  void _a
+  if (after === 'schedule') { entities.putGroup({ ...series, todo }); return }
+  const open = laterOpenOccurrences(seriesId, undefined)
+    .map(id => entities.getInstant(id)!)
+    .sort((a, b) => (a.occurrence! < b.occurrence! ? -1 : 1))
+  // The first open one stays (it is the one to do); later ones go, ahead of now only (history stays).
+  const now = Date.now()
+  const later = open.slice(1).filter(i => i.tsEpochMs > now).map(i => i.id)
+  for (const id of later) view.forgetInstant(id)
+  entities.deleteInstants(later)
+  entities.putGroup({ ...series, todo: { ...todo, after: 'done' } })
 })
 
 /**

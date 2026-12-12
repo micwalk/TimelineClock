@@ -595,3 +595,49 @@ describe('time worked off the timeline (extra time)', () => {
     expect(spansOf(id)).toHaveLength(2)
   })
 })
+
+describe('a repeating todo’s next one: on schedule or after done (owner 2026-12-12)', () => {
+  /** "Air filter" every 3 days at 11:59pm today, as a repeating todo. */
+  function filter() {
+    const id = act.addTodo('Air filter 11:59pm')!
+    act.repeatInstant(atOf(id)!.id, { kind: 'interval', every: 3 })
+    return { id, series: useEntities.getState().groups[0] }
+  }
+  const openOnes = (seriesId: string) => todos().filter(t => t.seriesId === seriesId && t.status === 'open')
+
+  it('on schedule (the default) plans ahead, done or not', () => {
+    const { series } = filter()
+    expect(openOnes(series.id).length).toBeGreaterThan(1)
+  })
+
+  it('after done keeps one at a time; done, the next comes a repeat after it', () => {
+    const { id, series } = filter()
+    act.setTodoRepeatAfter(series.id, 'done')
+    expect(openOnes(series.id).map(t => t.id)).toEqual([id])
+    act.doneTodo(id)
+    const [next] = openOnes(series.id)
+    expect(next).toBeDefined()
+    const nextAt = atOf(next.id)!
+    expect(nextAt.occurrence).toBe(dateKey(Date.now() + 3 * DAY))
+    expect(nextAt.tsEpochMs).toBe(new Date(nextAt.tsEpochMs).setHours(23, 59, 0, 0))
+    expect(openOnes(series.id)).toHaveLength(1)
+  })
+
+  it('won’t do starts the next one too; opened again, the next one goes', () => {
+    const { id, series } = filter()
+    act.setTodoRepeatAfter(series.id, 'done')
+    act.wontDoTodo(id)
+    expect(openOnes(series.id)).toHaveLength(1)
+    act.reopenTodo(id)
+    expect(openOnes(series.id).map(t => t.id)).toEqual([id])
+  })
+
+  it('back to on schedule, it plans ahead again', () => {
+    const { series } = filter()
+    act.setTodoRepeatAfter(series.id, 'done')
+    act.setTodoRepeatAfter(series.id, 'schedule')
+    act.syncSeries()
+    expect(entities.getGroup(series.id)!.todo?.after).toBeUndefined()
+    expect(openOnes(series.id).length).toBeGreaterThan(1)
+  })
+})

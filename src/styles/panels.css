@@ -1454,6 +1454,9 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 /* How it repeats (RepeatPick): the chip's Repeat picker, in the panel. */
 .todo-repeat-pick__now { color: var(--ink); font-size: 13px; }
 .todo-repeat-pick .repeat-picker { --accent: var(--c-alarm); --halo: var(--c-alarm); }
+/* When a repeating todo's next one comes: on schedule or after done (owner 2026-12-12). */
+.todo-next-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; --accent: var(--c-todo); --halo: var(--c-todo); }
+.todo-next-pick__label { color: var(--ink); font-size: 13px; }
 /* Time worked, not on the timeline (WorkedPick): its amount with a ×, then where to put it. */
 .todo-worked__extra { display: flex; flex-direction: column; gap: 6px; }
 .todo-worked__amount { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-dim); }

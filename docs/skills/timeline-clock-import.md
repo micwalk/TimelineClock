@@ -307,7 +307,7 @@ going as days pass. **Write only the series, never its occurrences.**
 | `skips` | `"YYYY-MM-DD"`[] | optional | Dates left out. |
 | `paused` | boolean | optional | `true`: no occurrences are made. |
 | `collectionId` | string | optional | The group of its occurrences. |
-| `todo` | object | optional | Makes it a repeating todo: `{}`, or `{ "durationMs": … }` for an estimate. Each occurrence gets its own todo record, made by the app. |
+| `todo` | object | optional | Makes it a repeating todo: `{}`, or `{ "durationMs": … }` for an estimate. Each occurrence gets its own todo record, made by the app. Add `"after": "done"` when the next one should come one repeat after the last was done (an air filter every 3 months) rather than on the schedule (the bins every Tuesday, the default): only one is open at a time. |
 
 Leave out `sun` (sunrise and sunset series need the user's location, so make those in the app) and `endsBy` (the app keeps there what its Ends options said; `until` or `untilTs` is enough).
 

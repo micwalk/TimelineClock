@@ -97,6 +97,14 @@ export const TODO_UI = {
   /** Its line under the Repeat heading: "Daily at 7:00a", "Doesn't repeat". */
   repeatsLine: (how: string, at: string) => `${how} at ${at}`,
   noRepeat: 'Doesn’t repeat',
+  /** When a repeating todo's next one comes (owner 2026-12-12): its title, and the two ways. */
+  nextOne: 'Next one',
+  onSchedule: 'On schedule',
+  onScheduleTitle: 'On its schedule, done or not (the bins every Tuesday)',
+  afterDone: 'After done',
+  afterDoneTitle: 'One repeat after this one is done (an air filter every 3 months)',
+  /** Its Repeat line's end, after done. */
+  afterDoneLine: 'after done',
   paused: 'paused',
   pauseSeries: 'Pause',
   resumeSeries: 'Resume',

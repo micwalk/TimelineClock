@@ -24,7 +24,7 @@ import { doneOrigin } from '../common/doneOrigin.ts'
 import { TODO_DURATIONS_MIN, instantsOf, parsePlaceTime, parseWhen, quickChoices, todoActual, todoReading, todoStretches, todoEndsText, hasStretches } from '../../domain/todos.ts'
 import { genieKeyframes, genieMs } from '../../domain/genie.ts'
 import { todoIndex, useTodoSections } from '../../hooks/useTodos.ts'
-import { clockKey, dateKey, describeRepeat, describeRepeatShort, endsOf, endsText } from '../../domain/series.ts'
+import { clockKey, dateKey, describeRepeat, describeRepeatShort, endsOf, endsText, nextAfterDone } from '../../domain/series.ts'
 import { RepeatPicker } from '../common/RepeatPicker.tsx'
 import { formatClockCompact, formatDuration, formatDurationShort, formatMonthDay } from '../../domain/format.ts'
 import { parseTimerInput } from '../../domain/quickCreate.ts'
@@ -378,7 +378,8 @@ function RepeatPick({ at }: { at: InstantRecord }) {
         <span className="todo-dur-pick__label" id={`repeat-${at.id}`}><ArrowPathIcon aria-hidden className="todo-dur__icon" />{TODO_UI.repeat}</span>
       </span>
       <span className="todo-repeat-pick__now">
-        {series ? TODO_UI.repeatsLine([describeRepeat(series.repeat, series.from, series.time), endsText(series, Date.now())].filter(Boolean).join(', '), when) + (series.paused ? ` · ${TODO_UI.paused}` : '') : TODO_UI.noRepeat}
+        {series ? TODO_UI.repeatsLine([describeRepeat(series.repeat, series.from, series.time), endsText(series, Date.now())].filter(Boolean).join(', '), when)
+          + (nextAfterDone(series) ? ` · ${TODO_UI.afterDoneLine}` : '') + (series.paused ? ` · ${TODO_UI.paused}` : '') : TODO_UI.noRepeat}
       </span>
       {/* The picker itself, Once | Calendar | Interval, no Edit to open it (owner 2026-12-11). Todos
           repeat like everything else (owner 2026-12-10): every N minutes or hours too. */}
@@ -386,6 +387,23 @@ function RepeatPick({ at }: { at: InstantRecord }) {
         time={series?.time ?? clockKey(at.tsEpochMs)} onTime={series ? t => act.setSeriesTime(series.id, t, at.id) : undefined}
         ends={series ? endsOf(series) : undefined} onEnds={series ? e => act.setSeriesEnds(series.id, e, series.endsBy?.since ?? at.tsEpochMs) : undefined}
         start={at.tsEpochMs} from={series?.from} zone={series?.zone} />
+      {series && (
+        // When the next one comes: on its schedule, or one repeat after this one is done (owner 2026-12-12).
+        <div className="todo-next-pick" role="group" aria-label={TODO_UI.nextOne}>
+          <span className="todo-next-pick__label">{TODO_UI.nextOne}</span>
+          <div className="repeat-units">
+            {(['schedule', 'done'] as const).map(w => {
+              const on = (w === 'done') === nextAfterDone(series)
+              return (
+                <button key={w} type="button" className={`repeat-unit${on ? ' is-on' : ''}`} aria-pressed={on}
+                  title={w === 'done' ? TODO_UI.afterDoneTitle : TODO_UI.onScheduleTitle} onClick={() => act.setTodoRepeatAfter(series.id, w)}>
+                  {w === 'done' ? TODO_UI.afterDone : TODO_UI.onSchedule}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
       {series && (
         <div className="todo-when__line">
           <button type="button" className="alarm-link glow-box" onClick={() => act.setSeriesPaused(series.id, !series.paused)}>

@@ -120,8 +120,19 @@ export interface SeriesRecord {
   /** The group its occurrences are in (domain/collections); absent = Default. */
   collectionId?: string
   /** A repeating todo (domain/todos): each occurrence made gets a todo record of its own, with this length. */
-  todo?: { durationMs?: number }
+  todo?: SeriesTodo
 }
+
+/**
+ * A repeating todo's template. `after`, when its next one comes (owner 2026-12-12): absent, on the
+ * schedule, whether or not the last was done (taking the bins out every Tuesday); 'done', one
+ * step after the last was done or dropped (an air filter every 3 months): only one at a time,
+ * made when the last closes (`restartAfterDone`), none planned ahead.
+ */
+export interface SeriesTodo { durationMs?: number; after?: 'done' }
+
+/** A repeating todo whose next one is counted from when the last was done (none planned ahead). */
+export const nextAfterDone = (s: Pick<SeriesRecord, 'todo'>): boolean => s.todo?.after === 'done'
 
 export type GroupRecord = SeriesRecord
 
@@ -414,6 +425,41 @@ export function* occurrencesBetween(s: SeriesRecord, from: number, to: number, m
 }
 
 /**
+ * A repeat counted again from `doneTs` (a repeating todo done or dropped then, after done): its
+ * next one is one step on, every N minutes from that moment, else N days, weeks, months or years
+ * from that date at its time of day (a weekly one on the first of its days from there; a monthly or
+ * yearly one on that date's day, a short month's last day standing in), its cadence counting from
+ * there. Its occurrences before then are history and keep their keys.
+ */
+export function restartAfterDone(s: SeriesRecord, doneTs: number): SeriesRecord {
+  const zone = seriesZone(s)
+  const r = s.repeat
+  const { fromTs: _f, ...rest } = s
+  void _f
+  if (r.kind === 'minutes') {
+    const ts = Math.ceil((doneTs + Math.max(1, r.every) * MINUTE) / MINUTE) * MINUTE
+    // Continuous: its beat starts there. Windowed: the first slot of its windows from there.
+    return r.end ? { ...rest, from: dateKey(ts, zone), fromTs: ts } : { ...rest, from: dateKey(ts, zone), time: clockKey(ts, zone) }
+  }
+  const [y, m, d] = parseKey(dateKey(doneTs, zone))
+  const n = repeatEvery(r)
+  const phase = (date: string) => (n > 1 ? { every: n, anchor: date } : {})
+  switch (r.kind) {
+    case 'interval': { const date = keyOfUtc(y, m, d + n); return { ...rest, from: date, repeat: { kind: 'interval', every: r.every } } }
+    case 'weekly': { const date = keyOfUtc(y, m, d + 7 * n); return { ...rest, from: date, repeat: { kind: 'weekly', days: r.days, ...phase(date) } } }
+    case 'monthly': {
+      const [ty, tm] = parseKey(keyOfUtc(y, m + n, 1))
+      const date = keyOfUtc(ty, tm, Math.min(d, daysIn(ty, tm)))
+      return { ...rest, from: date, repeat: { kind: 'monthly', day: d, ...phase(date) } }
+    }
+    case 'yearly': {
+      const date = keyOfUtc(y + n, m, Math.min(d, daysIn(y + n, m)))
+      return { ...rest, from: date, repeat: { kind: 'yearly', month: m, day: d, ...phase(date) } }
+    }
+  }
+}
+
+/**
  * An interval repeat (every N minutes, hours or days: the repeat picker's Interval), not one on
  * the calendar. Moving one of its occurrences moves the later ones too by default (owner 2026-12-12).
  */
@@ -459,7 +505,8 @@ export function virtualOccurrences(groups: readonly GroupRecord[], instants: rea
   const ids = new Set(instants.map(i => i.id))
   const out: InstantRecord[] = []
   for (const s of groups) {
-    if (s.kind !== 'series' || s.paused) continue
+    // After done: when its next one comes isn't known until the last is done.
+    if (s.kind !== 'series' || s.paused || nextAfterDone(s)) continue
     const start = out.length
     // Ahead of now, and from `from` on (inclusive).
     for (const { key: date, ts } of occurrencesBetween(s, Math.max(now, from - 1), to)) {
@@ -520,7 +567,8 @@ export function planOccurrences(
   const have = new Set(instants.filter(isOccurrence).map(i => `${i.seriesId}@${i.occurrence}`))
   const out: InstantRecord[] = []
   for (const s of groups) {
-    if (s.kind !== 'series' || s.paused) continue
+    // After done: its next one is made when the last is done (restartAfterDone), never ahead.
+    if (s.kind !== 'series' || s.paused || nextAfterDone(s)) continue
     const sub = s.repeat.kind === 'minutes'
     const to = sub ? Math.min(until, now + SUBDAILY_HORIZON_MS) : until
     for (const { key } of occurrencesBetween(s, now, to, sub ? SUBDAILY_MAX_STORED : Infinity)) {
@@ -1002,8 +1050,10 @@ export function sanitizeRepeat(raw: unknown): Repeat | null {
   return null
 }
 
-const sanitizeSeriesTodo = (t: Record<string, unknown>): { durationMs?: number } =>
-  (typeof t.durationMs === 'number' && Number.isFinite(t.durationMs) && t.durationMs > 0 ? { durationMs: t.durationMs } : {})
+const sanitizeSeriesTodo = (t: Record<string, unknown>): SeriesTodo => ({
+  ...(typeof t.durationMs === 'number' && Number.isFinite(t.durationMs) && t.durationMs > 0 ? { durationMs: t.durationMs } : {}),
+  ...(t.after === 'done' ? { after: 'done' as const } : {}),
+})
 
 /**
  * The well-formed groups in untrusted JSON (storage or an imported file). A series without a
