@@ -308,6 +308,8 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
           placeholder={isMinutesRepeat(shown) ? 'now' : '7:00'}
           value={text}
           onChange={e => { setText(e.target.value); setPm(null) }}
+          // A phone opens its number pad (owner 2026-12-12): "730", "1730"; AM/PM and Sunrise/Sunset are buttons.
+          inputMode="numeric"
           enterKeyHint="done"
           autoComplete="off"
         />

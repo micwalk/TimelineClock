@@ -112,6 +112,8 @@ sound they make.
   ticked on the Todos widget (app closed too), stops its ringing alarm and takes down its notifications, chimes included. A
   widget tick also keeps its other alarms from ringing until the app catches up. In a browser,
   answering an alarm in the app now closes its notification as well.
+- The Alarm picker's time box opens a phone's number pad ("730", "1730"; AM/PM and
+  Sunrise/Sunset are buttons beside it).
 - **Control bar**: on a phone, Stopwatch, Timer, Alarm, Todo and Zoom show an icon over their
   label. Timer's icon is an hourglass, and Alarm's the ringing bell. A long-press on Alarm opens
   the Agenda's Alarms tab (a tap still opens the picker).
