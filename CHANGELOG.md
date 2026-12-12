@@ -104,6 +104,11 @@ sound they make.
   years), the Now and Cursor tags show the offset first and the clock under it, and the second
   labels show the clock beside the offsets. Everything else (today, typed times, repeats, the
   sun) keeps the zone it read before; ⇄ swaps the two.
+- **Control bar**: on a phone, Stopwatch, Timer, Alarm, Todo and Zoom show an icon over their
+  label. Timer's icon is an hourglass, and Alarm's the ringing bell. A long-press on Alarm opens
+  the Agenda's Alarms tab (a tap still opens the picker).
+- **TC Preview**: Settings has **Refresh** beside Change preview. It loads the PR's latest deploy
+  now, rather than at the next hourly check.
 - Backups: a minutes repeat is `{ "kind": "minutes", "every": N }`, with `"end"` and `"days"`
   for hours in the day, and a series may end at a moment (`untilTs`). Older versions leave
   minutes repeats out when they import such a file. The import skill documents both.

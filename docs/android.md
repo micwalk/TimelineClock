@@ -264,7 +264,8 @@ Netlify builds for every pull request).
   app's releases.
 - **Pick the PR**: on its first start it asks *Which preview?*. Type the pull request's
   number (or paste a preview address) and tap **Open**; it remembers it. To switch, open
-  Settings (it shows "Preview of PR #N") › **Change preview**, or long-press the app icon ›
+  Settings (it shows "Preview of PR #N") › **Change preview** (**Refresh** beside it loads the
+  PR's latest deploy now, rather than at the next hourly update check), or long-press the app icon ›
   **Change preview** (`PreviewPlugin.java` opens the same dialog; the page knows it is TC Preview
   from its version, "x.y.z-preview"). If the preview can't be loaded (wrong number, or Netlify
   is still building it), it asks again. **Live site** loads the live site instead.

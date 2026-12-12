@@ -23,6 +23,7 @@ import { labelSpacingPx, nearestFinestTick } from '../domain/ticks.ts'
 import { nearestOffsetTick } from '../domain/offsetTicks.ts'
 import { readsRelative } from '../domain/places.ts'
 import { ui, useUi } from './ui.ts'
+import type { ListTab } from './ui.ts'
 import { sanitizeAlarmPrefs, useAlarms } from './alarms.ts'
 import type { Backup, ImportMode } from '../domain/backup.ts'
 import { BACKUP_FORMAT, BACKUP_VERSION, importedData } from '../domain/backup.ts'
@@ -2526,11 +2527,17 @@ export function showTodosTab() {
  * The Todo button: the Agenda's Todos tab, opening the drawer when the Agenda is one (tapped
  * again while the drawer shows it, it closes).
  */
-export function openTodos() {
+export const openTodos = () => openListTab('todos')
+
+/** The Alarm button's long-press: the Agenda's Alarms tab (every alarm, like a clock app's list). */
+export const openAlarms = () => openListTab('alarms')
+
+/** Shows one of the Agenda's tabs (opening the drawer); again while it shows, closes the drawer. */
+function openListTab(tab: ListTab) {
   const drawer = useLayout.getState().agendaPlacement === 'drawer'
   const { agendaOpen, listTab } = useUi.getState()
-  if (drawer && agendaOpen && listTab === 'todos') { ui.closeAgenda(); return }
-  ui.setListTab('todos')
+  if (drawer && agendaOpen && listTab === tab) { ui.closeAgenda(); return }
+  ui.setListTab(tab)
   if (drawer) ui.openAgenda()
 }
 

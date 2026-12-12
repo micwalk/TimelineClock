@@ -13,6 +13,42 @@ import { useAlarms } from '../store/alarms.ts'
 import { useEntities } from '../store/entities.ts'
 
 let started = false
+/** registerSW's update: activates a waiting worker and reloads into it. */
+let applyWaiting: ((reload?: boolean) => Promise<void>) | null = null
+/** How long a manual refresh waits for a new version to install before reloading anyway. */
+const REFRESH_WAIT_MS = 15_000
+
+/**
+ * A refresh asked for (TC Preview's Refresh: a PR's deploy changes under the same address): checks
+ * for a new version now, installs it if there is one and reloads into it, whatever is ringing or
+ * open (the user asked); with none, or no worker, it just reloads.
+ */
+export async function refreshApp(): Promise<void> {
+  try {
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined
+    if (reg && navigator.onLine) {
+      await reg.update()
+      const worker = reg.installing
+      if (worker) {
+        await new Promise<void>(done => {
+          const t = setTimeout(done, REFRESH_WAIT_MS)
+          worker.addEventListener('statechange', () => {
+            if (worker.state !== 'installing') { clearTimeout(t); done() }
+          })
+        })
+      }
+      if (reg.waiting && applyWaiting) {
+        await applyWaiting(true)
+        // It reloads once the new worker takes control; if that never comes, reload anyway.
+        setTimeout(() => window.location.reload(), REFRESH_WAIT_MS)
+        return
+      }
+    }
+  } catch (err) {
+    console.warn('[PWA] Refresh check failed', err)
+  }
+  window.location.reload()
+}
 
 /** The worker vite-plugin-pwa builds (and registerSW registers). */
 const SW_URL = '/sw.js'
@@ -115,6 +151,7 @@ export function startPwaUpdates() {
       setTimeout(() => void ensureWorker(), RETRY_INSTALL_MS)
     },
   })
+  applyWaiting = updateSW
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') visibleSince = performance.now()

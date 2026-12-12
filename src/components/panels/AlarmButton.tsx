@@ -23,7 +23,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { BellIcon } from '@heroicons/react/24/solid'
+import { BellAlertIcon } from '@heroicons/react/24/solid'
+import { useLongPress } from '../../hooks/useLongPress.ts'
 import { XMarkIcon } from '@heroicons/react/20/solid'
 import type { RecentAlarm } from '../../domain/alarmPicker.ts'
 import { clockText, hour24, isAmbiguous, nextAt, offsetChipOrder, offsetChipText, onceAt, parseAlarmTime, parseSunWord, parseWarning, pickerOffsets, soonerIsPm, warnText } from '../../domain/alarmPicker.ts'
@@ -186,6 +187,8 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
     }
   }
   const { wrapRef, menuRef, menuStyle, above } = useAnchoredMenu(open && !sheet, close)
+  // A tap opens the picker; a long-press (or right-click) the Agenda's Alarms tab, every alarm.
+  const press = useLongPress(() => { if (open) close(); act.openAlarms() }, () => (open ? close() : ui.setAlarmMenu(true)))
   const area = useVisibleArea(open && sheet)
 
   // The time box takes the keyboard as the picker opens (after it has been placed).
@@ -389,8 +392,8 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
 
   return (
     <div ref={wrapRef} className="ctl-anchor" style={style}>
-      <CtlButton icon={BellIcon} className="ctl-btn--quick" label="Set an alarm (L)" aria-expanded={open} aria-haspopup="dialog"
-        onClick={() => (open ? close() : ui.setAlarmMenu(true))}>
+      <CtlButton icon={BellAlertIcon} className="ctl-btn--quick" label="Set an alarm (L; long-press: all alarms)" title="Set an alarm (L) · long-press: all alarms"
+        aria-expanded={open} aria-haspopup="dialog" {...press}>
         Alarm
       </CtlButton>
       {open && !sheet && (
