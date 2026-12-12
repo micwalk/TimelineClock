@@ -1818,6 +1818,17 @@ const hasRung = (inst: InstantRecord, now: number) =>
   (inst.alarms ?? []).some(a => !!a.answered || isAlarmRinging(ringKey(inst.id, a.id)) || !isArmed(inst, a, now))
 
 /** Answers a todo's ringing alarms and takes its chimes' cards away (it is about to be started, moved, done or put back). */
+/**
+ * A todo closed (done, Won't do, deleted): whatever rings or chimed for any of its instants is
+ * answered, its cards go, and its notifications go, in the browser and in the Android app
+ * (owner 2026-12-12).
+ */
+function silenceTodo(todoId: string) {
+  const mine = todoInstants(todoId)
+  for (const i of mine) quietTodoAlarms(i.id)
+  clearTodoNotifications(todoId, mine.flatMap(i => (i.alarms ?? []).map(a => ringKey(i.id, a.id))))
+}
+
 function quietTodoAlarms(instantId: string) {
   for (const r of useAlarms.getState().ringing) if (r.instantId === instantId) dismiss(ringKey(r.instantId, r.alarmId))
   for (const c of useAlarms.getState().chimes) if (c.instantId === instantId) clearChimeCard(ringKey(c.instantId, c.alarmId))
@@ -2057,8 +2068,7 @@ export const doneTodo = undoable('Done', function doneTodo(todoId: string, opts:
   endNaming()
   ui.closeLaneTools()
   // Whatever is ringing or chimed for it goes: its cards, and its notifications here and on Android.
-  for (const i of mine) quietTodoAlarms(i.id)
-  clearTodoNotifications(todoId, mine.flatMap(i => (i.alarms ?? []).map(a => ringKey(i.id, a.id))))
+  silenceTodo(todoId)
   const doneId = entities.createInstant(now, TODO_COPY.doneName(todo.label))
   entities.patchInstant(doneId, () => ({ todo: { id: todoId, role: 'done' as const }, ...(todo.collectionId ? { collectionId: todo.collectionId } : {}) }))
   if (counting) endStretch(todoId, counting, doneId, todo.label)
@@ -2131,11 +2141,11 @@ export const wontDoTodo = undoable("Won't do", function wontDoTodo(todoId: strin
   if (!todo || todo.status !== 'open') return
   const now = nowTime()
   stopCounting(todoId)
+  silenceTodo(todoId)
   const at = todoAt(todoInstants(todoId))
   if (at) {
     if (at.tsEpochMs > now && !hasRung(at, now)) unscheduleAt(at, now)
     else {
-      quietTodoAlarms(at.id)
       const kept = entities.getInstant(at.id)
       if (kept) dropArmedAlarms(kept, now)
     }
@@ -2373,10 +2383,10 @@ export const setTodoRepeatAfter = undoable('Next from', function setTodoRepeatAf
 export const deleteTodo = undoable('Delete todo', function deleteTodo(todoId: string) {
   const now = nowTime()
   stopCounting(todoId)
+  silenceTodo(todoId)
   for (const i of todoInstants(todoId)) {
     entities.setInstantTodo(i.id, null)
     if (i.todo?.role !== 'at') continue
-    quietTodoAlarms(i.id)
     if (!hasRung(i, now)) deleteInstant(i.id)
     else { const kept = entities.getInstant(i.id); if (kept) dropArmedAlarms(kept, now) }
   }

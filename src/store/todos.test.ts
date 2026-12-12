@@ -182,6 +182,18 @@ describe('when its alarm rings', () => {
     expect(stateOf(id)).toBe('done')
   })
 
+  it.each([
+    ["Won't do", (id: string) => act.wontDoTodo(id)],
+    ['Delete', (id: string) => act.deleteTodo(id)],
+  ])('%s answers whatever rings or chimed for it too', (_name, close) => {
+    const { id, atId } = ringingTodo()
+    const chimeId = entities.addAlarm(atId, { offsetMs: -2 * MINUTE })
+    useAlarms.setState({ chimes: [{ instantId: atId, alarmId: chimeId, label: 'Feed cats', tsEpochMs: Date.now(), triggeredAt: Date.now() }] })
+    close(id)
+    expect(useAlarms.getState().ringing).toEqual([])
+    expect(useAlarms.getState().chimes).toEqual([])
+  })
+
   it("a chime's card goes with Start, Later and the rest", () => {
     const { id, atId, key } = ringingTodo()
     const alarmId = key.split('|')[1]
