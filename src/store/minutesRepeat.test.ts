@@ -1,5 +1,5 @@
 // Repeats every N minutes or hours through the real actions: set, undo and redo, end, stop.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { entities, useEntities } from './entities.ts'
 import { initialViewState, useView } from './view.ts'
 import { useAlarms } from './alarms.ts'
@@ -241,5 +241,40 @@ describe('moving a repeat’s occurrence (owner 2026-12-12: an interval moves it
     act.moveInstantTo(second.tsEpochMs + 30 * MINUTE)
     expect(instants().find(i => i.id === third.id)!.tsEpochMs).toBe(third.tsEpochMs + 30 * MINUTE)
     expect(instants().find(i => i.id === id)!.tsEpochMs).toBe(ts)
+  })
+})
+
+describe('moving the middle of a repeat of 10 with all later ones (the app plans on every series change)', () => {
+  let stop: () => void = () => {}
+  beforeEach(() => { stop = useEntities.subscribe((s, prev) => { if (s.groups !== prev.groups) act.syncSeries() }) })
+  afterEach(() => stop())
+  const mine = () => instants().filter(i => i.seriesId).sort((a, b) => a.tsEpochMs - b.tsEpochMs)
+  const move = (id: string, by: number) => { act.enterMove(id); engine.cancelTransition(); act.moveInstantTo(instants().find(i => i.id === id)!.tsEpochMs + by) }
+
+  it('earlier ones still ahead (a split): still 10, the later half shifted, nothing twice', () => {
+    const first = Math.ceil((Date.now() + 20 * MINUTE) / MINUTE) * MINUTE
+    act.setAlarm({ time: clockKey(first), at: first, repeat: { kind: 'minutes', every: 15 }, from: dateKey(first), warnings: [], label: 'Sip', ends: { count: 10 } })
+    const before = mine()
+    expect(before).toHaveLength(10)
+    move(before[4].id, 5 * MINUTE)
+    const after = mine()
+    expect(after.map(i => (i.tsEpochMs - first) / MINUTE)).toEqual([0, 15, 30, 45, 65, 80, 95, 110, 125, 140])
+    expect(new Set(after.map(i => i.id))).toEqual(new Set(before.map(i => i.id)))
+    expect(groups()).toHaveLength(2)
+  })
+
+  it('earlier ones gone by (no split): still 10, nothing twice', () => {
+    const start = Math.floor((Date.now() - 32 * MINUTE) / MINUTE) * MINUTE
+    const id = entities.createInstant(start, 'Sip')
+    act.repeatInstant(id, { kind: 'minutes', every: 15 })
+    act.setSeriesEnds(groups()[0].id, { count: 10 }, start)
+    const before = mine()
+    expect(before).toHaveLength(10)
+    const next = before.findIndex(i => i.tsEpochMs > Date.now())
+    move(before[next].id, 5 * MINUTE)
+    const after = mine()
+    expect(after).toHaveLength(10)
+    expect(after.map(i => (i.tsEpochMs - start) / MINUTE)).toEqual(before.map((i, k) => (i.tsEpochMs - start) / MINUTE + (k >= next ? 5 : 0)))
+    expect(groups()).toHaveLength(1)
   })
 })

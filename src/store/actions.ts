@@ -1041,6 +1041,7 @@ export function canMoveSpan(spanId: string): boolean {
 
 /** Ends a move at `ts`: the moving instant goes there and its riders keep their distance. */
 function landMove(mm: MoveMode, ts: number) {
+  const was = entities.getInstant(mm.instantId)?.tsEpochMs ?? ts
   setInstantTime(mm.instantId, ts)
   touchOccurrence(mm.instantId)
   if (mm.series === 'future') {
@@ -1049,7 +1050,7 @@ function landMove(mm: MoveMode, ts: number) {
     const stored = Object.keys(mm.riders ?? {}).filter(id => id !== mm.instantId && entities.getInstant(id))
     for (const id of stored) setInstantTime(id, ts + mm.riders![id])
     view.setMoveMode(null)
-    applyToFutureOccurrences(mm.instantId, stored)
+    applyToFutureOccurrences(mm.instantId, stored, ts - was)
     return
   }
   for (const [id, off] of Object.entries(mm.riders ?? {})) {
@@ -1535,10 +1536,14 @@ export const stopRepeating = undoable('Stop repeating', function stopRepeating(i
 /**
  * "Apply to all future": an edited occurrence's name, time of day and alarms (and a repeating
  * todo's length) become the rule from its date on. Occurrences before it that are still ahead keep the old rule: the series splits
- * there (the old one ends the day before; this one and later ones join a new series). `moved`:
- * later occurrences already moved onto the new rule (a block move), re-keyed to it so they stay.
+ * there (the old one ends the day before; this one and later ones join a new series). A block
+ * move (move mode, all later ones): `moved`, the later occurrences already moved onto the new rule,
+ * re-keyed to it so they stay; `shiftMs`, how far they went, which its end (a moment) goes too, so
+ * a repeat of 10 stays 10. Saving a series makes its missing occurrences at once (services/
+ * seriesSync), so the occurrences are re-keyed first, and a split saves the old part (ending before
+ * this one) before the new one: never a moment where either would remake the other's.
  */
-export const applyToFutureOccurrences = undoable('Apply to all future', function applyToFutureOccurrences(id: string, moved: readonly string[] = []) {
+export const applyToFutureOccurrences = undoable('Apply to all future', function applyToFutureOccurrences(id: string, moved: readonly string[] = [], shiftMs: number = 0) {
   const inst = entities.getInstant(id)
   const series = entities.getGroup(inst?.seriesId)
   if (!inst?.occurrence || !series) return
@@ -1552,26 +1557,29 @@ export const applyToFutureOccurrences = undoable('Apply to all future', function
   // A repeating todo's occurrence: its length goes to the later ones too (after the series is saved).
   const todo = inst.todo?.role === 'at' ? entities.getTodo(inst.todo.id) : undefined
   const carryLength = () => { if (todo?.seriesId) setTodoLength(todo.id, todo.durationMs ?? null, 'later') }
+  const shiftEnd = (x: SeriesRecord): SeriesRecord => (shiftMs !== 0 && x.untilTs !== undefined ? { ...x, untilTs: x.untilTs + shiftMs } : x)
+  const rekey = (next: SeriesRecord) => { if (isMinutesRepeat(series.repeat)) for (const k of [id, ...moved]) rekeyOccurrence(k, next) }
   if (!occursAheadBefore(series, date, Date.now())) {
-    const next: SeriesRecord = { ...series, ...rule }
-    entities.putGroup(next)
+    const next: SeriesRecord = shiftEnd({ ...series, ...rule })
+    rekey(next)
     entities.patchInstant(id, () => ({ seriesEdited: false }))
-    if (isMinutesRepeat(series.repeat)) for (const k of [id, ...moved]) rekeyOccurrence(k, next)
+    entities.putGroup(next)
     refreshSeries(series.id)
     carryLength()
     return
   }
-  const [old, next] = splitSeries(series, date, rule, undefined, inst.tsEpochMs)
-  // Occurrences move to the new series before it is saved: saving a series makes its missing
-  // occurrences at once (services/seriesSync), and these dates must already be taken.
+  const [old, split] = splitSeries(series, date, rule, undefined, inst.tsEpochMs)
+  const next = shiftEnd(split)
+  // Occurrences move to the new series (on its keys) before it is saved, and the old part is saved
+  // first: these dates must already be taken, and the old one ended, when either is planned.
   for (const i of useEntities.getState().instants) {
     if (i.seriesId === series.id && i.occurrence && i.occurrence >= date) {
       entities.patchInstant(i.id, () => ({ seriesId: next.id, ...(i.id === id ? { seriesEdited: false } : {}) }))
     }
   }
-  entities.putGroup(next)
+  rekey(next)
   entities.putGroup(old)
-  if (isMinutesRepeat(series.repeat)) for (const k of [id, ...moved]) rekeyOccurrence(k, next)
+  entities.putGroup(next)
   refreshSeries(next.id)
   carryLength()
 })
