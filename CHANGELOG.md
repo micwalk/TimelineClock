@@ -15,8 +15,12 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   ("Yesterday · Fri, Dec 11", "Thu, Dec 3 · 9 days ago"). Rows show the time, the whole name
   (no longer cut to a few letters on a phone) and badges; only rows near now say "3h ago". Now is
   a line between the rows.
-- Edit an instant from its Agenda row: a tap opens it, with its name, date and time, favorite,
-  note, visibility and delete (Undo in a toast), and a button to show it on the timeline.
+- Edit an instant from its Agenda row: a tap opens it, with the same tools as its chip on the
+  timeline: its name, Move (the time box NOW's long-press opens: type a new date and time, or
+  Move by to go forward or back), favorite, alarms (when each rings, its sound, add, cancel, make
+  it a todo), repeat, note, visibility and delete (Undo in a toast), and a button to show it on
+  the timeline.
+- A long list no longer jumps away from a row opened tall.
 - A filter over the Instants and Favorites tabs: search names and notes, or show only named
   instants, ones with alarms or ones with notes.
 - Favorites read as countdowns and count-ups (Ahead and Since).

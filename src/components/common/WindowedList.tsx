@@ -43,12 +43,18 @@ export function WindowedList({ items, focusKey, jump, head, className = 'list-ro
   const view = useRef({ top: 0, height: typeof window === 'undefined' ? 0 : window.innerHeight })
   const [, rerender] = useState(0)
 
+  // Unmeasured rows are taken to be as tall as the middle measured one: the median, not the mean,
+  // so one row opened tall (an Agenda row's editor) doesn't grow every row off screen, and with
+  // them the spacer above, shifting what is on screen away.
+  const median = useRef<number | null>(null)
   const estimate = () => {
     const h = heights.current
     if (h.size === 0) return ESTIMATE_PX
-    let sum = 0
-    for (const v of h.values()) sum += v
-    return sum / h.size
+    if (median.current === null) {
+      const v = [...h.values()].sort((a, b) => a - b)
+      median.current = v[v.length >> 1]
+    }
+    return median.current
   }
   const slotsFor = (list: readonly ListItem[]) => {
     const e = estimate()
@@ -110,7 +116,7 @@ export function WindowedList({ items, focusKey, jump, head, className = 'list-ro
       const slot = el.getBoundingClientRect().height + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0) + gap
       if (!(slot > 0)) continue
       const old = heights.current.get(rows[i].key)
-      if (old === undefined || Math.abs(old - slot) > 0.5) { heights.current.set(rows[i].key, slot); changed = true }
+      if (old === undefined || Math.abs(old - slot) > 0.5) { heights.current.set(rows[i].key, slot); median.current = null; changed = true }
     }
     if (changed) rerender(n => n + 1)
   }
@@ -149,10 +155,13 @@ export function WindowedList({ items, focusKey, jump, head, className = 'list-ro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey])
 
-  // Scroll to a row on request, a little under the top (its day's header above it).
+  // Scroll to a row on request, a little under the top (its day's header above it); a request
+  // from before the list opened is not one.
+  const jumpSeen = useRef(jump?.n)
   useEffect(() => {
     const sc = scroller()
-    if (!sc || !jump) return
+    if (!sc || !jump || jump.n === jumpSeen.current) return
+    jumpSeen.current = jump.n
     const index = items.findIndex(it => it.key === jump.key)
     if (index < 0) return
     const o = origin(sc)

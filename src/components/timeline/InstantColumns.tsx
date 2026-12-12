@@ -54,9 +54,9 @@ import type { ChipFitWay, ChipSizes } from '../../domain/chipFit.ts'
 import { chipToolsBelow, useChipWidth, useChipWidths, useSavedLayoutStructure } from './savedLayout.ts'
 import { InstantLines } from './InstantLines.tsx'
 import { useTimelineInstants } from './timelineInstants.ts'
-import { RepeatPicker } from '../common/RepeatPicker.tsx'
-import { ZoneTimeChoice } from '../common/ZoneTimeChoice.tsx'
-import { clockKey, dateKey, describeRepeat, endsOf, endsText, isMinutesRepeat, seriesZone } from '../../domain/series.ts'
+import { InstantRepeatEditor } from '../common/InstantRepeatEditor.tsx'
+import { useInstantSeries } from '../../hooks/useInstantSeries.ts'
+import { canRepeat } from '../../domain/instantTools.ts'
 import { sunEventName } from '../../domain/sun.ts'
 import { isAtSun } from '../../domain/sunEvents.ts'
 import { VisibilityEditor } from '../panels/VisibilityEditor.tsx'
@@ -258,7 +258,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       {/* A sunrise or sunset never moves. Shown whenever selected: no control waits for focus (owner 2026-12-01). */}
       {!fixed && <IconButton icon={ArrowsRightLeftIcon} label="Move instant" color="var(--c-cursor)" bare onClick={() => act.enterMove(inst.id)} />}
       {/* A sunrise or sunset already shows every day: repeating one only means something with an alarm on it. */}
-      {(inst.seriesId || (!atShift && !atSeason && (!atSun || openAlarms(inst).length > 0))) && <RepeatTool inst={inst} />}
+      {canRepeat(inst) && <RepeatTool inst={inst} />}
       {/* The eye: how far out it stays (chip, mark, gone), or hidden everywhere. */}
       <VisibilityTool inst={inst} />
       {/* A sunrise or sunset isn't deleted (the sun still sets): a computed one is pinned (📌), a saved one goes back to computed (↶).
@@ -613,33 +613,14 @@ function RepeatTool({ inst }: { inst: InstantRecord }) {
   const menuRef = useRef<HTMLDivElement>(null)
   usePopoverDismiss(ref, () => setOpen(false), open)
   useKeepOnScreen(menuRef, open)
-  const series = useEntities(s => (inst.seriesId ? s.groups?.find(g => g.id === inst.seriesId) : undefined))
-  // At a sunset it repeats at each day's sunset.
-  const at = series?.sun ? sunEventName(series.sun.event).toLowerCase() : !series && isAtSun(inst) ? `each ${sunEventName(inst.sun!.event).toLowerCase()}` : formatClockCompact(inst.tsEpochMs, false)
-  const minutes = isMinutesRepeat(series?.repeat)
-  const rule = series ? [describeRepeat(series.repeat, series.from, series.time), endsText(series, Date.now())].filter(Boolean).join(', ') : ''
+  const { series, rule } = useInstantSeries(inst)
   return (
     <div ref={ref} className="skip-tool">
       <IconButton icon={ArrowPathIcon} label={series ? `Repeats ${rule}: change` : 'Repeat'} color="var(--c-alarm)" bare pressed={open || !!series}
         onClick={() => setOpen(o => !o)} />
       {open && (
         <div ref={menuRef} className="popover popover--chip repeat-menu glow-box" role="dialog" aria-label="Repeat">
-          <div className="repeat-menu__title">{series ? `Repeats ${rule.charAt(0).toLowerCase()}${rule.slice(1)}${minutes ? '' : ` at ${at}`}` : isAtSun(inst) ? `Repeat this alarm at ${at}` : `Repeat at ${at}`}</div>
-          {/* Once (picked while it doesn't repeat, owner 2026-12-11): on an occurrence, stop repeating (after this one). */}
-          <RepeatPicker value={series?.repeat ?? null} allowOnce anchor={dateKey(inst.tsEpochMs, series ? seriesZone(series) : undefined)}
-            onChange={r => (r ? act.repeatInstant(inst.id, r) : act.stopRepeating(inst.id))}
-            time={series?.time ?? clockKey(inst.tsEpochMs)} onTime={series ? t => act.setSeriesTime(series.id, t, inst.id) : undefined}
-            ends={series ? endsOf(series) : undefined} onEnds={series ? e => act.setSeriesEnds(series.id, e, series.endsBy?.since ?? inst.tsEpochMs) : undefined}
-            start={inst.tsEpochMs} from={series?.from} zone={series?.zone} />
-          {series && !series.sun && <ZoneTimeChoice value={series.zone} onChange={z => act.setSeriesZone(series.id, z)} />}
-          {series && (
-            <div className="repeat-menu__actions">
-              <button type="button" className="alarm-link glow-box" onClick={() => { act.setSeriesPaused(series.id, !series.paused); setOpen(false) }}>
-                {series.paused ? 'Resume' : 'Pause'}
-              </button>
-              <button type="button" className="alarm-link alarm-link--all glow-box" onClick={() => { act.endSeries(series.id); setOpen(false) }}>End series</button>
-            </div>
-          )}
+          <InstantRepeatEditor inst={inst} onDone={() => setOpen(false)} />
         </div>
       )}
     </div>

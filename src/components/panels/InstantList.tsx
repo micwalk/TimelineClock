@@ -2,19 +2,20 @@
 // top for the day you are in ("Yesterday · Fri, Dec 11", "Thu, Dec 3 · 9 days ago"), and each row
 // is its time, its whole name (wrapping, never cut to a few letters) and what it has (a bell, a
 // note, a repeat); only rows near Now say "3h ago" (domain/agendaList). Now is a line between rows.
-// A tap opens a row to edit it in place: its name, date and time, favorite, note, visibility and
-// delete (with Undo), and Show on timeline; docked beside the timeline, the tap focuses it there
-// too. Favorites read as countdowns and count-ups, each with where its lane shows (On the
+// A tap opens a row to edit it in place, with the tools its chip has on the timeline: its name,
+// Move (the time box: a date and time, or Move by an offset), favorite (and its lane), alarms,
+// repeat, note, visibility and delete (with Undo), and Show on timeline; docked beside the
+// timeline, the tap focuses it there too. Favorites read as countdowns and count-ups, each with where its lane shows (On the
 // timeline: by zoom, or List only; domain/laneZoom). A filter bar over both: words in names and
 // notes, Named, Alarms, Notes.
-import { memo, useEffect, useMemo, useState } from 'react'
-import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { StarIcon as StarOutline } from '@heroicons/react/24/outline'
+import { StarIcon as StarOutline, BellIcon as BellOutline } from '@heroicons/react/24/outline'
 import { StarIcon as StarSolid } from '@heroicons/react/24/solid'
 import {
-  AdjustmentsHorizontalIcon, ArrowPathIcon, DocumentTextIcon, EyeIcon, EyeSlashIcon, MagnifyingGlassIcon,
-  TrashIcon, ViewfinderCircleIcon, XMarkIcon,
+  AdjustmentsHorizontalIcon, ArrowPathIcon, ArrowsRightLeftIcon, BellAlertIcon, DocumentTextIcon, EyeIcon, EyeSlashIcon,
+  MagnifyingGlassIcon, TrashIcon, ViewfinderCircleIcon, XMarkIcon,
 } from '@heroicons/react/20/solid'
 import { AlarmBellIcon } from '../common/BellIcons.tsx'
 import { NoteText } from '../common/NoteText.tsx'
@@ -24,6 +25,7 @@ import { WindowedList } from '../common/WindowedList.tsx'
 import type { ListItem } from '../common/WindowedList.tsx'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
+import { reducedMotion } from '../../engine/viewportEngine.ts'
 import type { InstantRecord } from '../../domain/entities.ts'
 import { storedInstants } from '../../domain/entities.ts'
 import { openAlarms } from '../../domain/alarms.ts'
@@ -34,17 +36,24 @@ import type { AgendaFilter } from '../../domain/agendaList.ts'
 import type { AgendaMark } from '../../domain/agendaList.ts'
 import { NO_FILTER, agendaEntries, dayHeader, isFiltering, matchesFilter, rowRelative } from '../../domain/agendaList.ts'
 import { describeLaneZoom } from '../../domain/laneZoom.ts'
-import { dispDayStart, dispParts, dispTime } from '../../domain/zones.ts'
+import { dispDayStart } from '../../domain/zones.ts'
 import type { SpanNames } from '../../domain/spanNames.ts'
 import { referenceName } from '../../domain/spanNames.ts'
 import { useEntities, useShownInstants, useSpanNames } from '../../store/entities.ts'
 import { useView } from '../../store/view.ts'
 import { ui, useUi } from '../../store/ui.ts'
+import type { RowPart } from '../../store/ui.ts'
 import { useLayout } from '../../store/layout.ts'
 import * as act from '../../store/actions.ts'
-import { AGENDA_UI, FAVORITE_UI, HISTORY_COPY, NOTE_UI } from '../../config/labels.ts'
+import { AGENDA_UI, FAVORITE_UI, HISTORY_COPY, MARKS, NOTE_UI } from '../../config/labels.ts'
 import { VisibilityEditor } from './VisibilityEditor.tsx'
 import { FavoriteLaneEditor } from './LaneZoomStrip.tsx'
+import { RowAlarms } from './RowAlarms.tsx'
+import { TimeEntry } from '../timeline/TimeEntryPopover.tsx'
+import { InstantRepeatEditor } from '../common/InstantRepeatEditor.tsx'
+import { TodoBoxIcon } from '../common/TodoIcons.tsx'
+import { useInstantSeries } from '../../hooks/useInstantSeries.ts'
+import { canRepeat } from '../../domain/instantTools.ts'
 
 /** A row's relative text changes only with the clock's second, never with a pan or zoom. */
 const bySecond = (f: { now: number }) => Math.floor(f.now / 1000)
@@ -97,34 +106,34 @@ export function AgendaFilterBar({ shown, total, onNow }: { shown: number; total:
 // ---------------------------------------------------------------------------
 // A row opened to edit
 
-/** "YYYY-MM-DD" and "HH:MM" of `ts` on the timeline's clock, for the native date and time boxes. */
-function wallFields(ts: number): { date: string; time: string } {
-  const d = dispParts(ts)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return { date: `${d.year}-${p(d.month)}-${p(d.day)}`, time: `${p(d.hour)}:${p(d.minute)}` }
-}
-
-function WhenFields({ inst }: { inst: InstantRecord }) {
-  const fixed = isFixedTime(inst)
-  const { date, time } = wallFields(inst.tsEpochMs)
-  const onDate = (e: ChangeEvent<HTMLInputElement>) => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e.target.value)
-    if (!m) return
-    const d = dispParts(inst.tsEpochMs)
-    act.setInstantAt(inst.id, dispTime(+m[1], +m[2], +m[3], d.hour, d.minute, d.second, d.ms))
+/**
+ * Move: the time box the Now button's long-press opens (components/timeline/TimeEntryPopover), in
+ * the row: type a new date and time, or switch to Move by and type how far forward or back. The
+ * timeline's own move (drag) is a link under it.
+ */
+function MoveEntry({ inst, name }: { inst: InstantRecord; name: string }) {
+  const close = () => ui.setRowPart(null)
+  const land = (ts: number) => {
+    close()
+    // Typed to the second: the same second it was at is no move.
+    if (Math.floor(ts / 1000) === Math.floor(inst.tsEpochMs / 1000)) return
+    act.setInstantAt(inst.id, ts)
+    // The row moves with it in the list: the list goes along.
+    ui.jumpAgendaTo(inst.id)
   }
-  const onTime = (e: ChangeEvent<HTMLInputElement>) => {
-    const m = /^(\d{2}):(\d{2})/.exec(e.target.value)
-    if (!m) return
-    const d = dispParts(inst.tsEpochMs)
-    // The same minute keeps its seconds; another one starts on the minute.
-    const same = +m[1] === d.hour && +m[2] === d.minute
-    act.setInstantAt(inst.id, dispTime(d.year, d.month, d.day, +m[1], +m[2], same ? d.second : 0, same ? d.ms : 0))
+  const drag = () => {
+    act.enterMove(inst.id)
+    if (!docked()) ui.closeAgenda()
   }
   return (
-    <div className="row-edit__when" title={fixed ? AGENDA_UI.fixed : undefined}>
-      <input type="date" className="row-edit__field" aria-label={AGENDA_UI.date} value={date} disabled={fixed} onChange={onDate} />
-      <input type="time" className="row-edit__field" aria-label={AGENDA_UI.time} value={time} disabled={fixed} onChange={onTime} />
+    <div className="row-edit__move">
+      <TimeEntry inline title={`${AGENDA_UI.move} ${name}`} className="row-edit__entry"
+        clock={{ initialTs: inst.tsEpochMs, onSubmit: (_t, ts) => land(ts) }}
+        offset={{ initialMs: 0, from: name, tab: AGENDA_UI.moveBy, onSubmit: ms => land(inst.tsEpochMs + ms) }}
+        onCancel={close} />
+      <button type="button" className="row-edit__link" onClick={drag}>
+        <ArrowsRightLeftIcon className="row-edit__link-icon" aria-hidden />{AGENDA_UI.moveOnTimeline}
+      </button>
     </div>
   )
 }
@@ -170,14 +179,25 @@ function DeleteTool({ inst, name }: { inst: InstantRecord; name: string }) {
 
 function RowEditor({ inst, name }: { inst: InstantRecord; name: string }) {
   const part = useUi(s => s.rowPart)
-  const toggle = (p: 'note' | 'visibility' | 'lane') => ui.setRowPart(part === p ? null : p)
+  const seriesHint = useUi(s => s.seriesHint === inst.id)
+  const past = useFrameValue(f => inst.tsEpochMs <= f.now)
+  const toggle = (p: RowPart) => ui.setRowPart(part === p ? null : p)
+  const fixed = isFixedTime(inst)
+  const alarms = openAlarms(inst)
+  const { series, rule } = useInstantSeries(inst)
+  const todoId = inst.todo?.id
   const showOnTimeline = () => {
     act.focusInstant(inst.id)
     if (!docked()) ui.closeAgenda()
   }
+  const panel = (p: RowPart) => part === p
+  // What a tool opens shows whole: the list scrolls it into view (the row may be near the bottom).
+  const partsRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (part && part !== 'note') partsRef.current?.scrollIntoView?.({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' })
+  }, [part])
   return (
     <div className="row-edit" onClick={e => e.stopPropagation()} data-no-pan>
-      <WhenFields inst={inst} />
       {part === 'note' ? (
         <NoteEditor initial={inst.note ?? ''} onCommit={t => { act.setInstantNote(inst.id, t); ui.setRowPart(null) }} onCancel={() => ui.setRowPart(null)} />
       ) : inst.note ? (
@@ -185,21 +205,43 @@ function RowEditor({ inst, name }: { inst: InstantRecord; name: string }) {
           <NoteText note={inst.note} className="note-text" lines={4} />
         </button>
       ) : null}
+      {/* The chip's tools (InstantColumns), in the same order, and one place for what each opens. */}
       <div className="row-edit__tools">
         <IconButton icon={ViewfinderCircleIcon} label={AGENDA_UI.show} color="var(--c-cursor)" bare onClick={showOnTimeline} />
+        {!fixed && <IconButton icon={ArrowsRightLeftIcon} label={`${AGENDA_UI.move}…`} color="var(--c-cursor)" bare pressed={panel('move')} onClick={() => toggle('move')} />}
         <IconButton icon={inst.favorite ? StarSolid : StarOutline} label={inst.favorite ? AGENDA_UI.unfavorite : AGENDA_UI.favorite}
           color="var(--c-favorite)" bare pressed={!!inst.favorite} onClick={() => act.toggleFavorite(inst.id)} />
         {inst.favorite && (
-          <IconButton icon={AdjustmentsHorizontalIcon} label={FAVORITE_UI.laneTitle} color="var(--c-favorite)" bare pressed={part === 'lane'} onClick={() => toggle('lane')} />
+          <IconButton icon={AdjustmentsHorizontalIcon} label={FAVORITE_UI.laneTitle} color="var(--c-favorite)" bare pressed={panel('lane')} onClick={() => toggle('lane')} />
         )}
-        <IconButton icon={DocumentTextIcon} label={inst.note ? NOTE_UI.toolEdit : NOTE_UI.add} color="var(--c-note)" bare pressed={part === 'note'} onClick={() => toggle('note')} />
+        {(!past || (inst.alarms?.length ?? 0) > 0) && (
+          <IconButton icon={alarms.length > 0 ? BellAlertIcon : BellOutline} label={AGENDA_UI.alarmsTool} color="var(--c-alarm)" bare
+            pressed={panel('alarms')} onClick={() => toggle('alarms')} />
+        )}
+        {canRepeat(inst) && (
+          <IconButton icon={ArrowPathIcon} label={series ? `${AGENDA_UI.repeat}: ${rule}` : AGENDA_UI.repeat} color="var(--c-alarm)" bare
+            pressed={panel('repeat')} onClick={() => toggle('repeat')} />
+        )}
+        <IconButton icon={DocumentTextIcon} label={inst.note ? NOTE_UI.toolEdit : NOTE_UI.add} color="var(--c-note)" bare pressed={panel('note')} onClick={() => toggle('note')} />
         <IconButton icon={inst.hidden ? EyeSlashIcon : EyeIcon} label={AGENDA_UI.visibility} color={inst.hidden ? 'var(--ink-dim)' : 'var(--ink)'} bare
-          pressed={part === 'visibility'} onClick={() => toggle('visibility')} />
+          pressed={panel('visibility')} onClick={() => toggle('visibility')} />
+        {todoId && <IconButton icon={TodoBoxIcon} label={AGENDA_UI.todo} color="var(--c-todo)" bare onClick={() => act.findTodo(todoId)} />}
         <span className="row-edit__gap" />
         <DeleteTool inst={inst} name={name} />
       </div>
-      {part === 'visibility' && <div className="row-edit__panel"><VisibilityEditor inst={inst} /></div>}
-      {part === 'lane' && inst.favorite && <div className="row-edit__panel"><FavoriteLaneEditor instantId={inst.id} /></div>}
+      {seriesHint && (
+        <button type="button" className="tl-col__apply glow-box row-edit__apply" onClick={() => act.applyToFutureOccurrences(inst.id)}
+          title="Make every later occurrence like this one: name, time of day and alarms">
+          {MARKS.repeat} Apply to all future
+        </button>
+      )}
+      <div ref={partsRef} className="row-edit__parts">
+        {panel('move') && !fixed && <MoveEntry inst={inst} name={name} />}
+        {panel('alarms') && <div className="row-edit__panel row-edit__panel--alarm"><RowAlarms inst={inst} /></div>}
+        {panel('repeat') && <div className="row-edit__panel row-edit__panel--alarm"><InstantRepeatEditor inst={inst} onDone={() => ui.setRowPart(null)} /></div>}
+        {panel('visibility') && <div className="row-edit__panel"><VisibilityEditor inst={inst} /></div>}
+        {panel('lane') && inst.favorite && <div className="row-edit__panel"><FavoriteLaneEditor instantId={inst.id} /></div>}
+      </div>
     </div>
   )
 }
@@ -290,11 +332,6 @@ function useFiltered(favoritesOnly: boolean, filter: AgendaFilter) {
   }, [instants, names, favoritesOnly, filter])
 }
 
-function useJump() {
-  const [jump, setJump] = useState<{ key: string; n: number } | null>(null)
-  return [jump, (key: string) => setJump(j => ({ key, n: (j?.n ?? 0) + 1 }))] as const
-}
-
 // ---------------------------------------------------------------------------
 // All Instants
 
@@ -305,7 +342,7 @@ export function InstantsList() {
   const v = useView(useShallow(s => ({ mode: s.viewFocusMode, focusedId: s.focusedInstantId, selectedId: s.currentSelectedInstantId })))
   const pastCount = useFrameValue(f => lowerBound(sorted, f.now))
   const cursorIdx = useFrameValue(f => (v.mode === 'cursor' ? lowerBound(sorted, f.center) : -1))
-  const [jump, jumpTo] = useJump()
+  const jump = useUi(s => s.agendaJump)
 
   const nowDay = useFrameValue(f => dispDayStart(f.now))
   const cursorDay = useFrameValue(f => (v.mode === 'cursor' ? dispDayStart(f.center) : 0))
@@ -331,7 +368,7 @@ export function InstantsList() {
   const focusKey = v.mode === 'instant' ? v.focusedId : v.mode === 'now' ? 'now' : v.mode === 'cursor' ? 'cursor' : null
   return (
     <>
-      <AgendaFilterBar shown={sorted.length} total={total} onNow={() => jumpTo('now')} />
+      <AgendaFilterBar shown={sorted.length} total={total} onNow={() => ui.jumpAgendaTo('now')} />
       <div className="list-scroll agenda-scroll" role="tabpanel">
         {sorted.length === 0
           ? <p className="list-empty">{isFiltering(filter) ? AGENDA_UI.nothingFound : 'No instants yet.'}</p>
@@ -379,6 +416,7 @@ export function FavoritesList() {
   const filter = useUi(s => s.agendaFilter)
   const openId = useUi(s => s.rowOpen)
   const { sorted, total } = useFiltered(true, filter)
+  const jump = useUi(s => s.agendaJump)
   const v = useView(useShallow(s => ({ mode: s.viewFocusMode, focusedId: s.focusedInstantId })))
   const pastCount = useFrameValue(f => lowerBound(sorted, f.now))
   const items = useMemo(() => {
@@ -403,7 +441,7 @@ export function FavoritesList() {
       <div className="list-scroll agenda-scroll" role="tabpanel">
         {sorted.length === 0
           ? <p className="list-empty">{isFiltering(filter) ? AGENDA_UI.nothingFound : FAVORITE_UI.empty}</p>
-          : <WindowedList items={items} focusKey={v.mode === 'instant' ? v.focusedId : null} className="list-rows agenda-rows" />}
+          : <WindowedList items={items} focusKey={v.mode === 'instant' ? v.focusedId : null} jump={jump} className="list-rows agenda-rows" />}
       </div>
     </>
   )

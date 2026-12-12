@@ -354,6 +354,8 @@ export const AGENDA_UI = {
   search: 'Search names and notes',
   named: 'Named',
   alarms: 'Alarms',
+  /** An open row's bell: its alarms. */
+  alarmsTool: 'Alarms…',
   notes: 'Notes',
   /** Scrolls the list to Now. */
   toNow: 'Now',
@@ -363,8 +365,12 @@ export const AGENDA_UI = {
   /** An instant with no name and nothing to borrow one from. */
   unnamed: 'unnamed',
   nameBox: 'Name',
-  date: 'Date',
-  time: 'Time',
+  move: 'Move',
+  /** The time box's switch for an offset from where it is. */
+  moveBy: 'Move by',
+  moveOnTimeline: 'Drag on the timeline',
+  repeat: 'Repeat',
+  todo: 'In Todos',
   show: 'Show on timeline',
   favorite: 'Favorite',
   unfavorite: 'Unfavorite',
@@ -379,4 +385,22 @@ export const AGENDA_UI = {
   nothingFound: 'Nothing matches.',
   clear: 'Clear filters',
   count: (shown: number, all: number) => (shown === all ? `${all}` : `${shown} of ${all}`),
+} as const
+
+/** An Agenda row's alarms (components/panels/RowAlarms). */
+export const ALARM_ROW_UI = {
+  atTime: 'At its time',
+  before: (len: string) => `${len} before`,
+  after: (len: string) => `${len} after`,
+  snooze: '(snooze)',
+  rings: (at: string) => `rings ${at}`,
+  answered: (a: 'dismissed' | 'snoozed' | 'chimed') => a,
+  type: 'Type when it rings, before or after',
+  sound: 'Sound',
+  remove: 'Delete alarm',
+  none: 'No alarms.',
+  nonePast: 'No alarms. It has passed.',
+  add: 'Add alarm',
+  addAnother: 'Add another',
+  cancelAll: (n: number) => `Cancel all ${n}`,
 } as const

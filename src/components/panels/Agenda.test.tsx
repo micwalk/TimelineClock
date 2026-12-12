@@ -81,6 +81,30 @@ describe('Agenda drawer', () => {
     act(() => useUi.setState({ rowOpen: null }))
   })
 
+  it('an open row moves by a typed offset (the time box behind Move), and sets an alarm', () => {
+    const at = Date.now() + 3_600_000
+    const id = entities.createInstant(at, 'Rice')
+    useUi.setState({ listTab: 'instants', rowOpen: id, rowPart: null })
+    setLayout('bottom')
+    render(<Agenda />)
+    // No date and time boxes until Move.
+    expect(screen.queryByRole('tab', { name: 'Move by' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Move…' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Move by' }))
+    fireEvent.change(screen.getByRole('textbox', { name: /^Offset from Rice/ }), { target: { value: '15' } })
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    expect(entities.getInstant(id)?.tsEpochMs).toBe(at + 15 * 60_000)
+    expect(useUi.getState().rowPart).toBe(null)
+    // Alarms: the chip's bell, as a list.
+    fireEvent.click(screen.getByRole('button', { name: 'Alarms…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add alarm' }))
+    expect(entities.getInstant(id)?.alarms).toHaveLength(1)
+    expect(screen.getByText('At its time')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete alarm' }))
+    expect(entities.getInstant(id)?.alarms ?? []).toHaveLength(0)
+    act(() => useUi.setState({ rowOpen: null, rowPart: null }))
+  })
+
   it('an open row renames, and deletes with Undo in a toast', () => {
     const id = entities.createInstant(Date.now() - 60_000, 'Rice')
     useUi.setState({ listTab: 'instants', rowOpen: id, rowPart: null })

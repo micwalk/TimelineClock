@@ -117,16 +117,19 @@ export interface TimeEntryProps {
   clock?: { initialTs: number; onSubmit: (t: TimeParts, dayTs: number) => void }
   /**
    * A signed offset from `from` ("Now", an instant's name); `unsigned`: a length, with no
-   * before/after switch; `before`: the switch starts on − (before) when `initialMs` is 0.
+   * before/after switch; `before`: the switch starts on − (before) when `initialMs` is 0; `tab`:
+   * its switch's name in place of "From …" ("Move by").
    */
-  offset?: { initialMs: number; from: string; unsigned?: boolean; before?: boolean; onSubmit: (ms: number) => void }
+  offset?: { initialMs: number; from: string; unsigned?: boolean; before?: boolean; onSubmit: (ms: number) => void; tab?: string }
   initialMode?: Mode
   onCancel: () => void
   className?: string
+  /** In the flow of what holds it (an Agenda row), not a popover: never nudged, never dismissed by a press elsewhere. */
+  inline?: boolean
 }
 
 /** The popover: one or both modes (with a Time / From … switch when both are given). */
-export function TimeEntry({ title, clock, offset, initialMode, onCancel, className }: TimeEntryProps) {
+export function TimeEntry({ title, clock, offset, initialMode, onCancel, className, inline = false }: TimeEntryProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<Mode>(initialMode ?? (clock ? 'clock' : 'offset'))
   const [digits, setDigits] = useState('')
@@ -146,9 +149,9 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
   // An offset's whole days, in their own box; the hh:mm:ss box takes the rest.
   const startAbs = Math.abs(offset?.initialMs ?? 0)
   const [days, setDays] = useState(String(Math.floor(startAbs / DAY)))
-  usePopoverDismiss(ref, onCancel)
+  usePopoverDismiss(ref, onCancel, !inline)
   // Beside a chip near an edge (a span's chip at the right edge in vertical), nudged back on screen.
-  useKeepOnScreen(ref, true)
+  useKeepOnScreen(ref, !inline)
 
   const initial = mode === 'clock' && startClock ? startClock.parts : msToParts(startAbs % DAY)
   const switchTo = (m: Mode) => { setMode(m); setDigits(''); setInvalid(false) }
@@ -179,11 +182,11 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
   }
 
   return (
-    <div ref={ref} className={`popover popover--below time-entry-pop glow-box${className ? ` ${className}` : ''}`} data-no-pan role="dialog" aria-label={title} {...stopAll}>
+    <div ref={ref} className={`${inline ? 'time-entry-inline' : 'popover popover--below time-entry-pop glow-box'}${className ? ` ${className}` : ''}`} data-no-pan role="dialog" aria-label={title} {...stopAll}>
       {clock && offset && (
         <div className="time-entry__modes" role="tablist" aria-label="Enter as">
           <button type="button" role="tab" aria-selected={mode === 'clock'} className={`time-entry__mode${mode === 'clock' ? ' is-on' : ''}`} onClick={() => switchTo('clock')}>Time</button>
-          <button type="button" role="tab" aria-selected={mode === 'offset'} className={`time-entry__mode${mode === 'offset' ? ' is-on' : ''}`} onClick={() => switchTo('offset')}>From {offset.from}</button>
+          <button type="button" role="tab" aria-selected={mode === 'offset'} className={`time-entry__mode${mode === 'offset' ? ' is-on' : ''}`} onClick={() => switchTo('offset')}>{offset.tab ?? `From ${offset.from}`}</button>
         </div>
       )}
       <div className="time-entry">
