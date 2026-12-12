@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InstantRecord, SpanRecord } from './entities.ts'
-import { NOW_SENTINEL, sanitizeInstants, syncFavorites } from './entities.ts'
+import { NOW_SENTINEL, sanitizeInstants, sanitizeSpans, syncFavorites } from './entities.ts'
 import type { InstantOpts } from '../test/fixtures.ts'
 import { instantFields } from '../test/fixtures.ts'
 
@@ -18,9 +18,16 @@ describe('syncFavorites', () => {
     expect(out.spans).toBe(spans)
   })
 
-  it('drops a span to Now left hidden by an unfavorite, and shows a favorite’s hidden one', () => {
+  it('drops a span to Now left by an unfavorite; a favorite’s hidden lane stays hidden (in the list only)', () => {
     const out = syncFavorites([inst('a'), inst('b', { favorite: true })], [toNow('na', 'a', false), toNow('nb', 'b', false)])
-    expect(out.spans).toEqual([toNow('nb', 'b', true)])
+    expect(out.spans).toEqual([toNow('nb', 'b', false)])
+  })
+
+  it('keeps a lane’s zoom range through sanitizing', () => {
+    const [sp] = sanitizeSpans([{ ...toNow('n', 'a'), zoom: { from: 'month', to: 'week' } }])
+    expect(sp.zoom).toEqual({ from: 'week', to: 'month' })
+    expect(sanitizeSpans([{ ...toNow('n', 'a'), zoom: { from: 'hour', to: 'always' } }])[0].zoom).toBeUndefined()
+    expect(sanitizeSpans([{ ...toNow('n', 'a'), zoom: { from: 'bogus', to: 'always' } }])[0].zoom).toBeUndefined()
   })
 
   it('unfavorites an instant an alarm favorited without a span; gives other favorites theirs', () => {

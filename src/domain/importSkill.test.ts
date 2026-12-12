@@ -12,7 +12,7 @@ import { NOW_SENTINEL, syncFavorites } from './entities.ts'
 /** The fields the skill lets an agent write (instants and spans keep unknown fields, so they are checked by name). */
 const INSTANT_KEYS = ['id', 'tsEpochMs', 'label', 'createdAt', 'favorite', 'alarms', 'collectionId', 'visibility', 'todo', 'hidden', 'note']
 const ALARM_KEYS = ['id', 'offsetMs', 'sound', 'answered']
-const SPAN_KEYS = ['id', 'startInstantId', 'endInstantId', 'label', 'visible', 'endIsNow']
+const SPAN_KEYS = ['id', 'startInstantId', 'endInstantId', 'label', 'visible', 'endIsNow', 'zoom']
 const RESERVED = /^(v:|sun:|dst:|season:)/
 
 type Rec = Record<string, unknown>
@@ -71,8 +71,8 @@ describe('the import skill', () => {
       for (const s of raw.spans ?? []) {
         const a = instants.get(s.startInstantId as string)
         if (s.endIsNow) {
-          // A favorite's span to Now, as the skill writes it.
-          expect(s).toEqual({ id: s.id, startInstantId: a?.id, endInstantId: NOW_SENTINEL, label: '', visible: true, endIsNow: true })
+          // A favorite's span to Now, as the skill writes it (its lane may show only at some zooms).
+          expect(s).toEqual({ id: s.id, startInstantId: a?.id, endInstantId: NOW_SENTINEL, label: '', visible: true, endIsNow: true, ...(s.zoom ? { zoom: s.zoom } : {}) })
           expect(a?.favorite).toBe(true)
           continue
         }

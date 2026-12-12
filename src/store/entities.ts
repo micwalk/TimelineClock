@@ -6,6 +6,8 @@ import { create } from 'zustand'
 import type { AlarmAnswer, AlarmRecord, InstantRecord, SpanRecord } from '../domain/entities.ts'
 import type { AlarmSound } from '../domain/sounds.ts'
 import { NOW_SENTINEL, newAlarmId, newInstantId, newSpanId, sanitizeInstants, sanitizeSpans, storedInstants, syncFavorites } from '../domain/entities.ts'
+import type { LaneZoom } from '../domain/laneZoom.ts'
+import { isAnyZoom } from '../domain/laneZoom.ts'
 import { syncAlarmVisibility } from '../domain/alarms.ts'
 import type { GroupRecord } from '../domain/series.ts'
 import { sanitizeGroups } from '../domain/series.ts'
@@ -264,7 +266,7 @@ export const entities = {
   closeNowSpan(startInstantId: string, endInstantId: string, label = ''): string {
     const found = entities.nowSpanOf(startInstantId)
     if (!found) return entities.createSpan(startInstantId, endInstantId, label, { visible: true })
-    patchSpan(found.id, { endIsNow: false, endInstantId, label, visible: true })
+    patchSpan(found.id, { endIsNow: false, endInstantId, label, visible: true, zoom: undefined })
     return found.id
   },
 
@@ -297,6 +299,8 @@ export const entities = {
   setInstantTodo: (id: string, link: TodoLink | null) => patchInstant(id, () => ({ todo: link ?? undefined })),
   setSpanLabel: (id: string, label: string) => patchSpan(id, { label }),
   setSpanVisible: (id: string, visible: boolean) => patchSpan(id, { visible }),
+  /** A favorite's lane's zoom range (domain/laneZoom); any zoom drops the field. */
+  setSpanZoom: (id: string, zoom: LaneZoom | undefined) => patchSpan(id, { zoom: isAnyZoom(zoom) ? undefined : zoom }),
   /** Box (the default: the field is dropped) or line (docs/prd_spans.md). */
   setSpanLook: (id: string, look: 'box' | 'line') => patchSpan(id, { look: look === 'line' ? 'line' : undefined }),
   /** Its length (the default: the field is dropped) or the percent left (#27). */

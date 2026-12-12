@@ -331,3 +331,52 @@ export const MOVE_UI = {
   /** The toggle, off. */
   thisOne: 'Moving only this one: tap to move all later ones too',
 } as const
+
+/** Favorites' words: their lane on the timeline (domain/laneZoom), the Favorites tab. */
+export const FAVORITE_UI = {
+  laneTitle: 'On the timeline',
+  onTimeline: 'Lane',
+  listOnly: 'List only',
+  listOnlyNote: 'Only in Favorites: no lane on the timeline (it still shows while selected).',
+  anyZoom: 'Any zoom',
+  /** The lane's eye on the timeline. */
+  laneTool: 'When its lane shows',
+  ahead: 'Ahead',
+  since: 'Since',
+  /** Before a countdown's length and after a count-up's. */
+  to: 'to go',
+  ago: 'since',
+  empty: 'No favorites yet. Star an instant to count down to it or up from it.',
+} as const
+
+/** The Agenda's instant lists (components/panels/InstantList): filters, day headers, a row opened to edit. */
+export const AGENDA_UI = {
+  search: 'Search names and notes',
+  named: 'Named',
+  alarms: 'Alarms',
+  notes: 'Notes',
+  /** Scrolls the list to Now. */
+  toNow: 'Now',
+  today: 'Today',
+  yesterday: 'Yesterday',
+  tomorrow: 'Tomorrow',
+  /** An instant with no name and nothing to borrow one from. */
+  unnamed: 'unnamed',
+  nameBox: 'Name',
+  date: 'Date',
+  time: 'Time',
+  show: 'Show on timeline',
+  favorite: 'Favorite',
+  unfavorite: 'Unfavorite',
+  note: 'Note',
+  visibility: 'Visibility',
+  delete: 'Delete',
+  deleted: (name: string) => `Deleted ${name}`,
+  deleteOne: 'Delete this one',
+  deleteLater: 'This and all later',
+  /** A sunrise, sunset or clock change: where the world puts it. */
+  fixed: 'Set by the sun or the clocks: it doesn’t move',
+  nothingFound: 'Nothing matches.',
+  clear: 'Clear filters',
+  count: (shown: number, all: number) => (shown === all ? `${all}` : `${shown} of ${all}`),
+} as const

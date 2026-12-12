@@ -7,6 +7,25 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.12.2 — 2026-12-12
+
+**Android app:** web only.
+
+- The Agenda's instant list reads by day: a header for each day stays at the top while you scroll
+  ("Yesterday · Fri, Dec 11", "Thu, Dec 3 · 9 days ago"). Rows show the time, the whole name
+  (no longer cut to a few letters on a phone) and badges; only rows near now say "3h ago". Now is
+  a line between the rows.
+- Edit an instant from its Agenda row: a tap opens it, with its name, date and time, favorite,
+  note, visibility and delete (Undo in a toast), and a button to show it on the timeline.
+- A filter over the Instants and Favorites tabs: search names and notes, or show only named
+  instants, ones with alarms or ones with notes.
+- Favorites read as countdowns and count-ups (Ahead and Since).
+- A favorite's lane on the timeline is its own choice again: at any zoom, only at some zooms (a
+  Christmas countdown zoomed out to a week or more, so it doesn't cross a day's view), or List
+  only. Set it from the lane's eye or the favorite's Agenda row. Hiding a favorite's lane no
+  longer unfavorites it.
+- The arrow keys on a zoom strip's handle move the handle, not the timeline.
+
 ## 0.12.1 — 2026-12-12
 
 **Android app:** web only.

@@ -56,20 +56,59 @@ describe('Agenda drawer', () => {
     expect(document.activeElement).toBe(btn)
   })
 
-  it('picking a row closes the drawer; a docked Agenda stays', () => {
+  it('a row opens to edit in the drawer (the drawer stays); Show on timeline focuses it and closes the drawer', () => {
     const id = entities.createInstant(Date.now() - 60_000, 'Rice')
+    useUi.setState({ listTab: 'instants', rowOpen: null })
     setLayout('drawer')
     const { unmount } = render(<Harness />)
     fireEvent.click(screen.getByRole('button', { name: 'Open Agenda' }))
     fireEvent.click(screen.getByText('Rice'))
+    expect(useUi.getState().rowOpen).toBe(id)
+    expect(screen.getByRole('dialog', { name: 'Agenda' })).toBeTruthy()
+    expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Rice')
+    fireEvent.click(screen.getByRole('button', { name: 'Show on timeline' }))
     expect(useView.getState()).toMatchObject({ viewFocusMode: 'instant', focusedInstantId: id })
-    expect(screen.queryByRole('dialog', { name: 'Agenda' })).toBeNull()
     expect(useUi.getState().agendaOpen).toBe(false)
     unmount()
+    // Docked: a tap opens the row and shows it on the timeline too.
+    act(() => useUi.setState({ rowOpen: null }))
+    act(() => useView.setState({ viewFocusMode: 'now', focusedInstantId: null }))
     setLayout('bottom')
     render(<Harness />)
     fireEvent.click(screen.getByText('Rice'))
-    expect(screen.getByRole('region', { name: 'Agenda' })).toBeTruthy() // docked: it stays
+    expect(useView.getState()).toMatchObject({ viewFocusMode: 'instant', focusedInstantId: id })
+    expect(screen.getByRole('region', { name: 'Agenda' })).toBeTruthy()
+    act(() => useUi.setState({ rowOpen: null }))
+  })
+
+  it('an open row renames, and deletes with Undo in a toast', () => {
+    const id = entities.createInstant(Date.now() - 60_000, 'Rice')
+    useUi.setState({ listTab: 'instants', rowOpen: id, rowPart: null })
+    setLayout('bottom')
+    render(<Agenda />)
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    fireEvent.change(name, { target: { value: 'Rice on' } })
+    fireEvent.keyDown(name, { key: 'Enter' })
+    expect(entities.getInstant(id)?.label).toBe('Rice on')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(entities.getInstant(id)).toBeUndefined()
+    expect(useUi.getState().toast?.text).toBe('Deleted Rice on')
+    act(() => useUi.getState().toast?.action?.run())
+    expect(entities.getInstant(id)?.label).toBe('Rice on')
+    act(() => useUi.setState({ rowOpen: null, toast: null }))
+  })
+
+  it('the filter keeps what matches, by words and by what it has', () => {
+    entities.createInstant(Date.now() - 60_000, 'Rice')
+    entities.createInstant(Date.now() - 120_000, 'Coffee')
+    useUi.setState({ listTab: 'instants', rowOpen: null })
+    setLayout('bottom')
+    render(<Agenda />)
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search names and notes' }), { target: { value: 'cof' } })
+    expect(screen.queryByText('Rice')).toBeNull()
+    expect(screen.getByText('Coffee')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(screen.getByText('Rice')).toBeTruthy()
   })
 })
 
@@ -93,16 +132,16 @@ describe('dock toggle', () => {
 })
 
 describe('a row\'s eye', () => {
-  it('opens its Visibility under the row; Hide everywhere hides it', () => {
+  it('opens its Visibility in the open row; Hide everywhere hides it', () => {
     useEntities.setState({ instants: [], spans: [], groups: [] })
     const id = entities.createInstant(Date.now() - 60_000, 'Tea')
-    useUi.setState({ listTab: 'instants', visibilityOpen: null })
+    useUi.setState({ listTab: 'instants', rowOpen: id, rowPart: null })
     render(<Agenda />)
     fireEvent.click(screen.getByRole('button', { name: 'Visibility' }))
     expect(screen.getByRole('slider', { name: 'Label up to' })).toBeTruthy()
     expect(screen.getByText(/^Auto: Label up to 3 days/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Hide everywhere' }))
     expect(entities.getInstant(id)?.hidden).toBe(true)
-    act(() => useUi.setState({ visibilityOpen: null }))
+    act(() => useUi.setState({ rowOpen: null, rowPart: null }))
   })
 })

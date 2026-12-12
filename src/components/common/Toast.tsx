@@ -4,10 +4,17 @@
 import { useEffect } from 'react'
 import { XMarkIcon } from '@heroicons/react/20/solid'
 import { ui, useUi } from '../../store/ui.ts'
+import { useLayout } from '../../store/layout.ts'
 import { IconButton } from './IconButton.tsx'
 
-export function Toast() {
-  const toast = useUi(s => s.toast)
+/**
+ * `inDrawer`: the copy in the Agenda drawer, shown while the drawer is open (over the timeline's,
+ * which the drawer would cover: a delete from an Agenda row offers Undo there).
+ */
+export function Toast({ inDrawer = false }: { inDrawer?: boolean }) {
+  const agendaOpen = useUi(s => s.agendaOpen)
+  const drawerOpen = useLayout(s => s.agendaPlacement) === 'drawer' && agendaOpen
+  const toast = useUi(s => (drawerOpen === inDrawer ? s.toast : null))
   useEffect(() => {
     if (!toast) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') ui.closeToast() }

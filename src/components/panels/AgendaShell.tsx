@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { useLayout } from '../../store/layout.ts'
 import { quietMount, ui, useUi } from '../../store/ui.ts'
 import { Agenda } from './Agenda.tsx'
+import { Toast } from '../common/Toast.tsx'
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 
@@ -41,6 +42,7 @@ function Drawer() {
       <div className={`agenda-scrim${quiet ? ' is-quiet' : ''}`} onClick={ui.closeAgenda} />
       <div ref={ref} className={`agenda-drawer glow-box${quiet ? ' is-quiet' : ''}`} role="dialog" aria-modal="true" aria-label="Agenda">
         <Agenda />
+        <Toast inDrawer />
       </div>
     </>,
     document.body,

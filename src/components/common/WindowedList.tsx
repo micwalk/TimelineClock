@@ -5,12 +5,18 @@
 // view (from anywhere in the list, mounted or not).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { listWindow, scrollToShow } from '../../domain/listWindow.ts'
+import { listWindow, offsetOf, scrollToShow } from '../../domain/listWindow.ts'
 import { useFlip } from '../../hooks/useFlip.ts'
 
 export interface ListItem {
   key: string
   render: () => ReactNode
+  /**
+   * A sticky header (a day's): this renders it again, out of the flow (its CSS takes back its
+   * height), while the window starts past it, so the header of the part on screen stays stuck
+   * at the top however far its own row has scrolled away.
+   */
+  carry?: () => ReactNode
 }
 
 /** A row's slot (its height and the gap after it) before any row has been measured, px. */
@@ -18,10 +24,12 @@ const ESTIMATE_PX = 56
 /** Room kept around a row scrolled into view, px. */
 const FOCUS_MARGIN_PX = 8
 
-export function WindowedList({ items, focusKey, head, className = 'list-rows' }: {
+export function WindowedList({ items, focusKey, jump, head, className = 'list-rows' }: {
   items: readonly ListItem[]
   /** The row to scroll into view whenever this changes (null: none). */
   focusKey: string | null
+  /** A row to scroll to near the top, each time `n` changes (a "Now" button). */
+  jump?: { key: string; n: number } | null
   /** Rendered first, above the rows (a header row). */
   head?: ReactNode
   className?: string
@@ -93,13 +101,13 @@ export function WindowedList({ items, focusKey, head, className = 'list-rows' }:
     const { start, end } = shown.current
     const rows = latest.current.items
     let changed = false
-    let next: number | null = null
-    for (let i = Math.min(end, rows.length) - 1; i >= start; i--) {
+    // Each row's own height and margins (not the distance to the next row's top: a sticky header
+    // stuck at the top is not where it sits in the flow).
+    for (let i = start; i < Math.min(end, rows.length); i++) {
       const el = byKey.get(rows[i].key)
       if (!el) continue
-      const top = el.getBoundingClientRect().top
-      const slot = next === null ? after.getBoundingClientRect().top + gap - top : next - top
-      next = top
+      const cs = getComputedStyle(el)
+      const slot = el.getBoundingClientRect().height + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0) + gap
       if (!(slot > 0)) continue
       const old = heights.current.get(rows[i].key)
       if (old === undefined || Math.abs(old - slot) > 0.5) { heights.current.set(rows[i].key, slot); changed = true }
@@ -131,16 +139,38 @@ export function WindowedList({ items, focusKey, head, className = 'list-rows' }:
     const index = items.findIndex(it => it.key === focusKey)
     if (index < 0) return
     const o = origin(sc)
-    const target = scrollToShow(slotsFor(items), index, sc.scrollTop - o, sc.clientHeight, FOCUS_MARGIN_PX)
+    // Opening: the row a third of the way down, with what comes before and after it in view.
+    const target = first
+      ? Math.max(0, offsetOf(slotsFor(items), index) - sc.clientHeight / 3)
+      : scrollToShow(slotsFor(items), index, sc.scrollTop - o, sc.clientHeight, FOCUS_MARGIN_PX)
     if (target === null) return
     if (typeof sc.scrollTo === 'function') sc.scrollTo({ top: o + target, behavior: first ? 'auto' : 'smooth' })
     else sc.scrollTop = o + target
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey])
 
+  // Scroll to a row on request, a little under the top (its day's header above it).
+  useEffect(() => {
+    const sc = scroller()
+    if (!sc || !jump) return
+    const index = items.findIndex(it => it.key === jump.key)
+    if (index < 0) return
+    const o = origin(sc)
+    const top = Math.max(0, offsetOf(slotsFor(items), index) - sc.clientHeight / 3)
+    if (typeof sc.scrollTo === 'function') sc.scrollTo({ top: o + top, behavior: 'smooth' })
+    else sc.scrollTop = o + top
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jump?.n])
+
+  let carried: ListItem | null = null
+  for (let i = Math.min(win.start, items.length) - 1; i >= 0; i--) {
+    if (items[i].carry) { carried = items[i]; break }
+  }
+
   return (
     <div ref={ref} className={className}>
       {head}
+      {carried?.carry?.()}
       <div ref={beforeRef} className="list-spacer list-spacer--before" style={{ height: win.before }} aria-hidden />
       {items.slice(win.start, win.end).map(it => it.render())}
       <div ref={afterRef} className="list-spacer list-spacer--after" style={{ height: win.after }} aria-hidden />

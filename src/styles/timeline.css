@@ -1656,6 +1656,7 @@
 }
 /* A span's eye: Box | Line (pictured, one segmented choice), then Hide span. */
 .span-show-menu { width: max-content; display: flex; flex-direction: column; gap: 8px; }
+.lane-menu { --accent: var(--c-favorite); width: min(340px, calc(100vw - 24px)); padding: 12px; }
 .span-look { display: flex; overflow: hidden; border: 1.5px solid color-mix(in srgb, var(--c-span) 55%, transparent); border-radius: 12px; }
 .span-look__opt { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 84px; height: 40px; padding: 0 12px; border: 0; color: var(--ink-dim); font: 700 14px/1 var(--font-ui); background: rgba(0, 0, 0, 0.35); cursor: pointer; }
 .span-look__opt + .span-look__opt { border-left: 1px solid color-mix(in srgb, var(--c-span) 40%, transparent); }
@@ -1821,6 +1822,8 @@
 }
 .toast__action.is-danger { --accent: var(--c-danger); background: color-mix(in srgb, var(--c-danger) 45%, transparent); }
 @keyframes toast-in { from { opacity: 0; translate: 0 10px; } }
+/* In the Agenda drawer (a delete from its rows offers Undo): at its bottom. */
+.agenda-drawer .toast { bottom: 20px; width: max-content; }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 /* ✓ Done on a counting todo's lane, in the stop's place (⏸ Pause in the lap's: the same room). */
 .span-chip__end-btn--done { --accent: var(--c-ok); }

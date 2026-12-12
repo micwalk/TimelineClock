@@ -13,6 +13,7 @@ import type { Orientation } from '../../domain/layoutMode.ts'
 import { lanesTop, liveLaneTop } from './geometry.ts'
 import { boxDepths, packSlots, stableSlots } from '../../domain/laneSlots.ts'
 import { spanLook } from '../../domain/spanNames.ts'
+import { laneShownAt } from '../../domain/laneZoom.ts'
 import type { TimeBlock } from '../../domain/blocks.ts'
 import { instantsByTodo, plannedBlocks } from '../../domain/todos.ts'
 
@@ -133,7 +134,12 @@ export function useVisibleLanes(): BottomLane[] {
     return out
   }, [instants, spans, todos, v, cursorHidden])
 
+  // A favorite's lane may show only at some zooms (domain/laneZoom: a countdown zoomed out); one the
+  // selection or focus is about always shows, and so does one whose tools are open (its range is
+  // being set there: it never vanishes under the finger).
+  const toolsOpen = useUi(s => s.laneTools)
   const onScreenKeys = useFrameValue((f: Frame) => candidates
+    .filter(c => !(c.kind === 'saved' && c.span.priority === 2 && c.key !== toolsOpen && !laneShownAt(c.span.span.zoom, f.end - f.start)))
     .filter(c => spanGeometry(f.pos(resolveTimeRef(c.a, f.now, f.center)), f.pos(resolveTimeRef(c.b, f.now, f.center)), f.mainSize).onScreen)
     .map(c => c.key), shallowArrayEqual)
 

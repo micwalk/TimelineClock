@@ -180,6 +180,7 @@ A span is the stretch between two instants, both in the same file:
 | `endIsNow` | `true` | favorites only | It runs to Now (see below). Leave it out otherwise. |
 | `look` | string | optional | How it is drawn: leave it out for a box from the axis to its lane (the default), or `"line"` for a thin bar. |
 | `reading` | string | optional | What its label says: leave it out for its length (the time left while it contains Now), or `"percent"` for how much of it is left ("62% left"; 100% before it starts, 0% after). Suits a long span watched zoomed out, such as a lifetime. Spans to Now ignore it. |
+| `zoom` | object | optional, spans to Now only | The zooms its lane shows at: `{ "from": "week", "to": "always" }` shows a countdown only with a week or more on screen. Each end is a stop (`"hour"`, `"6h"`, `"day"`, `"3d"`, `"week"`, `"month"`, `"quarter"`, `"year"`, `"decade"`, `"century"`, `"always"`) or a length in ms; `"from": "hour"` means any zoom in. Leave it out for any zoom. |
 
 - The app drops a span when either of its instants is missing from the file.
 - Spans may overlap and nest. The app stacks them in lanes, with a long span outside the shorter
@@ -189,7 +190,8 @@ A span is the stretch between two instants, both in the same file:
 
 A favorite (`"favorite": true`) is tracked by its span to Now. Write exactly one per favorite,
 with `""` as its label, and none for anything else. The app drops a span to Now whose instant
-isn't a favorite.
+isn't a favorite. Its `visible` says whether its lane is on the timeline: `false` keeps the
+favorite in the Favorites list only. `zoom` (above) limits the lane to some zooms.
 
 ```json
 {
@@ -198,7 +200,8 @@ isn't a favorite.
       "alarms": [{ "id": "a_race", "offsetMs": 0 }] }
   ],
   "spans": [
-    { "id": "s_race_now", "startInstantId": "i_race", "endInstantId": "__NOW__", "label": "", "visible": true, "endIsNow": true }
+    { "id": "s_race_now", "startInstantId": "i_race", "endInstantId": "__NOW__", "label": "", "visible": true, "endIsNow": true,
+      "zoom": { "from": "week", "to": "always" } }
   ]
 }
 ```
@@ -422,7 +425,7 @@ The times, in the example's zone (EST, UTC−5):
 ignore it.*
 
 This file describes what the app's import accepts: backup format version 1, checked against app
-version 0.12.0. Update it in the same change as anything that alters a backup:
+version 0.12.2. Update it in the same change as anything that alters a backup:
 
 - the envelope (src/domain/backup.ts);
 - the sanitizers that read each record (src/domain/entities.ts for instants, alarms and spans;

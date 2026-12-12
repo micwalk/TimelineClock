@@ -9,7 +9,7 @@ import { LiveText } from '../../engine/LiveText.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
 import { durationStep, formatDuration, formatDurationTo, truncateText } from '../../domain/format.ts'
 import type { TimeBlock } from '../../domain/blocks.ts'
-import { MARKS, SPAN_NAMES, TODO_UI } from '../../config/labels.ts'
+import { FAVORITE_UI, MARKS, SPAN_NAMES, TODO_UI } from '../../config/labels.ts'
 import { useEntities, useSpanNames } from '../../store/entities.ts'
 import type { SpanNames } from '../../domain/spanNames.ts'
 import { referenceName, spanLook } from '../../domain/spanNames.ts'
@@ -34,6 +34,7 @@ import type { BottomLane } from './useBottomLanes.ts'
 import { isLiveLane, laneHasControls, liveLaneVariant, savedLaneVariant } from './useBottomLanes.ts'
 import { setLaneChipInputs } from './laneChipLayout.ts'
 import { engine } from '../../engine/viewportEngine.ts'
+import { FavoriteLaneEditor } from '../panels/LaneZoomStrip.tsx'
 
 // ---------------------------------------------------------------------------
 // Shared bits
@@ -175,6 +176,30 @@ function SpanShowTool({ spanId, visible, look, reading }: { spanId: string; visi
 }
 
 /**
+ * A favorite's lane: at which zooms it shows, or only in the Favorites list (FavoriteLaneEditor,
+ * the same box as on its Agenda row). Hidden, it still shows while its instant is selected.
+ */
+function FavoriteLaneTool({ instantId }: { instantId: string }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  usePopoverDismiss(ref, () => setOpen(false), open)
+  useKeepOnScreen(menuRef, open)
+  const shown = useEntities(s => s.spans.find(x => x.startInstantId === instantId && x.endIsNow)?.visible !== false)
+  return (
+    <div ref={ref} className="skip-tool">
+      <IconButton icon={shown ? EyeIcon : EyeSlashIcon} label={FAVORITE_UI.laneTool} color="var(--c-favorite)" bare
+        pressed={open || !shown} onClick={() => setOpen(o => !o)} />
+      {open && (
+        <div ref={menuRef} className="popover popover--chip lane-menu glow-box" role="dialog" aria-label={FAVORITE_UI.laneTool} data-no-pan>
+          <FavoriteLaneEditor instantId={instantId} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
  * A saved span's tools. A favorite's span to Now has the star instead of the eye and the trash, as
  * on its instant's chip: unfavoriting stops tracking it (the lane goes, nothing is saved); the
  * chip's ■ stop ends it and keeps it.
@@ -196,8 +221,11 @@ function SavedSpanTools({ spanId, visible, onTypeLength, favoriteOf, look, readi
       {/* Both ends move together, and whatever is chained to them (act.enterSpanMove). */}
       {look && act.canMoveSpan(spanId) && <IconButton icon={ArrowsRightLeftIcon} label="Move span" color="var(--c-cursor)" bare onClick={() => act.enterSpanMove(spanId)} />}
       {favoriteOf
-        ? <IconButton icon={StarSolid} label={`Unfavorite ${endpointName(favoriteOf)}`} color="var(--c-favorite)" bare pressed
-            onClick={() => act.setFavorite(favoriteOf.id, false)} />
+        ? <>
+            <FavoriteLaneTool instantId={favoriteOf.id} />
+            <IconButton icon={StarSolid} label={`Unfavorite ${endpointName(favoriteOf)}`} color="var(--c-favorite)" bare pressed
+              onClick={() => act.setFavorite(favoriteOf.id, false)} />
+          </>
         : look
         ? <SpanShowTool spanId={spanId} visible={visible} look={look} reading={reading} />
         : <IconButton icon={visible ? EyeIcon : EyeSlashIcon} label={visible ? 'Hide span' : 'Show span'} color="var(--ink)" bare
