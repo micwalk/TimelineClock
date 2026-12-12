@@ -13,7 +13,8 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 and "Chime 2"). The sound channels move to new ids that hold their sound file by name: adding
 Chime 2's file renumbered the others, so the app's own tones showed as numbers and each played
 the one before it. A sound you picked in Android, a channel you turned off and its vibration
-carry over.
+carry over. Chimes now sound on the alarm stream like the tones, at the alarm volume, so a phone
+on vibrate still chimes.
 
 Repeats every N minutes or hours, ways to end them, a second chime, and bells that say which
 sound they make.

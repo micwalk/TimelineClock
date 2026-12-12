@@ -18,7 +18,7 @@ import android.util.Log;
  * posted (the page shows its ringing card), so the sound has to come from here. It is the sound
  * of the alarm's channel (NotificationChannels), whatever the user picked for it in Android's
  * settings, so it sounds the same as the notification would. A tone loops on the alarm stream
- * until stopped; the chime plays once on the notification stream. Also plays previews (Settings).
+ * until stopped; the chime plays once, on the alarm stream too (heard on vibrate). Also plays previews (Settings).
  */
 final class Ringer {
 
@@ -125,9 +125,9 @@ final class Ringer {
             if (uri == null) return null;
             Ringtone r = RingtoneManager.getRingtone(c, uri);
             if (r == null) return null;
-            boolean chime = NotificationChannels.isChime(sound);
+            // Chimes too: the alarm stream, heard on vibrate (owner 2026-12-11).
             r.setAudioAttributes(new AudioAttributes.Builder()
-                .setUsage(chime ? AudioAttributes.USAGE_NOTIFICATION : AudioAttributes.USAGE_ALARM)
+                .setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build());
             r.setLooping(loop);
@@ -149,7 +149,7 @@ final class Ringer {
             long[] pattern = ch.getVibrationPattern();
             if (pattern == null || pattern.length == 0) pattern = NotificationChannels.VIBRATION;
             v.vibrate(VibrationEffect.createWaveform(pattern, loop ? 0 : -1),
-                new AudioAttributes.Builder().setUsage(loop ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION).build());
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());
             vibrating = v;
         } catch (RuntimeException e) {
             Log.w(TAG, "Could not vibrate", e);

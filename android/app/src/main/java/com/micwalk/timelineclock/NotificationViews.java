@@ -168,7 +168,9 @@ final class NotificationViews {
             .setLocalOnly(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openApp(c, "alarm", s.instantId, s.id ^ 0x40000000, 0))
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            // An alarm's category: Android plays a channel's alarm-stream sound only for those (else
+            // the notification stream, silent on vibrate; owner 2026-12-11: chimes sound on vibrate).
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .build();
     }
