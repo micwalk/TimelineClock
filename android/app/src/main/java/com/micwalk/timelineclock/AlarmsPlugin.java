@@ -92,6 +92,13 @@ public class AlarmsPlugin extends Plugin {
         }
     }
 
+    /** A todo done in the app: its notifications go now (a chime's too), its ringing alarms stop. */
+    @PluginMethod
+    public void todoDone(PluginCall call) {
+        Alarms.todoDone(getContext(), call.getString("todoId", ""));
+        call.resolve();
+    }
+
     /** Answers given from notifications since last asked: [{ type: "dismiss" | "snooze" | "chime", instantId, at?, t }]. */
     @PluginMethod
     public void takeActions(PluginCall call) {

@@ -111,6 +111,12 @@ export interface NativeAlarm {
   wallDate?: string
   wallTime?: string
   wallOffsetMs?: number
+  /**
+   * The todo it is for (its `at` or `was`): a todo ticked done on a widget with the app closed
+   * stops its ringing alarms, takes down its notifications and keeps the rest from ringing
+   * (Alarms.todoDone), before the page hears of it.
+   */
+  todoId?: string
 }
 
 /**
@@ -136,7 +142,8 @@ export function desiredNativeAlarms(
     // A windowed minutes repeat's slot carries its own wall time ("YYYY-MM-DDTHH:MM").
     const at = time === SLOT_TIME ? (key && key[13] === ':' ? { date: key.slice(0, 10), time: key.slice(11, 16) } : null) : key && time ? { date: key, time } : null
     const wall = at && !inst?.seriesEdited && !alarm.snoozeOf ? { wallDate: at.date, wallTime: at.time, wallOffsetMs: alarm.offsetMs } : {}
-    return { ...n, sound: soundOf(alarm, defaultSound), ...wall }
+    const todoId = inst?.todo && (inst.todo.role === 'at' || inst.todo.role === 'was') ? inst.todo.id : undefined
+    return { ...n, sound: soundOf(alarm, defaultSound), ...wall, ...(todoId ? { todoId } : {}) }
   })
 }
 

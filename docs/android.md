@@ -200,7 +200,9 @@ Long-press the home screen › Widgets › TimelineClock:
 - **Todos** (3×3, resizable): your todos, filtered by what you pick when you place it (and
   later from its ⚙): Now, Scheduled, Unscheduled, Done today, and how far ahead scheduled ones
   reach (Today, 3 days, 7 days, All). A row's box ticks it done (the app records it at that
-  time the next time it opens); the rest of the row opens it in the app; ＋ is quick add.
+  time the next time it opens). Ticking also stops that todo's alarm if it is ringing, takes down
+  its notifications, chimes included, and keeps its later alarms from ringing, all without
+  opening the app (each native alarm carries its `todoId`: `Alarms.todoDone`). The rest of the row opens it in the app; ＋ is quick add.
   The widget shows what the app last wrote: open the app after changing todos elsewhere.
 
 ## Updates

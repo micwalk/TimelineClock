@@ -93,6 +93,18 @@ describe('desiredNativeAlarms', () => {
     expect(alarms[2].id).toBe(alarmNotificationIds(list).get('late'))
   })
 
+  it("carries a todo's id on its `at` and `was` alarms, nothing on others (Alarms.todoDone)", () => {
+    const list = [
+      { ...inst('at', 5 * MINUTE, { alarm: true }), todo: { id: 't1', role: 'at' as const } },
+      { ...inst('was', -MINUTE, { alarm: true }), todo: { id: 't2', role: 'was' as const } },
+      { ...inst('done', 6 * MINUTE, { alarm: true }), todo: { id: 't3', role: 'done' as const } },
+      inst('plain', 7 * MINUTE, { alarm: true }),
+    ]
+    expect(desiredNativeAlarms(list, [], now, RING).map(a => [a.instantId, a.todoId])).toEqual([
+      ['was', 't2'], ['at', 't1'], ['done', undefined], ['plain', undefined],
+    ])
+  })
+
   it('names a timer after its span and points at its countdown', () => {
     const list = [inst('start', -MINUTE), inst('end', 12 * MINUTE, { alarm: true })]
     const [alarm] = desiredNativeAlarms(list, [span('s', 'start', 'end', '13m timer')], now, RING)

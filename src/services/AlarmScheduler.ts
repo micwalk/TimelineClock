@@ -14,7 +14,7 @@ import { useShell } from '../store/shell.ts'
 import { view } from '../store/view.ts'
 import { AlarmAudioManager } from './AlarmAudioManager.ts'
 import { DONE_DING, doneCharge } from './tones.ts'
-import { isNativeShell, requestNativeNotifications, silenceNativeAlarms } from './nativeShell.ts'
+import { isNativeShell, nativeTodoDone, requestNativeNotifications, silenceNativeAlarms } from './nativeShell.ts'
 import { NotificationService } from './NotificationService.ts'
 
 const IDLE_RECHECK_MS = 60_000
@@ -129,6 +129,17 @@ export const isAlarmRinging = (key: string) => useAlarms.getState().ringing.some
 function stopRinging(instantId: string, alarmIds: readonly string[]) {
   useAlarms.setState(s => ({ ringing: s.ringing.filter(r => !(r.instantId === instantId && alarmIds.includes(r.alarmId))) }))
   updateSound()
+  // Answered in the app: its browser notification goes too (it waits for an answer otherwise).
+  void notifications.closeAlarms(alarmIds.map(a => ringKey(instantId, a)))
+}
+
+/**
+ * A todo done (store/actions doneTodo): its alarms' notifications go, a chime's too (which
+ * otherwise stays), in the browser and in the Android app (whose ringing ones stop there).
+ */
+export function clearTodoNotifications(todoId: string, keys: readonly string[]) {
+  void notifications.closeAlarms(keys)
+  void nativeTodoDone(todoId)
 }
 
 /**

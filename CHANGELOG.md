@@ -104,6 +104,10 @@ sound they make.
   years), the Now and Cursor tags show the offset first and the clock under it, and the second
   labels show the clock beside the offsets. Everything else (today, typed times, repeats, the
   sun) keeps the zone it read before; ⇄ swaps the two.
+- **Done stops what rings for it**: finishing a todo, in the app or on the Todos widget (app
+  closed too), stops its ringing alarm and takes down its notifications, chimes included. A
+  widget tick also keeps its other alarms from ringing until the app catches up. In a browser,
+  answering an alarm in the app now closes its notification as well.
 - **Control bar**: on a phone, Stopwatch, Timer, Alarm, Todo and Zoom show an icon over their
   label. Timer's icon is an hourglass, and Alarm's the ringing bell. A long-press on Alarm opens
   the Agenda's Alarms tab (a tap still opens the picker).

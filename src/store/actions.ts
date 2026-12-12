@@ -33,7 +33,7 @@ import { syncFavorites } from '../domain/entities.ts'
 import { NOW_TARGET, findCapture } from '../domain/capture.ts'
 import type { NotificationKind } from '../domain/nativeNotifications.ts'
 import { liveTapTarget } from '../domain/nativeNotifications.ts'
-import { SNOOZE_MINUTES, cancelAlarms as cancelAlarmsNow, clearChime as clearChimeCard, dismiss, dismissInstant, isAlarmRinging, primeNotifications, snoozeUntil } from '../services/AlarmScheduler.ts'
+import { SNOOZE_MINUTES, cancelAlarms as cancelAlarmsNow, clearChime as clearChimeCard, clearTodoNotifications, dismiss, dismissInstant, isAlarmRinging, primeNotifications, snoozeUntil } from '../services/AlarmScheduler.ts'
 import type { AlarmSound } from '../domain/sounds.ts'
 import { isFrequent } from '../domain/sounds.ts'
 import type { Repeat, RepeatEnds, SeriesRecord } from '../domain/series.ts'
@@ -2056,7 +2056,9 @@ export const doneTodo = undoable('Done', function doneTodo(todoId: string, opts:
   const counting = countingInstant(mine, now, todo.startedId)
   endNaming()
   ui.closeLaneTools()
-  if (at) quietTodoAlarms(at.id)
+  // Whatever is ringing or chimed for it goes: its cards, and its notifications here and on Android.
+  for (const i of mine) quietTodoAlarms(i.id)
+  clearTodoNotifications(todoId, mine.flatMap(i => (i.alarms ?? []).map(a => ringKey(i.id, a.id))))
   const doneId = entities.createInstant(now, TODO_COPY.doneName(todo.label))
   entities.patchInstant(doneId, () => ({ todo: { id: todoId, role: 'done' as const }, ...(todo.collectionId ? { collectionId: todo.collectionId } : {}) }))
   if (counting) endStretch(todoId, counting, doneId, todo.label)

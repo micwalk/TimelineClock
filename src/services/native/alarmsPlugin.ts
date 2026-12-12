@@ -27,6 +27,8 @@ export interface AlarmsPlugin {
   getStatus(): Promise<ShellStatus>
   /** Stops the sound of every ringing alarm; they stay on the lock screen until answered. */
   silence(): Promise<void>
+  /** A todo is done: its alarms stop ringing and its notifications (chimes too) go (Alarms.todoDone). */
+  todoDone(options: { todoId: string }): Promise<void>
   /** The alarm sounds' channels as they are now. */
   getSounds(): Promise<{ sounds: NativeSound[] }>
   /** Opens Android's settings for one sound's channel, where any sound (the user's own too) can be picked. */

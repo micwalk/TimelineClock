@@ -38,6 +38,8 @@ final class NotificationViews {
     static final String EXTRA_KIND = "kind";
     /** On a ringing alarm's tap: which alarm to silence. */
     static final String EXTRA_ALARM_ID = "alarmId";
+    /** On a ringing alarm's or a chime's notification: the todo it is for, if any (cancelForTodo). */
+    static final String EXTRA_TODO_ID = "todoId";
 
     /** Android 17 (MetricStyle). */
     private static final int API_METRIC_STYLE = 37;
@@ -69,6 +71,15 @@ final class NotificationViews {
         NotificationManagerCompat nm = NotificationManagerCompat.from(c);
         for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
             if (NotificationChannels.isChime(n.getNotification().getChannelId())) nm.cancel(n.getTag(), n.getId());
+        }
+    }
+
+    /** Takes down a todo's alarm notifications, ringing or chimed (its todo is done). */
+    static void cancelForTodo(Context c, String todoId) {
+        if (todoId == null || todoId.isEmpty()) return;
+        NotificationManagerCompat nm = NotificationManagerCompat.from(c);
+        for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
+            if (TAG_RING.equals(n.getTag()) && todoId.equals(n.getNotification().extras.getString(EXTRA_TODO_ID))) nm.cancel(n.getTag(), n.getId());
         }
     }
 
@@ -143,6 +154,7 @@ final class NotificationViews {
             // A group of its own: Android groups an app's ungrouped notifications once there are
             // two (a chime still showing, a running timer) and posts them silently.
             .setGroup("tc-ring-" + s.id)
+            .addExtras(todoExtras(s))
             .setAutoCancel(false);
         if (silent) b.setSilent(true).setOnlyAlertOnce(true);
         Notification n = withBigTime(c, b.build(), s.at, false, "over");
@@ -159,6 +171,7 @@ final class NotificationViews {
         return new NotificationCompat.Builder(c, NotificationChannels.channelFor(s.sound))
             .setSilent(silent)
             .setGroup("tc-chime-" + s.id)
+            .addExtras(todoExtras(s))
             .setSmallIcon(R.drawable.ic_stat_timeline)
             .setColor(ContextCompat.getColor(c, R.color.now_red))
             .setContentTitle(s.title)
@@ -173,6 +186,12 @@ final class NotificationViews {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .build();
+    }
+
+    private static android.os.Bundle todoExtras(AlarmSpec s) {
+        android.os.Bundle b = new android.os.Bundle();
+        if (!s.todoId.isEmpty()) b.putString(EXTRA_TODO_ID, s.todoId);
+        return b;
     }
 
     /**

@@ -24,6 +24,8 @@ public class TodoWidgetActionActivity extends Activity {
         String what = in == null ? null : in.getStringExtra(EXTRA_WHAT);
         if (DONE.equals(what) && id != null && !id.isEmpty()) {
             TodoWidgetStore.addDone(this, id, System.currentTimeMillis());
+            // Whatever rings or chimed for it stops now, not when the app next opens.
+            Alarms.todoDone(this, id);
             Diag.log(this, "todo ticked on a widget");
             TodoListWidget.refreshAll(this);
         } else {

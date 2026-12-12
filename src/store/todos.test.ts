@@ -164,6 +164,24 @@ describe('when its alarm rings', () => {
     expect(stateOf(id)).toBe('scheduled')
   })
 
+  it('done answers whatever rings or chimed for it: its alarm, a snooze, a chime card', () => {
+    const { id, atId, key } = ringingTodo()
+    const snoozeId = entities.addAlarm(atId, { offsetMs: -MINUTE })
+    const chimeId = entities.addAlarm(atId, { offsetMs: -2 * MINUTE })
+    const ringing = useAlarms.getState().ringing
+    useAlarms.setState({
+      ringing: [...ringing, { ...ringing[0], alarmId: snoozeId }],
+      chimes: [{ instantId: atId, alarmId: chimeId, label: 'Feed cats', tsEpochMs: Date.now(), triggeredAt: Date.now() }],
+    })
+    act.doneTodo(id)
+    expect(useAlarms.getState().ringing).toEqual([])
+    expect(useAlarms.getState().chimes).toEqual([])
+    const alarms = entities.getInstant(atId)!.alarms!
+    expect(alarms.find(a => ringKey(atId, a.id) === key)?.answered).toBe('dismissed')
+    expect(alarms.find(a => a.id === snoozeId)?.answered).toBe('dismissed')
+    expect(stateOf(id)).toBe('done')
+  })
+
   it("a chime's card goes with Start, Later and the rest", () => {
     const { id, atId, key } = ringingTodo()
     const alarmId = key.split('|')[1]
