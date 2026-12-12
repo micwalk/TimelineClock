@@ -866,6 +866,23 @@ export function nthOccurrenceTs(s: SeriesRecord, n: number, start: number): numb
   return k === n ? last : null
 }
 
+/**
+ * Whether a series has ended: none of its occurrences is still to come (paused or not), its end
+ * (a date, or a moment: deleting an interval repeat's occurrences from one on ends it there)
+ * reached. An end far ahead never counts (a repeat every few years may have none within the
+ * look-ahead).
+ */
+export function seriesEnded(s: SeriesRecord, now: number): boolean {
+  if (s.untilTs === undefined && !s.until) return false
+  if (s.untilTs !== undefined && s.untilTs < now) return true
+  if (s.until && s.until < dateKey(now, seriesZone(s))) return true
+  const end = Math.min(s.untilTs ?? Infinity, s.until ? Date.parse(`${s.until}T00:00:00Z`) + 2 * DAY : Infinity)
+  if (end - now > 300 * DAY) return false
+  const { paused: _p, ...open } = s
+  void _p
+  return occurrencesBetween(open, now, Infinity, 1).next().done === true
+}
+
 /** How many occurrences there are from `start` on, up to its end (at most MAX_ENDS_COUNT + 1). */
 export function countOccurrences(s: SeriesRecord, start: number): number {
   if (s.untilTs === undefined && !s.until) return Infinity

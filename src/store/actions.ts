@@ -1607,6 +1607,8 @@ export const deleteOccurrences = undoable((_id: string, which: 'this' | 'later')
   for (const i of useEntities.getState().instants) {
     if (i.seriesId === series.id && i.occurrence && i.occurrence >= date) deleteInstant(i.id)
   }
+  // From its first one: nothing of it is left, so the repeat itself goes (no row in the Alarms tab).
+  if (!useEntities.getState().instants.some(i => i.seriesId === series.id)) entities.removeGroup(series.id)
 })
 
 /**

@@ -79,6 +79,16 @@ describe('a repeat every N minutes', () => {
     expect(groups()[0].untilTs).toBe(made[3].tsEpochMs - 1)
   })
 
+  it('delete this and later from its first one: nothing is left, so the repeat goes too', () => {
+    packing()
+    const made = instants().slice().sort((a, b) => a.tsEpochMs - b.tsEpochMs)
+    act.deleteOccurrences(made[0].id, 'later')
+    expect(instants()).toEqual([])
+    expect(groups()).toEqual([])
+    act.undo()
+    expect(groups()).toHaveLength(1)
+  })
+
   it('Repeat > Once on a slot stops it after that one', () => {
     packing()
     const made = instants().slice().sort((a, b) => a.tsEpochMs - b.tsEpochMs)
@@ -130,8 +140,9 @@ describe('Ends ticked together (owner 2026-12-10): the first one reached ends it
     // Duration 1h is now the nearer end.
     act.setSeriesEnds(s.id, { count: 5, lengthMs: HOUR })
     expect(groups()[0].untilTs).toBe(first + HOUR)
+    // Ended before its first one: nothing of it is left, so it goes, its counts with it.
     act.endSeries(s.id)
-    expect(groups()[0].endsBy).toBeUndefined()
+    expect(groups()).toEqual([])
   })
 
   it('Until a date with Occurrences: the date when it comes first, kept as a last date', () => {

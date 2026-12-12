@@ -104,6 +104,10 @@ sound they make.
   years), the Now and Cursor tags show the offset first and the clock under it, and the second
   labels show the clock beside the offsets. Everything else (today, typed times, repeats, the
   sun) keeps the zone it read before; ⇄ swaps the two.
+- Fixed: a repeat ended by deleting its occurrences (an interval repeat ends at a moment) stayed
+  in the Alarms tab until the end of the day, with nothing to go to and a switch that still
+  turned. Ended repeats now leave the list at once, and one deleted from its first occurrence is
+  removed altogether.
 - **Done stops what rings for it**: finishing a todo (or Won't do, or deleting it), in the app or
   ticked on the Todos widget (app closed too), stops its ringing alarm and takes down its notifications, chimes included. A
   widget tick also keeps its other alarms from ringing until the app catches up. In a browser,
