@@ -46,17 +46,64 @@ final class NotificationChannels {
 
     private NotificationChannels() {}
 
-    /** The channel for a sound from the page; anything unknown rings Tone 1. */
+    /**
+     * A sound's channel id: its name and this. The first channels (ids "tone1"…, "chime") held
+     * their sound as a resource number, which moves when a sound file is added (chime_2 sorted
+     * before tone_1, so each tone pointed at the one before it): these hold it by name (raw()),
+     * and ensure() carries a sound the user picked over from the old channel.
+     */
+    private static final String CHANNEL_SUFFIX = ".v2";
+
+    /** The page's name for a sound; anything unknown is Tone 1. */
     static String forSound(String sound) {
         for (String c : CHIMES) if (c.equals(sound)) return c;
         for (String t : TONES) if (t.equals(sound)) return t;
         return TONES[0];
     }
 
-    /** Whether a sound (or channel id) is a chime: once, no answer needed. */
+    /** The notification channel a sound rings on. */
+    static String channelFor(String sound) {
+        return forSound(sound) + CHANNEL_SUFFIX;
+    }
+
+    /** Whether a sound (or its channel id) is a chime: once, no answer needed. */
     static boolean isChime(String sound) {
-        for (String c : CHIMES) if (c.equals(sound)) return true;
+        if (sound == null) return false;
+        String name = sound.endsWith(CHANNEL_SUFFIX) ? sound.substring(0, sound.length() - CHANNEL_SUFFIX.length()) : sound;
+        for (String c : CHIMES) if (c.equals(name)) return true;
         return false;
+    }
+
+    /** Whether a sound is one of the app's own (res/raw), however its address was written. */
+    static boolean isOwn(Context context, Uri uri) {
+        return uri != null && ContentResolver.SCHEME_ANDROID_RESOURCE.equals(uri.getScheme()) && context.getPackageName().equals(uri.getAuthority());
+    }
+
+    /**
+     * A sound's channel, made once: with the app's own sound, or what the user picked on its old
+     * channel (and that channel's on/off and vibration), which then goes.
+     */
+    private static void soundChannel(NotificationManager nm, Context context, String sound, String name, String description,
+                                     Uri own, int usage, long[] vibration, boolean lights) {
+        String id = channelFor(sound);
+        NotificationChannel ch = new NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH);
+        ch.setDescription(description);
+        ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+        ch.enableVibration(true);
+        ch.setVibrationPattern(vibration);
+        ch.enableLights(lights);
+        Uri uri = own;
+        NotificationChannel old = nm.getNotificationChannel(sound);
+        if (nm.getNotificationChannel(id) == null && old != null) {
+            Uri picked = old.getSound();
+            if (!isOwn(context, picked)) uri = picked;
+            if (old.getImportance() < NotificationManager.IMPORTANCE_HIGH) ch.setImportance(old.getImportance());
+            ch.enableVibration(old.shouldVibrate());
+            if (old.getVibrationPattern() != null) ch.setVibrationPattern(old.getVibrationPattern());
+        }
+        ch.setSound(uri, attributes(usage));
+        nm.createNotificationChannel(ch);
+        if (old != null) nm.deleteNotificationChannel(sound);
     }
 
     /** Creates the channels if they don't exist yet. Never throws: a failure here must not stop the app. */
@@ -66,26 +113,14 @@ final class NotificationChannels {
             if (nm == null) return;
 
             for (int i = 0; i < TONES.length; i++) {
-                NotificationChannel ch = new NotificationChannel(TONES[i], "Alarm tone " + (i + 1), NotificationManager.IMPORTANCE_HIGH);
-                ch.setDescription("Alarms set to Tone " + (i + 1) + " ring with this sound until answered. Pick any sound for it here.");
-                ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
-                ch.enableVibration(true);
-                ch.setVibrationPattern(VIBRATION);
-                ch.enableLights(true);
-                ch.setSound(raw(context, TONE_RAW[i]), attributes(AudioAttributes.USAGE_ALARM));
-                nm.createNotificationChannel(ch);
+                soundChannel(nm, context, TONES[i], "Alarm tone " + (i + 1),
+                    "Alarms set to Tone " + (i + 1) + " ring with this sound until answered. Pick any sound for it here.",
+                    raw(context, TONE_RAW[i]), AudioAttributes.USAGE_ALARM, VIBRATION, true);
             }
-
-            // A channel's name and description may change after it exists (its sound may not):
-            // the first chime's channel is renamed "Chime 1" in place.
             for (int i = 0; i < CHIMES.length; i++) {
-                NotificationChannel chime = new NotificationChannel(CHIMES[i], "Chime " + (i + 1), NotificationManager.IMPORTANCE_HIGH);
-                chime.setDescription("Alarms set to Chime " + (i + 1) + " sound once and need no answer. Pick any sound for it here.");
-                chime.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
-                chime.enableVibration(true);
-                chime.setVibrationPattern(new long[] { 0, 250 });
-                chime.setSound(raw(context, CHIME_RAW[i]), attributes(AudioAttributes.USAGE_NOTIFICATION));
-                nm.createNotificationChannel(chime);
+                soundChannel(nm, context, CHIMES[i], "Chime " + (i + 1),
+                    "Alarms set to Chime " + (i + 1) + " sound once and need no answer. Pick any sound for it here.",
+                    raw(context, CHIME_RAW[i]), AudioAttributes.USAGE_NOTIFICATION, new long[] { 0, 250 }, false);
             }
 
             NotificationChannel live = new NotificationChannel(LIVE, "Running timers and stopwatch", NotificationManager.IMPORTANCE_DEFAULT);
@@ -103,16 +138,10 @@ final class NotificationChannels {
         }
     }
 
-    /** The sound a channel starts with (the app's own tone for it). */
-    static Uri ownSound(Context context, String sound) {
-        String id = forSound(sound);
-        for (int i = 0; i < CHIMES.length; i++) if (CHIMES[i].equals(id)) return raw(context, CHIME_RAW[i]);
-        for (int i = 0; i < TONES.length; i++) if (TONES[i].equals(id)) return raw(context, TONE_RAW[i]);
-        return raw(context, TONE_RAW[0]);
-    }
-
+    /** A sound file's address by its name ("…/raw/tone_1"), which stays put when files are added; its number doesn't. */
     private static Uri raw(Context context, int res) {
-        return Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + context.getPackageName() + "/" + res);
+        android.content.res.Resources r = context.getResources();
+        return Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + context.getPackageName() + "/" + r.getResourceTypeName(res) + "/" + r.getResourceEntryName(res));
     }
 
     private static AudioAttributes attributes(int usage) {

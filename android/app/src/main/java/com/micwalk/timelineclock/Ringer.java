@@ -158,6 +158,6 @@ final class Ringer {
 
     private static NotificationChannel channel(Context c, String sound) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        return nm != null ? nm.getNotificationChannel(NotificationChannels.forSound(sound)) : null;
+        return nm != null ? nm.getNotificationChannel(NotificationChannels.channelFor(sound)) : null;
     }
 }

@@ -10,7 +10,10 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 ## 0.12.0 — 2026-12-10
 
 **Android app:** install again (a new notification channel, Chime 2; chimes are now "Chime 1"
-and "Chime 2").
+and "Chime 2"). The sound channels move to new ids that hold their sound file by name: adding
+Chime 2's file renumbered the others, so the app's own tones showed as numbers and each played
+the one before it. A sound you picked in Android, a channel you turned off and its vibration
+carry over.
 
 Repeats every N minutes or hours, ways to end them, a second chime, and bells that say which
 sound they make.
@@ -58,9 +61,13 @@ sound they make.
   one frame and one width with the chip its header: the
   tools stay right under the chip, the note under them (a few lines, 10 focused, cut where the
   timeline ends; it slides down as it opens), drawn over the chips below. Folded away, the card
-  goes but its tools stay exactly where they were; a todo's many tools wrap onto a second line;
-  a bell at its end sits inside the frame; on a phone the card keeps to the screen, and a long
-  name gives way so the page stays on screen. The page on the chip, with a chevron while selected or focused, folds the note away and back;
+  goes but its tools stay exactly where they were;
+  a bell at its end sits inside the frame; on a phone the card keeps to the screen, a long
+  name gives way so the page stays on screen, a selected chip short of room puts its time and how far
+  from Now on a second line, and then folded bells read as a count ("2🔔"); in vertical, bells after the instant fold in under the
+  chip (where later is), not beside it; a todo's many tools
+  draw closer to stay on one line.
+  "Apply to all future" sits under a selected occurrence's chip and tools. The page on the chip, with a chevron while selected or focused, folds the note away and back;
   on a plain chip one tap on it selects the chip with its note shown.
   Tap the note to edit it right there, in a lit field: Enter starts a new line, ✓ or a tap
   elsewhere saves (Ctrl+Enter too), Escape leaves it as it was (Undo takes a saved change back), and the trash (or emptying

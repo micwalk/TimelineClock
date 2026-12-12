@@ -48,6 +48,9 @@ import { NoteEditor } from '../common/NoteEditor.tsx'
 import { ChevronDownIcon, DocumentPlusIcon, DocumentTextIcon } from '@heroicons/react/24/outline'
 import { ClusterChip } from './ClusterChip.tsx'
 import { TimeEntry } from './TimeEntryPopover.tsx'
+import { measureChipSizes } from './chipFit.ts'
+import { ONE_LINE, chipFit } from '../../domain/chipFit.ts'
+import type { ChipFitWay, ChipSizes } from '../../domain/chipFit.ts'
 import { chipToolsBelow, useChipWidth, useChipWidths, useSavedLayoutStructure } from './savedLayout.ts'
 import { InstantLines } from './InstantLines.tsx'
 import { useTimelineInstants } from './timelineInstants.ts'
@@ -121,7 +124,10 @@ interface ChipProps {
   leaving?: boolean
 }
 
-function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded, doneFolded, planFolded, selected, focused, editing, moving, fineSeconds, leaving, belowRef, moveTimeRef }: ChipProps & { belowRef: React.RefObject<HTMLDivElement | null>; moveTimeRef: React.RefObject<HTMLSpanElement | null> }) {
+/** A chip's sizes against its room (vertical, with a note): measured by the chip, the room from its placement (SavedMarker). */
+interface ChipFitRef { sizes: ChipSizes | null; room: number; refit: () => void }
+
+function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded, doneFolded, planFolded, selected, focused, editing, moving, fineSeconds, leaving, belowRef, moveTimeRef, way, fitRef }: ChipProps & { belowRef: React.RefObject<HTMLDivElement | null>; moveTimeRef: React.RefObject<HTMLSpanElement | null>; way: ChipFitWay; fitRef: React.RefObject<ChipFitRef> }) {
   const ts = inst.tsEpochMs
   // A todo's `at` leads with its state (☐ open, ✓ done, ↷ passed, – won't do: config/labels).
   const todoStatus = useEntities(s => (inst.todo?.role === 'at' ? s.todos?.find(t => t.id === inst.todo!.id)?.status : undefined))
@@ -159,6 +165,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   useMorphChip(chipRef, inst.id)
   const name = chipName(inst.label)
   const vertical = useLayout(s => s.orientation === 'vertical')
+  // 1: later is down (vertical) or right; -1: up or left.
+  const dir = useLayout(s => s.dir)
   const unnamed = !inst.label
   // Its main part: a button, but a plain box while it is being named (it holds the name's text box).
   const MainTag = editing ? 'span' : 'button'
@@ -187,8 +195,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
     if (ringingHere) act.dismissAlarm(ringKey(inst.id, ringingHere.id))
     else if (bellAlarm) act.selectBell(bellAlarm.id)
   }
-  const foldedBells = (alarms: AlarmRecord[]) => alarms.length > 0 && (
-    <FoldedBells inst={inst} alarms={alarms} selected={alarms.some(a => a.id === selectedBell)} ringing={alarms.find(a => ringingIds.includes(a.id))} />
+  const foldedBells = (alarms: AlarmRecord[], compact: boolean) => alarms.length > 0 && (
+    <FoldedBells inst={inst} alarms={alarms} compact={compact} selected={alarms.some(a => a.id === selectedBell)} ringing={alarms.find(a => ringingIds.includes(a.id))} />
   )
   // Focused, its distance to Now goes under its time (chipWhen below), not "· ago" beside it.
   // Zoomed out past hours (ticks an hour or coarser), "· in 3d 8h" is noise: only a selected chip keeps it.
@@ -285,6 +293,11 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   const bellTools = bellSelected && !moving
   // While the chip is being named, a tool keeps the pointer from taking focus (the row would
   // shift as the name box closes, under the tap), ends naming (the name commits), then acts.
+  // Bells after the instant, folded in: after the chip along time (owner 2026-12-11). Horizontal,
+  // right of it; vertical, under it (over it with the future up), or on a row of their own under
+  // its tools while those are under it, so the tools never cover them (the tools keep one line).
+  const afters = folded.filter(a => a.offsetMs < 0)
+  const aftersInTools = vertical && dir === 1 && toolsBelow && afters.length > 0
   const tools = toolButtons && (
     <div className="tl-col__tools"
       onMouseDown={editing ? e => e.preventDefault() : undefined}
@@ -293,9 +306,71 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
     </div>
   )
 
+  // Vertical, with its note (its width kept to the room on screen): one line; two (selected or
+  // focused); its folded bells a count (domain/chipFit).
+  const lineFit = vertical && !!inst.note && !moving && ride === undefined
+  const lines2 = lineFit && (selected || focused) && way.twoLine
+  const compactBells = lineFit && way.compactBells
+  useLayoutEffect(() => {
+    const group = groupRef.current
+    const chip = chipRef.current
+    const fit = fitRef.current
+    if (!lineFit || !group || !chip) { if (fit.sizes) { fit.sizes = null; fit.refit() } return }
+    const measure = () => {
+      if (chip.classList.contains('chip--editing')) return
+      const m = measureChipSizes(group, chip)
+      if (!m) return
+      chip.style.setProperty('--chip-fixed', `${m.fixed}px`)
+      const was = fit.sizes
+      if (!was || was.bellsFull !== m.bellsFull || was.bellsCompact !== m.bellsCompact || was.one !== m.one || was.two !== m.two) { fit.sizes = m; fit.refit() }
+    }
+    // Whatever changes a width: the chip, its parts (a time growing a digit), its bells.
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(chip)
+    for (const el of chip.querySelectorAll(':scope > *, .chip__main > *, .chip__line2 > *')) ro.observe(el)
+    for (const el of group.querySelectorAll(':scope > .chip-bell')) ro.observe(el)
+    return () => ro.disconnect()
+  })
+  // Its time and how far from Now: after its name, or on a line of its own under it (two lines: SavedMarker).
+  const timePart = (
+    <>
+        {focused && !moving ? (
+          // Focused: how far it is from Now under its time ("20m ago", "in 1h 5m").
+          <span className="chip__when">
+            <span className="chip__time"><LiveText watch={chipZoom} compute={f => formatChipTime(ts, f.now, f.end - f.start, withSeconds)} /></span>
+            <LiveText className="chip__rel" watch={bySecond} compute={f => formatRelativeShort(ts - f.now)} />
+          </span>
+        ) : (
+          <span className="chip__time">
+            {moving ? <LiveText compute={f => formatChipTime(f.center, f.now, f.end - f.start, true)} />
+              : ride !== undefined ? <LiveText compute={f => formatChipTime(f.center + ride, f.now, f.end - f.start, true)} />
+              : <LiveText watch={chipZoom} compute={f => formatChipTime(ts, f.now, f.end - f.start, withSeconds)} />}
+          </span>
+        )}
+        {sunPlace && <span className="chip__sun-place" title={`${sunEventName(inst.sun!.event)} at ${inst.sun!.place ?? sunPlace}`}>({sunPlace})</span>}
+        {/* Its plan, folded in: how long it takes, right after when ("8:45p ⌛ 15m"); its bar draws alone. */}
+        {planFolded > 0 && (
+          <span className="chip__plan" title={`Planned: ${formatDuration(planFolded, { exact: true })}`}>
+            <HourglassIcon className="chip__plan-icon" aria-hidden />{formatDuration(planFolded, { exact: true })}
+          </span>
+        )}
+        {showRelative && !moving && <LiveText className="chip__rel" watch={bySecond} compute={f => `· ${formatRelativeShort(ts - f.now)}`} />}
+        {/* Its ✓, folded in: when it was done, "· +12m". */}
+        {doneFoldTs !== undefined && <span className="chip__rel">· {TODO_COPY.foldAfter(formatDurationShort(doneFoldTs - ts))}</span>}
+        {moving && <LiveText className="chip__rel" compute={f => `· ${formatRelativeShort(f.center - f.now)}`} />}
+    </>
+  )
+  const applyHint = (
+    <button type="button" className="tl-col__apply glow-box" onClick={() => act.applyToFutureOccurrences(inst.id)}
+      title={`Make every later occurrence like this one: name, time of day and alarms${openTodo ? ', and how long it takes' : ''}`}>
+      {REPEAT_MARK} Apply to all future
+    </button>
+  )
+
   return (
-    <div ref={groupRef} className={`tl-col__chip${foldCount > 0 ? ' has-fold' : ''}${card && !cardFolded ? ' has-card' : ''}${inst.note ? (selected || focused ? ' has-note' : ' has-mark') : ''}`} style={vertical ? ({ left: GEOMETRY_VERTICAL.chipStart } as CSSProperties) : undefined}>
-      {foldedBells(folded.filter(a => a.offsetMs > 0))}
+    <div ref={groupRef} className={`tl-col__chip${foldCount > 0 ? ' has-fold' : ''}${card && !cardFolded ? ' has-card' : ''}${inst.note ? (selected || focused ? ' has-note' : ' has-mark') : ''}${lines2 ? ' is-two-line' : ''}${compactBells ? ' has-bell-counts' : ''}`} style={vertical ? ({ left: GEOMETRY_VERTICAL.chipStart } as CSSProperties) : undefined}>
+      {foldedBells(folded.filter(a => a.offsetMs > 0), compactBells)}
       {showBell && (
         <button type="button" data-no-pan
           className={`chip-bell glow-box${ringingHere ? ' is-ringing' : ''}${toolAlarm === bellAlarm ? ' is-selected' : ''}`}
@@ -345,30 +420,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
               : preview && <span className="chip__name chip__name--note" title={NOTE_UI.previewTitle}
                   onClick={selected ? e => { e.stopPropagation(); view.editInstant(inst.id) } : undefined}>{preview}</span>}
             {inst.seriesId && <span className="chip__repeat" aria-label="repeats">{REPEAT_MARK}</span>}
-            {focused && !moving ? (
-              // Focused: how far it is from Now under its time ("20m ago", "in 1h 5m").
-              <span className="chip__when">
-                <span className="chip__time"><LiveText watch={chipZoom} compute={f => formatChipTime(ts, f.now, f.end - f.start, withSeconds)} /></span>
-                <LiveText className="chip__rel" watch={bySecond} compute={f => formatRelativeShort(ts - f.now)} />
-              </span>
-            ) : (
-              <span className="chip__time">
-                {moving ? <LiveText compute={f => formatChipTime(f.center, f.now, f.end - f.start, true)} />
-                  : ride !== undefined ? <LiveText compute={f => formatChipTime(f.center + ride, f.now, f.end - f.start, true)} />
-                  : <LiveText watch={chipZoom} compute={f => formatChipTime(ts, f.now, f.end - f.start, withSeconds)} />}
-              </span>
-            )}
-            {sunPlace && <span className="chip__sun-place" title={`${sunEventName(inst.sun!.event)} at ${inst.sun!.place ?? sunPlace}`}>({sunPlace})</span>}
-            {/* Its plan, folded in: how long it takes, right after when ("8:45p ⌛ 15m"); its bar draws alone. */}
-            {planFolded > 0 && (
-              <span className="chip__plan" title={`Planned: ${formatDuration(planFolded, { exact: true })}`}>
-                <HourglassIcon className="chip__plan-icon" aria-hidden />{formatDuration(planFolded, { exact: true })}
-              </span>
-            )}
-            {showRelative && !moving && <LiveText className="chip__rel" watch={bySecond} compute={f => `· ${formatRelativeShort(ts - f.now)}`} />}
-            {/* Its ✓, folded in: when it was done, "· +12m". */}
-            {doneFoldTs !== undefined && <span className="chip__rel">· {TODO_COPY.foldAfter(formatDurationShort(doneFoldTs - ts))}</span>}
-            {moving && <LiveText className="chip__rel" compute={f => `· ${formatRelativeShort(f.center - f.now)}`} />}
+            {!lines2 && timePart}
         </MainTag>
         {/* It has a note (#36): a page at its end. Selected or focused, it folds the note away or back; else a tap selects the chip with its note shown. */}
         {inst.note && (
@@ -389,6 +441,11 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
             {(selected || focused) && <ChevronDownIcon className="chip__note-chev" aria-hidden />}
           </button>
         )}
+        {lines2 && (
+          <span className="chip__line2" onClick={onTap} onDoubleClick={() => act.activateInstant(inst.id, firstTap.current?.wasFocused)}>
+            {timePart}
+          </span>
+        )}
       </div>
       {/* No note yet (#36): a page just past the chip's end adds one (owner 2026-12-11: beside the chip,
           not among its tools; once there is one, the chip's own note mark takes its place). Takes no room. */}
@@ -399,7 +456,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
           <DocumentPlusIcon aria-hidden />
         </button>
       )}
-      {foldedBells(folded.filter(a => a.offsetMs < 0))}
+      {!vertical ? foldedBells(afters, compactBells)
+        : !aftersInTools && afters.length > 0 && <div className={`tl-col__after-bells${dir === 1 ? '' : ' is-above'}`}>{foldedBells(afters, false)}</div>}
       {/* Vertical: a chip running off the edge pulls this back on screen, over its end (SavedMarker pullTools). */}
       {spanMoveEnd && ride !== undefined && (
         <span ref={moveTimeRef} className="chip__move-time">
@@ -407,12 +465,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
             pressed={typingEnd} onClick={() => setTypingEnd(true)} />
         </span>
       )}
-      {seriesHint && !editing && (
-        <button type="button" className="tl-col__apply glow-box" onClick={() => act.applyToFutureOccurrences(inst.id)}
-          title={`Make every later occurrence like this one: name, time of day and alarms${openTodo ? ', and how long it takes' : ''}`}>
-          {REPEAT_MARK} Apply to all future
-        </button>
-      )}
+      {/* Under the chip and its tools while they show (owner 2026-12-11); beside a plain chip otherwise. */}
+      {seriesHint && !editing && !(toolsBelow || noteShown) && applyHint}
       {foldCount > 0 && (
         <button type="button" className="tl-col__fold glow-box glow-text" aria-label={`${foldCount} snooze${foldCount > 1 ? 's' : ''}, zoom to fit`} onClick={zoomToFold}>
           {SNOOZE_MARK}{foldCount}
@@ -425,6 +479,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
           {/* The card frames the chip too (one width, owner 2026-12-11): its head is where the chip sits; a tap there is the chip's. */}
           {card && <div className="tl-col__card-head" aria-hidden onClick={onTap} onDoubleClick={() => act.activateInstant(inst.id, firstTap.current?.wasFocused)} />}
           {toolsBelow && tools}
+          {aftersInTools && <div className="tl-col__after-row">{foldedBells(afters, false)}</div>}
+          {seriesHint && !editing && applyHint}
           {(noteShown || cardFolded) && (noteOpen
             ? <NoteEditor initial={inst.note ?? ''} onCommit={text => { act.setInstantNote(inst.id, text); setNoteOpen(false) }} onCancel={() => setNoteOpen(false)} />
             : <NoteCard note={inst.note!} lines={focused ? 10 : 4} onOpen={() => setNoteOpen(true)} hidden={cardFolded} />)}
@@ -641,7 +697,7 @@ function DeleteOccurrenceTool({ inst }: { inst: InstantRecord }) {
  * one bell listing their offsets, nearest first, "🔔1m, 15m". A ringing one is dismissed by a tap;
  * a lone one is selected (its tools) and drags out along time like any bell; more zoom in on them.
  */
-function FoldedBells({ inst, alarms, selected, ringing }: { inst: InstantRecord; alarms: AlarmRecord[]; selected: boolean; ringing: AlarmRecord | undefined }) {
+function FoldedBells({ inst, alarms, compact, selected, ringing }: { inst: InstantRecord; alarms: AlarmRecord[]; compact: boolean; selected: boolean; ringing: AlarmRecord | undefined }) {
   const nearest = [...alarms].sort((a, b) => Math.abs(a.offsetMs) - Math.abs(b.offsetMs))
   const offsets = nearest.map(a => formatDuration(Math.abs(a.offsetMs), { exact: true })).join(', ')
   const lone = alarms.length === 1 ? alarms[0] : null
@@ -654,12 +710,14 @@ function FoldedBells({ inst, alarms, selected, ringing }: { inst: InstantRecord;
   }
   const label = ringing ? `Alarm ${when}, ringing: tap to dismiss` : lone ? `Alarm ${when}: drag to move, tap for its tools` : `Alarms ${when}: tap to show them`
   return (
-    <button type="button" data-no-pan className={`chip-bell chip-bell--offset glow-box${ringing ? ' is-ringing' : ''}${selected ? ' is-selected' : ''}${lone ? '' : ' is-zoom'}`}
+    <button type="button" data-no-pan data-count={alarms.length} className={`chip-bell${compact ? '' : ' chip-bell--offset'} glow-box${ringing ? ' is-ringing' : ''}${selected ? ' is-selected' : ''}${lone ? '' : ' is-zoom'}`}
       aria-label={label} title={label}
       onPointerDown={lone ? e => startBellDrag(e, inst.id, lone.id) : undefined}
       onClick={onTap}>
+      {/* Short of room (domain/chipFit): a count and a bell, as alarms at the instant read; the offsets kept unseen, for their width. */}
+      {compact && alarms.length > 1 && <span className="chip-bell__count">{alarms.length}</span>}
       <AlarmBellIcon alarms={alarms} />
-      <span className="chip-bell__offset">{offsets}</span>
+      <span className="chip-bell__offset" hidden={compact}>{offsets}</span>
       {alarms.some(a => a.snoozeOf) && <span className="chip-bell__snooze" aria-hidden>{SNOOZE_MARK}</span>}
     </button>
   )
@@ -853,6 +911,16 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
   // Vertical: a chip wider than the room runs off the right edge; pull its tools row back on screen.
   const chipWidth = useChipWidths(s => s.widths[inst.id])
   const alarmStubRef = useRef<HTMLDivElement>(null)
+  // How it fits (vertical, with a note; domain/chipFit): the chip measures its sizes, its
+  // placement gives the room; React hears only a change.
+  const [way, setWay] = useState<ChipFitWay>(ONE_LINE)
+  const wayNow = useRef<ChipFitWay>(ONE_LINE)
+  const fitRef = useRef<ChipFitRef>({ sizes: null, room: Infinity, refit: () => {} })
+  fitRef.current.refit = () => {
+    const prev = wayNow.current
+    const next = chipFit(prev, fitRef.current.sizes, fitRef.current.room, selected || focused)
+    if (next.twoLine !== prev.twoLine || next.compactBells !== prev.compactBells) { wayNow.current = next; setWay(next) }
+  }
   // The last placement, so a change of width alone (its tools or clock appearing, its text growing) re-pulls them.
   const lastPlaced = useRef<{ f: Frame; target: ChipOffsets } | null>(null)
   useLayoutEffect(() => {
@@ -888,8 +956,14 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
     // the span lanes' bars, as a selected chip does (owner 2026-12-11: no arrows over it to clear).
     const group = ref.current?.querySelector<HTMLElement>('.tl-col__chip.has-note')
     if (group && f.orientation === 'vertical') {
-      const room = `${Math.floor(f.crossSize - TOOLS_EDGE - GEOMETRY_VERTICAL.chipStart - target.cross)}px`
+      const px = Math.floor(f.crossSize - TOOLS_EDGE - GEOMETRY_VERTICAL.chipStart - target.cross)
+      const room = `${px}px`
       if (group.style.getPropertyValue('--card-room') !== room) group.style.setProperty('--card-room', room)
+      if (fitRef.current.room !== px) { fitRef.current.room = px; fitRef.current.refit() }
+    } else if (f.orientation === 'vertical' && ref.current?.querySelector('.tl-col__chip.has-mark')) {
+      // A plain chip with a note keeps to a fixed room (timeline.css .has-mark), whatever its placement.
+      const px = Math.floor(f.crossSize - TOOLS_EDGE - GEOMETRY_VERTICAL.chipStart)
+      if (fitRef.current.room !== px) { fitRef.current.room = px; fitRef.current.refit() }
     }
     const el = belowRef.current
     if (!el) return
@@ -906,7 +980,7 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
   return (
     <div ref={ref} className={`tl-col tl-col--label ${stateClass}${boxEnd ? ' is-box-end' : ''}${inst.virtual ? ' is-virtual' : ''}${leaving ? ' is-leaving' : ''}`} role="group" aria-label={`Instant ${name}`} aria-hidden={leaving || undefined} data-instant={inst.id}>
       {linked && <div ref={alarmStubRef} className="tl-col__alarm-stub" aria-hidden />}
-      <SavedChip inst={inst} borrowed={borrowed} ride={ride} foldCount={foldCount} foldedIds={foldedIds} bellFolded={bellFolded} doneFolded={doneFolded} planFolded={planFolded} belowRef={belowRef} moveTimeRef={moveTimeRef}
+      <SavedChip inst={inst} borrowed={borrowed} ride={ride} foldCount={foldCount} foldedIds={foldedIds} bellFolded={bellFolded} doneFolded={doneFolded} planFolded={planFolded} belowRef={belowRef} moveTimeRef={moveTimeRef} way={way} fitRef={fitRef}
         selected={selected} focused={focused} editing={editing} moving={moving} fineSeconds={fineSeconds} leaving={leaving} />
       {/* Horizontal: under the chip, its tools beside it (vertical: in the row under it, SavedChip). */}
       {moving && !vertical && <div className="tl-col__badge glow-box glow-text">Moving</div>}

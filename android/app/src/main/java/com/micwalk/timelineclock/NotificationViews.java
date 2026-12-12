@@ -132,7 +132,7 @@ final class NotificationViews {
      * Alarms.ringInApp.)
      */
     static Notification ringing(Context c, AlarmSpec s, int snoozeMinutes, boolean silent) {
-        NotificationCompat.Builder b = base(c, NotificationChannels.forSound(s.sound), s.at, false, s.title, s.ringText)
+        NotificationCompat.Builder b = base(c, NotificationChannels.channelFor(s.sound), s.at, false, s.title, s.ringText)
             // Its own request code range, so it never shares a PendingIntent with a live notification.
             .setContentIntent(openApp(c, "alarm", s.instantId, s.id ^ 0x40000000, s.id))
             .setDeleteIntent(alarmBroadcast(c, AlarmReceiver.ACTION_DISMISS, s.id))
@@ -156,7 +156,7 @@ final class NotificationViews {
      * its own, so it never bundles a ringing alarm's Dismiss and Snooze away.
      */
     static Notification chime(Context c, AlarmSpec s, boolean silent) {
-        return new NotificationCompat.Builder(c, NotificationChannels.forSound(s.sound))
+        return new NotificationCompat.Builder(c, NotificationChannels.channelFor(s.sound))
             .setSilent(silent)
             .setGroup("tc-chime-" + s.id)
             .setSmallIcon(R.drawable.ic_stat_timeline)

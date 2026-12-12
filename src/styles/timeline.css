@@ -372,6 +372,12 @@
 .chip-bell__count { font: 700 12px/1 var(--font-ui); }
 /* Bells folded into their chip (zoomed out), one a side: their offsets after the glyph, "1m, 15m". */
 .chip-bell--offset { gap: 3px; padding: 0 6px 0 4px; }
+/* Vertical: bells after the instant sit after the chip along time (owner 2026-12-11): under its
+   left end (over it with the future up), out of the row; while its tools are under it, on a row of
+   their own under them, from the left. */
+.tl-col__after-bells { position: absolute; left: 0; top: calc(100% + 3px); display: flex; gap: 4px; }
+.tl-col__after-bells.is-above { top: auto; bottom: calc(100% + 3px); }
+.tl-col__after-row { display: flex; gap: 4px; align-self: flex-start; padding: 2px 4px 4px; }
 .chip-bell--offset.is-zoom { cursor: pointer; }
 .chip-bell__offset { font: 700 11px/1 var(--font-mono); color: var(--c-alarm); }
 /* A snooze's bell: a small ⟲ on its corner (outside the layout's box). */
@@ -385,7 +391,8 @@
   pointer-events: none;
 }
 /* Repeating series: the mark on an occurrence's chip, the Repeat tool's picker, and the
-   "Apply to all future" pill an edited occurrence shows for a while (beside the chip). */
+   "Apply to all future" pill an edited occurrence shows for a while (under the chip and its tools,
+   beside a plain chip). */
 .chip__repeat { color: var(--c-alarm); font: 800 13px/1 var(--font-ui); }
 /* At a sunrise or sunset: a sun before the name. */
 .chip__sun { flex: none; width: 14px; height: 14px; color: var(--c-sun); filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-sun)); }
@@ -407,6 +414,12 @@
   animation: popover-in 160ms ease-out;
 }
 .tl-col__chip:has(> .tl-col__tools) > .tl-col__apply { display: none; }
+/* Under the tools: its own line (the tools' row becomes a column), centred under the chip, or from
+   its left edge in vertical; in a card, centred in it. */
+.tl-col__below:not(.tl-col__below--card):has(> .tl-col__apply, > .tl-col__after-row) { flex-direction: column; }
+.timeline[data-orientation='vertical'] .tl-col__below:not(.tl-col__below--card):has(> .tl-col__apply, > .tl-col__after-row) { align-items: flex-start; }
+.tl-col__below > .tl-col__apply { position: static; transform: none; margin: 2px 0 4px; flex: none; }
+.tl-col__below--card > .tl-col__apply { align-self: center; }
 .repeat-menu { --accent: var(--c-alarm); display: flex; flex-direction: column; gap: 8px; padding: 10px; width: max-content; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
 .repeat-menu__title { color: var(--ink-dim); font: 650 13px/1.2 var(--font-ui); }
 .repeat-menu__actions { display: flex; gap: 6px; }
@@ -1972,8 +1985,10 @@
 .tl-col__below--card.is-folded > .tl-col__card-head { border-bottom-color: transparent; pointer-events: none; }
 .tl-col__below--card.is-folded > .tl-col__tools { pointer-events: auto; }
 .tl-col__below--card.is-folded > .chip-note { visibility: hidden; height: 0; padding-block: 0; border: 0; animation: none; }
-/* Too many tools for the card's width (a todo's): they wrap, never running off it. */
-.timeline .tl-col__below--card .tl-col__tools { flex-wrap: wrap; justify-content: center; max-width: 100%; box-sizing: border-box; }
+/* Too many tools for the card's width (a todo's): one line always (owner 2026-12-11: never two),
+   their buttons drawing closer, down to 20px each, so the row never runs off the card. */
+.timeline .tl-col__below--card .tl-col__tools { flex-wrap: nowrap; gap: 2px; justify-content: center; max-width: 100%; box-sizing: border-box; }
+.timeline .tl-col__below--card .tl-col__tools > .icon-btn { flex: 0 1 26px; min-width: 20px; }
 .timeline[data-orientation='vertical'] .tl-col__below--card .tl-col__tools { justify-content: flex-end; }
 /* Horizontal: hung from the chip's left edge (as a header's body), not centred under it. */
 .timeline:not([data-orientation='vertical']) .tl-col__below--card { left: 0; transform: none; }
@@ -2003,6 +2018,35 @@
 .timeline[data-orientation='vertical'] .tl-col__chip:is(.has-note, .has-mark) > .chip:not(.chip--full) .chip__main { overflow: hidden; gap: 4px; }
 .timeline[data-orientation='vertical'] .tl-col__chip:is(.has-note, .has-mark) > .chip .chip__time { flex: none; }
 .timeline[data-orientation='vertical'] .tl-col__chip:is(.has-note, .has-mark) > .chip .chip__main > .chip__rel { flex-shrink: 50; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Its note mark always keeps its place (owner 2026-12-11): the chip never shrinks past its fixed
+   part (padding, todo box, mark: --chip-fixed, measured, chipFit) and a little of its name; short
+   of room its folded bells read as a count ("2🔔", SavedMarker/domain/chipFit) before that. */
+.timeline[data-orientation='vertical'] .tl-col__chip.has-note > .chip { min-width: min(calc(var(--chip-fixed, 60px) + 2em), var(--card-room, 100%)); }
+.timeline[data-orientation='vertical'] .tl-col__chip.has-mark > .chip { min-width: calc(2.5em + 34px); }
+.timeline[data-orientation='vertical'] .tl-col__chip.has-mark > .chip .chip__name { min-width: 0; }
+/* Two lines (one doesn't fit, SavedMarker/chipFit): its name, then its time and how far from Now,
+   the whole chip's width under it. */
+.timeline[data-orientation='vertical'] .tl-col__chip.is-two-line > .chip--saved { height: auto; min-height: 28px; flex-wrap: wrap; padding-block: 3px; row-gap: 2px; }
+/* Its first line is todo box, name, note mark: the name takes what is left, never pushing the mark down. */
+.timeline[data-orientation='vertical'] .tl-col__chip.is-two-line > .chip--saved > .chip__main { flex: 1 1 0; min-width: 0; }
+/* Focused, its name still wraps, but between words: a word too long for the line is cut with "…". */
+.timeline[data-orientation='vertical'] .tl-col__chip.is-two-line > .chip--full > .chip__main { overflow: hidden; }
+.timeline[data-orientation='vertical'] .tl-col__chip.is-two-line > .chip--full .chip__name { overflow-wrap: normal; word-break: normal; text-overflow: ellipsis; }
+.chip__line2 {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 5px;
+  overflow: hidden;
+  font: 650 15px/1 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chip__line2 > .chip__time, .chip__line2 > .chip__when { flex: none; }
+.chip__line2 > .chip__rel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chip__line2 > .chip__when { display: flex; align-items: center; gap: 6px; }
 .timeline[data-orientation='vertical'] .tl-col__below--card { max-width: min(calc(var(--card-room, calc(100vw - 172px)) + var(--card-out-l, 0px) + var(--card-out-r, 0px)), max(calc(100% + var(--card-out-l, 0px) + var(--card-out-r, 0px)), 340px)); }
 .timeline .tl-col__below--card .tl-col__tools { align-self: center; padding: 2px 4px; background: none; }
 .timeline[data-orientation='vertical'] .tl-col__below--card .tl-col__tools { align-self: flex-end; margin-left: 0; }

@@ -319,6 +319,20 @@ describe('chip polish: renaming and vertical tools', () => {
     act(() => ui.toggleNoteFolded(id))
   })
 
+  it('puts "Apply to all future" under the chip and its tools while they show, beside a plain chip', () => {
+    const id = entities.createInstant(twentyMinutesAgo(), 'Tea')
+    useUi.setState({ seriesHint: id })
+    const { container, rerender } = render(<Columns />)
+    expect(container.querySelector('.tl-col__chip > .tl-col__apply')).not.toBeNull()
+    act(() => useView.setState({ currentSelectedInstantId: id }))
+    rerender(<Columns />)
+    const below = container.querySelector('.tl-col__below')!
+    const apply = below.querySelector(':scope > .tl-col__apply')
+    expect(apply).not.toBeNull()
+    expect(apply!.previousElementSibling!.classList.contains('tl-col__tools')).toBe(true)
+    act(() => useUi.setState({ seriesHint: null }))
+  })
+
   it('puts horizontal tools under the chip too, but beside a moving chip (its badge is under it)', () => {
     const id = entities.createInstant(twentyMinutesAgo(), 'Tea')
     useView.setState({ currentSelectedInstantId: id })
