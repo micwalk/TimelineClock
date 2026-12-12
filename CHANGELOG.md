@@ -7,6 +7,15 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.12.1 — 2026-12-12
+
+**Android app:** web only.
+
+- Double-tapping works on an iPhone: on a chip (focus it, then again to rename it), the Now and
+  Cursor tags, a span's chip or bar, and a moving or planned lane's chip. iOS Safari sends no
+  double-click for taps on the timeline, so two taps close together now count as one
+  (Settings › Advanced: "Double-tap: second tap within", touch ms and px).
+
 ## 0.12.0 — 2026-12-10
 
 **Android app:** install again (a new notification channel, Chime 2; chimes are now "Chime 1"
