@@ -371,22 +371,18 @@ function WorkedPick({ todoId, extraMs }: { todoId: string; extraMs: number }) {
  */
 function RepeatPick({ at }: { at: InstantRecord }) {
   const series = useEntities(s => (at.seriesId ? s.groups?.find(g => g.id === at.seriesId) : undefined))
-  const [editing, setEditing] = useState(false)
   const when = clock(at.tsEpochMs)
   return (
     <div className="todo-dur-pick todo-repeat-pick" role="group" aria-labelledby={`repeat-${at.id}`}>
       <span className="todo-dur-pick__head">
         <span className="todo-dur-pick__label" id={`repeat-${at.id}`}><ArrowPathIcon aria-hidden className="todo-dur__icon" />{TODO_UI.repeat}</span>
-        <button type="button" className={`alarm-link todo-dur-pick__scope glow-box${editing ? ' is-on' : ''}`} aria-expanded={editing}
-          aria-label={editing ? TODO_UI.editRepeatDone : `${TODO_UI.editRepeat} ${TODO_UI.repeat.toLowerCase()}`}
-          onClick={() => setEditing(v => !v)}>{editing ? TODO_UI.editRepeatDone : TODO_UI.editRepeat}</button>
       </span>
       <span className="todo-repeat-pick__now">
         {series ? TODO_UI.repeatsLine([describeRepeat(series.repeat, series.from, series.time), endsText(series, Date.now())].filter(Boolean).join(', '), when) + (series.paused ? ` · ${TODO_UI.paused}` : '') : TODO_UI.noRepeat}
       </span>
-      {editing && <>
-      {/* Todos repeat like everything else (owner 2026-12-10): every N minutes or hours too. */}
-      <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} anchor={dateKey(at.tsEpochMs)} onChange={r => (r ? act.repeatInstant(at.id, r) : act.stopRepeating(at.id))}
+      {/* The picker itself, Once | Calendar | Interval, no Edit to open it (owner 2026-12-11). Todos
+          repeat like everything else (owner 2026-12-10): every N minutes or hours too. */}
+      <RepeatPicker value={series?.repeat ?? null} allowOnce anchor={dateKey(at.tsEpochMs)} onChange={r => (r ? act.repeatInstant(at.id, r) : act.stopRepeating(at.id))}
         time={series?.time ?? clockKey(at.tsEpochMs)} onTime={series ? t => act.setSeriesTime(series.id, t, at.id) : undefined}
         ends={series ? endsOf(series) : undefined} onEnds={series ? e => act.setSeriesEnds(series.id, e, series.endsBy?.since ?? at.tsEpochMs) : undefined}
         start={at.tsEpochMs} from={series?.from} zone={series?.zone} />
@@ -398,7 +394,6 @@ function RepeatPick({ at }: { at: InstantRecord }) {
           <button type="button" className="alarm-link alarm-link--all glow-box" onClick={() => act.endSeries(series.id)}>{TODO_UI.endSeries}</button>
         </div>
       )}
-      </>}
     </div>
   )
 }

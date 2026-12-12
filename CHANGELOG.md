@@ -25,6 +25,9 @@ sound they make.
   days, monthly, yearly, and Every 2 weeks, months or years) and **Interval** (every N minutes,
   hours or days; minutes and hours run All day or **Between** two times, **Only on** the days
   you tick). **Every** can be turned off again.
+- **Once | Calendar | Interval, Once picked by default**: the ⟳ tool on something that doesn't
+  repeat shows **Once** too, picked. A todo's panel shows the picker right under its Repeat
+  line, with no **Edit** to open it first.
 - **Ends**, for every repeat, tick any together: **Occurrences** (how many), **Duration** ("4h",
   "3d", "2w") and **Until** a date, with a time if you like; whichever comes first ends it, none
   ticked never ends. The picker says when the last one is and how many times it rings ("Last
@@ -37,24 +40,38 @@ sound they make.
 - Repeats under an hour apart start as a **chime** (one sound, nothing to answer) unless you
   pick a tone; Settings › Alarms › Sounds says which chime ("Repeats under an hour apart").
   Hourly and slower keep your default tone.
-- A second chime, **Ding-dong**. Glass is Chime 1.
-- **Bells**: an alarm that rings until answered is a bell shaking (tilted, with motion arcs);
-  a chime is a plain, still bell. Everywhere: on the timeline, in the sound lists, the Agenda,
-  the control bar and the ringing card.
+- A second chime, **Clock strike**: one warm, ringing note, like a grandfather clock's hour gong,
+  to mark time passing. Glass is Chime 1.
+- **Bells**: an alarm that rings until answered is the ringing bell (with waves); a chime is a
+  bell with a music note. Everywhere: on the timeline, in the sound lists, the Agenda, the
+  control bar and the ringing card.
 - **Visibility follows how often a repeat comes**: a series keeps its Labels out to about three
   of its occurrences on screen and its Marks out to about 300. Every 20 minutes: Labels up to an
   hour, Marks up to 3 days; daily: 3 days and a year (it was 10 years); yearly: a year and a
   century. A repeat's own setting (the Groups tab) still wins.
 - Minutes and hours repeats keep the next 2 days (at most 96) ahead; the Android app gets the
   next 12 of each, so with the app closed for long they go quiet until it runs again.
-- **Notes on instants** (#36): a selected chip's note tool (before the eye; teal when it has
-  one) adds free text: details, what you did last time, links (http and https links can be
-  tapped). Shift+Enter starts a new line, Enter saves, and an empty note is removed. A note shows
-  under its chip while it's selected (3 lines) or focused (8), over the chips below, and on its
-  Agenda row; a span's row shows its start's note. Notes are kept in backups.
+- **Notes on instants** (#36): a page just past a selected or focused chip's end adds free text:
+  details, what you did last time, links (http and https links can be tapped). A chip with a
+  note ends in a page; an unnamed one shows the note's first words in its name's place ("*Pasta
+  water salted…*"). Selected or focused (focused alone too, with no tools), the chip, its tools and its note are one card,
+  one frame and one width with the chip its header: the
+  tools stay right under the chip, the note under them (a few lines, 10 focused, cut where the
+  timeline ends; it slides down as it opens), drawn over the chips below. Folded away, the card
+  goes but its tools stay exactly where they were; a todo's many tools wrap onto a second line;
+  a bell at its end sits inside the frame; on a phone the card keeps to the screen, and a long
+  name gives way so the page stays on screen. The page on the chip, with a chevron while selected or focused, folds the note away and back;
+  on a plain chip one tap on it selects the chip with its note shown.
+  Tap the note to edit it right there, in a lit field: Enter starts a new line, ✓ or a tap
+  elsewhere saves (Ctrl+Enter too), Escape leaves it as it was (Undo takes a saved change back), and the trash (or emptying
+  it) removes it. Notes show
+  on Agenda rows too (a span's row shows its start's) and are kept in backups.
 - **A span's reading as % left** (#27): a selected span's eye has **Read as** Length or **% left**
   ("62% left", with more decimals as you zoom in), for long spans such as a lifetime. Kept in
   backups.
+- A selected span's ends in view have half stars where its bar meets their lines, as a box's
+  do; its arrows show only for an end off screen, at the screen's edge, so none sits over a
+  selected chip.
 - **Relative to Now** (#50): the zone pill's "Timeline reads" can be Relative to Now. The ticks
   are offsets from Now ("+30m", "−2h", "+3d", "+6mo"; from a day on, calendar days, months and
   years), the Now and Cursor tags show the offset first and the clock under it, and the second

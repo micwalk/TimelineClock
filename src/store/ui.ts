@@ -98,6 +98,8 @@ export interface UiState {
   toast: Toast | null
   /** The zone the "where are you?" box asks about (components/panels/PlaceModal; #9), or none. */
   placeAsk: string | null
+  /** Instants whose note is folded away under their chip (#36; this session only): its chip's note mark unfolds it. */
+  notesFolded: Readonly<Record<string, true>>
 }
 
 /**
@@ -141,6 +143,7 @@ export const useUi = create<UiState>(() => ({
   foundTodo: null,
   toast: null,
   placeAsk: null,
+  notesFolded: {},
 }))
 
 /** How long a toast stays. */
@@ -226,6 +229,13 @@ export const ui = {
     toastTimer = setTimeout(() => { toastTimer = null; useUi.setState(s => (s.toast?.n === n ? { toast: null } : s)) }, TOAST_MS)
   },
   askPlace: (zone: string | null) => useUi.setState({ placeAsk: zone }),
+  /** Folds an instant's note away under its chip, or unfolds it (#36). */
+  toggleNoteFolded: (id: string) => useUi.setState(s => {
+    const notesFolded = { ...s.notesFolded }
+    if (notesFolded[id]) delete notesFolded[id]
+    else notesFolded[id] = true
+    return { notesFolded }
+  }),
   closeToast() {
     if (toastTimer) clearTimeout(toastTimer)
     toastTimer = null

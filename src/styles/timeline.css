@@ -850,6 +850,9 @@
 /* Endpoint arrows: on the line, centered on the span's visible ends (placed per frame). */
 .tl-lane__end { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: auto; will-change: transform; }
 .tl-lane__end > * { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); }
+/* A saved-side lane's arrow is only for an end off screen (it goes there, from the screen's edge);
+   an end in view has its half star instead (owner 2026-12-11). */
+.tl-lane--labels:not(.tl-lane--live) .tl-lane__end:not([data-away]) { display: none; }
 .tl-lane--now { --accent: var(--c-now); }
 .tl-lane--cursor { --accent: var(--c-cursor); }
 .tl-lane--selected { --accent: var(--c-selected); }
@@ -1023,6 +1026,13 @@
   background: linear-gradient(to bottom, transparent var(--span-cap-gap), var(--accent) var(--span-cap-gap) calc(100% - var(--span-cap-gap)), transparent calc(100% - var(--span-cap-gap)));
 }
 .timeline[data-orientation='vertical'] .tl-lane--box.is-emphasis .tl-lane__line { left: -3px; width: 6px; }
+/* A selected line's half stars (SpanLane `caps`): its bar stops short of its ends' lines too. */
+.tl-lane.has-caps .tl-lane__line {
+  background: linear-gradient(to right, transparent var(--span-cap-gap), var(--accent) var(--span-cap-gap) calc(100% - var(--span-cap-gap)), transparent calc(100% - var(--span-cap-gap)));
+}
+.timeline[data-orientation='vertical'] .tl-lane.has-caps .tl-lane__line {
+  background: linear-gradient(to bottom, transparent var(--span-cap-gap), var(--accent) var(--span-cap-gap) calc(100% - var(--span-cap-gap)), transparent calc(100% - var(--span-cap-gap)));
+}
 /* Half a 4-point star at each end: its side points along the end's line, its long point into the
    span, a gap from the line, which crosses the bar between (::after, in the instant colour). Two
    spans that touch make a whole star with the line through it. An end off screen has none. The cap
@@ -1839,47 +1849,230 @@
 /* Done ahead of its time: a copy of the todo's chip travelling to Now (components/timeline/doneTravel), over everything. */
 .done-travel { position: fixed; z-index: 400; margin: 0; transform-origin: center; pointer-events: none; will-change: transform; }
 
-/* Notes on instants (#36): under a selected or focused chip, its tools above it; drawn over the
-   chips under it (the row takes no room). Clipped to a few lines (NoteText lines); links glow. */
-.tl-col__below:has(.chip__note) { flex-wrap: wrap; }
-.chip__note {
-  --accent: var(--c-note);
-  --halo: var(--c-note);
-  flex: 1 0 100%;
-  order: 2;
-  width: 0;
-  min-width: max(100%, 180px);
-  max-width: 280px;
-  padding: 5px 8px;
+/* Notes on instants (#36). A chip with a note ends in a page (its note mark: a tap folds the note
+   away or back once selected). Selected or focused, the chip, its tools and its note are one card
+   (owner 2026-12-11): the chip is its header (its bottom corners squared), the row under it its
+   body, framed in the chip's colour; the tools stay where they always are, right under the chip,
+   and the note is under them, behind a hairline, clipped to a few lines and to the room left on
+   screen (useFitBelow: whole lines, then "…"). A tap on the note edits it in place (NoteEditor). Drawn over the chips
+   below; takes no room in the layout. */
+.chip__note-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 22px;
+  margin: 0 1px 0 -2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--c-note) 75%, var(--ink-dim));
+  cursor: pointer;
+}
+.chip__note-mark svg { width: 15px; height: 15px; }
+/* A plain chip's: a faint box says it is tappable (one tap shows the note). */
+.chip__note-mark:not(.is-toggle) {
+  height: 20px;
+  margin-left: 0;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--c-note) 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-note) 22%, transparent);
+}
+.chip__note-mark:not(.is-toggle):hover { background: color-mix(in srgb, var(--c-note) 16%, transparent); }
+/* Selected or focused: the note's fold, an accordion's toggle, a lit box with the page and a
+   chevron (down while the note shows, turned right while folded away). */
+.chip__note-mark.is-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  width: auto;
+  height: 22px;
+  margin: 0 0 0 2px;
+  padding: 0 3px 0 4px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--c-note) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-note) 45%, transparent);
+  color: var(--c-note);
+}
+.chip__note-mark.is-toggle:hover { background: color-mix(in srgb, var(--c-note) 22%, transparent); }
+.chip__note-mark .chip__note-chev { width: 12px; height: 12px; stroke-width: 2.5; transition: rotate 180ms ease; }
+.chip__note-mark:not(.is-open) .chip__note-chev { rotate: -90deg; }
+@media (prefers-reduced-motion: reduce) { .chip__note-mark .chip__note-chev { transition: none; } }
+.chip__note-mark.is-open { color: var(--c-note); }
+.chip__note-mark.is-open svg { filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-note)); }
+.chip__note-mark:hover { color: var(--c-note); }
+/* An unnamed chip saying its note's first words: italic in the note's colour, as a borrowed name is in the span's. */
+/* No note yet: a page just past the chip's end adds one (out of the group's flow: it takes no room). */
+.chip__note-add {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  translate: 0 -50%;
+  margin-left: 6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px dashed color-mix(in srgb, var(--c-note) 55%, transparent);
+  border-radius: 50%;
+  background: var(--box-bg-strong);
+  color: color-mix(in srgb, var(--c-note) 70%, var(--ink-dim));
+  cursor: pointer;
+  animation: tools-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.chip__note-add svg { width: 15px; height: 15px; }
+.chip__note-add:hover { color: var(--c-note); border-style: solid; box-shadow: 0 0 calc(5px * var(--glow)) color-mix(in srgb, var(--c-note) 50%, transparent); }
+.chip__name--note { font-style: italic; font-weight: 600; color: color-mix(in srgb, var(--c-note) 75%, var(--ink)); }
+
+/* The card: one frame, drawn by the card, around the chip (its header) and what is under it, so the
+   two are always one width (owner 2026-12-11). The card starts at the chip's top (its head, a
+   spacer the chip's height: --chip-h, from the chip's ResizeObserver, savedLayout) and sits behind
+   the chip, whose own frame gives way to it; it is at least the chip's width and widens for its
+   note, the header with it. Out of the flow, so the layout still measures the chip alone. */
+.tl-col__chip.has-card { isolation: isolate; }
+.tl-col__chip.has-card > .chip,
+.tl-col__chip.has-card > .chip:hover { border-color: transparent; background: transparent; box-shadow: none; }
+/* An alarm's yellow edge stays inside the frame, just in from its border. */
+.tl-col__chip.has-card > .chip--saved.has-alarm { border-left-color: var(--c-alarm); }
+.tl-col__chip.has-card > .chip--saved.has-alarm:first-child { margin-left: 2px; }
+.tl-col__below--card {
+  z-index: -1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  top: 0;
+  min-width: 100%;
+  max-width: max(100%, min(340px, 90vw));
+  margin-top: 0;
+  box-sizing: border-box;
+  border: 1.5px solid var(--accent);
   border-radius: var(--radius-chip);
   background: var(--box-bg-strong);
-  color: var(--ink);
-  font: 400 12.5px/1.35 var(--font-ui);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  text-align: left;
-  pointer-events: auto;
+  box-shadow:
+    0 0 calc(4px * var(--glow)) color-mix(in srgb, var(--halo, var(--accent)) 90%, transparent),
+    0 0 calc(14px * var(--glow)) color-mix(in srgb, var(--halo, var(--accent)) 45%, transparent),
+    inset 0 0 calc(10px * var(--glow)) color-mix(in srgb, var(--halo, var(--accent)) 16%, transparent),
+    0 8px 20px rgb(0 0 0 / 0.35);
 }
-.note-text { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
-.chip__note a, .note-text a { color: var(--c-note); text-decoration: underline; text-underline-offset: 2px; }
-.note-menu { width: min(320px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 6px; }
-.note-editor { display: flex; flex-direction: column; gap: 6px; }
-.note-editor__box {
-  --accent: var(--c-note);
-  --halo: var(--c-note);
-  width: 100%;
-  min-height: 5em;
-  resize: vertical;
-  padding: 6px 8px;
-  border-radius: var(--radius-chip);
-  background: var(--box-bg);
-  color: var(--ink);
-  font: 400 13px/1.35 var(--font-ui);
+/* Its head: where the chip sits (a tap there is a tap on the chip), under the card's top border, so its hairline is at the chip's bottom edge. */
+.tl-col__card-head {
+  flex: none;
   box-sizing: border-box;
+  height: calc(var(--chip-h, 28px) - 1.5px);
+  /* A hairline under it, the card's whole width. */
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  pointer-events: auto;
+  cursor: pointer;
 }
-.note-editor__row { display: flex; align-items: center; gap: 8px; }
-.note-editor__hint { flex: 1; color: var(--ink-dim); font: 400 11px/1.2 var(--font-ui); }
-.note-editor__save { --accent: var(--c-note); --halo: var(--c-note); padding: 4px 12px; border-radius: var(--radius-chip); background: var(--box-bg); color: var(--ink); font: 600 13px/1.2 var(--font-ui); }
+.tl-col__below--card > .tl-col__card-head + .chip-note { border-top: 0; }
+/* Its note folded away: the card is drawn as nothing (the chip keeps its own frame), its note kept
+   unseen for its width alone, so the tools stay exactly where they are with the note open. */
+.tl-col__below--card.is-folded { z-index: auto; border-color: transparent; background: none; box-shadow: none; pointer-events: none; }
+.tl-col__below--card.is-folded > .tl-col__card-head { border-bottom-color: transparent; pointer-events: none; }
+.tl-col__below--card.is-folded > .tl-col__tools { pointer-events: auto; }
+.tl-col__below--card.is-folded > .chip-note { visibility: hidden; height: 0; padding-block: 0; border: 0; animation: none; }
+/* Too many tools for the card's width (a todo's): they wrap, never running off it. */
+.timeline .tl-col__below--card .tl-col__tools { flex-wrap: wrap; justify-content: center; max-width: 100%; box-sizing: border-box; }
+.timeline[data-orientation='vertical'] .tl-col__below--card .tl-col__tools { justify-content: flex-end; }
+/* Horizontal: hung from the chip's left edge (as a header's body), not centred under it. */
+.timeline:not([data-orientation='vertical']) .tl-col__below--card { left: 0; transform: none; }
+/* A bell at the group's end (its alarm at the instant before it, snoozes after) sits inside the
+   frame too: the card reaches a little past it (open or folded alike, so the tools never move). */
+.tl-col__chip > .chip-bell:first-child ~ .tl-col__below--card { --card-out-l: 4px; }
+.tl-col__chip > .chip ~ .chip-bell ~ .tl-col__below--card { --card-out-r: 4px; }
+.timeline .tl-col__chip > .tl-col__below.tl-col__below--card {
+  left: calc(-1 * var(--card-out-l, 0px));
+  min-width: calc(100% + var(--card-out-l, 0px) + var(--card-out-r, 0px));
+}
+/* Captured (the cursor sliding onto it), the chip grows a little: the whole card with it, about the chip's middle. */
+.tl-col--label.is-capture .tl-col__chip.has-card > .chip--saved { scale: none; }
+.tl-col--label > .tl-col__chip.has-card { transform-origin: 50% calc(var(--chip-h, 28px) / 2); transition: opacity 140ms ease-out, scale 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.tl-col--label.is-capture .tl-col__chip.has-card { scale: 1.05; }
+/* Vertical: the chip and its card keep to the room left on screen (--card-room, from the chip's
+   placement, InstantColumns pullTools), one width, so neither runs off the edge; the name gives way. */
+.timeline[data-orientation='vertical'] .tl-col__chip.has-note { max-width: var(--card-room, none); }
+/* A plain chip with a note keeps its note mark on screen too: the name gives way (a fixed room, from
+   the chip column's start, so its measured width never follows where the layout puts it). */
+.timeline[data-orientation='vertical'] .tl-col__chip.has-mark { max-width: calc(var(--tl-width, 100vw) - var(--tl-chip-start, 152px) - 6px); }
+.timeline[data-orientation='vertical'] .tl-col__chip:is(.has-note, .has-mark) > .chip { max-width: var(--card-room, none); min-width: 0; flex-shrink: 1; }
+.timeline[data-orientation='vertical'] .tl-col__chip:is(.has-note, .has-mark) > .chip .chip__main { min-width: 0; }
+.timeline[data-orientation='vertical'] .tl-col__chip:is(.has-note, .has-mark) > .chip--full .chip__name { flex-shrink: 1; min-width: 4em; }
+/* Short of room (a todo with a bell), "· in 24m" gives way first, then the name, down to a few letters; the time stays. */
+.timeline[data-orientation='vertical'] .tl-col__chip:is(.has-note, .has-mark) > .chip .chip__name { min-width: min(2em, 100%); }
+.timeline[data-orientation='vertical'] .tl-col__chip:is(.has-note, .has-mark) > .chip:not(.chip--full) .chip__main { overflow: hidden; gap: 4px; }
+.timeline[data-orientation='vertical'] .tl-col__chip:is(.has-note, .has-mark) > .chip .chip__time { flex: none; }
+.timeline[data-orientation='vertical'] .tl-col__chip:is(.has-note, .has-mark) > .chip .chip__main > .chip__rel { flex-shrink: 50; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.timeline[data-orientation='vertical'] .tl-col__below--card { max-width: min(calc(var(--card-room, calc(100vw - 172px)) + var(--card-out-l, 0px) + var(--card-out-r, 0px)), max(calc(100% + var(--card-out-l, 0px) + var(--card-out-r, 0px)), 340px)); }
+.timeline .tl-col__below--card .tl-col__tools { align-self: center; padding: 2px 4px; background: none; }
+.timeline[data-orientation='vertical'] .tl-col__below--card .tl-col__tools { align-self: flex-end; margin-left: 0; }
+/* Unfolding, the note slides down out of the tools' hairline. */
+@keyframes note-open { from { max-height: 0; padding-block: 0; opacity: 0.4; } to { max-height: 260px; } }
+.tl-col__below--card > .chip-note:not(.chip-note--editing) { animation: note-open 170ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) { .tl-col__below--card > .chip-note:not(.chip-note--editing) { animation: none; } }
+.chip-note {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 7px 11px 9px;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  color: var(--ink);
+  font: 400 13px/1.45 var(--font-ui);
+  text-align: left;
+  white-space: normal;
+  overflow: hidden;
+  pointer-events: auto;
+  cursor: text;
+}
+.chip-note:hover:not(.chip-note--editing) { background: color-mix(in srgb, var(--c-note) 6%, transparent); }
+.chip-note:focus-visible { outline: 2px solid var(--c-note); outline-offset: -2px; }
+.chip-note__text { min-width: 0; }
+.note-text { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.chip-note a, .note-text a { color: var(--c-note); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+/* Typing: the card widens to its max; the text box is the note's own text (no box of its own). */
+.tl-col__below--card:has(.chip-note--editing) { width: min(340px, 90vw); }
+.timeline[data-orientation='vertical'] .tl-col__below--card:has(.chip-note--editing) { width: min(340px, var(--card-room, calc(100vw - 172px))); }
+.chip-note--editing { cursor: auto; padding: 4px 6px 7px; }
+/* The field's padding puts its text where the note's reads at rest (7px, 11px in). */
+.chip-note__body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.chip-note__input {
+  display: block;
+  width: 100%;
+  min-height: 1.45em;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 3px 5px;
+  border: 0;
+  border-radius: 6px;
+  outline: none;
+  resize: none;
+  /* Lit while typing, so it reads apart from the note at rest. */
+  background: color-mix(in srgb, var(--c-note) 7%, rgb(0 0 0 / 0.35));
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--c-note) 70%, transparent),
+    0 0 calc(6px * var(--glow)) color-mix(in srgb, var(--c-note) 35%, transparent);
+  color: var(--ink);
+  font: inherit;
+  white-space: pre-wrap;
+  caret-color: var(--c-note);
+}
+.chip-note__input::placeholder { color: var(--ink-dim); }
+.chip-note__foot { display: flex; align-items: center; gap: 4px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--accent) 18%, transparent); }
+.chip-note__hint { flex: 1; min-width: 0; white-space: normal; color: var(--ink-dim); font: 400 11px/1.2 var(--font-ui); }
+.chip-note__btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.chip-note__btn svg { width: 18px; height: 18px; }
+.chip-note__btn--save { color: var(--c-note); background: color-mix(in srgb, var(--c-note) 16%, transparent); }
+.chip-note__btn--save svg { filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-note)); }
+.chip-note__btn--remove { color: var(--c-danger); }
+.chip-note__btn:hover { background: color-mix(in srgb, currentColor 22%, transparent); }
+@media (pointer: coarse) { .chip-note__hint { visibility: hidden; } }

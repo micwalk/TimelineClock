@@ -39,6 +39,70 @@ function struck(ctx: BaseAudioContext, out: AudioNode, t: number, freq: number, 
 
 const BELL = [1, 2.76, 5.4, 8.93] as const
 const BELL_W = [1, 0.45, 0.22, 0.1] as const
+/** A clock's rod gong: its partials (near-harmonic low ones for warmth, a little metal above) and their levels. */
+const GONG = [1, 2.0, 2.99, 4.07, 5.43] as const
+const GONG_W = [1, 0.42, 0.14, 0.05, 0.02] as const
+
+/**
+ * One struck rod gong at `freq`, ringing `len` s, made to sound acoustic: a soft felt-hammer thump
+ * (a burst of filtered noise), each partial a pair a few cents apart (it beats, as metal does), a
+ * pitch that settles down a few cents after the strike, a quick first drop then a long tail, and
+ * its brightness closing faster than the note itself (a low-pass that falls).
+ */
+function gong(ctx: BaseAudioContext, out: AudioNode, t: number, freq: number, len: number, peak: number): AudioScheduledSourceNode[] {
+  const tone = ctx.createBiquadFilter()
+  tone.type = 'lowpass'
+  tone.Q.value = 0.5
+  tone.frequency.setValueAtTime(freq * 9, t)
+  tone.frequency.exponentialRampToValueAtTime(freq * 2.5, t + len * 0.6)
+  tone.connect(out)
+  const sources: AudioScheduledSourceNode[] = []
+  GONG.forEach((r, k) => {
+    const decay = len / (1 + k * 0.8)
+    for (const [detune, share] of [[-0.0012, 0.6], [0.0012, 0.4]] as const) {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      const f = freq * r * (1 + detune * (k + 1))
+      osc.frequency.setValueAtTime(f * 1.004, t)
+      osc.frequency.exponentialRampToValueAtTime(f, t + 0.08)
+      const level = peak * GONG_W[k] * share
+      gain.gain.setValueAtTime(0, t)
+      gain.gain.linearRampToValueAtTime(level, t + 0.004)
+      gain.gain.exponentialRampToValueAtTime(level * 0.55, t + 0.12)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + decay)
+      osc.connect(gain)
+      gain.connect(tone)
+      osc.start(t)
+      osc.stop(t + decay + 0.02)
+      osc.onended = () => { osc.disconnect(); gain.disconnect() }
+      sources.push(osc)
+    }
+  })
+  // The hammer: 40 ms of noise (a fixed seed, so every strike and render is the same) through a band around the low partials.
+  const n = Math.round(ctx.sampleRate * 0.04)
+  const buf = ctx.createBuffer(1, n, ctx.sampleRate)
+  const data = buf.getChannelData(0)
+  let seed = 12345
+  for (let i = 0; i < n; i++) { seed = (seed * 1103515245 + 12345) % 2147483648; data[i] = (seed / 1073741824 - 1) * (1 - i / n) }
+  const noise = ctx.createBufferSource()
+  noise.buffer = buf
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  band.frequency.value = freq * 2
+  band.Q.value = 1.2
+  const thump = ctx.createGain()
+  thump.gain.setValueAtTime(peak * 0.35, t)
+  thump.gain.exponentialRampToValueAtTime(0.0001, t + 0.04)
+  noise.connect(band)
+  band.connect(thump)
+  thump.connect(tone)
+  noise.start(t)
+  noise.onended = () => { noise.disconnect(); band.disconnect(); thump.disconnect() }
+  sources.push(noise)
+  sources[0].addEventListener('ended', () => tone.disconnect())
+  return sources
+}
+
 const BAR = [1, 3.93, 9.2] as const
 const BAR_W = [1, 0.3, 0.08] as const
 
@@ -134,14 +198,16 @@ export const TONE_PRESETS: Record<AlarmSound, TonePreset> = {
     },
   },
   /**
-   * Chime 2: a soft wooden "ding-dong", a major third down on marimba bars, low and short, so it
-   * reads apart from Glass when the two alternate (a chime every 20 minutes, another on the hour).
+   * Chime 2: one strike of a grandfather clock's hour gong (owner 2026-12-11): a single warm note
+   * that rings out, made to sound struck rather than synthesized (see gong()). It marks time
+   * passing rather than asking for anything, and reads apart from Glass (two high notes) when the
+   * two alternate (a chime every 20 minutes, another on the hour).
    */
   chime2: {
-    name: 'Ding-dong',
-    cycle: 1.4,
+    name: 'Clock strike',
+    cycle: 2.2,
     play(ctx, out, t) {
-      return [...struck(ctx, out, t, midi(76), 0.9, 0.5, BAR, BAR_W), ...struck(ctx, out, t + 0.32, midi(72), 1.1, 0.5, BAR, BAR_W)]
+      return gong(ctx, out, t, midi(67), 2, 0.68)
     },
   },
 }

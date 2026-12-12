@@ -121,6 +121,10 @@ const chipObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeOb
     if (w > 0) useChipWidths.getState().setWidth(id, w)
     const h = Math.ceil(box ? box.blockSize : (e.target as HTMLElement).offsetHeight)
     if (h > 0) useChipWidths.getState().setHeight(id, h)
+    // Its card's head (a selected chip's frame around it and its note, InstantColumns) is its height,
+    // set here, in the same frame, so the frame never lags the chip.
+    const exact = box ? box.blockSize : (e.target as HTMLElement).offsetHeight
+    if (exact > 0) (e.target as HTMLElement).style.setProperty('--chip-h', `${exact}px`)
   }
 })
 
@@ -175,12 +179,12 @@ export interface LayoutContext {
 
 /**
  * An instant that says least on its own: unnamed (a timer's start, a quick drop) unless it says
- * its span's name (`borrowed`: a lap's start reads "Lap 2"), or a todo's ▶ start, ⏸ pause, ✓
+ * its span's name (`borrowed`: a lap's start reads "Lap 2") or its note's first words (#36), or a todo's ▶ start, ⏸ pause, ✓
  * done or earlier plan (its `at` chip and its stretch's lane tell its story). Crowded, it is the
  * first to become a mark.
  */
 export const isMinorInstant = (i: InstantRecord, borrowed?: ReadonlySet<string> | ReadonlyMap<string, string>): boolean =>
-  (!i.label && !borrowed?.has(i.id)) || (!!i.todo && i.todo.role !== 'at')
+  (!i.label && !i.note && !borrowed?.has(i.id)) || (!!i.todo && i.todo.role !== 'at')
 
 /** Layout items for the given instants. Priority: focused 0, selected 1, secondary 1.5, moving/editing 2, ringing 3, (bells 3.5), upcoming alarm 4, favorite 5, other 6, minor 6.5 (isMinorInstant). */
 export function layoutItems(instants: readonly InstantRecord[], c: LayoutContext): LabelItem[] {

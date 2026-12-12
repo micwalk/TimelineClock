@@ -7,7 +7,7 @@ import { useSettings } from '../../store/settings.ts'
 import { engine } from '../../engine/viewportEngine.ts'
 import { entities, useEntities } from '../../store/entities.ts'
 import { initialViewState, useView } from '../../store/view.ts'
-import { ui } from '../../store/ui.ts'
+import { ui, useUi } from '../../store/ui.ts'
 import { useAlarms } from '../../store/alarms.ts'
 import { formatClockCompact } from '../../domain/format.ts'
 import { MINUTE } from '../../domain/time.ts'
@@ -259,6 +259,64 @@ describe('chip polish: renaming and vertical tools', () => {
     expect(below).not.toBeNull()
     expect(below!.contains(screen.getByRole('button', { name: 'Delete instant' }))).toBe(true)
     expect(container.querySelector('.chip--saved')!.contains(below)).toBe(false)
+  })
+
+  it('makes a note the body of one card with its chip, focused but not selected too (#36)', () => {
+    const id = entities.createInstant(twentyMinutesAgo(), 'Tea')
+    entities.patchInstant(id, () => ({ note: 'Two bags' }))
+    useView.setState({ viewFocusMode: 'instant', focusedInstantId: id })
+    useLayout.setState({ orientation: 'vertical', dir: 1 })
+    const { container } = render(<Columns />)
+    const card = container.querySelector('.tl-col__below--card')
+    expect(card).not.toBeNull()
+    expect(card!.querySelector('.tl-col__tools')).toBeNull()
+    expect(card!.textContent).toContain('Two bags')
+    expect(container.querySelector('.tl-col__chip.has-card')).not.toBeNull()
+  })
+
+  it('adds a note from a page beside the chip, not among its tools; once there is one, the chip\'s mark takes its place', () => {
+    const id = entities.createInstant(twentyMinutesAgo(), 'Tea')
+    useView.setState({ currentSelectedInstantId: id })
+    const { container } = render(<Columns />)
+    const add = screen.getByRole('button', { name: 'Note' })
+    expect(add.classList.contains('chip__note-add')).toBe(true)
+    expect(container.querySelector('.tl-col__tools')!.contains(add)).toBe(false)
+    fireEvent.click(add)
+    expect(container.querySelector('.chip-note__input')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Note' })).toBeNull()
+    act(() => entities.patchInstant(id, () => ({ note: 'Two bags' })))
+    expect(container.querySelector('.chip__note-add')).toBeNull()
+    expect(container.querySelector('.chip__note-mark')).not.toBeNull()
+  })
+
+  it('shows a folded note in one tap on a plain chip\'s note mark: selected, the note unfolded', () => {
+    const id = entities.createInstant(twentyMinutesAgo(), 'Tea')
+    entities.patchInstant(id, () => ({ note: 'Two bags' }))
+    useUi.setState({ notesFolded: { [id]: true } })
+    const { container } = render(<Columns />)
+    expect(container.querySelector('.tl-col__below--card')).toBeNull()
+    fireEvent.click(container.querySelector('.chip__note-mark')!)
+    expect(useView.getState().currentSelectedInstantId).toBe(id)
+    const card = container.querySelector('.tl-col__below--card')
+    expect(card).not.toBeNull()
+    expect(card!.textContent).toContain('Two bags')
+    // The card frames the chip: its head is where the chip sits.
+    expect(card!.firstElementChild!.classList.contains('tl-col__card-head')).toBe(true)
+  })
+
+  it('folds the note into an unseen card, so its tools stay where they were (no frame, the note hidden)', () => {
+    const id = entities.createInstant(twentyMinutesAgo(), 'Tea')
+    entities.patchInstant(id, () => ({ note: 'Two bags' }))
+    useView.setState({ currentSelectedInstantId: id })
+    const { container } = render(<Columns />)
+    expect(container.querySelector('.tl-col__chip.has-card')).not.toBeNull()
+    fireEvent.click(container.querySelector('.chip__note-mark')!)
+    const card = container.querySelector('.tl-col__below--card')
+    expect(card!.classList.contains('is-folded')).toBe(true)
+    expect(container.querySelector('.tl-col__chip.has-card')).toBeNull()
+    expect(card!.querySelector('.chip-note')!.getAttribute('aria-hidden')).toBe('true')
+    expect(card!.querySelector('.tl-col__tools')).not.toBeNull()
+    act(() => ui.toggleNoteFolded(id))
   })
 
   it('puts horizontal tools under the chip too, but beside a moving chip (its badge is under it)', () => {

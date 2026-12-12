@@ -98,8 +98,6 @@ export const TODO_UI = {
   repeatsLine: (how: string, at: string) => `${how} at ${at}`,
   noRepeat: 'Doesn’t repeat',
   paused: 'paused',
-  editRepeat: 'Edit',
-  editRepeatDone: 'Done',
   pauseSeries: 'Pause',
   resumeSeries: 'Resume',
   endSeries: 'End series',
@@ -296,11 +294,22 @@ export const HISTORY_COPY = {
 /** Words for notes on instants (#36): the chip's note tool, its box, the Agenda. */
 export const NOTE_UI = {
   tool: 'Note',
+  /** The page beside a selected or focused chip with no note yet. */
+  add: 'Add a note',
   toolEdit: 'Edit note',
   title: 'Note',
-  placeholder: 'Details, links, what you did last time…',
-  hint: 'Enter saves · Shift+Enter new line · empty removes it',
-  save: 'Save',
+  placeholder: 'Add a note: details, links…',
+  hint: 'Click away or Ctrl+Enter saves · Esc cancels',
+  save: 'Save note',
+  remove: 'Remove note',
+  /** On the note's card under a chip: a tap opens it to edit. */
+  open: 'Note: tap to edit',
+  /** The note mark at a chip's right end: what a tap does. */
+  mark: 'Has a note: select to read it',
+  fold: 'Fold the note away',
+  unfold: 'Show the note',
+  /** An unnamed chip saying its note's first words in its name's place. */
+  previewTitle: 'Its note’s first words. Selected, tap them to name it',
   /** On a span's chip: whose note it shows (its start's). */
   fromStart: (name: string) => `Note on ${name}`,
 } as const

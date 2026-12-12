@@ -176,7 +176,10 @@
   background: linear-gradient(to bottom, color-mix(in srgb, var(--c-now) 70%, transparent), var(--c-now));
   box-shadow: 0 0 calc(6px * var(--glow)) var(--c-now);
   pointer-events: none;
+  transition: opacity 150ms ease;
 }
+/* A chip's card (its note, #36) may reach down to the timeline's bottom: the stub would cross it. */
+body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { opacity: 0; }
 .controls__sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--ink-faint); opacity: 0.4; }
 .ctl-anchor { position: relative; display: inline-flex; }
 /* Undo and Redo (store/history): a pair that never splits, icons only (their names say what they would do). */

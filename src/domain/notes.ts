@@ -46,3 +46,34 @@ export function noteParts(note: string): NotePart[] {
   if (last < note.length) parts.push({ kind: 'text', text: note.slice(last) })
   return parts
 }
+
+/** How many words, and characters, of a note an unnamed chip shows in its name's place. */
+export const NOTE_PREVIEW_WORDS = 3
+export const NOTE_PREVIEW_CHARS = 22
+
+/**
+ * The first few words of a note, for an unnamed instant's chip ("Two cups jasmine…"): its first
+ * line with words in it, links read as their site ("example.com"), cut at NOTE_PREVIEW_WORDS words
+ * or NOTE_PREVIEW_CHARS characters (a long word is cut mid-word), "…" when anything was left out.
+ */
+export function notePreview(note: string, words = NOTE_PREVIEW_WORDS, chars = NOTE_PREVIEW_CHARS): string {
+  const lines = note.split('\n').map(l => l.trim()).filter(Boolean)
+  if (lines.length === 0) return ''
+  const all = lines[0].split(/\s+/).map(w => {
+    if (!/^https?:\/\//i.test(w)) return w
+    try { return new URL(w).hostname.replace(/^www\./, '') } catch { return w }
+  })
+  let out = ''
+  let cut = all.length > words || lines.length > 1
+  for (const w of all.slice(0, words)) {
+    const next = out ? `${out} ${w}` : w
+    if (next.length > chars) {
+      cut = true
+      if (!out) out = w.slice(0, chars)
+      break
+    }
+    out = next
+  }
+  out = out.replace(/[\s.,;:!?—–-]+$/, '')
+  return cut ? `${out}…` : out
+}

@@ -23,6 +23,8 @@ import { useView, view } from '../../store/view.ts'
 import { useAlarms } from '../../store/alarms.ts'
 import { useLayout } from '../../store/layout.ts'
 import { ui, useUi } from '../../store/ui.ts'
+import { notePreview } from '../../domain/notes.ts'
+import { useFitLines } from '../../hooks/useFitBelow.ts'
 import { getTunables, useSettings } from '../../store/settings.ts'
 import { sunPlaceShort } from '../../domain/places.ts'
 import { soundOf } from '../../domain/sounds.ts'
@@ -43,7 +45,7 @@ import { IconButton } from '../common/IconButton.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
 import { NoteText } from '../common/NoteText.tsx'
 import { NoteEditor } from '../common/NoteEditor.tsx'
-import { PencilSquareIcon } from '@heroicons/react/24/outline'
+import { ChevronDownIcon, DocumentPlusIcon, DocumentTextIcon } from '@heroicons/react/24/outline'
 import { ClusterChip } from './ClusterChip.tsx'
 import { TimeEntry } from './TimeEntryPopover.tsx'
 import { chipToolsBelow, useChipWidth, useChipWidths, useSavedLayoutStructure } from './savedLayout.ts'
@@ -205,6 +207,13 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
 
   // Move mode: a second tap on the chip (or its clock tool) types the time instead of dragging.
   const [typing, setTyping] = useState(false)
+  // Its note being typed (#36): the note's card under the chip is the box. Closes when the chip is let go.
+  const [noteOpen, setNoteOpen] = useState(false)
+  if (noteOpen && !selected && !focused) setNoteOpen(false)
+  // Its note folded away under the chip (this session); the note mark at the chip's end unfolds it.
+  const noteFolded = useUi(s => !!s.notesFolded[inst.id])
+  // Unnamed (and saying no span's name), its note's first words stand in its name's place.
+  const preview = useMemo(() => (unnamed && !borrowed && inst.note ? notePreview(inst.note) : ''), [unnamed, borrowed, inst.note])
   // Whether the chip was focused when a double-tap began (its first tap may focus it).
   const firstTap = useRef<{ wasFocused: boolean } | null>(null)
   const onTap = (e: React.MouseEvent) => {
@@ -237,8 +246,6 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       {!fixed && <IconButton icon={ArrowsRightLeftIcon} label="Move instant" color="var(--c-cursor)" bare onClick={() => act.enterMove(inst.id)} />}
       {/* A sunrise or sunset already shows every day: repeating one only means something with an alarm on it. */}
       {(inst.seriesId || (!atShift && !atSeason && (!atSun || openAlarms(inst).length > 0))) && <RepeatTool inst={inst} />}
-      {/* A note (#36): free text, links clickable; shown under the chip while selected or focused. */}
-      <NoteTool inst={inst} />
       {/* The eye: how far out it stays (chip, mark, gone), or hidden everywhere. */}
       <VisibilityTool inst={inst} />
       {/* A sunrise or sunset isn't deleted (the sun still sets): a computed one is pinned (📌), a saved one goes back to computed (↶).
@@ -264,8 +271,17 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   // Tools sit in a row under the chip (beside a moving chip in horizontal, whose badge is under it);
   // a selected bell's start under the bell in vertical.
   const toolsBelow = toolButtons !== null && chipToolsBelow({ moving, vertical })
-  // Its note, under the tools while it is selected (a bell's tools aside) or focused: drawn over, taking no room (#36).
-  const noteShown = !!inst.note && (selected || focused) && !moving && !editing && !bellSelected
+  // Its note (#36), while it is selected (a bell's tools aside) or focused and not folded away: the
+  // body of one card with the chip and its tools (the chip its header, the tools where they always
+  // are, the note under them), drawn over the chips below, taking no room.
+  // Being named it looks as it does selected or focused (only its name is a text box), so its card stays.
+  const noteShown = (noteOpen || (!!inst.note && !noteFolded)) && (selected || focused) && !moving && !bellSelected
+  // Focused but not selected (no tools), the card is the chip and its note. With its note folded
+  // away, a chip that has one keeps the card around its tools, so they stay put as the note folds.
+  const card = noteShown || (!!inst.note && toolsBelow && !moving && !bellSelected)
+  // Folded away, the card is still there but drawn as nothing (no frame; its note kept for its width
+  // alone), so its tools stay exactly where they are with the note open (owner 2026-12-11).
+  const cardFolded = card && !noteShown
   const bellTools = bellSelected && !moving
   // While the chip is being named, a tool keeps the pointer from taking focus (the row would
   // shift as the name box closes, under the tap), ends naming (the name commits), then acts.
@@ -278,7 +294,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   )
 
   return (
-    <div ref={groupRef} className={`tl-col__chip${foldCount > 0 ? ' has-fold' : ''}`} style={vertical ? ({ left: GEOMETRY_VERTICAL.chipStart } as CSSProperties) : undefined}>
+    <div ref={groupRef} className={`tl-col__chip${foldCount > 0 ? ' has-fold' : ''}${card && !cardFolded ? ' has-card' : ''}${inst.note ? (selected || focused ? ' has-note' : ' has-mark') : ''}`} style={vertical ? ({ left: GEOMETRY_VERTICAL.chipStart } as CSSProperties) : undefined}>
       {foldedBells(folded.filter(a => a.offsetMs > 0))}
       {showBell && (
         <button type="button" data-no-pan
@@ -291,13 +307,14 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
           <AlarmBellIcon alarms={atInstant} />
         </button>
       )}
-      <div ref={chipRef} className={`chip chip--saved glow-box glow-text${editing ? ' chip--editing' : ''}${focused ? ' chip--full' : ''}${inst.label || borrowed || editing ? '' : ' chip--empty'}${armed || ringingIds.length > 0 ? ' has-alarm' : ''}${todoStatus ? ` is-todo is-todo-${todoStatus}` : ''}${celebrating ? ' is-celebrating' : ''}${popping ? ' is-done-popping' : ''}`}>
+      <div ref={chipRef} className={`chip chip--saved glow-box glow-text${editing ? ' chip--editing' : ''}${focused ? ' chip--full' : ''}${inst.label || borrowed || preview || editing ? '' : ' chip--empty'}${armed || ringingIds.length > 0 ? ' has-alarm' : ''}${todoStatus ? ` is-todo is-todo-${todoStatus}` : ''}${celebrating ? ' is-celebrating' : ''}${popping ? ' is-done-popping' : ''}`}>
         {inst.favorite && (
           <IconButton icon={StarSolid} label="Unfavorite" color={starColor} bare pressed onClick={() => act.toggleFavorite(inst.id)} />
         )}
         {/* A selected open todo's box is its Done, as on its Todos row; a long-press finds it there. */}
         {selected && openTodo && !moving && <TodoBoxButton todoId={openTodo} name={displayName(inst.label, 'todo')} />}
-        {unnamed && selected && !editing && (
+        {/* Its note's first words stand in for a name: tapped while selected, they name it (no "name…" beside them). */}
+        {unnamed && selected && !editing && !(preview && !borrowed) && (
           <button type="button" className="chip__name-hint" aria-label="Name this instant" onClick={() => view.editInstant(inst.id)}>name…</button>
         )}
         {/* Being named, the chip stays as it is (selected or focused), only its name is a text box
@@ -324,7 +341,9 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
                 onCancel={() => view.editInstant(null)}
               />
             ) : !unnamed ? <span className="chip__name">{name}</span>
-              : borrowed && <span className="chip__name chip__name--borrowed" title={`${borrowed}: its span's name. Tap name… to name this instant`}>{borrowed}</span>}
+              : borrowed ? <span className="chip__name chip__name--borrowed" title={`${borrowed}: its span's name. Tap name… to name this instant`}>{borrowed}</span>
+              : preview && <span className="chip__name chip__name--note" title={NOTE_UI.previewTitle}
+                  onClick={selected ? e => { e.stopPropagation(); view.editInstant(inst.id) } : undefined}>{preview}</span>}
             {inst.seriesId && <span className="chip__repeat" aria-label="repeats">{REPEAT_MARK}</span>}
             {focused && !moving ? (
               // Focused: how far it is from Now under its time ("20m ago", "in 1h 5m").
@@ -351,7 +370,35 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
             {doneFoldTs !== undefined && <span className="chip__rel">· {TODO_COPY.foldAfter(formatDurationShort(doneFoldTs - ts))}</span>}
             {moving && <LiveText className="chip__rel" compute={f => `· ${formatRelativeShort(f.center - f.now)}`} />}
         </MainTag>
+        {/* It has a note (#36): a page at its end. Selected or focused, it folds the note away or back; else a tap selects the chip with its note shown. */}
+        {inst.note && (
+          // Selected or focused it is the note's fold, an accordion's: the page and a chevron (down open, right folded).
+          <button type="button" className={`chip__note-mark${noteShown ? ' is-open' : ''}${selected || focused ? ' is-toggle' : ''}`}
+            onMouseDown={editing ? e => e.preventDefault() : undefined}
+            aria-label={selected || focused ? (noteShown ? NOTE_UI.fold : NOTE_UI.unfold) : NOTE_UI.mark}
+            title={selected || focused ? (noteShown ? NOTE_UI.fold : NOTE_UI.unfold) : NOTE_UI.mark}
+            aria-expanded={selected || focused ? noteShown : undefined}
+            onClick={e => {
+              e.stopPropagation()
+              if (editing) act.endNaming()
+              if (selected || focused) { setNoteOpen(false); ui.toggleNoteFolded(inst.id) }
+              // Else one tap shows the note: the chip selected, its note unfolded.
+              else { onTap(e); if (noteFolded) ui.toggleNoteFolded(inst.id) }
+            }}>
+            <DocumentTextIcon aria-hidden />
+            {(selected || focused) && <ChevronDownIcon className="chip__note-chev" aria-hidden />}
+          </button>
+        )}
       </div>
+      {/* No note yet (#36): a page just past the chip's end adds one (owner 2026-12-11: beside the chip,
+          not among its tools; once there is one, the chip's own note mark takes its place). Takes no room. */}
+      {!inst.note && (selected || focused) && !moving && !noteOpen && !bellSelected && (
+        <button type="button" className="chip__note-add" data-no-pan aria-label={NOTE_UI.tool} title={NOTE_UI.add}
+          onMouseDown={editing ? e => e.preventDefault() : undefined}
+          onClick={e => { e.stopPropagation(); if (editing) act.endNaming(); setNoteOpen(true) }}>
+          <DocumentPlusIcon aria-hidden />
+        </button>
+      )}
       {foldedBells(folded.filter(a => a.offsetMs < 0))}
       {/* Vertical: a chip running off the edge pulls this back on screen, over its end (SavedMarker pullTools). */}
       {spanMoveEnd && ride !== undefined && (
@@ -372,11 +419,15 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
         </button>
       )}
       {(toolsBelow || noteShown) && (
-        <div ref={belowRef} className={`tl-col__below${bellTools ? ' tl-col__below--bell' : ''}${moving ? ' tl-col__below--start' : ''}`}>
+        <div ref={belowRef} className={`tl-col__below${card ? ' tl-col__below--card' : ''}${cardFolded ? ' is-folded' : ''}${bellTools ? ' tl-col__below--bell' : ''}${moving ? ' tl-col__below--start' : ''}`}>
           {/* Vertical, moving: the badge leads the move's tools, from the chip's left edge, so a wide chip never pushes ✗ off screen. */}
           {moving && <span className="tl-col__badge tl-col__badge--inline glow-box glow-text">Moving</span>}
+          {/* The card frames the chip too (one width, owner 2026-12-11): its head is where the chip sits; a tap there is the chip's. */}
+          {card && <div className="tl-col__card-head" aria-hidden onClick={onTap} onDoubleClick={() => act.activateInstant(inst.id, firstTap.current?.wasFocused)} />}
           {toolsBelow && tools}
-          {noteShown && <NoteText note={inst.note!} className="chip__note glow-box" lines={focused ? 8 : 3} />}
+          {(noteShown || cardFolded) && (noteOpen
+            ? <NoteEditor initial={inst.note ?? ''} onCommit={text => { act.setInstantNote(inst.id, text); setNoteOpen(false) }} onCancel={() => setNoteOpen(false)} />
+            : <NoteCard note={inst.note!} lines={focused ? 10 : 4} onOpen={() => setNoteOpen(true)} hidden={cardFolded} />)}
         </div>
       )}
       {!toolsBelow && tools}
@@ -446,31 +497,26 @@ const chipZoom = (f: { start: number; end: number; now: number }) => {
 /** The mark on an occurrence of a repeating series (config/labels). */
 const REPEAT_MARK = MARKS.repeat
 
-/** The eye on a selected chip: its Visibility (components/panels/VisibilityEditor) in a popover. */
-/** The note tool (#36): opens a box to type the instant's note; Save or Enter keeps it, empty removes it. */
-function NoteTool({ inst }: { inst: InstantRecord }) {
-  const [open, setOpen] = useState(false)
+/**
+ * An instant's note (#36): the body of its chip's card, under the tools, its text clipped to
+ * `lines` and to the room left on screen (links open); a tap on the rest of it opens it to edit in
+ * place (NoteEditor).
+ */
+function NoteCard({ note, lines, onOpen, hidden = false }: { note: string; lines: number; onOpen: () => void; hidden?: boolean }) {
+  // Ends where the timeline does (horizontal, near the control bar): as many whole lines as fit there, then "…"; a tap reads it all.
   const ref = useRef<HTMLDivElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-  usePopoverDismiss(ref, () => setOpen(false), open)
-  useKeepOnScreen(menuRef, open)
-  const label = inst.note ? NOTE_UI.toolEdit : NOTE_UI.tool
+  const fit = useFitLines(ref, lines, note)
   return (
-    <div ref={ref} className="skip-tool">
-      <IconButton icon={PencilSquareIcon} label={label} color={inst.note ? 'var(--c-note)' : 'var(--ink-dim)'} bare pressed={open}
-        onClick={() => setOpen(o => !o)} />
-      {open && (
-        <div ref={menuRef} className="popover popover--chip note-menu glow-box" role="dialog" aria-label={NOTE_UI.title}>
-          <div className="repeat-menu__title">{NOTE_UI.title}</div>
-          <NoteEditor initial={inst.note ?? ''}
-            onCommit={text => { act.setInstantNote(inst.id, text); setOpen(false) }}
-            onCancel={() => setOpen(false)} />
-        </div>
-      )}
+    // Folded away (`hidden`): kept, unseen, for the card's width alone.
+    <div ref={ref} className="chip-note" role="button" tabIndex={hidden ? -1 : 0} aria-hidden={hidden || undefined} title={NOTE_UI.open} data-no-pan
+      onClick={e => { e.stopPropagation(); onOpen() }}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onOpen() } }}>
+      <NoteText note={note} className="chip-note__text note-text" lines={fit} />
     </div>
   )
 }
 
+/** The eye on a selected chip: its Visibility (components/panels/VisibilityEditor) in a popover. */
 function VisibilityTool({ inst }: { inst: InstantRecord }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -513,8 +559,8 @@ function RepeatTool({ inst }: { inst: InstantRecord }) {
       {open && (
         <div ref={menuRef} className="popover popover--chip repeat-menu glow-box" role="dialog" aria-label="Repeat">
           <div className="repeat-menu__title">{series ? `Repeats ${rule.charAt(0).toLowerCase()}${rule.slice(1)}${minutes ? '' : ` at ${at}`}` : isAtSun(inst) ? `Repeat this alarm at ${at}` : `Repeat at ${at}`}</div>
-          {/* Once: stop repeating (after this one). */}
-          <RepeatPicker value={series?.repeat ?? null} allowOnce={!!series} anchor={dateKey(inst.tsEpochMs, series ? seriesZone(series) : undefined)}
+          {/* Once (picked while it doesn't repeat, owner 2026-12-11): on an occurrence, stop repeating (after this one). */}
+          <RepeatPicker value={series?.repeat ?? null} allowOnce anchor={dateKey(inst.tsEpochMs, series ? seriesZone(series) : undefined)}
             onChange={r => (r ? act.repeatInstant(inst.id, r) : act.stopRepeating(inst.id))}
             time={series?.time ?? clockKey(inst.tsEpochMs)} onTime={series ? t => act.setSeriesTime(series.id, t, inst.id) : undefined}
             ends={series ? endsOf(series) : undefined} onEnds={series ? e => act.setSeriesEnds(series.id, e, series.endsBy?.since ?? inst.tsEpochMs) : undefined}
@@ -836,10 +882,19 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
       const t = over > 0 ? `translateX(${-over}px)` : ''
       if (clock.style.transform !== t) clock.style.transform = t
     }
+    // A chip with its note (open or folded; selected or focused) keeps to the room left on screen,
+    // its card too, so neither its fold nor the card runs off the edge, and a card is never pulled
+    // off its chip as plain tools are (vertical; --card-room, used only on .has-note). It draws over
+    // the span lanes' bars, as a selected chip does (owner 2026-12-11: no arrows over it to clear).
+    const group = ref.current?.querySelector<HTMLElement>('.tl-col__chip.has-note')
+    if (group && f.orientation === 'vertical') {
+      const room = `${Math.floor(f.crossSize - TOOLS_EDGE - GEOMETRY_VERTICAL.chipStart - target.cross)}px`
+      if (group.style.getPropertyValue('--card-room') !== room) group.style.setProperty('--card-room', room)
+    }
     const el = belowRef.current
     if (!el) return
     // A bell's tools and a moving chip's start at the chip's left edge, so they never need pulling back.
-    const pull = f.orientation === 'vertical' && chipWidth && !el.classList.contains('tl-col__below--bell') && !el.classList.contains('tl-col__below--start')
+    const pull = f.orientation === 'vertical' && chipWidth && !el.classList.contains('tl-col__below--bell') && !el.classList.contains('tl-col__below--start') && !el.classList.contains('tl-col__below--card')
       ?Math.max(0, GEOMETRY_VERTICAL.chipStart + target.cross + chipWidth - (f.crossSize - TOOLS_EDGE)) : 0
     const transform = pull > 0 ? `translateX(${-pull}px)` : ''
     if (el.style.transform !== transform) el.style.transform = transform
