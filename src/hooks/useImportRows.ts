@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { ImportRow } from '../domain/todoImport.ts'
 import { readOne } from '../domain/todoImport.ts'
 import { describeRepeatShort } from '../domain/series.ts'
+import { todoEndsText } from '../domain/todos.ts'
 import { formatClockCompact, formatDurationShort, formatMonthDay } from '../domain/format.ts'
 import { MARKS, TODO_UI } from '../config/labels.ts'
 import { getTodoTimes } from '../store/settings.ts'
@@ -20,7 +21,7 @@ export function rowReading(r: ImportRow, now: number): string {
   return [
     r.at !== null ? whenText(r.at, now) : '',
     r.durationMs ? `${MARKS.length} ${formatDurationShort(r.durationMs)}` : '',
-    r.repeat ? `${MARKS.repeat} ${describeRepeatShort(r.repeat)}` : '',
+    r.repeat ? `${MARKS.repeat} ${[describeRepeatShort(r.repeat, r.startClock), todoEndsText(r.ends)].filter(Boolean).join(', ')}` : '',
   ].filter(Boolean).join(' · ')
 }
 

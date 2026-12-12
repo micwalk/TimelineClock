@@ -20,6 +20,9 @@ What it adds:
   screen; swiping it away dismisses it) or the ring time in Settings runs out. Tapping the
   notification itself silences it and opens the app; it stays until answered. Answers given
   there reach the app the next time it runs.
+  Repeats are sent 14 days ahead; one every N minutes or hours sends its next 12 (Android allows
+  the app 64 alarms in all), so left closed long enough it goes quiet until the app runs again.
+  Chimes (Glass, Clock strike) are their own channels, "Chime 1" and "Chime 2", sounding once.
 - **Live notifications**: a running timer counts down, and a running stopwatch counts up, on
   the lock screen and in the notification shade. At zero a timer's countdown turns into its
   ringing alarm.
@@ -286,8 +289,14 @@ Netlify builds for every pull request).
   - `MainActivity.java` creates the notification channels and registers the app's plugins.
   - `NotificationChannels.java`: the alarm sounds (#18, `src/domain/sounds.ts`) are channels:
     "Alarm tone 1" to "Alarm tone 4" (high importance, on the alarm stream, starting with
-    `res/raw/tone_1.ogg`…`tone_4.ogg`) and "Chime" (once, on the notification stream,
-    `res/raw/chime.ogg`); the `.ogg` files are rendered from `src/services/tones.ts` by
+    `res/raw/tone_1.ogg`…`tone_4.ogg`) and "Chime 1" and "Chime 2" (once, on the alarm stream
+    too, so they sound on vibrate at the alarm volume; their notifications are CATEGORY_ALARM, since
+    Android plays a channel's alarm-stream sound only for those; `res/raw/chime.ogg`, `chime_2.ogg`).
+    Channel ids are the page's sound name and a version (`channelFor`): tones `.v2`, chimes `.v3`. A
+    channel holds its sound file by name (`android.resource://<pkg>/raw/tone_1`), since the resource
+    numbers the first channels held move when a file is added (`chime_2` sorts before `tone_1`).
+    Creating a channel carries over what the user picked on its newest older one (a sound not the
+    app's own, the channel off, its vibration) and deletes the older ones. The `.ogg` files are rendered from `src/services/tones.ts` by
     `node scripts/render-tones.mjs`. The user changes a channel's sound in Android's settings for
     it (the page opens them: `AlarmsPlugin.openSoundSettings`, and reads what is set:
     `getSounds`). Plus "Running timers and stopwatch" (silent). The old "Alarms and timers"

@@ -29,7 +29,7 @@ final class AlarmSpec {
     String ringText = "";
     /** The countdown notification to replace when it rings (0: none). */
     int liveId;
-    /** What it sounds like: "tone1"…"tone4" ring until answered, "chime" sounds once (NotificationChannels). */
+    /** What it sounds like: "tone1"…"tone4" ring until answered, "chime" and "chime2" sound once (NotificationChannels). */
     String sound = "tone1";
     /**
      * A repeat on local time (#9, "wherever I am"): its occurrence's date ("YYYY-MM-DD") and time

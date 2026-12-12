@@ -7,6 +7,105 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.12.0 — 2026-12-10
+
+**Android app:** install again (a new notification channel, Chime 2; chimes are now "Chime 1"
+and "Chime 2"). The sound channels move to new ids that hold their sound file by name: adding
+Chime 2's file renumbered the others, so the app's own tones showed as numbers and each played
+the one before it. A sound you picked in Android, a channel you turned off and its vibration
+carry over. Chimes now sound on the alarm stream like the tones, at the alarm volume, so a phone
+on vibrate still chimes.
+
+Repeats every N minutes or hours, ways to end them, a second chime, and bells that say which
+sound they make.
+
+- **Every N minutes or hours**: the repeat picker (the ⟳ tool, the Alarm picker, a todo's
+  Repeat) adds **min** and **hours** to days, weeks, months and years; the stepper goes 1, 2, 5,
+  10, 15, 20, 30, 45 minutes, then whole hours. **All day** runs around the clock from the first
+  one (every 20 minutes from 2:03p, across midnight and clock changes); or set **Hours**, say
+  9:00a–9:00p, and pick the days with the presets or the day letters. Monthly and yearly don't
+  go with minutes.
+- The repeat picker has three modes: **Once**, **Calendar** (daily, weekdays, weekends, chosen
+  days, monthly, yearly, and Every 2 weeks, months or years) and **Interval** (every N minutes,
+  hours or days; minutes and hours run All day or **Between** two times, **Only on** the days
+  you tick). **Every** can be turned off again.
+- **Once | Calendar | Interval, Once picked by default**: the ⟳ tool on something that doesn't
+  repeat shows **Once** too, picked. A todo's panel shows the picker right under its Repeat
+  line, with no **Edit** to open it first.
+- **Ends**, for every repeat, tick any together: **Occurrences** (how many), **Duration** ("4h",
+  "3d", "2w") and **Until** a date, with a time if you like; whichever comes first ends it, none
+  ticked never ends. The picker says when the last one is and how many times it rings ("Last
+  one 4:03p · 17 times"). Occurrences and Duration are counted again when you change the repeat.
+- Type them in the Todos box: "stretch every 2 hours 9a-9p", "packing every 20 min for 4h",
+  "drink water every 30 min until 6p", "hourly", "10 times". With no time, every N minutes or
+  hours starts now. Said aloud too: "check the roast every twenty minutes for two hours".
+- In the Alarm picker, a minutes or hours repeat with the time box empty starts now: the first
+  one is now plus the interval. Recent alarms remember Occurrences and Duration, not a clock time.
+- Repeats under an hour apart start as a **chime** (one sound, nothing to answer) unless you
+  pick a tone; Settings › Alarms › Sounds says which chime ("Repeats under an hour apart").
+  Hourly and slower keep your default tone.
+- A second chime, **Clock strike**: one warm, ringing note, like a grandfather clock's hour gong,
+  to mark time passing. Glass is Chime 1.
+- **Bells**: an alarm that rings until answered is the ringing bell (with waves); a chime is a
+  bell with a music note. Everywhere: on the timeline, in the sound lists, the Agenda, the
+  control bar and the ringing card.
+- **Visibility follows how often a repeat comes**: a series keeps its Labels out to about three
+  of its occurrences on screen and its Marks out to about 300. Every 20 minutes: Labels up to an
+  hour, Marks up to 3 days; daily: 3 days and a year (it was 10 years); yearly: a year and a
+  century. A repeat's own setting (the Groups tab) still wins.
+- **A repeat takes effect on the past too**: repeat an instant from 3 hours ago every 20
+  minutes and the 20-minute marks since it fill in, up to now, as history (no alarms: they would
+  have rung unheard). Changing the repeat while picking it (15 min, then 20) leaves only the last
+  one's; filled-in ones you named, noted or otherwise touched stay. A repeating todo doesn't
+  fill in its past.
+- **A repeating todo's next one: On schedule or After done** (its panel, under Repeat). On
+  schedule, as before, the next comes on its day whether or not you did the last (taking the bins
+  out every Tuesday). After done, the next comes one repeat after you finish the last, or tap
+  Won't do (replace the air filter every 3 months: done a week late, the next is 3 months from
+  then), and only one is open at a time.
+- **Moving a repeat's occurrence**: a ⟳ toggle leads the move tools. Lit, the later ones move
+  with it, live, and land as the repeat's new time from there on; off, only this one moves (and
+  offers Apply to all future, as before). An interval repeat (every N minutes, hours or days)
+  starts lit; a calendar one (daily, weekly, monthly, yearly) starts off.
+- **Shorter tool rows**: a chip's bell sets its first alarm; another is added from a bell's tools,
+  a bell with a plus. A todo chip's Not a todo is gone from its tools (it is in the todo's panel);
+  Settings › Advanced › Todos brings it back.
+- Minutes and hours repeats keep the next 2 days (at most 96) ahead; the Android app gets the
+  next 12 of each, so with the app closed for long they go quiet until it runs again.
+- **Notes on instants** (#36): a page just past a selected or focused chip's end adds free text:
+  details, what you did last time, links (http and https links can be tapped). A chip with a
+  note ends in a page; an unnamed one shows the note's first words in its name's place ("*Pasta
+  water salted…*"). Selected or focused (focused alone too, with no tools), the chip, its tools and its note are one card,
+  one frame and one width with the chip its header: the
+  tools stay right under the chip, the note under them (a few lines, 10 focused, cut where the
+  timeline ends; it slides down as it opens), drawn over the chips below. Folded away, the card
+  goes but its tools stay exactly where they were;
+  a bell at its end sits inside the frame; on a phone the card keeps to the screen, a long
+  name gives way so the page stays on screen, a selected chip short of room puts its time and how far
+  from Now on a second line, and then folded bells read as a count ("2🔔"); in vertical, bells after the instant fold in under the
+  chip (where later is), not beside it; a todo's many tools
+  draw closer to stay on one line.
+  "Apply to all future" sits under a selected occurrence's chip and tools. The page on the chip, with a chevron while selected or focused, folds the note away and back;
+  on a plain chip one tap on it selects the chip with its note shown.
+  Tap the note to edit it right there, in a lit field: Enter starts a new line, ✓ or a tap
+  elsewhere saves (Ctrl+Enter too), Escape leaves it as it was (Undo takes a saved change back), and the trash (or emptying
+  it) removes it. Notes show
+  on Agenda rows too (a span's row shows its start's) and are kept in backups.
+- **A span's reading as % left** (#27): a selected span's eye has **Read as** Length or **% left**
+  ("62% left", with more decimals as you zoom in), for long spans such as a lifetime. Kept in
+  backups.
+- A selected span's ends in view have half stars where its bar meets their lines, as a box's
+  do; its arrows show only for an end off screen, at the screen's edge, so none sits over a
+  selected chip.
+- **Relative to Now** (#50): the zone pill's "Timeline reads" can be Relative to Now. The ticks
+  are offsets from Now ("+30m", "−2h", "+3d", "+6mo"; from a day on, calendar days, months and
+  years), the Now and Cursor tags show the offset first and the clock under it, and the second
+  labels show the clock beside the offsets. Everything else (today, typed times, repeats, the
+  sun) keeps the zone it read before; ⇄ swaps the two.
+- Backups: a minutes repeat is `{ "kind": "minutes", "every": N }`, with `"end"` and `"days"`
+  for hours in the day, and a series may end at a moment (`untilTs`). Older versions leave
+  minutes repeats out when they import such a file. The import skill documents both.
+
 ## 0.11.0 — 2026-12-03
 
 **Android app:** web only.

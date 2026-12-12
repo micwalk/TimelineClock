@@ -68,7 +68,7 @@ final class NotificationViews {
     static void cancelChimes(Context c) {
         NotificationManagerCompat nm = NotificationManagerCompat.from(c);
         for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
-            if (NotificationChannels.CHIME.equals(n.getNotification().getChannelId())) nm.cancel(n.getTag(), n.getId());
+            if (NotificationChannels.isChime(n.getNotification().getChannelId())) nm.cancel(n.getTag(), n.getId());
         }
     }
 
@@ -132,7 +132,7 @@ final class NotificationViews {
      * Alarms.ringInApp.)
      */
     static Notification ringing(Context c, AlarmSpec s, int snoozeMinutes, boolean silent) {
-        NotificationCompat.Builder b = base(c, NotificationChannels.forSound(s.sound), s.at, false, s.title, s.ringText)
+        NotificationCompat.Builder b = base(c, NotificationChannels.channelFor(s.sound), s.at, false, s.title, s.ringText)
             // Its own request code range, so it never shares a PendingIntent with a live notification.
             .setContentIntent(openApp(c, "alarm", s.instantId, s.id ^ 0x40000000, s.id))
             .setDeleteIntent(alarmBroadcast(c, AlarmReceiver.ACTION_DISMISS, s.id))
@@ -151,12 +151,12 @@ final class NotificationViews {
     }
 
     /**
-     * A chime: its name and line, sounding once on the Chime channel (`silent`: Ringer plays it,
+     * A chime: its name and line, sounding once on its chime's channel (`silent`: Ringer plays it,
      * the app being open, or an alarm rings); nothing to answer, a tap opens the app. A group of
      * its own, so it never bundles a ringing alarm's Dismiss and Snooze away.
      */
     static Notification chime(Context c, AlarmSpec s, boolean silent) {
-        return new NotificationCompat.Builder(c, NotificationChannels.CHIME)
+        return new NotificationCompat.Builder(c, NotificationChannels.channelFor(s.sound))
             .setSilent(silent)
             .setGroup("tc-chime-" + s.id)
             .setSmallIcon(R.drawable.ic_stat_timeline)
@@ -168,7 +168,9 @@ final class NotificationViews {
             .setLocalOnly(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openApp(c, "alarm", s.instantId, s.id ^ 0x40000000, 0))
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            // An alarm's category: Android plays a channel's alarm-stream sound only for those (else
+            // the notification stream, silent on vibrate; owner 2026-12-11: chimes sound on vibrate).
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .build();
     }

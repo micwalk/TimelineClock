@@ -110,3 +110,15 @@ describe('sanitizeSpans look', () => {
     expect(out.map(s => s.look)).toEqual(['line', 'box', undefined])
   })
 })
+
+describe('sanitizeSpans reading', () => {
+  it('keeps percent, and drops length or anything else (it reads as its length)', () => {
+    const out = sanitizeSpans([
+      span('a', 'x', 'y', '', { reading: 'percent' }),
+      span('b', 'x', 'y', '', { reading: 'length' }),
+      span('c', 'x', 'y', '', { reading: 'fraction' as 'percent' }),
+      span('d', 'x', 'y', ''),
+    ])
+    expect(out.map(s => s.reading)).toEqual(['percent', undefined, undefined, undefined])
+  })
+})

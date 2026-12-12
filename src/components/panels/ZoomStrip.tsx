@@ -10,6 +10,7 @@ import { useFrameValue } from '../../engine/hooks.ts'
 import type { Visibility, ZoomValue } from '../../domain/displayGroups.ts'
 import { ZOOM_STOPS, describeVisibility, groupVisibility, setThreshold, valueAtPosition, valuePosition, valueWords, zoomPosition } from '../../domain/displayGroups.ts'
 import { settings, useSettings } from '../../store/settings.ts'
+import { useEntities } from '../../store/entities.ts'
 
 const LAST = ZOOM_STOPS.length - 1
 const pct = (p: number) => `${(p / LAST) * 100}%`
@@ -87,5 +88,7 @@ export function ZoomStrip({ value, onChange, note }: {
 /** A group's visibility strip (Groups tab), kept in Settings. */
 export function GroupZoomStrip({ groupKey }: { groupKey: string }) {
   const prefs = useSettings(s => s.groupVisibility)
-  return <ZoomStrip value={groupVisibility(groupKey, prefs)} onChange={v => settings.setGroupVisibility(groupKey, v)} />
+  // A repeat's default follows how often it repeats.
+  const repeat = useEntities(s => s.groups?.find(g => g.id === groupKey)?.repeat)
+  return <ZoomStrip value={groupVisibility(groupKey, prefs, repeat)} onChange={v => settings.setGroupVisibility(groupKey, v)} />
 }

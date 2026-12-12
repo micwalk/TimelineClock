@@ -43,7 +43,7 @@ export function PlacesSettings() {
   const choices = zoneChoices(zones, places)
 
   // The phone's zone always has a row, and so does a picked zone with no place, so the Primary one always shows.
-  const placeless = [zones.primary, ...(zones.view && zones.view !== zones.primary ? [zones.view] : [])].filter(z => !placeForZone(places, z))
+  const placeless = [zones.primary, ...(reads !== zones.primary ? [reads] : [])].filter(z => !placeForZone(places, z))
   const rows: Row[] = [
     ...placeless.map(zone => ({ zone, place: undefined })),
     ...places.map(p => ({ zone: p.zone, place: p })),

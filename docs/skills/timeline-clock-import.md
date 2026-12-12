@@ -110,11 +110,13 @@ Daylight saving matters: the same zone has different UTC offsets in summer and w
 | `favorite` | boolean | optional | Tracks its span to Now: a lane that always shows, counting down to it (ahead) or up from it (past). **Write that span too** (see Spans to Now): a favorite with alarms but no span to Now is taken for old data and stops being a favorite. Use it for the one or two things that matter, not for everything. |
 | `alarms` | Alarm[] | optional | See Alarms. |
 | `collectionId` | string | optional | Its group's id (see Groups). Leave it out for Default. |
+| `note` | string | optional | Free text shown under its chip when selected and on its Agenda row: details, what you did last time, links (`http`/`https` links are clickable). Line breaks (`
+`) are kept; up to 4000 characters. Leave it out rather than write `""`. A span has no note of its own: it shows its start's. |
 | `visibility` | object | optional | Overrides when it shows as you zoom out: `{ "label": Z, "mark": Z }`. Up to `label` time on screen it has its chip; up to `mark` it is a short line on the axis; beyond that it is hidden. `Z` is one of `"hour"`, `"6h"`, `"day"`, `"3d"`, `"week"`, `"month"`, `"quarter"`, `"year"`, `"decade"`, `"century"`, `"always"`, or a number of ms. `label` must not exceed `mark`. Usually leave it out: the app's own rule (from `createdAt`, alarms and spans) is good. |
 | `todo` | object | todos only | `{ "id": "t_…", "role": "at" \| "done" \| "start" \| "pause" }`: this instant belongs to that todo (see Todos). |
 | `hidden` | boolean | avoid | Hidden from the timeline. Don't write it unless asked. |
 
-**Don't write these fields:** `seriesId`, `occurrence`, `seriesEdited` (the app makes a
+**Don't write these fields:** `seriesId`, `occurrence`, `seriesEdited`, `filled` (the app makes a
 series' instants itself), `sun`, `virtual`, `snoozeOriginalId`, and the old `alarm`. **Don't add
 fields of your own either.** The app keeps unknown fields on instants and spans as they are.
 
@@ -140,7 +142,7 @@ These go on an instant, in its `alarms` list:
 |---|---|---|---|
 | `id` | string | required | Unique within the instant. |
 | `offsetMs` | integer | required | How long *before* the instant it rings: `0` is at the instant, `3600000` is an hour before (a warning), `-600000` is 10 minutes after. |
-| `sound` | string | optional | One of four tones, `"tone1"` to `"tone4"`, or `"chime"`. A tone rings until it is answered; a chime sounds once. Leave it out for the user's default. Good fits: `chime` for warnings and gentle reminders, the default for things that must not be missed. |
+| `sound` | string | optional | One of four tones, `"tone1"` to `"tone4"`, or a chime, `"chime"` or `"chime2"`. A tone rings until it is answered; a chime sounds once. Leave it out for the user's default. Good fits: a chime for warnings, gentle reminders and anything repeating more often than hourly, the default for things that must not be missed. |
 | `answered` | string | history only | `"dismissed"`, `"snoozed"` or `"chimed"`: it already rang. Leave it out for alarms still to come. |
 
 - An alarm rings at `tsEpochMs − offsetMs`. Only put alarms where that time is still ahead
@@ -158,7 +160,8 @@ A span is the stretch between two instants, both in the same file:
 ```json
 {
   "instants": [
-    { "id": "i_oven_on", "tsEpochMs": 1795646400000, "label": "Oven on", "createdAt": 1795646400000 },
+    { "id": "i_oven_on", "tsEpochMs": 1795646400000, "label": "Oven on", "createdAt": 1795646400000,
+      "note": "425°F, middle rack. Recipe: https://example.com/roast-chicken" },
     { "id": "i_oven_off", "tsEpochMs": 1795649100000, "label": "Chicken out", "createdAt": 1795649100000 }
   ],
   "spans": [
@@ -176,6 +179,7 @@ A span is the stretch between two instants, both in the same file:
 | `visible` | boolean | recommended | `true`: its lane always shows. Without it, the lane shows only while one of its ends is selected. Write `true`. |
 | `endIsNow` | `true` | favorites only | It runs to Now (see below). Leave it out otherwise. |
 | `look` | string | optional | How it is drawn: leave it out for a box from the axis to its lane (the default), or `"line"` for a thin bar. |
+| `reading` | string | optional | What its label says: leave it out for its length (the time left while it contains Now), or `"percent"` for how much of it is left ("62% left"; 100% before it starts, 0% after). Suits a long span watched zoomed out, such as a lifetime. Spans to Now ignore it. |
 
 - The app drops a span when either of its instants is missing from the file.
 - Spans may overlap and nest. The app stacks them in lanes, with a long span outside the shorter
@@ -262,7 +266,8 @@ In this example:
 
 ## Repeating series
 
-A series is a rule. The app makes its occurrences (ordinary instants) 14 days ahead and keeps
+A series is a rule. The app makes its occurrences (ordinary instants) 14 days ahead (2 days for
+minutes and hours) and keeps
 going as days pass. **Write only the series, never its occurrences.**
 
 ```json
@@ -277,7 +282,11 @@ going as days pass. **Write only the series, never its occurrences.**
     { "id": "g_rent", "kind": "series", "label": "Pay rent", "time": "09:00", "zone": "America/New_York",
       "repeat": { "kind": "monthly", "day": 1 }, "alarms": [86400000, 0], "from": "2026-12-01" },
     { "id": "g_anniv", "kind": "series", "label": "Anniversary 💐", "time": "09:00", "zone": "America/New_York",
-      "repeat": { "kind": "yearly", "month": 6, "day": 14 }, "alarms": [604800000, 0], "from": "2026-12-01" }
+      "repeat": { "kind": "yearly", "month": 6, "day": 14 }, "alarms": [604800000, 0], "from": "2026-12-01" },
+    { "id": "g_water", "kind": "series", "label": "Drink water", "time": "09:00", "zone": "America/New_York",
+      "repeat": { "kind": "minutes", "every": 120, "end": "21:00", "days": [1, 2, 3, 4, 5] }, "alarms": [0], "sound": "chime2", "from": "2026-12-01" },
+    { "id": "g_roast", "kind": "series", "label": "Baste the turkey", "time": "14:00", "zone": "America/New_York",
+      "repeat": { "kind": "minutes", "every": 30 }, "alarms": [0], "sound": "chime", "from": "2026-12-24", "untilTs": 1798153200000 }
   ]
 }
 ```
@@ -289,17 +298,18 @@ going as days pass. **Write only the series, never its occurrences.**
 | `label` | string | recommended | Each occurrence's name. |
 | `time` | `"HH:MM"` | required | Wall-clock time in `zone`, 24-hour, such as `"06:30"`. |
 | `zone` | string | recommended | Whose clock `time` and the dates are on: the user's IANA zone (`"America/Los_Angeles"`); it rings at that zone's 6:30 wherever the user travels. `"local"` follows the phone's zone instead (6:30 wherever the user is). Left out: the zone of the device that imports it. |
-| `repeat` | object | required | One of: `{ "kind": "weekly", "days": [...] }`, where days are 0–6 and **0 is Sunday** (1 is Monday … 6 is Saturday; weekdays are `[1,2,3,4,5]`, every day is `[0,1,2,3,4,5,6]`), with `"every": N` (2–52) for every N weeks (alternating weeks: 2); `{ "kind": "interval", "every": N }`: every N days (1–365); `{ "kind": "monthly", "day": D }`: on day D (1–31) of each month (a shorter month's last day stands in for 29–31), with `"every": N` (2–120) for every N months; `{ "kind": "yearly", "month": M, "day": D }`: on that date each year (M 1–12; Feb 29 falls on Feb 28 in other years), with `"every": N` (2–100). `day` and `month` left out mean those of `from`. An every-N cadence counts from `"anchor"` (a `"YYYY-MM-DD"` date it runs on) if given, else from `from`. |
+| `repeat` | object | required | One of: `{ "kind": "weekly", "days": [...] }`, where days are 0–6 and **0 is Sunday** (1 is Monday … 6 is Saturday; weekdays are `[1,2,3,4,5]`, every day is `[0,1,2,3,4,5,6]`), with `"every": N` (2–52) for every N weeks (alternating weeks: 2); `{ "kind": "interval", "every": N }`: every N days (1–365); `{ "kind": "monthly", "day": D }`: on day D (1–31) of each month (a shorter month's last day stands in for 29–31), with `"every": N` (2–120) for every N months; `{ "kind": "yearly", "month": M, "day": D }`: on that date each year (M 1–12; Feb 29 falls on Feb 28 in other years), with `"every": N` (2–100). `day` and `month` left out mean those of `from`. An every-N cadence counts from `"anchor"` (a `"YYYY-MM-DD"` date it runs on) if given, else from `from`. Every N minutes or hours: `{ "kind": "minutes", "every": N }` (1–1440 minutes; 2 hours is `120`). With `"end": "HH:MM"` it runs within hours, from `time` to `end` each day (09:00, 11:00 … 21:00), and `"days"` (as for weekly) limits those days; without `end` it runs around the clock from `time` on `from`, steadily, across midnight and clock changes. |
 | `alarms` | integer[] | required | Offsets in ms before each occurrence, as for alarms: `[0]` rings at its time, `[600000, 0]` rings 10 minutes before and at it, `[0, -600000]` at it and 10 minutes after, `[]` has no alarm (a repeating plain instant or todo). |
 | `sound` | string | optional | As for alarms. It applies to all of the series' alarms. |
 | `from` | `"YYYY-MM-DD"` | required | The first date. |
 | `until` | `"YYYY-MM-DD"` | optional | The last date (inclusive). Leave it out for no end. |
+| `untilTs` | integer | optional | The last moment (ms since epoch, inclusive): for "for 4 hours" or "until 6pm" on a minutes repeat. Use it or `until`. |
 | `skips` | `"YYYY-MM-DD"`[] | optional | Dates left out. |
 | `paused` | boolean | optional | `true`: no occurrences are made. |
 | `collectionId` | string | optional | The group of its occurrences. |
-| `todo` | object | optional | Makes it a repeating todo: `{}`, or `{ "durationMs": … }` for an estimate. Each occurrence gets its own todo record, made by the app. |
+| `todo` | object | optional | Makes it a repeating todo: `{}`, or `{ "durationMs": … }` for an estimate. Each occurrence gets its own todo record, made by the app. Add `"after": "done"` when the next one should come one repeat after the last was done (an air filter every 3 months) rather than on the schedule (the bins every Tuesday, the default): only one is open at a time. |
 
-Leave out `sun` (sunrise and sunset series need the user's location, so make those in the app).
+Leave out `sun` (sunrise and sunset series need the user's location, so make those in the app) and `endsBy` (the app keeps there what its Ends options said; `until` or `untilTs` is enough).
 
 ## Groups
 
@@ -412,7 +422,7 @@ The times, in the example's zone (EST, UTC−5):
 ignore it.*
 
 This file describes what the app's import accepts: backup format version 1, checked against app
-version 0.10.3. Update it in the same change as anything that alters a backup:
+version 0.12.0. Update it in the same change as anything that alters a backup:
 
 - the envelope (src/domain/backup.ts);
 - the sanitizers that read each record (src/domain/entities.ts for instants, alarms and spans;

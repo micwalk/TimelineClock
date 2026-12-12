@@ -26,6 +26,7 @@ import { HOUR } from '../../domain/time.ts'
 import { instantVisibility, longestSpans } from '../../domain/reach.ts'
 import { doneFolds, instantsByTodo, plannedBlocks } from '../../domain/todos.ts'
 import type { TimeBlock } from '../../domain/blocks.ts'
+import type { Repeat } from '../../domain/series.ts'
 import { planFolds } from '../../domain/blocks.ts'
 import { spanNamesOf } from '../../domain/spanNames.ts'
 import type { SpanRecord } from '../../domain/entities.ts'
@@ -120,6 +121,10 @@ const chipObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeOb
     if (w > 0) useChipWidths.getState().setWidth(id, w)
     const h = Math.ceil(box ? box.blockSize : (e.target as HTMLElement).offsetHeight)
     if (h > 0) useChipWidths.getState().setHeight(id, h)
+    // Its card's head (a selected chip's frame around it and its note, InstantColumns) is its height,
+    // set here, in the same frame, so the frame never lags the chip.
+    const exact = box ? box.blockSize : (e.target as HTMLElement).offsetHeight
+    if (exact > 0) (e.target as HTMLElement).style.setProperty('--chip-h', `${exact}px`)
   }
 })
 
@@ -174,12 +179,12 @@ export interface LayoutContext {
 
 /**
  * An instant that says least on its own: unnamed (a timer's start, a quick drop) unless it says
- * its span's name (`borrowed`: a lap's start reads "Lap 2"), or a todo's ▶ start, ⏸ pause, ✓
+ * its span's name (`borrowed`: a lap's start reads "Lap 2") or its note's first words (#36), or a todo's ▶ start, ⏸ pause, ✓
  * done or earlier plan (its `at` chip and its stretch's lane tell its story). Crowded, it is the
  * first to become a mark.
  */
 export const isMinorInstant = (i: InstantRecord, borrowed?: ReadonlySet<string> | ReadonlyMap<string, string>): boolean =>
-  (!i.label && !borrowed?.has(i.id)) || (!!i.todo && i.todo.role !== 'at')
+  (!i.label && !i.note && !borrowed?.has(i.id)) || (!!i.todo && i.todo.role !== 'at')
 
 /** Layout items for the given instants. Priority: focused 0, selected 1, secondary 1.5, moving/editing 2, ringing 3, (bells 3.5), upcoming alarm 4, favorite 5, other 6, minor 6.5 (isMinorInstant). */
 export function layoutItems(instants: readonly InstantRecord[], c: LayoutContext): LabelItem[] {
@@ -306,6 +311,8 @@ export interface SavedLayoutInputs {
   tunables: unknown
   /** How each group shows by zoom (settings), by group key. */
   groupVisibility: Readonly<Record<string, Visibility>>
+  /** Each series' rule, by id: a repeat's default visibility follows how often it repeats. Absent = none. */
+  seriesRepeats?: ReadonlyMap<string, Repeat>
   laneCount: number
   /** Endpoints of the selected or focused span: shown even when hidden. Absent = none. */
   revealIds?: readonly string[]
@@ -371,7 +378,7 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
     const unnamedReachMs = getTunables().unnamedReachHours * HOUR
     const visibilityOf = (i: InstantRecord): Visibility => {
       const g = recurringGroupOf(i)
-      const group = g ? groupVisibility(g, c.groupVisibility) : null
+      const group = g ? groupVisibility(g, c.groupVisibility, c.seriesRepeats?.get(g)) : null
       return instantVisibility(i, { now: f.now, countdown: !!i.favorite || hasArmedAlarm(i, f.now), longestSpanMs: longest.get(i.id) ?? 0, unnamedReachMs, group })
     }
     const stageOf = (i: InstantRecord): Stage => (ringingInstants.has(i.id) ? 'label' : stageAt(visibilityOf(i), visibleMs))
@@ -700,10 +707,12 @@ export function useSavedLayoutSource(laneCount = 0): number {
   const heights = useChipWidths(s => s.heights)
   const tunables = useSettings(s => s.tunables) // tunable changes re-run the layout
   const groupVisibility = useSettings(s => s.groupVisibility) // so do the groups' visibility
+  const groups = useEntities(s => s.groups)
+  const seriesRepeats = useMemo(() => new Map((groups ?? []).map(g => [g.id, g.repeat])), [groups])
   useEffect(() => { useChipWidths.getState().prune(new Set(instants.map(i => i.id))) }, [instants])
   const inputs = useMemo<SavedLayoutInputs>(
-    () => ({ orientation, dir, instants, ...v, ringing, ...bellUi, widths, heights, tunables, groupVisibility, laneCount, revealIds, spans, plans }),
-    [orientation, dir, instants, v, ringing, bellUi, widths, heights, tunables, groupVisibility, laneCount, revealIds, spans, plans],
+    () => ({ orientation, dir, instants, ...v, ringing, ...bellUi, widths, heights, tunables, groupVisibility, seriesRepeats, laneCount, revealIds, spans, plans }),
+    [orientation, dir, instants, v, ringing, bellUi, widths, heights, tunables, groupVisibility, seriesRepeats, laneCount, revealIds, spans, plans],
   )
   // Set during render so the children rendering next (the chips) read these inputs.
   source.inputs = inputs

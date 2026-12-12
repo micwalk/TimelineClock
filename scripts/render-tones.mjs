@@ -1,5 +1,5 @@
 // Renders the bundled alarm sounds (src/services/tones.ts) to the Android app's channel sounds,
-// android/app/src/main/res/raw/tone_1.ogg … tone_4.ogg and chime.ogg, so the app's tones sound
+// android/app/src/main/res/raw/tone_1.ogg … tone_4.ogg, chime.ogg and chime_2.ogg, so the app's tones sound
 // the same as the web app's. Run it after changing a preset:
 //
 //   node scripts/render-tones.mjs
@@ -17,7 +17,7 @@ const BROWSER = process.env.BROWSER ?? 'C:/Program Files (x86)/Microsoft/Edge/Ap
 const FFMPEG = process.env.FFMPEG ?? 'ffmpeg'
 const RATE = 44100
 const OUT = 'android/app/src/main/res/raw'
-const FILES = { tone1: 'tone_1', tone2: 'tone_2', tone3: 'tone_3', tone4: 'tone_4', chime: 'chime' }
+const FILES = { tone1: 'tone_1', tone2: 'tone_2', tone3: 'tone_3', tone4: 'tone_4', chime: 'chime', chime2: 'chime_2' }
 
 const dir = mkdtempSync(join(tmpdir(), 'tc-tones-'))
 const bundle = await build({ entryPoints: ['src/services/tones.ts'], bundle: true, format: 'iife', globalName: 'Tones', write: false })

@@ -88,9 +88,10 @@ describe('ring defaults (Settings)', () => {
     expect(parseWarningList('5m, soon')).toBeNull()
     expect(sanitizeRingDefaults(null)).toEqual(DEFAULT_RING_DEFAULTS)
     expect(sanitizeRingDefaults({ choices: [], onTime: false, warnings: [] }).onTime).toBe(true)
-    expect(sanitizeRingDefaults({ choices: [HOUR], onTime: false, warnings: [HOUR] })).toEqual({ choices: [HOUR], onTime: false, warnings: [HOUR], sound: 'tone1' })
+    expect(sanitizeRingDefaults({ choices: [HOUR], onTime: false, warnings: [HOUR] })).toEqual({ choices: [HOUR], onTime: false, warnings: [HOUR], sound: 'tone1', frequentSound: 'chime' })
     expect(sanitizeRingDefaults({ sound: 'chime' }).sound).toBe('chime')
     expect(sanitizeRingDefaults({ sound: 'tone9' }).sound).toBe('tone1')
+    expect(sanitizeRingDefaults({ frequentSound: 'chime2' }).frequentSound).toBe('chime2')
   })
 })
 

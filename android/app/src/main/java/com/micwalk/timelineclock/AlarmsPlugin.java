@@ -153,16 +153,16 @@ public class AlarmsPlugin extends Plugin {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             JSArray sounds = new JSArray();
             List<String> ids = new ArrayList<>(java.util.Arrays.asList(NotificationChannels.TONES));
-            ids.add(NotificationChannels.CHIME);
+            ids.addAll(java.util.Arrays.asList(NotificationChannels.CHIMES));
             for (String id : ids) {
-                NotificationChannel ch = nm != null ? nm.getNotificationChannel(id) : null;
+                NotificationChannel ch = nm != null ? nm.getNotificationChannel(NotificationChannels.channelFor(id)) : null;
                 Uri uri = ch != null ? ch.getSound() : null;
-                boolean own = uri != null && uri.equals(NotificationChannels.ownSound(c, id));
+                boolean own = NotificationChannels.isOwn(c, uri);
                 JSObject o = new JSObject();
                 o.put("sound", id);
                 o.put("own", own);
                 o.put("title", own || uri == null ? "" : soundTitle(c, uri));
-                o.put("on", channelOn(nm, id));
+                o.put("on", channelOn(nm, NotificationChannels.channelFor(id)));
                 sounds.put(o);
             }
             JSObject result = new JSObject();
@@ -192,7 +192,7 @@ public class AlarmsPlugin extends Plugin {
             NotificationChannels.ensure(c);
             Intent i = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, c.getPackageName())
-                .putExtra(Settings.EXTRA_CHANNEL_ID, NotificationChannels.forSound(call.getString("sound", "")))
+                .putExtra(Settings.EXTRA_CHANNEL_ID, NotificationChannels.channelFor(call.getString("sound", "")))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             c.startActivity(i);
             call.resolve();
@@ -240,7 +240,7 @@ public class AlarmsPlugin extends Plugin {
         result.put("notifications", NotificationViews.canPost(c));
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         boolean tonesOn = true;
-        for (String t : NotificationChannels.TONES) tonesOn &= channelOn(nm, t);
+        for (String t : NotificationChannels.TONES) tonesOn &= channelOn(nm, NotificationChannels.channelFor(t));
         result.put("alarmChannel", tonesOn);
         AlarmManager am = c.getSystemService(AlarmManager.class);
         result.put("exactAlarms", am != null && am.canScheduleExactAlarms());

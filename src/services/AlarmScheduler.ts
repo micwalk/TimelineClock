@@ -99,7 +99,8 @@ function check() {
     setMuted(false)
     updateSound()
   }
-  if (chimes.length > 0 && pageRings()) audio.playOnce('chime')
+  // Several chimes due at once: the first one's sound.
+  if (chimes.length > 0 && pageRings()) audio.playOnce(soundFor(chimes[0].alarm))
   for (const { inst, alarm } of [...rings, ...chimes]) {
     const instantId = inst.id
     const chime = chimes.some(c => c.alarm === alarm)

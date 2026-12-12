@@ -224,13 +224,21 @@ export function zoneTickLabels(t: number, labelUnit: TickUnit, zone: string): st
  * reads "8PM", not "08:00", and midnight among hours reads "Oct 15". Output is sorted by time.
  */
 export function generateTicks(start: number, end: number, pxPerMs: number, maxPerTier = 600, minLabelSpacingPx = HORIZONTAL_LABEL_SPACING_PX): Tick[] {
+  return mergeTiers(pxPerMs, minLabelSpacingPx, unit => unitTimes(unit, start, end, maxPerTier), formatTickLabel)
+}
+
+/**
+ * The tiers at this zoom, each tier's times (`timesOf`) and labels (`labelOf`), merged by time as
+ * generateTicks describes. Shared with the offset ticks (domain/offsetTicks, #50).
+ */
+export function mergeTiers(pxPerMs: number, minLabelSpacingPx: number, timesOf: (unit: TickUnit) => Iterable<number>, labelOf: (t: number, unit: TickUnit) => string): Tick[] {
   const tiers = pickTickTiers(pxPerMs, minLabelSpacingPx)
   const byTime = new Map<number, Tick>()
   tiers.forEach((unit, i) => {
     const tier = i as TickTier
     const style = computeTickStyle(tier, unit.ms * pxPerMs, minLabelSpacingPx * labelSpacingFactor(unit))
-    for (const t of unitTimes(unit, start, end, maxPerTier)) {
-      const label = style.labelAlpha > 0 ? formatTickLabel(t, unit) : null
+    for (const t of timesOf(unit)) {
+      const label = style.labelAlpha > 0 ? labelOf(t, unit) : null
       const prev = byTime.get(t)
       if (!prev) {
         byTime.set(t, { t, tier, style, label, labelUnit: unit })

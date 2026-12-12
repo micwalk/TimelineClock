@@ -14,7 +14,7 @@ import { sanitizeRingDefaults } from '../domain/alarmPicker.ts'
 import type { TodoTimes } from '../domain/todos.ts'
 import { DEFAULT_TODO_TIMES, parseClockSetting } from '../domain/todos.ts'
 import type { Place, SkyLocation, ZoneSettings } from '../domain/places.ts'
-import { arrive, chooseTimelineZone, removePlace, sanitizePlaces, sanitizeSkyLocation, sanitizeZones, swapZones, timelineZone, withZoneLocation, zoneSkyLocation } from '../domain/places.ts'
+import { arrive, chooseTimelineZone, removePlace, sanitizePlaces, sanitizeSkyLocation, sanitizeZones, swapZones, timelineZone, viewZoneOf, withZoneLocation, zoneSkyLocation } from '../domain/places.ts'
 import { phoneZone, setViewZone } from '../domain/zones.ts'
 
 export type VerticalDir = 'down' | 'up'
@@ -128,8 +128,9 @@ function placesFrom(r: Record<string, unknown>): Pick<SettingsState, 'places' | 
 export const useSettings = create<SettingsState>(() => sanitizeSettings(loadJson<unknown>(SETTINGS_KEY, {})))
 
 // The zone the timeline reads in (domain/zones displayZone): kept in step before anything renders.
-setViewZone(useSettings.getState().zones.view ?? null)
-useSettings.subscribe(s => setViewZone(s.zones.view ?? null))
+// Reading relative to Now (#50), the clock zone is the one underneath (domain/places timelineZone).
+setViewZone(viewZoneOf(useSettings.getState().zones))
+useSettings.subscribe(s => setViewZone(viewZoneOf(s.zones)))
 
 // The sky and sun times are for the timeline zone's place, else that zone's city (#9): derived
 // from places and zones, kept in step here so every reader of `skyLocation` follows.

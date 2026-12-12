@@ -5,6 +5,7 @@ import type { FocusMode, TargetInputs } from '../domain/viewport.ts'
 import type { FocusHistory } from '../domain/navigation.ts'
 import { pushFocusHistory } from '../domain/navigation.ts'
 import type { TimeIncrement } from '../domain/time.ts'
+import type { InstantRecord } from '../domain/entities.ts'
 import { DEFAULT_TIME_WIDTH_MS, TIME_INCREMENT_OPTIONS, clampTimeWidth } from '../domain/time.ts'
 import { debouncedSaver, loadJson } from './storage.ts'
 
@@ -18,6 +19,14 @@ export interface MoveMode {
   riders?: Readonly<Record<string, number>>
   /** Moving a span: which one (focused when the move ends). */
   spanId?: string
+  /**
+   * Moving a repeat's occurrence (owner 2026-12-12): it alone ('one'), or it and its later ones
+   * ('future': they ride along in `riders`, and landing makes its time the rule from it on).
+   * Absent: not an occurrence.
+   */
+  series?: 'one' | 'future'
+  /** With 'future': its later occurrences past the horizon (computed, virtual) riding along; the timeline draws them (timelineInstants). */
+  virtuals?: readonly InstantRecord[]
 }
 
 export interface ViewState extends TargetInputs, FocusHistory {

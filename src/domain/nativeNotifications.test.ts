@@ -4,7 +4,7 @@ import { NOW_SENTINEL } from './entities.ts'
 import {
   MAX_NATIVE_ALARMS, alarmNotificationIds, assignNotificationIds, desiredLiveNotifications, desiredNativeAlarms,
   liveIdFor, liveTapTarget, notificationIdFor, replayAlarmActions, sanitizeAlarmActions, shellStatusItems, timerSpanFor,
-  localSeriesTimes,
+  localSeriesTimes, MAX_NATIVE_PER_SUBDAILY, subdailySeriesIds,
 } from './nativeNotifications.ts'
 import { IDLE_STOPWATCH } from './quickCreate.ts'
 import { MINUTE, SECOND } from './time.ts'
@@ -305,3 +305,30 @@ describe('alarms on local time (#9)', () => {
     expect(plain(occ({ alarms: [{ id: 's', offsetMs: -5 * MINUTE, snoozeOf: 'a' }] }))).toBe(true)
   })
 })
+
+describe('repeats every N minutes or hours (natives)', () => {
+  const now = Date.UTC(2026, 11, 10, 12)
+  const slot = (k: number, o: Partial<InstantRecord> = {}): InstantRecord => ({
+    id: `m${k}`, tsEpochMs: now + (k + 1) * MINUTE, label: 'Chime', seriesId: 'm', occurrence: `2026-12-10T12:${String(k + 1).padStart(2, '0')}`,
+    alarms: [{ id: 'a', offsetMs: 0, sound: 'chime2' }], ...o,
+  })
+  const groups = [{ id: 'm', zone: 'local', time: '12:00', repeat: { kind: 'minutes', every: 1, end: '13:00' } }, { id: 'c', zone: 'local', time: '12:00', repeat: { kind: 'minutes', every: 1 } }]
+
+  it('takes at most a few natives each, so other alarms keep theirs', () => {
+    const list = [...Array.from({ length: 40 }, (_, k) => slot(k)), { id: 'wake', tsEpochMs: now + HOUR_MS, label: 'Wake', alarms: [{ id: 'w', offsetMs: 0 }] }]
+    const out = desiredNativeAlarms(list, [], now, MINUTE, undefined, new Map(), subdailySeriesIds(groups))
+    expect(out.filter(a => a.instantId.startsWith('m'))).toHaveLength(MAX_NATIVE_PER_SUBDAILY)
+    expect(out.some(a => a.instantId.startsWith('wake'))).toBe(true)
+    expect(out[0].sound).toBe('chime2')
+  })
+
+  it('a windowed local one carries its slot\'s wall time; a continuous one none', () => {
+    const local = localSeriesTimes(groups)
+    const [w] = desiredNativeAlarms([slot(4)], [], now, MINUTE, undefined, local)
+    expect([w.wallDate, w.wallTime]).toEqual(['2026-12-10', '12:05'])
+    const [c] = desiredNativeAlarms([slot(4, { seriesId: 'c' })], [], now, MINUTE, undefined, local)
+    expect(c.wallDate).toBeUndefined()
+  })
+})
+
+const HOUR_MS = 60 * MINUTE

@@ -7,7 +7,7 @@ import { useSettings } from '../../store/settings.ts'
 import { engine } from '../../engine/viewportEngine.ts'
 import { entities, useEntities } from '../../store/entities.ts'
 import { initialViewState, useView } from '../../store/view.ts'
-import { ui } from '../../store/ui.ts'
+import { ui, useUi } from '../../store/ui.ts'
 import { useAlarms } from '../../store/alarms.ts'
 import { formatClockCompact } from '../../domain/format.ts'
 import { MINUTE } from '../../domain/time.ts'
@@ -261,6 +261,78 @@ describe('chip polish: renaming and vertical tools', () => {
     expect(container.querySelector('.chip--saved')!.contains(below)).toBe(false)
   })
 
+  it('makes a note the body of one card with its chip, focused but not selected too (#36)', () => {
+    const id = entities.createInstant(twentyMinutesAgo(), 'Tea')
+    entities.patchInstant(id, () => ({ note: 'Two bags' }))
+    useView.setState({ viewFocusMode: 'instant', focusedInstantId: id })
+    useLayout.setState({ orientation: 'vertical', dir: 1 })
+    const { container } = render(<Columns />)
+    const card = container.querySelector('.tl-col__below--card')
+    expect(card).not.toBeNull()
+    expect(card!.querySelector('.tl-col__tools')).toBeNull()
+    expect(card!.textContent).toContain('Two bags')
+    expect(container.querySelector('.tl-col__chip.has-card')).not.toBeNull()
+  })
+
+  it('adds a note from a page beside the chip, not among its tools; once there is one, the chip\'s mark takes its place', () => {
+    const id = entities.createInstant(twentyMinutesAgo(), 'Tea')
+    useView.setState({ currentSelectedInstantId: id })
+    const { container } = render(<Columns />)
+    const add = screen.getByRole('button', { name: 'Note' })
+    expect(add.classList.contains('chip__note-add')).toBe(true)
+    expect(container.querySelector('.tl-col__tools')!.contains(add)).toBe(false)
+    fireEvent.click(add)
+    expect(container.querySelector('.chip-note__input')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Note' })).toBeNull()
+    act(() => entities.patchInstant(id, () => ({ note: 'Two bags' })))
+    expect(container.querySelector('.chip__note-add')).toBeNull()
+    expect(container.querySelector('.chip__note-mark')).not.toBeNull()
+  })
+
+  it('shows a folded note in one tap on a plain chip\'s note mark: selected, the note unfolded', () => {
+    const id = entities.createInstant(twentyMinutesAgo(), 'Tea')
+    entities.patchInstant(id, () => ({ note: 'Two bags' }))
+    useUi.setState({ notesFolded: { [id]: true } })
+    const { container } = render(<Columns />)
+    expect(container.querySelector('.tl-col__below--card')).toBeNull()
+    fireEvent.click(container.querySelector('.chip__note-mark')!)
+    expect(useView.getState().currentSelectedInstantId).toBe(id)
+    const card = container.querySelector('.tl-col__below--card')
+    expect(card).not.toBeNull()
+    expect(card!.textContent).toContain('Two bags')
+    // The card frames the chip: its head is where the chip sits.
+    expect(card!.firstElementChild!.classList.contains('tl-col__card-head')).toBe(true)
+  })
+
+  it('folds the note into an unseen card, so its tools stay where they were (no frame, the note hidden)', () => {
+    const id = entities.createInstant(twentyMinutesAgo(), 'Tea')
+    entities.patchInstant(id, () => ({ note: 'Two bags' }))
+    useView.setState({ currentSelectedInstantId: id })
+    const { container } = render(<Columns />)
+    expect(container.querySelector('.tl-col__chip.has-card')).not.toBeNull()
+    fireEvent.click(container.querySelector('.chip__note-mark')!)
+    const card = container.querySelector('.tl-col__below--card')
+    expect(card!.classList.contains('is-folded')).toBe(true)
+    expect(container.querySelector('.tl-col__chip.has-card')).toBeNull()
+    expect(card!.querySelector('.chip-note')!.getAttribute('aria-hidden')).toBe('true')
+    expect(card!.querySelector('.tl-col__tools')).not.toBeNull()
+    act(() => ui.toggleNoteFolded(id))
+  })
+
+  it('puts "Apply to all future" under the chip and its tools while they show, beside a plain chip', () => {
+    const id = entities.createInstant(twentyMinutesAgo(), 'Tea')
+    useUi.setState({ seriesHint: id })
+    const { container, rerender } = render(<Columns />)
+    expect(container.querySelector('.tl-col__chip > .tl-col__apply')).not.toBeNull()
+    act(() => useView.setState({ currentSelectedInstantId: id }))
+    rerender(<Columns />)
+    const below = container.querySelector('.tl-col__below')!
+    const apply = below.querySelector(':scope > .tl-col__apply')
+    expect(apply).not.toBeNull()
+    expect(apply!.previousElementSibling!.classList.contains('tl-col__tools')).toBe(true)
+    act(() => useUi.setState({ seriesHint: null }))
+  })
+
   it('puts horizontal tools under the chip too, but beside a moving chip (its badge is under it)', () => {
     const id = entities.createInstant(twentyMinutesAgo(), 'Tea')
     useView.setState({ currentSelectedInstantId: id })
@@ -340,7 +412,8 @@ describe('marks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Visibility' }))
     expect(screen.getByText('For every Wake')).toBeTruthy()
     fireEvent.keyDown(screen.getByRole('slider', { name: 'Label up to' }), { key: 'ArrowRight' })
-    expect(useSettings.getState().groupVisibility.g1).toEqual({ label: 'week', mark: 'decade' })
+    // (A daily repeat's Mark goes up to a year by default: about 300 of them on screen.)
+    expect(useSettings.getState().groupVisibility.g1).toEqual({ label: 'week', mark: 'year' })
     expect(entities.getInstant(occ)?.visibility).toBeUndefined()
   })
 })

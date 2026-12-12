@@ -97,9 +97,15 @@ export const TODO_UI = {
   /** Its line under the Repeat heading: "Daily at 7:00a", "Doesn't repeat". */
   repeatsLine: (how: string, at: string) => `${how} at ${at}`,
   noRepeat: 'Doesn’t repeat',
+  /** When a repeating todo's next one comes (owner 2026-12-12): its title, and the two ways. */
+  nextOne: 'Next one',
+  onSchedule: 'On schedule',
+  onScheduleTitle: 'On its schedule, done or not (the bins every Tuesday)',
+  afterDone: 'After done',
+  afterDoneTitle: 'One repeat after this one is done (an air filter every 3 months)',
+  /** Its Repeat line's end, after done. */
+  afterDoneLine: 'after done',
   paused: 'paused',
-  editRepeat: 'Edit',
-  editRepeatDone: 'Done',
   pauseSeries: 'Pause',
   resumeSeries: 'Resume',
   endSeries: 'End series',
@@ -202,6 +208,34 @@ export const ALARM_UI = {
   mute: 'Mute',
 } as const
 
+/** The repeat picker's words (components/common/RepeatPicker): units, its hours of the day and how it ends. */
+export const REPEAT_UI = {
+  /** The three ways to repeat (owner 2026-12-10). */
+  modes: { once: 'Once', calendar: 'Calendar', interval: 'Interval' },
+  every: 'Every',
+  everyCalendarHint: 'Every 2 weeks, months or years',
+  units: { min: 'min', hours: 'hours', days: 'days', weeks: 'weeks', months: 'months', years: 'years' },
+  /** An interval's hours of the day, and its days. */
+  between: 'Between',
+  allDay: 'All day',
+  onlyOn: 'Only on',
+  ends: 'Ends',
+  /** Under Ends: they may be ticked together. */
+  endsHint: 'whichever comes first',
+  occurrences: 'Occurrences',
+  duration: 'Duration',
+  durationPlaceholder: '4h, 3d',
+  until: 'Until',
+  onTimePlaceholder: 'time',
+  /** Under the Ends options: where it ends. */
+  never: 'Never ends',
+  lastOne: (when: string, count: number | null) => `Last one ${when}${count === null ? '' : count > 999 ? ' · 999+ times' : ` · ${count === 1 ? 'once' : `${count} times`}`}`,
+  noneLeft: 'None left before it ends',
+  /** A typed clock time it can't read. */
+  badTime: 'Type a time: 10, 10p, 22:00',
+  badLength: 'Type a length: 4h, 90m, 3d, 2w',
+} as const
+
 /**
  * Names an unnamed instant borrows from the spans it ends (domain/spanNames, docs/prd_spans.md §2):
  * on its chip a start says its span's name; in references (the Agenda, the Cursor tag, alarms)
@@ -223,6 +257,12 @@ export const SPAN_NAMES = {
   drawAs: 'Draw as',
   box: 'Box',
   line: 'Line',
+  /** The span's eye: what its reading says (#27): its length, or how much of it is left. */
+  readAs: 'Read as',
+  readLength: 'Length',
+  readPercent: '% left',
+  /** A span read as a percent: "62% left" (100% before it starts, 0% once it ends). */
+  percentLeft: (p: string) => `${p}% left`,
 } as const
 
 /** Names of instants the app computes. */
@@ -257,4 +297,37 @@ export const HISTORY_COPY = {
   /** The zoom button and its slider (components/panels/ZoomButton). */
   zoom: 'Zoom',
   zoomTitle: 'Time on screen',
+} as const
+
+/** Words for notes on instants (#36): the chip's note tool, its box, the Agenda. */
+export const NOTE_UI = {
+  tool: 'Note',
+  /** The page beside a selected or focused chip with no note yet. */
+  add: 'Add a note',
+  toolEdit: 'Edit note',
+  title: 'Note',
+  placeholder: 'Add a note: details, links…',
+  hint: 'Click away or Ctrl+Enter saves · Esc cancels',
+  save: 'Save note',
+  remove: 'Remove note',
+  /** On the note's card under a chip: a tap opens it to edit. */
+  open: 'Note: tap to edit',
+  /** The note mark at a chip's right end: what a tap does. */
+  mark: 'Has a note: select to read it',
+  fold: 'Fold the note away',
+  unfold: 'Show the note',
+  /** An unnamed chip saying its note's first words in its name's place. */
+  previewTitle: 'Its note’s first words. Selected, tap them to name it',
+  /** On a span's chip: whose note it shows (its start's). */
+  fromStart: (name: string) => `Note on ${name}`,
+} as const
+
+/** Move mode's words (components/timeline/InstantColumns). */
+export const MOVE_UI = {
+  /** The moving chip's badge (a repeat's later ones moving too show in its lit ⟳, not here: a phone has no room). */
+  badge: 'Moving',
+  /** The toggle, lit: its later ones move too (a tap: it alone). */
+  allFuture: 'Moving this and all later ones: tap to move only this one',
+  /** The toggle, off. */
+  thisOne: 'Moving only this one: tap to move all later ones too',
 } as const

@@ -10,10 +10,11 @@ import { useFrameListener } from '../../engine/hooks.ts'
 import type { Frame } from '../../engine/viewportEngine.ts'
 import { engine } from '../../engine/viewportEngine.ts'
 import { generateTicks, labelSpacingPx, relativeTickLabel, zoneTickLabels } from '../../domain/ticks.ts'
+import { generateOffsetTicks } from '../../domain/offsetTicks.ts'
 import { TICK_LABEL, ZONE_LABEL_MIN_X, tickLabelBox, tickLineBox, zoneLabelBelow, zoneLabelBox } from '../../domain/tickPaint.ts'
 import type { Box } from '../../domain/tickPaint.ts'
-import { RELATIVE } from '../../domain/places.ts'
-import { DAY, MINUTE } from '../../domain/time.ts'
+import { RELATIVE, readsRelative } from '../../domain/places.ts'
+import { DAY, MINUTE, SECOND } from '../../domain/time.ts'
 import { displayZone } from '../../domain/zones.ts'
 import { useSettings } from '../../store/settings.ts'
 import { translateMain as translate } from './axisPlace.ts'
@@ -54,6 +55,9 @@ export function TickLayer({ axis }: { axis: number }) {
     texts: [] as { text: string; font: string; a: number; x: number; y: number; zone2: boolean }[],
     /** The phone's zone, the second labels and (relative ones) Now's step they were painted for (#9). */
     zoneKey: '',
+    /** Reading relative to Now (#50): the ticks are offsets from `now`, the Now they were painted for. */
+    offset: false,
+    now: 0,
   }).current
 
   // Theme or glow changed (--glow is written on the root; the sky style is an attribute), or a
@@ -73,13 +77,17 @@ export function TickLayer({ axis }: { axis: number }) {
     const li = linesInner.current, la = labelsInner.current, lc = linesCanvas.current, lb = labelsCanvas.current
     if (!li || !la || !lc || !lb) return
     const zoomed = s.pxPerMs !== 0 && Math.abs(f.pxPerMs - s.pxPerMs) > s.pxPerMs * 1e-6
+    // Offset ticks ride Now: since they were painted they have moved as far as Now has, so the
+    // painted range moved too, and the canvases translate by that drift as well as by the pan
+    // (following Now the two cancel: the ticks stand still).
+    let drift = s.offset ? f.now - s.now : 0
     const stale =
       s.pxPerMs === 0 || zoomed ||
       f.mainSize !== s.mainSize || f.crossSize !== s.crossSize || axis !== s.axis ||
       f.dir !== s.dir || f.orientation !== s.orientation ||
-      f.start < s.start || f.end > s.end || zoneKeyOf(f) !== s.zoneKey
-    if (stale) paint(f, lc, lb)
-    const shift = translate(f.orientation, s.dir * (s.center - f.center) * f.pxPerMs)
+      f.start - drift < s.start || f.end - drift > s.end || zoneKeyOf(f) !== s.zoneKey
+    if (stale) { paint(f, lc, lb); drift = 0 }
+    const shift = translate(f.orientation, s.dir * (s.center - f.center + drift) * f.pxPerMs)
     li.style.transform = shift
     la.style.transform = shift
   })
@@ -89,14 +97,21 @@ export function TickLayer({ axis }: { axis: number }) {
    * arrival), the second labels, and for relative ones the minute (second, zoomed in) Now is in.
    */
   function zoneKeyOf(f: Frame): string {
-    const secondary = useSettings.getState().zones.secondary
-    const step = labelSpacingPx(f.orientation) / f.pxPerMs < MINUTE ? 1000 : MINUTE
+    const zones = useSettings.getState().zones
+    const secondary = zones.secondary
+    const step = labelSpacingPx(f.orientation) / f.pxPerMs < MINUTE ? SECOND : MINUTE
+    // Offset ticks' second labels are a clock at Now + offset: they change as Now does.
+    if (readsRelative(zones)) return `${displayZone()}|offset|${secondary ?? ''}|${Math.floor(f.now / step)}`
     return `${displayZone()}|${secondary ?? ''}|${secondary === RELATIVE ? Math.floor(f.now / step) : ''}`
   }
 
   function paint(f: Frame, lc: HTMLCanvasElement, lb: HTMLCanvasElement) {
     s.zoneKey = zoneKeyOf(f)
-    const secondary = useSettings.getState().zones.secondary
+    const zones = useSettings.getState().zones
+    s.offset = readsRelative(zones)
+    s.now = f.now
+    // Reading relative to Now, the second labels are a zone's clock (or none).
+    const secondary = s.offset && zones.secondary === RELATIVE ? null : zones.secondary
     const range = f.end - f.start
     s.start = f.start - range * MARGIN
     s.end = f.end + range * MARGIN
@@ -143,7 +158,10 @@ export function TickLayer({ axis }: { axis: number }) {
     let font = ''
     const texts = s.texts
     texts.length = 0
-    for (const tick of generateTicks(s.start, s.end, f.pxPerMs, 600, labelSpacingPx(f.orientation))) {
+    const ticks = s.offset
+      ? generateOffsetTicks(s.start, s.end, f.now, f.pxPerMs, 600, labelSpacingPx(f.orientation))
+      : generateTicks(s.start, s.end, f.pxPerMs, 600, labelSpacingPx(f.orientation))
+    for (const tick of ticks) {
       const along = s.mainSize / 2 + s.dir * (tick.t - s.center) * s.pxPerMs
       // Quantized as the elements' styles were, so the picture matches what it replaced.
       const { halfHeight, labelAlpha, fontSizePx, bold } = tick.style

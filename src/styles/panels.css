@@ -176,7 +176,10 @@
   background: linear-gradient(to bottom, color-mix(in srgb, var(--c-now) 70%, transparent), var(--c-now));
   box-shadow: 0 0 calc(6px * var(--glow)) var(--c-now);
   pointer-events: none;
+  transition: opacity 150ms ease;
 }
+/* A chip's card (its note, #36) may reach down to the timeline's bottom: the stub would cross it. */
+body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { opacity: 0; }
 .controls__sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--ink-faint); opacity: 0.4; }
 .ctl-anchor { position: relative; display: inline-flex; }
 /* Undo and Redo (store/history): a pair that never splits, icons only (their names say what they would do). */
@@ -846,7 +849,7 @@
 .settings__action:disabled { opacity: 0.5; cursor: default; }
 /* Settings > Alarms > Sounds */
 .sound-list { list-style: none; margin: 4px 0 0; padding: 0; }
-.sound-list__row { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 8px; padding: 2px 0; font: 600 13px/1.2 var(--font-ui); }
+.sound-list__row { display: grid; grid-template-columns: auto auto auto 1fr auto; align-items: center; gap: 8px; padding: 2px 0; font: 600 13px/1.2 var(--font-ui); }
 .sound-list__slot { color: var(--ink-faint); font-size: 12px; }
 .sound-list__name { color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sound-list__name.is-off { color: var(--c-danger); }
@@ -1451,6 +1454,9 @@
 /* How it repeats (RepeatPick): the chip's Repeat picker, in the panel. */
 .todo-repeat-pick__now { color: var(--ink); font-size: 13px; }
 .todo-repeat-pick .repeat-picker { --accent: var(--c-alarm); --halo: var(--c-alarm); }
+/* When a repeating todo's next one comes: on schedule or after done (owner 2026-12-12). */
+.todo-next-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; --accent: var(--c-todo); --halo: var(--c-todo); }
+.todo-next-pick__label { color: var(--ink); font-size: 13px; }
 /* Time worked, not on the timeline (WorkedPick): its amount with a ×, then where to put it. */
 .todo-worked__extra { display: flex; flex-direction: column; gap: 6px; }
 .todo-worked__amount { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-dim); }
@@ -1531,3 +1537,6 @@
 
 /* Won't do (the Todos ⋯ menu, a todo's ringing card): a box of its own, quieter than the rest. */
 .todo-when .alarm-link.alarm-link--wont, .alarm-card .alarm-link.alarm-link--wont { --accent: color-mix(in srgb, var(--ink) 45%, transparent); color: var(--ink-dim); }
+
+/* An instant's note (#36) on its Agenda row (a span's row shows its start's): a full-width line under the row, two lines at most. */
+.list-row__note { grid-column: 1 / -1; margin-top: -6px; color: var(--ink-dim); font: 400 13px/1.35 var(--font-ui); -webkit-line-clamp: 2; }
