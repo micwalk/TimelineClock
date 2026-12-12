@@ -29,6 +29,8 @@ const SPECS = {
   bottomDockMinHeightPx: { label: 'Bottom-docked Agenda needs height (px)', default: 600, min: 200, max: 3000, step: 10, group: 'Layout' },
   dragThresholdMousePx: { label: 'Drag starts after, mouse (px)', default: 3, min: 0, max: 30, step: 1, group: 'Gestures' },
   dragThresholdTouchPx: { label: 'Drag starts after, touch (px)', default: 8, min: 0, max: 40, step: 1, group: 'Gestures' },
+  doubleTapMs: { label: 'Double-tap: second tap within, touch (ms)', default: 400, min: 150, max: 1000, step: 10, group: 'Gestures' },
+  doubleTapPx: { label: 'Double-tap: second tap within, touch (px)', default: 30, min: 4, max: 100, step: 1, group: 'Gestures' },
   landingMousePx: { label: 'Land on Now/instants within, mouse (px)', default: 8, min: 0, max: 60, step: 1, group: 'Gestures' },
   landingTouchPx: { label: 'Land on Now/instants within, touch (px)', default: 12, min: 0, max: 80, step: 1, group: 'Gestures' },
   tickSnapPx: { label: 'Snap to a tick within (px)', default: 8, min: 0, max: 40, step: 1, group: 'Gestures' },

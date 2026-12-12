@@ -7,6 +7,7 @@ import { startAlarmScheduler } from './services/AlarmScheduler.ts'
 import { startNativeShell } from './services/nativeShell.ts'
 import { startNoButtonSelect } from './hooks/noButtonSelect.ts'
 import { startNoPageZoom } from './hooks/noPageZoom.ts'
+import { startTouchDoubleClick } from './hooks/touchDoubleClick.ts'
 import { startNotificationClicks } from './services/notificationClicks.ts'
 import { startPwaUpdates } from './services/pwaUpdate.ts'
 import { startSeriesSync } from './services/seriesSync.ts'
@@ -28,6 +29,7 @@ startSeriesSync()
 startTodoSync()
 startNoButtonSelect()
 startNoPageZoom()
+startTouchDoubleClick()
 // Inside the Android app only: alarm and live notifications (docs/android.md).
 startNativeShell()
 

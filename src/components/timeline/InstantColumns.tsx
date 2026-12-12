@@ -70,6 +70,7 @@ import type { Frame } from '../../engine/viewportEngine.ts'
 import { DAY, HOUR } from '../../domain/time.ts'
 import { engine, reducedMotion } from '../../engine/viewportEngine.ts'
 import { dispParts } from '../../domain/zones.ts'
+import { tapCount } from '../../hooks/touchDoubleClick.ts'
 
 /** Vertical: the tools row under a chip stays this far in from the right edge, px. */
 const TOOLS_EDGE = 6
@@ -229,7 +230,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   const onTap = (e: React.MouseEvent) => {
     // A virtual instant (a repeat's far occurrence, a sunrise or sunset) is held while selected; only a change stores it.
     act.holdVirtual(inst)
-    if (e.detail <= 1) firstTap.current = { wasFocused: act.isInstantFocused(inst.id) }
+    if (tapCount(e.nativeEvent) <= 1) firstTap.current = { wasFocused: act.isInstantFocused(inst.id) }
     if (bellSelected) ui.selectBell(null)
     if (moving) setTyping(true)
     else act.selectInstant(inst.id)
