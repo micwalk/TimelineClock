@@ -313,3 +313,13 @@ export const NOTE_UI = {
   /** On a span's chip: whose note it shows (its start's). */
   fromStart: (name: string) => `Note on ${name}`,
 } as const
+
+/** Move mode's words (components/timeline/InstantColumns). */
+export const MOVE_UI = {
+  /** The moving chip's badge (a repeat's later ones moving too show in its lit ⟳, not here: a phone has no room). */
+  badge: 'Moving',
+  /** The toggle, lit: its later ones move too (a tap: it alone). */
+  allFuture: 'Moving this and all later ones: tap to move only this one',
+  /** The toggle, off. */
+  thisOne: 'Moving only this one: tap to move all later ones too',
+} as const

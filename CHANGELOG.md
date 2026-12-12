@@ -53,6 +53,18 @@ sound they make.
   of its occurrences on screen and its Marks out to about 300. Every 20 minutes: Labels up to an
   hour, Marks up to 3 days; daily: 3 days and a year (it was 10 years); yearly: a year and a
   century. A repeat's own setting (the Groups tab) still wins.
+- **A repeat takes effect on the past too**: repeat an instant from 3 hours ago every 20
+  minutes and the 20-minute marks since it fill in, up to now, as history (no alarms: they would
+  have rung unheard). Changing the repeat while picking it (15 min, then 20) leaves only the last
+  one's; filled-in ones you named, noted or otherwise touched stay. A repeating todo doesn't
+  fill in its past.
+- **Moving a repeat's occurrence**: a ⟳ toggle leads the move tools. Lit, the later ones move
+  with it, live, and land as the repeat's new time from there on; off, only this one moves (and
+  offers Apply to all future, as before). An interval repeat (every N minutes, hours or days)
+  starts lit; a calendar one (daily, weekly, monthly, yearly) starts off.
+- **Shorter tool rows**: a chip's bell sets its first alarm; another is added from a bell's tools,
+  a bell with a plus. A todo chip's Not a todo is gone from its tools (it is in the todo's panel);
+  Settings › Advanced › Todos brings it back.
 - Minutes and hours repeats keep the next 2 days (at most 96) ahead; the Android app gets the
   next 12 of each, so with the app closed for long they go quiet until it runs again.
 - **Notes on instants** (#36): a page just past a selected or focused chip's end adds free text:

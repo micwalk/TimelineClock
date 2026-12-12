@@ -33,6 +33,16 @@ export function ChimeBellIcon({ hollow = false, ...props }: IconProps) {
   )
 }
 
+/** Another alarm (a bell's tools; owner 2026-12-12): a bell, a little smaller and to the left, with a plus over its right shoulder. */
+export function BellPlusIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden {...props}>
+      <BellOutline x={-1} y={3.5} width={19.5} height={19.5} />
+      <path d="M18.5 1.5 V9.5 M14.5 5.5 H22.5" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" />
+    </svg>
+  )
+}
+
 /** A sound's icon: the ringing bell for a tone, the bell with a note for a chime. */
 export function SoundIcon({ sound, hollow, className = 'sound-icon' }: { sound: AlarmSound; hollow?: boolean; className?: string }) {
   const Icon = isChime(sound) ? ChimeBellIcon : ToneBellIcon

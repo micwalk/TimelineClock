@@ -157,3 +157,89 @@ describe('typed in the Todos box (phase 3)', () => {
     expect(made.at(-1)!.tsEpochMs - made[0].tsEpochMs).toBe(4 * HOUR)
   })
 })
+
+describe('a repeat made on an instant gone by (owner 2026-12-11: it takes effect on the past too)', () => {
+  /** An instant dropped 3 hours ago (to the minute), named. */
+  function dropped3hAgo() {
+    const ts = Math.floor((Date.now() - 3 * HOUR) / MINUTE) * MINUTE
+    const id = entities.createInstant(ts, 'Stretch')
+    return { id, ts }
+  }
+  const series = () => instants().filter(i => i.seriesId).sort((a, b) => a.tsEpochMs - b.tsEpochMs)
+
+  it('fills in the occurrences since it, as history without alarms', () => {
+    const { id, ts } = dropped3hAgo()
+    act.repeatInstant(id, { kind: 'minutes', every: 20 })
+    const past = series().filter(i => i.tsEpochMs <= Date.now())
+    expect(past[0].id).toBe(id)
+    expect(past.slice(1).map(i => (i.tsEpochMs - ts) / MINUTE)).toEqual([20, 40, 60, 80, 100, 120, 140, 160, 180].filter(m => ts + m * MINUTE <= Date.now()))
+    expect(past.slice(1).every(i => i.filled && !i.alarms && i.label === 'Stretch')).toBe(true)
+    // Ahead of now they are made as always.
+    expect(series().find(i => i.tsEpochMs > Date.now())?.filled).toBeUndefined()
+  })
+
+  it('a rule picked step by step leaves only the last one’s, and keeps a filled one you touched', () => {
+    const { id, ts } = dropped3hAgo()
+    act.repeatInstant(id, { kind: 'minutes', every: 20 })
+    const kept = series().find(i => i.tsEpochMs === ts + 40 * MINUTE)!
+    act.setInstantNote(kept.id, 'felt good')
+    act.repeatInstant(id, { kind: 'minutes', every: 30 })
+    const past = series().filter(i => i.tsEpochMs <= Date.now())
+    // The one with a note stays; the new rule (its beat from the instant) fills in around it.
+    expect(past.map(i => (i.tsEpochMs - ts) / MINUTE)).toEqual([0, 30, 40, 60, 90, 120, 150, 180].filter(m => ts + m * MINUTE <= Date.now()))
+  })
+
+  it('undo takes the filled ones back with the repeat', () => {
+    const { id } = dropped3hAgo()
+    act.repeatInstant(id, { kind: 'minutes', every: 20 })
+    act.undo()
+    expect(instants().map(i => i.id)).toEqual([id])
+  })
+})
+
+describe('moving a repeat’s occurrence (owner 2026-12-12: an interval moves its later ones too by default, a calendar repeat only the one)', () => {
+  const byTime = () => instants().filter(i => i.seriesId).sort((a, b) => a.tsEpochMs - b.tsEpochMs)
+  const move = (id: string) => { act.enterMove(id); engine.cancelTransition() }
+
+  it('every 20 min: the later ones ride along and land with it, the earlier ones stay', () => {
+    packing()
+    const [first, second, third, fourth] = byTime()
+    move(second.id)
+    const mm = useView.getState().moveMode!
+    expect(mm.series).toBe('future')
+    expect(mm.riders?.[third.id]).toBe(third.tsEpochMs - second.tsEpochMs)
+    act.moveInstantTo(second.tsEpochMs + 5 * MINUTE)
+    const by = (id: string) => instants().find(i => i.id === id)!.tsEpochMs
+    expect(by(first.id)).toBe(first.tsEpochMs)
+    expect([second, third, fourth].map(i => by(i.id) - i.tsEpochMs)).toEqual([5 * MINUTE, 5 * MINUTE, 5 * MINUTE])
+    expect(instants().find(i => i.id === second.id)?.seriesEdited).toBe(false)
+  })
+
+  it('toggled to this one only, it moves alone', () => {
+    packing()
+    const [, second, third] = byTime()
+    move(second.id)
+    act.setMoveSeries('one')
+    expect(useView.getState().moveMode).toMatchObject({ series: 'one' })
+    expect(useView.getState().moveMode?.riders).toBeUndefined()
+    act.moveInstantTo(second.tsEpochMs + 5 * MINUTE)
+    expect(instants().find(i => i.id === third.id)!.tsEpochMs).toBe(third.tsEpochMs)
+    expect(instants().find(i => i.id === second.id)?.seriesEdited).toBe(true)
+  })
+
+  it('a calendar repeat moves only the one by default; toggled, all later ones', () => {
+    const ts = Math.ceil((Date.now() + HOUR) / MINUTE) * MINUTE
+    const id = entities.createInstant(ts, 'Walk')
+    act.repeatInstant(id, { kind: 'weekly', days: [0, 1, 2, 3, 4, 5, 6] })
+    const [, second, third] = byTime()
+    move(second.id)
+    expect(useView.getState().moveMode).toMatchObject({ series: 'one' })
+    act.setMoveSeries('future')
+    expect(useView.getState().moveMode?.riders?.[third.id]).toBe(third.tsEpochMs - second.tsEpochMs)
+    // Its computed ones past the horizon ride along too, drawn by the timeline.
+    expect(useView.getState().moveMode?.virtuals?.length).toBeGreaterThan(0)
+    act.moveInstantTo(second.tsEpochMs + 30 * MINUTE)
+    expect(instants().find(i => i.id === third.id)!.tsEpochMs).toBe(third.tsEpochMs + 30 * MINUTE)
+    expect(instants().find(i => i.id === id)!.tsEpochMs).toBe(ts)
+  })
+})

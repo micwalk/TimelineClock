@@ -10,8 +10,18 @@ describe('AdvancedSettings', () => {
   it('lists every tunable with its current value', () => {
     render(<AdvancedSettings />)
     for (const d of TUNABLE_DESCRIPTORS) {
-      expect(screen.getByLabelText(d.label)).toHaveValue(d.default)
+      if (d.switch) expect((screen.getByLabelText(d.label) as HTMLInputElement).checked).toBe(d.default !== 0)
+      else expect(screen.getByLabelText(d.label)).toHaveValue(d.default)
     }
+  })
+
+  it('a switch is a checkbox that saves 1 or 0', () => {
+    render(<AdvancedSettings />)
+    const box = screen.getByRole('checkbox', { name: TUNABLE_DESCRIPTORS.find(d => d.key === 'notTodoTool')!.label })
+    fireEvent.click(box)
+    expect(getTunables().notTodoTool).toBe(1)
+    fireEvent.click(box)
+    expect(getTunables().notTodoTool).toBe(0)
   })
 
   it('saves a typed value, clamped, and resets it', () => {

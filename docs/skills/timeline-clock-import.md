@@ -116,7 +116,7 @@ Daylight saving matters: the same zone has different UTC offsets in summer and w
 | `todo` | object | todos only | `{ "id": "t_…", "role": "at" \| "done" \| "start" \| "pause" }`: this instant belongs to that todo (see Todos). |
 | `hidden` | boolean | avoid | Hidden from the timeline. Don't write it unless asked. |
 
-**Don't write these fields:** `seriesId`, `occurrence`, `seriesEdited` (the app makes a
+**Don't write these fields:** `seriesId`, `occurrence`, `seriesEdited`, `filled` (the app makes a
 series' instants itself), `sun`, `virtual`, `snoozeOriginalId`, and the old `alarm`. **Don't add
 fields of your own either.** The app keeps unknown fields on instants and spans as they are.
 

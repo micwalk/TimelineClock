@@ -26,6 +26,12 @@ export interface InstantRecord {
   occurrence?: string
   /** Changed on its own (name, time, alarms): the series' rule changes leave it alone. */
   seriesEdited?: boolean
+  /**
+   * An occurrence filled in after its time (domain/series backfillOccurrences): its series began at
+   * an instant in the past. It has no alarms (they would have rung unheard); while untouched
+   * (`untouchedFill`) a rule change makes it again.
+   */
+  filled?: true
   /** When it was made (domain/reach: how far ahead you made it sets how far out it stays visible). Absent on instants from before. */
   createdAt?: number
   /** Its own visibility by zoom (the eye: Label / Mark / Hidden); absent = Auto (its group's, or domain/reach). */

@@ -37,7 +37,7 @@ import type { AlarmSound } from '../domain/sounds.ts'
 import { isFrequent } from '../domain/sounds.ts'
 import type { Repeat, RepeatEnds, SeriesRecord } from '../domain/series.ts'
 import {
-  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, minutesOfDay, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, newOccurrence, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant,
+  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, minutesOfDay, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills,
 } from '../domain/series.ts'
 import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
@@ -950,7 +950,40 @@ export function enterMove(id: string) {
   const inst = entities.getInstant(id)
   // A sunrise, sunset or clock change is where the world puts it: it never moves.
   if (!inst || isFixedTime(inst)) return
-  startMoveAfterGlide(inst.tsEpochMs, { instantId: id, originalCenter: frame().center })
+  // A repeat's occurrence: it alone, or with its later ones (an interval repeat's default; owner 2026-12-12).
+  const series = inst.occurrence ? entities.getGroup(inst.seriesId) : undefined
+  const which = series ? (isIntervalRepeat(series.repeat) ? 'future' : 'one') : undefined
+  startMoveAfterGlide(inst.tsEpochMs, { instantId: id, originalCenter: frame().center, ...(which ? { series: which, ...(which === 'future' ? blockRiders(inst) : {}) } : {}) })
+}
+
+/** How far past a moving occurrence its computed later ones ride along at least (they are computed for the view only). */
+const BLOCK_REACH_MS = 30 * DAY
+
+/**
+ * The later occurrences riding along with occurrence `inst` moved as a block: the stored ones
+ * still ahead that weren't changed on their own (as Apply to all future will remake them), and
+ * the computed ones past the horizon, as far as the view could take them.
+ */
+function blockRiders(inst: InstantRecord): Pick<MoveMode, 'riders' | 'virtuals'> {
+  const series = entities.getGroup(inst.seriesId)
+  if (!series || !inst.occurrence) return {}
+  const now = Date.now()
+  const all = useEntities.getState().instants
+  const later = storedInstants(all).filter(i => i.seriesId === series.id && i.id !== inst.id && !!i.occurrence && i.occurrence > inst.occurrence! && i.tsEpochMs > now && !i.seriesEdited && !i.alarms?.some(a => a.answered))
+  const f = frame()
+  const virtuals = virtualOccurrences([series], all, now, inst.tsEpochMs + 1, inst.tsEpochMs + Math.max(BLOCK_REACH_MS, 8 * (f.end - f.start)))
+  return { riders: Object.fromEntries([...later, ...virtuals].map(i => [i.id, i.tsEpochMs - inst.tsEpochMs])), virtuals }
+}
+
+/** Move mode on a repeat's occurrence: move it alone, or with its later ones (they ride along). */
+export function setMoveSeries(which: 'one' | 'future') {
+  const mm = v().moveMode
+  const inst = mm && entities.getInstant(mm.instantId)
+  if (!mm?.series || !inst || mm.series === which) return
+  const { riders: _r, virtuals: _v, ...rest } = mm
+  void _r
+  void _v
+  view.setMoveMode({ ...rest, series: which, ...(which === 'future' ? blockRiders(inst) : {}) })
 }
 
 /** Bumped by each move started and by Escape: a glide that ends after either starts no move. */
@@ -1010,6 +1043,15 @@ export function canMoveSpan(spanId: string): boolean {
 function landMove(mm: MoveMode, ts: number) {
   setInstantTime(mm.instantId, ts)
   touchOccurrence(mm.instantId)
+  if (mm.series === 'future') {
+    // Its time becomes the rule from it on. The later ones stored land where they rode (the computed
+    // ones follow the rule), keeping their ids, so no chip fades out and in again.
+    const stored = Object.keys(mm.riders ?? {}).filter(id => id !== mm.instantId && entities.getInstant(id))
+    for (const id of stored) setInstantTime(id, ts + mm.riders![id])
+    view.setMoveMode(null)
+    applyToFutureOccurrences(mm.instantId, stored)
+    return
+  }
   for (const [id, off] of Object.entries(mm.riders ?? {})) {
     if (id === mm.instantId) continue
     setInstantTime(id, ts + off)
@@ -1339,6 +1381,26 @@ function refreshSeries(seriesId: string) {
 }
 
 /**
+ * A repeat that took effect at an instant in the past (`from`, its time) fills in the occurrences
+ * it would have had since (domain/series backfillOccurrences; owner 2026-12-11), up to now or to
+ * its first occurrence after `from` that wasn't filled in (made ahead of its time: real history).
+ * Filled-in ones there that nothing was done to are made again, so a rule picked step by step
+ * (every 15 min, then 20) leaves only the last one's. `keep`: the occurrence the rule was changed from.
+ */
+function fillPast(seriesId: string, from: number, keep?: string) {
+  const series = entities.getGroup(seriesId)
+  const now = Date.now()
+  if (!series || !(from < now)) return
+  const { instants, spans } = useEntities.getState()
+  const stored = storedInstants(instants)
+  const spanEnds = new Set(spans.flatMap(sp => [sp.startInstantId, sp.endInstantId]))
+  const upto = Math.min(now, ...stored.filter(i => i.seriesId === seriesId && i.id !== keep && !i.filled && i.tsEpochMs > from).map(i => i.tsEpochMs - 1))
+  const stale = staleFills(seriesId, stored, from, upto, spanEnds, keep)
+  if (stale.length > 0) { for (const id of stale) view.forgetInstant(id); entities.deleteInstants(stale) }
+  entities.addInstants(backfillOccurrences(series, from, upto, storedInstants(useEntities.getState().instants), { instant: newInstantId, alarm: newAlarmId }))
+}
+
+/**
  * The app's current zone (the timeline's) changed, by arrival or picked (services/zoneWatch):
  * repeats on "wherever I am" are planned again, their untouched occurrences ahead moving to the
  * same wall-clock time in the new zone.
@@ -1422,6 +1484,8 @@ export const repeatInstant = undoable('Repeat', function repeatInstant(id: strin
     entities.putGroup(recountEnds(next))
     if (toMinutes || shapeChanges) rekeyOccurrence(id, next)
     refreshSeries(series.id)
+    // Changed from an occurrence gone by: the new rule fills in from it.
+    fillPast(series.id, inst.tsEpochMs, id)
     return
   }
   // The instant is the first occurrence before the series exists: saving the series makes its
@@ -1445,6 +1509,7 @@ export const repeatInstant = undoable('Repeat', function repeatInstant(id: strin
   if (todo) entities.patchTodo(todo.id, { seriesId: series.id, occurrence })
   entities.putGroup(series)
   syncSeries()
+  fillPast(series.id, inst.tsEpochMs, id)
 })
 
 /**
@@ -1470,9 +1535,10 @@ export const stopRepeating = undoable('Stop repeating', function stopRepeating(i
 /**
  * "Apply to all future": an edited occurrence's name, time of day and alarms (and a repeating
  * todo's length) become the rule from its date on. Occurrences before it that are still ahead keep the old rule: the series splits
- * there (the old one ends the day before; this one and later ones join a new series).
+ * there (the old one ends the day before; this one and later ones join a new series). `moved`:
+ * later occurrences already moved onto the new rule (a block move), re-keyed to it so they stay.
  */
-export const applyToFutureOccurrences = undoable('Apply to all future', function applyToFutureOccurrences(id: string) {
+export const applyToFutureOccurrences = undoable('Apply to all future', function applyToFutureOccurrences(id: string, moved: readonly string[] = []) {
   const inst = entities.getInstant(id)
   const series = entities.getGroup(inst?.seriesId)
   if (!inst?.occurrence || !series) return
@@ -1490,7 +1556,7 @@ export const applyToFutureOccurrences = undoable('Apply to all future', function
     const next: SeriesRecord = { ...series, ...rule }
     entities.putGroup(next)
     entities.patchInstant(id, () => ({ seriesEdited: false }))
-    if (isMinutesRepeat(series.repeat)) rekeyOccurrence(id, next)
+    if (isMinutesRepeat(series.repeat)) for (const k of [id, ...moved]) rekeyOccurrence(k, next)
     refreshSeries(series.id)
     carryLength()
     return
@@ -1505,7 +1571,7 @@ export const applyToFutureOccurrences = undoable('Apply to all future', function
   }
   entities.putGroup(next)
   entities.putGroup(old)
-  if (isMinutesRepeat(series.repeat)) rekeyOccurrence(id, next)
+  if (isMinutesRepeat(series.repeat)) for (const k of [id, ...moved]) rekeyOccurrence(k, next)
   refreshSeries(next.id)
   carryLength()
 })

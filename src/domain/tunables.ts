@@ -12,6 +12,8 @@ export interface TunableSpec {
   max: number
   step: number
   group: TunableGroup
+  /** A switch (0 off, 1 on), shown as a checkbox. */
+  switch?: true
 }
 
 const SPECS = {
@@ -49,6 +51,7 @@ const SPECS = {
   sparkCount: { label: 'Confetti on Done', default: 42, min: 0, max: 200, step: 1, group: 'Todos' },
   sparkSpreadPx: { label: 'How far the confetti flies (px)', default: 140, min: 20, max: 600, step: 10, group: 'Todos' },
   sparkMs: { label: 'How long the confetti lasts (ms)', default: 1500, min: 300, max: 5000, step: 50, group: 'Todos' },
+  notTodoTool: { label: 'Not a todo among a selected todo chip’s tools (it is always in the todo’s panel)', default: 0, min: 0, max: 1, step: 1, group: 'Todos', switch: true },
 } as const satisfies Record<string, TunableSpec>
 
 export type TunableKey = keyof typeof SPECS

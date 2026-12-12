@@ -2120,3 +2120,14 @@
 .chip-note__btn--remove { color: var(--c-danger); }
 .chip-note__btn:hover { background: color-mix(in srgb, currentColor 22%, transparent); }
 @media (pointer: coarse) { .chip-note__hint { visibility: hidden; } }
+
+/* Move mode on a repeat's occurrence (owner 2026-12-12): lit, its later ones move too; off, it alone. */
+.move-series-toggle {
+  border-radius: 6px;
+  border: 1.5px solid transparent;
+}
+.move-series-toggle[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: 0 0 calc(6px * var(--glow, 1)) var(--accent);
+}

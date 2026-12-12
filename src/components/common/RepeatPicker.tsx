@@ -17,7 +17,7 @@ import { REPEAT_UI } from '../../config/labels.ts'
 import type { MinutesRepeat, Repeat, RepeatEnds, SeriesRecord } from '../../domain/series.ts'
 import {
   EVERY_DAY, MAX_ENDS_COUNT, REPEAT_MAX_EVERY, WEEKDAYS, WEEKENDS, anchorRepeat, clockKey, clockWords, countOccurrences, dateKey, endsFrom, endsLengthText, hasEnds,
-  minutesOfDay, nthOccurrenceTs, ordinal, parseEndsLength, repeatEvery, seriesZone, stepMinutes,
+  isIntervalRepeat, minutesOfDay, nthOccurrenceTs, ordinal, parseEndsLength, repeatEvery, seriesZone, stepMinutes,
 } from '../../domain/series.ts'
 import { formatClockCompact, formatMonthDay } from '../../domain/format.ts'
 import { parseAlarmTime } from '../../domain/alarmPicker.ts'
@@ -38,7 +38,7 @@ const UNITS: { unit: Unit; label: string }[] = [
 ]
 
 /** A repeat's mode. */
-const modeOf = (r: Repeat | null): Mode => (r === null ? 'once' : r.kind === 'minutes' || r.kind === 'interval' ? 'interval' : 'calendar')
+const modeOf = (r: Repeat | null): Mode => (r === null ? 'once' : isIntervalRepeat(r) ? 'interval' : 'calendar')
 
 const parse = (date: string) => date.split('-').map(Number) as [number, number, number]
 

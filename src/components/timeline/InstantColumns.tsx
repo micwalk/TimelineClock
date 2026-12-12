@@ -1,6 +1,6 @@
 // Saved instant markers: a line (in the shared lines layer, InstantLines) plus one compact chip,
 // placed along the time axis each frame with its animated layout offsets (chipPlacement).
-import { MARKS, NOTE_UI, SPAN_NAMES, TODO_COPY, TODO_UI } from '../../config/labels.ts'
+import { MARKS, MOVE_UI, NOTE_UI, SPAN_NAMES, TODO_COPY, TODO_UI } from '../../config/labels.ts'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -29,7 +29,7 @@ import { getTunables, useSettings } from '../../store/settings.ts'
 import { sunPlaceShort } from '../../domain/places.ts'
 import { soundOf } from '../../domain/sounds.ts'
 import { SoundChips, SoundSettingsButton } from '../common/SoundPicker.tsx'
-import { AlarmBellIcon } from '../common/BellIcons.tsx'
+import { AlarmBellIcon, BellPlusIcon } from '../common/BellIcons.tsx'
 import { NotTodoIcon, TodoBoxIcon } from '../common/TodoIcons.tsx'
 import { HourglassIcon } from '../common/HourglassIcon.tsx'
 import { OffsetIcon } from '../common/OffsetIcon.tsx'
@@ -138,6 +138,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   const todoLength = useEntities(s => (openTodo ? s.todos?.find(t => t.id === openTodo)?.durationMs : undefined))
   const [typingLength, setTypingLength] = useState(false)
   if (typingLength && (!selected || !openTodo || moving)) setTypingLength(false)
+  const moveSeries = useView(s => (moving && s.moveMode?.instantId === inst.id ? s.moveMode.series : undefined))
+  const notTodoTool = useSettings(s => s.tunables.notTodoTool === 1)
   const todoWorked = useEntities(s => !!openTodo && hasStretches(s.instants.filter(i => i.todo?.id === openTodo), s.spans, Date.now(), s.todos?.find(t => t.id === openTodo)?.startedId))
   const doneFoldTs = useEntities(s => (doneFolded ? s.instants.find(i => i.id === doneFolded)?.tsEpochMs : undefined))
   const celebrating = useUi(s => s.celebrating?.instantId === inst.id || (!!doneFolded && s.celebrating?.instantId === doneFolded))
@@ -240,15 +242,17 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   }
 
   const toolButtons = bellSelected && !moving && toolAlarm ? (
-    <BellTools inst={inst} alarm={toolAlarm} />
+    <BellTools inst={inst} alarm={toolAlarm} canAdd={!isPast} />
   ) : selected && !moving ? (
     <>
-      {/* A todo: Not a todo (its box is its Done; Start is in the Todos tab, a long-press on the box away), not once it was worked on. */}
-      {openTodo && !todoWorked && <IconButton icon={NotTodoIcon} label={`${TODO_UI.notTodo}: keep it as a plain instant`} color="var(--c-todo)" bare onClick={() => act.untodo(inst.id)} />}
+      {/* A todo: Not a todo (its box is its Done; Start is in the Todos tab, a long-press on the box away), not once it was worked on.
+          Only with Settings › Advanced's switch (owner 2026-12-12: the row was getting long; it is always in the todo's panel). */}
+      {openTodo && !todoWorked && notTodoTool && <IconButton icon={NotTodoIcon} label={`${TODO_UI.notTodo}: keep it as a plain instant`} color="var(--c-todo)" bare onClick={() => act.untodo(inst.id)} />}
       {/* How long it takes (its plan's length): typed, as a span's length is. */}
       {openTodo && <IconButton icon={HourglassIcon} label={TODO_UI.lengthTool} color="var(--c-planned)" bare pressed={typingLength} onClick={() => setTypingLength(true)} />}
       {!inst.favorite && <IconButton icon={StarOutline} label="Favorite" color={starColor} bare onClick={() => act.toggleFavorite(inst.id)} />}
-      {!isPast && <IconButton icon={BellOutline} label={atInstant.length > 0 ? 'Add another alarm' : 'Set alarm'} color={bellColor} bare onClick={() => act.addAlarm(inst.id)} />}
+      {/* Another alarm is added from a bell's tools (owner 2026-12-12: BellPlusIcon there), so the row stays short. */}
+      {!isPast && openAlarms(inst).length === 0 && <IconButton icon={BellOutline} label="Set alarm" color={bellColor} bare onClick={() => act.addAlarm(inst.id)} />}
       {openAlarms(inst).length > 0 && <CancelTool inst={inst} />}
       {/* A sunrise or sunset never moves. Shown whenever selected: no control waits for focus (owner 2026-12-01). */}
       {!fixed && <IconButton icon={ArrowsRightLeftIcon} label="Move instant" color="var(--c-cursor)" bare onClick={() => act.enterMove(inst.id)} />}
@@ -271,6 +275,11 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
     </>
   ) : moving ? (
     <>
+      {/* A repeat's occurrence: lit, its later ones move with it (an interval repeat's default), else it alone (owner 2026-12-12). */}
+      {moveSeries && (
+        <IconButton icon={ArrowPathIcon} label={moveSeries === 'future' ? MOVE_UI.allFuture : MOVE_UI.thisOne} color="var(--c-cursor)" bare pressed={moveSeries === 'future'} className="move-series-toggle"
+          onClick={() => act.setMoveSeries(moveSeries === 'future' ? 'one' : 'future')} />
+      )}
       <IconButton icon={ClockIcon} label="Type the time" color="var(--c-cursor)" bare pressed={typing} onClick={() => setTyping(true)} />
       <IconButton icon={CheckIcon} label="Confirm move" color="var(--c-ok)" bare onClick={act.confirmMove} />
       <IconButton icon={XMarkIcon} label="Cancel move" color="var(--c-danger)" bare onClick={act.cancelMove} />
@@ -475,7 +484,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       {(toolsBelow || noteShown) && (
         <div ref={belowRef} className={`tl-col__below${card ? ' tl-col__below--card' : ''}${cardFolded ? ' is-folded' : ''}${bellTools ? ' tl-col__below--bell' : ''}${moving ? ' tl-col__below--start' : ''}`}>
           {/* Vertical, moving: the badge leads the move's tools, from the chip's left edge, so a wide chip never pushes ✗ off screen. */}
-          {moving && <span className="tl-col__badge tl-col__badge--inline glow-box glow-text">Moving</span>}
+          {moving && <span className="tl-col__badge tl-col__badge--inline glow-box glow-text">{MOVE_UI.badge}</span>}
           {/* The card frames the chip too (one width, owner 2026-12-11): its head is where the chip sits; a tap there is the chip's. */}
           {card && <div className="tl-col__card-head" aria-hidden onClick={onTap} onDoubleClick={() => act.activateInstant(inst.id, firstTap.current?.wasFocused)} />}
           {toolsBelow && tools}
@@ -728,7 +737,7 @@ function FoldedBells({ inst, alarms, compact, selected, ringing }: { inst: Insta
  * instant a todo (a reminder that is something to do: owner, 2026-11-22, here before it rings,
  * not on the ringing card), or delete it.
  */
-function BellTools({ inst, alarm }: { inst: InstantRecord; alarm: AlarmRecord }) {
+function BellTools({ inst, alarm, canAdd }: { inst: InstantRecord; alarm: AlarmRecord; canAdd: boolean }) {
   // In the store (ui.typingBell), so the box stays open when the bell folds into its chip or out.
   const typing = useUi(s => s.typingBell === alarm.id)
   const setTyping = (on: boolean) => ui.setTypingBell(on ? alarm.id : null)
@@ -740,6 +749,8 @@ function BellTools({ inst, alarm }: { inst: InstantRecord; alarm: AlarmRecord })
       {!alarm.answered && <SoundTool inst={inst} alarm={alarm} />}
       {alarm.offsetMs !== 0 && <PinBellTool inst={inst} alarm={alarm} />}
       {canTodo && <IconButton icon={TodoBoxIcon} label={makeTodo} color="var(--c-todo)" bare onClick={() => act.makeInstantTodo(inst.id, { name: true })} />}
+      {/* Another alarm on its instant (selected, its tools one tap away): here, not among the chip's tools (owner 2026-12-12). */}
+      {canAdd && <IconButton icon={BellPlusIcon} label="Add another alarm" color={bellColor} bare onClick={() => act.addAlarm(inst.id)} />}
       <IconButton icon={TrashIcon} label="Delete alarm" color="var(--c-danger)" bare onClick={() => act.removeAlarm(inst.id, alarm.id)} />
       {typing && (
         <TimeEntry
@@ -801,6 +812,8 @@ const BellMarker = memo(function BellMarker({ inst, alarm, siblings, past, selec
     return d && d.alarmId === a.id ? d.ringTs : ringTime(inst, a)
   }
   const ringTs = () => ringOf(alarm)
+  // Another alarm only on an instant still ahead.
+  const ahead = useFrameValueWhile(selected, f => inst.tsEpochMs > f.now, false)
   // The instant's other bells drawn: each draws its line only as far as the next one nearer the instant.
   const others = useMemo(() => {
     const ids = new Set(siblings.split(','))
@@ -882,7 +895,7 @@ const BellMarker = memo(function BellMarker({ inst, alarm, siblings, past, selec
               <div className="tl-col__tools">
                 {past
                   ? <><PinBellTool inst={inst} alarm={alarm} /><IconButton icon={TrashIcon} label="Delete alarm" color="var(--c-danger)" bare onClick={() => act.removeAlarm(inst.id, alarm.id)} /></>
-                  : <BellTools inst={inst} alarm={alarm} />}
+                  : <BellTools inst={inst} alarm={alarm} canAdd={ahead} />}
               </div>
             </div>
           )}
@@ -983,7 +996,7 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
       <SavedChip inst={inst} borrowed={borrowed} ride={ride} foldCount={foldCount} foldedIds={foldedIds} bellFolded={bellFolded} doneFolded={doneFolded} planFolded={planFolded} belowRef={belowRef} moveTimeRef={moveTimeRef} way={way} fitRef={fitRef}
         selected={selected} focused={focused} editing={editing} moving={moving} fineSeconds={fineSeconds} leaving={leaving} />
       {/* Horizontal: under the chip, its tools beside it (vertical: in the row under it, SavedChip). */}
-      {moving && !vertical && <div className="tl-col__badge glow-box glow-text">Moving</div>}
+      {moving && !vertical && <div className="tl-col__badge glow-box glow-text">{MOVE_UI.badge}</div>}
     </div>
   )
 })

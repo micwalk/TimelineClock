@@ -413,6 +413,12 @@ export function* occurrencesBetween(s: SeriesRecord, from: number, to: number, m
   }
 }
 
+/**
+ * An interval repeat (every N minutes, hours or days: the repeat picker's Interval), not one on
+ * the calendar. Moving one of its occurrences moves the later ones too by default (owner 2026-12-12).
+ */
+export const isIntervalRepeat = (r: Repeat): boolean => r.kind === 'minutes' || r.kind === 'interval'
+
 /** The series' next occurrence after `now` (searching a little over a year), or null. `date` is its key (a date, or a minutes repeat's slot). */
 export function nextOccurrence(s: SeriesRecord, now: number): { date: string; ts: number } | null {
   for (const o of occurrencesBetween(s, now, Infinity, 1)) return { date: o.key, ts: o.ts }
@@ -522,6 +528,56 @@ export function planOccurrences(
     }
   }
   return out
+}
+
+/** The most occurrences filled in before now when a series begins at an instant in the past: the latest ones. */
+export const BACKFILL_MAX = 500
+/** How far back filling in looks at most. */
+const BACKFILL_SPAN_MS = 400 * DAY
+
+/** How far back `BACKFILL_MAX` of a series' occurrences reach, about (so a minute's repeat begun long ago isn't walked slot by slot). */
+function backfillSpan(s: SeriesRecord): number {
+  const r = s.repeat
+  if (r.kind !== 'minutes') return BACKFILL_SPAN_MS
+  const every = Math.max(1, r.every)
+  if (!r.end) return Math.min(BACKFILL_SPAN_MS, (BACKFILL_MAX + 1) * every * MINUTE)
+  const window = (minutesOfDay(r.end) - minutesOfDay(s.time) + 1440) % 1440 || 1440
+  const perDay = Math.floor(window / every) + 1
+  return Math.min(BACKFILL_SPAN_MS, (Math.ceil(BACKFILL_MAX / perDay) + 1) * DAY)
+}
+
+/**
+ * The occurrences a series would have had after `start` (the instant it began at, in the past) up
+ * to `now` (inclusive) that it has none for yet (owner 2026-12-11: a repeat made on an instant
+ * takes effect on the past too). They are history, made after the fact (`filled`): no alarms,
+ * which would have rung unheard. At most the latest `BACKFILL_MAX`. Not for a repeating todo
+ * (each occurrence a todo to do, not one passed by already) or a paused series.
+ */
+export function backfillOccurrences(
+  s: SeriesRecord,
+  start: number,
+  now: number,
+  instants: readonly InstantRecord[],
+  ids: { instant: () => string; alarm: () => string },
+): InstantRecord[] {
+  if (s.paused || s.todo || !(start < now)) return []
+  const have = new Set(instants.filter(i => i.seriesId === s.id).map(i => i.occurrence))
+  const slots = [...occurrencesBetween(s, Math.max(start, now - backfillSpan(s)), now)].filter(o => !have.has(o.key)).slice(-BACKFILL_MAX)
+  return slots.map(({ key }) => {
+    const { alarms: _a, ...made } = newOccurrence(s, key, ids)
+    void _a
+    return { ...made, filled: true as const }
+  })
+}
+
+/** A filled-in occurrence nothing was done to (no edit, note, alarm, favorite, visibility or span): a rule change makes it again. */
+export function untouchedFill(i: InstantRecord, spanEnds: ReadonlySet<string>): boolean {
+  return !!i.filled && !i.seriesEdited && !i.note && !i.alarms?.length && !i.favorite && !i.hidden && !i.visibility && !i.todo && !spanEnds.has(i.id)
+}
+
+/** Filled-in occurrences to make again after a series' rule changed: its untouched filled ones after `after` and up to `now`, but `keep`. */
+export function staleFills(seriesId: string, instants: readonly InstantRecord[], after: number, now: number, spanEnds: ReadonlySet<string>, keep?: string): string[] {
+  return instants.filter(i => i.seriesId === seriesId && i.id !== keep && i.tsEpochMs > after && i.tsEpochMs <= now && untouchedFill(i, spanEnds)).map(i => i.id)
 }
 
 /**
