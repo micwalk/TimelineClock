@@ -26,8 +26,15 @@ describe('stageAt', () => {
   })
 })
 
-it('defaults: repeats and the sun Label to 3 days; Marks to 10 years (the sun to a week)', () => {
-  expect(defaultVisibility('g_abc')).toEqual({ label: '3d', mark: 'decade' })
+it('defaults: a repeat follows how often it repeats; the sun Labels to 3 days, Marks to a week', () => {
+  // About 3 on screen as Labels, about 300 as Marks, at the nearest stops.
+  expect(defaultVisibility('g_abc', { kind: 'weekly', days: [0, 1, 2, 3, 4, 5, 6] })).toEqual({ label: '3d', mark: 'year' })
+  expect(defaultVisibility('g_abc')).toEqual({ label: '3d', mark: 'year' })
+  expect(defaultVisibility('g_abc', { kind: 'minutes', every: 20 })).toEqual({ label: 'hour', mark: '3d' })
+  expect(defaultVisibility('g_abc', { kind: 'minutes', every: 120 })).toEqual({ label: '6h', mark: 'month' })
+  expect(defaultVisibility('g_abc', { kind: 'weekly', days: [1] })).toEqual({ label: 'month', mark: 'decade' })
+  expect(defaultVisibility('g_abc', { kind: 'monthly' })).toEqual({ label: 'quarter', mark: 'decade' })
+  expect(defaultVisibility('g_abc', { kind: 'yearly' })).toEqual({ label: 'year', mark: 'century' })
   expect(defaultVisibility(SUN_GROUP)).toEqual({ label: '3d', mark: 'week' })
 })
 

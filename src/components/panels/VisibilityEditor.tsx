@@ -49,14 +49,15 @@ export function VisibilityEditor({ inst, onDone }: { inst: InstantRecord; onDone
   if (recurring) {
     // The series' (or the sun's) visibility, for every one of them.
     const custom = !!groups[recurring]
-    const value = groupVisibility(recurring, groups)
+    const repeat = series?.find(g => g.id === recurring)?.repeat
+    const value = groupVisibility(recurring, groups, repeat)
     const whose = recurring === SUN_GROUP ? 'every sunrise and sunset' : `every ${seriesName}`
     return (
       <div className="visibility-editor">
         {groupPick}
         <p className="visibility-editor__scope">For {whose}</p>
         <ZoomStrip value={value} onChange={v => settings.setGroupVisibility(recurring, v)}
-          note={custom ? undefined : `Auto: ${describeVisibility(defaultVisibility(recurring))}`} />
+          note={custom ? undefined : `Auto: ${describeVisibility(defaultVisibility(recurring, repeat))}`} />
         <div className="visibility-editor__actions">
           {custom && <button type="button" className="alarm-link glow-box" onClick={() => settings.resetGroupVisibility(recurring)}>Auto</button>}
           {!inst.virtual && hide}

@@ -5,11 +5,12 @@
 import { useEffect } from 'react'
 import { Cog6ToothIcon, PlayIcon, StopIcon } from '@heroicons/react/20/solid'
 import type { AlarmSound } from '../../domain/sounds.ts'
-import { SOUNDS, soundSlotName } from '../../domain/sounds.ts'
+import { SOUNDS, isChime, soundSlotName } from '../../domain/sounds.ts'
 import { useSoundNames } from '../../hooks/useSoundNames.ts'
 import { playSoundPreview, stopSoundPreview, usePreviewing } from '../../services/soundPreview.ts'
 import { ui } from '../../store/ui.ts'
 import { IconButton } from './IconButton.tsx'
+import { SoundIcon } from './BellIcons.tsx'
 
 /** A gear to Settings › Alarms › Sounds; `onLeave` closes what it sits in first. */
 export function SoundSettingsButton({ onLeave }: { onLeave: () => void }) {
@@ -39,10 +40,11 @@ export function SoundChips({ value, onChange, label = 'Sound' }: { value: AlarmS
         <div key={s} className="sound-pick__row">
           <button type="button" role="radio" aria-checked={value === s}
             className={`sound-pick__choice glow-box${value === s ? ' is-on' : ''}`}
-            aria-label={`${soundSlotName(s)}: ${names[s].name}${s === 'chime' ? ', once, no answer needed' : ''}${names[s].off ? ' (turned off in Android)' : ''}`}
+            aria-label={`${soundSlotName(s)}: ${names[s].name}${isChime(s) ? ', once, no answer needed' : ''}${names[s].off ? ' (turned off in Android)' : ''}`}
             onClick={() => { stopSoundPreview(); onChange(s) }}>
+            <SoundIcon sound={s} />
             <span className={`sound-pick__name${names[s].off ? ' is-off' : ''}`}>{names[s].name}</span>
-            {s === 'chime' && <span className="sound-pick__note">chime · once</span>}
+            {isChime(s) && <span className="sound-pick__note">{soundSlotName(s).toLowerCase()} · once</span>}
           </button>
           <PreviewButton sound={s} name={names[s].name} native={native} />
         </div>

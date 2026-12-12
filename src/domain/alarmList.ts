@@ -1,14 +1,13 @@
 // The Agenda's Alarms tab (TLC-3): every alarm, like a clock app's list. Pure.
-//   Repeating: each series with alarms, with its next ring (paused ones too; ended ones go once their last day passed).
+//   Repeating: each series with alarms, with its next ring (paused ones too; ended ones go: seriesEnded).
 // The Repeats tab (repeatList) lists every series, alarms or not.
 //   Upcoming:  one-off instants (not in a series) with an alarm still to ring, soonest first.
 //   Recent:    alarms that rang in the last day and were answered (dismissed, snoozed), latest first.
 import type { AlarmAnswer, AlarmRecord, InstantRecord } from './entities.ts'
 import { isArmed, ringTime } from './alarms.ts'
 import type { GroupRecord, SeriesRecord } from './series.ts'
-import { dateKey } from './series.ts'
+import { seriesEnded } from './series.ts'
 import { DAY } from './time.ts'
-import { displayZone } from './zones.ts'
 
 export interface AlarmList {
   repeating: { series: SeriesRecord; next: InstantRecord | null; nextRing: number | null }[]
@@ -24,8 +23,7 @@ export function nextRing(inst: InstantRecord, now: number): number | null {
 }
 
 export function alarmList(instants: readonly InstantRecord[], groups: readonly GroupRecord[], now: number, recentMs = DAY): AlarmList {
-  const today = dateKey(now, displayZone())
-  const repeating = groups.filter(g => g.kind === 'series' && g.alarms.length > 0 && !(g.until && g.until < today)).map(series => {
+  const repeating = groups.filter((g): g is SeriesRecord => g.kind === 'series' && g.alarms.length > 0 && !seriesEnded(g, now)).map(series => {
     const ahead = instants
       .filter(i => i.seriesId === series.id)
       .map(i => ({ i, ring: nextRing(i, now) }))
@@ -56,8 +54,7 @@ export interface RepeatRow {
 
 /** The Agenda's Repeats tab: every series (alarms or not) not ended yet, the next one first. */
 export function repeatList(instants: readonly InstantRecord[], groups: readonly GroupRecord[], now: number): RepeatRow[] {
-  const today = dateKey(now, displayZone())
-  return groups.filter(g => g.kind === 'series' && !(g.until && g.until < today)).map(series => ({
+  return groups.filter((g): g is SeriesRecord => g.kind === 'series' && !seriesEnded(g, now)).map(series => ({
     series,
     next: instants.filter(i => i.seriesId === series.id && i.tsEpochMs > now).sort((a, b) => a.tsEpochMs - b.tsEpochMs)[0] ?? null,
   })).sort((a, b) => (a.next?.tsEpochMs ?? Infinity) - (b.next?.tsEpochMs ?? Infinity) || a.series.time.localeCompare(b.series.time))

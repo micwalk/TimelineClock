@@ -29,3 +29,6 @@ dist-ssr
 # Claude Code personal settings and agent worktrees
 .claude/settings.local.json
 .claude/worktrees/
+
+# Personal test data
+src/test/timeline-clock-thanksgiving-2026.json

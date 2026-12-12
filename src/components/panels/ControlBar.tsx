@@ -7,7 +7,7 @@ import { MARKS } from '../../config/labels.ts'
 import { useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import {
-  BellIcon, ChevronDownIcon, ChevronLeftIcon, PencilIcon, ChevronRightIcon, ChevronUpIcon,
+  ChevronDownIcon, ChevronLeftIcon, PencilIcon, ChevronRightIcon, ChevronUpIcon,
 } from '@heroicons/react/20/solid'
 import { TIME_INCREMENT_OPTIONS, incrementOption } from '../../domain/time.ts'
 import type { TimeIncrement } from '../../domain/time.ts'
@@ -26,6 +26,7 @@ import { TimeEntry } from '../timeline/TimeEntryPopover.tsx'
 import { useEntities, useSpanNames } from '../../store/entities.ts'
 import { referenceName } from '../../domain/spanNames.ts'
 import { openAlarms } from '../../domain/alarms.ts'
+import { AlarmBellIcon } from '../common/BellIcons.tsx'
 import { useLayout } from '../../store/layout.ts'
 import * as act from '../../store/actions.ts'
 
@@ -142,7 +143,7 @@ function ActionButton() {
     return (
       <CtlButton className="ctl-instant" label={`Rename ${name} (long-press: show in the Agenda)`} {...press}>
         <span className="ctl-instant__name">{name}</span>
-        {openAlarms(inst).length > 0 && <BellIcon className="ctl-instant__icon" aria-hidden />}
+        {openAlarms(inst).length > 0 && <AlarmBellIcon alarms={openAlarms(inst)} className="ctl-instant__icon" />}
         <PencilIcon className="ctl-instant__icon" aria-hidden />
       </CtlButton>
     )

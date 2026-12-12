@@ -9,6 +9,25 @@ const inst = (id: string, offsetMs: number, o: Partial<InstantRecord> = {}): Ins
 const series = (id: string, o: Partial<SeriesRecord> = {}): SeriesRecord =>
   ({ id, kind: 'series', label: id, time: '07:00', repeat: { kind: 'weekly', days: [1] }, alarms: [0], from: '2026-01-01', ...o })
 
+describe('ended repeats (seriesEnded)', () => {
+  const minutes = { kind: 'minutes' as const, every: 15 }
+  it('an interval repeat ended at a moment gone by leaves both lists, paused or not', () => {
+    const ended = series('ended', { repeat: minutes, untilTs: now - MINUTE })
+    const pausedEnded = series('pe', { repeat: minutes, untilTs: now - HOUR, paused: true })
+    const running = series('on', { repeat: minutes, untilTs: now + HOUR })
+    const groups = [ended, pausedEnded, running]
+    expect(alarmList([], groups, now).repeating.map(r => r.series.id)).toEqual(['on'])
+    expect(repeatList([], groups, now).map(r => r.series.id)).toEqual(['on'])
+  })
+
+  it('a paused repeat still to come stays (its switch resumes it); one ended today too', () => {
+    const paused = series('paused', { paused: true })
+    const endsToday = series('today', { repeat: { kind: 'interval', every: 1 }, time: '00:00', until: new Date(now).toISOString().slice(0, 10) })
+    expect(alarmList([], [paused, endsToday], now).repeating.map(r => r.series.id)).toContain('paused')
+    expect(alarmList([], [paused, endsToday], now).repeating.map(r => r.series.id)).not.toContain('today')
+  })
+})
+
 describe('alarmList', () => {
   const list = [
     inst('tea', 2 * HOUR, { alarms: [{ id: 'a', offsetMs: 0 }, { id: 'w', offsetMs: 30 * MINUTE }] }),

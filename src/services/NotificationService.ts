@@ -4,6 +4,25 @@ import { isNativeShell } from './nativeShell.ts'
 export const TAB_ID = Math.random().toString(36).slice(2, 11)
 
 export class NotificationService {
+	/** Window notifications (no service worker) still showing, by tag, so the app can take them down. */
+	private shown = new Map<string, Notification>()
+
+	/** Takes down the notifications of these alarms (by ring key): answered in the app, or their todo done. */
+	public async closeAlarms(keys: readonly string[]): Promise<void> {
+		if (keys.length === 0 || !this.isSupported()) return
+		const tags = new Set(keys.map(k => `alarm-${k}`))
+		for (const tag of tags) {
+			this.shown.get(tag)?.close()
+			this.shown.delete(tag)
+		}
+		try {
+			const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined
+			for (const n of (await reg?.getNotifications()) ?? []) if (tags.has(n.tag)) n.close()
+		} catch (err) {
+			console.warn('[Notif] Could not close notifications', err)
+		}
+	}
+
 	/** Not inside the Android app: its notifications are native (services/native). */
 	public isSupported(): boolean {
 		return typeof window !== 'undefined' && 'Notification' in window && !isNativeShell()
@@ -87,6 +106,8 @@ export class NotificationService {
 				}
 			}
 			const n = new Notification(title, options)
+			this.shown.set(options.tag!, n)
+			n.onclose = () => { if (this.shown.get(options.tag!) === n) this.shown.delete(options.tag!) }
 			console.log('[Notif] Notification shown (window):', { title, body })
 			n.onclick = () => {
 				try { window.focus() } catch (err) { console.warn('window.focus failed', err) }

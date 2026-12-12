@@ -6,6 +6,7 @@ import type { Visibility } from './displayGroups.ts'
 import { sanitizeVisibility } from './displayGroups.ts'
 import type { AlarmSound } from './sounds.ts'
 import { isSound } from './sounds.ts'
+import { sanitizeNote } from './notes.ts'
 
 export interface InstantRecord {
   id: string
@@ -25,6 +26,12 @@ export interface InstantRecord {
   occurrence?: string
   /** Changed on its own (name, time, alarms): the series' rule changes leave it alone. */
   seriesEdited?: boolean
+  /**
+   * An occurrence filled in after its time (domain/series backfillOccurrences): its series began at
+   * an instant in the past. It has no alarms (they would have rung unheard); while untouched
+   * (`untouchedFill`) a rule change makes it again.
+   */
+  filled?: true
   /** When it was made (domain/reach: how far ahead you made it sets how far out it stays visible). Absent on instants from before. */
   createdAt?: number
   /** Its own visibility by zoom (the eye: Label / Mark / Hidden); absent = Auto (its group's, or domain/reach). */
@@ -33,6 +40,8 @@ export interface InstantRecord {
   sun?: SunAnchor
   /** Made by a todo (domain/todos): which one, and its part (`at`: when it is to be done; `done`: where it was). */
   todo?: TodoLink
+  /** Free text (#36, domain/notes): what you did last time, links, details. Absent = none; never empty. */
+  note?: string
   /**
    * A virtual instant: computed, never stored. A repeat's occurrence past the horizon (domain/series
    * virtualOccurrences) or a sunrise or sunset (domain/sunEvents). Selected or focused, it is held
@@ -99,6 +108,8 @@ export interface SpanRecord {
   endIsNow?: boolean
   /** How it is drawn (docs/prd_spans.md): absent = a box (the default); 'line' = a thin bar. Spans to Now are always lines. */
   look?: 'box' | 'line'
+  /** What its reading says (#27): absent = its length (time left while it contains Now); 'percent' = how much is left ("62% left"). */
+  reading?: 'length' | 'percent'
 }
 
 const randomId = () => Math.random().toString(36).slice(2, 11)
@@ -140,12 +151,14 @@ export function sanitizeInstants(data: unknown): InstantRecord[] {
   return data
     .filter((x): x is InstantRecord => !!x && typeof x.id === 'string' && typeof x.tsEpochMs === 'number' && Number.isFinite(x.tsEpochMs))
     .map(x => {
-      const { alarm, alarms, sun, createdAt, visibility, collectionId, todo, ...rest } = x as InstantRecord & { alarm?: unknown }
+      const { alarm, alarms, sun, createdAt, visibility, collectionId, todo, note, ...rest } = x as InstantRecord & { alarm?: unknown }
       const list = alarms !== undefined ? sanitizeAlarms(alarms) : alarm === true ? [{ id: legacyAlarmId(x.id), offsetMs: 0 }] : []
       const anchor = sanitizeSunAnchor(sun)
       const link = sanitizeTodoLink(todo)
+      const text = sanitizeNote(note)
       return { ...rest, label: typeof x.label === 'string' ? x.label : '', ...(list.length > 0 ? { alarms: list } : {}), ...(anchor ? { sun: anchor } : {}),
         ...(link ? { todo: link } : {}),
+        ...(text ? { note: text } : {}),
         ...(typeof createdAt === 'number' && Number.isFinite(createdAt) ? { createdAt } : {}),
         ...(typeof collectionId === 'string' && collectionId && collectionId !== 'default' ? { collectionId } : {}),
         ...(sanitizeVisibility(visibility) ? { visibility: sanitizeVisibility(visibility)! } : {}) }
@@ -161,6 +174,8 @@ export function sanitizeSpans(data: unknown): SpanRecord[] {
       const out: SpanRecord = { ...x, label: typeof x.label === 'string' ? x.label : '' }
       // Only the styles there are; anything else reads as the default (a box).
       if (out.look !== undefined && out.look !== 'box' && out.look !== 'line') delete out.look
+      // Only 'percent' is kept; anything else (or 'length') reads as the default, its length.
+      if (out.reading !== 'percent') delete out.reading
       return out
     })
 }

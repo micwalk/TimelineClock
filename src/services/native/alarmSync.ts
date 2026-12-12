@@ -5,7 +5,7 @@
 // domain/nativeNotifications.
 import { storedInstants } from '../../domain/entities.ts'
 import { findAlarm, parseRingKey } from '../../domain/alarms.ts'
-import { desiredNativeAlarms, localSeriesTimes, replayAlarmActions, sanitizeAlarmActions } from '../../domain/nativeNotifications.ts'
+import { desiredNativeAlarms, localSeriesTimes, replayAlarmActions, sanitizeAlarmActions, subdailySeriesIds } from '../../domain/nativeNotifications.ts'
 import { useAlarms } from '../../store/alarms.ts'
 import { entities, useEntities } from '../../store/entities.ts'
 import { useShell } from '../../store/shell.ts'
@@ -44,7 +44,7 @@ async function syncOnce() {
   const instants = storedInstants(useEntities.getState().instants)
   const { autoDismissMs, unattended } = useAlarms.getState()
   const status = await timed('sync', Alarms.sync({
-    alarms: desiredNativeAlarms(instants, spans, Date.now(), autoDismissMs, useSettings.getState().alarmRings.sound, localSeriesTimes(useEntities.getState().groups ?? [])),
+    alarms: desiredNativeAlarms(instants, spans, Date.now(), autoDismissMs, useSettings.getState().alarmRings.sound, localSeriesTimes(useEntities.getState().groups ?? []), subdailySeriesIds(useEntities.getState().groups ?? [])),
     ringMs: autoDismissMs,
     unattended,
     snoozeMinutes: SNOOZE_MINUTES,

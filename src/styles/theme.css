@@ -68,6 +68,8 @@
      a plan, not something that happened). Never red: red stays Now's. */
   --c-todo: #a78bfa;
   --c-planned: var(--c-todo);
+  /* Notes on instants (#36): the note tool when there is one, and the note's box. */
+  --c-note: #5eead4;
   --c-past: #fca5a5;
   --c-future: #93c5fd;
 

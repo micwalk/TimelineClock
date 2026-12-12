@@ -3,7 +3,7 @@ import type { InstantRecord } from './entities.ts'
 import type { SeriesRecord } from './series.ts'
 import {
   EVERY_DAY, LOCAL_ZONE, WEEKDAYS, WEEKENDS, anchorRepeat, clockKey, nextCandidate, sanitizeRepeat, duplicateOccurrences, dateKey, daysBetween, describeRepeat, describeRepeatShort, nextDateKey, nextOccurrence, occurrenceTs, occursOn,
-  occursAheadBefore, parseVirtualId, planOccurrences, prevDateKey, splitSeries, refreshOccurrence, remakeable, ruleFromOccurrence, sanitizeGroups, seriesFromInstant, virtualOccurrences,
+  occursAheadBefore, parseVirtualId, planOccurrences, BACKFILL_MAX, backfillOccurrences, staleFills, nextOccurrence as nextOf, restartAfterDone, prevDateKey, splitSeries, refreshOccurrence, remakeable, ruleFromOccurrence, sanitizeGroups, seriesFromInstant, virtualOccurrences,
 } from './series.ts'
 import { DAY, MINUTE } from './time.ts'
 import { setViewZone } from './zones.ts'
@@ -297,5 +297,67 @@ describe('monthly, yearly and alternating weeks', () => {
     expect(sanitizeRepeat({ kind: 'yearly', month: 2, day: 30 })).toEqual({ kind: 'yearly' })
     expect(sanitizeRepeat({ kind: 'yearly', month: 2, day: 29, every: 4 })).toEqual({ kind: 'yearly', month: 2, day: 29, every: 4 })
     expect(sanitizeRepeat({ kind: 'hourly' })).toBeNull()
+  })
+})
+
+describe('backfillOccurrences (a repeat made on an instant gone by)', () => {
+  it('fills in the dates since it, up to now, with no alarms', () => {
+    const s = series({ from: '2026-10-08', repeat: { kind: 'interval', every: 1 } })
+    const made = backfillOccurrences(s, at(8, 7), at(12, 8), [], ids)
+    expect(made.map(i => i.occurrence)).toEqual(['2026-10-09', '2026-10-10', '2026-10-11', '2026-10-12'])
+    expect(made.every(i => i.filled && !i.alarms && i.seriesId === 'g')).toBe(true)
+  })
+  it('skips dates it has, and none for an instant ahead, a paused series or a repeating todo', () => {
+    const s = series({ from: '2026-10-08', repeat: { kind: 'interval', every: 1 } })
+    const have: InstantRecord = { id: 'x', tsEpochMs: at(10, 7), label: 'Wake up', seriesId: 'g', occurrence: '2026-10-10' }
+    expect(backfillOccurrences(s, at(8, 7), at(11, 8), [have], ids).map(i => i.occurrence)).toEqual(['2026-10-09', '2026-10-11'])
+    expect(backfillOccurrences(s, at(13, 7), at(12, 8), [], ids)).toEqual([])
+    expect(backfillOccurrences({ ...s, paused: true }, at(8, 7), at(12, 8), [], ids)).toEqual([])
+    expect(backfillOccurrences({ ...s, todo: {} }, at(8, 7), at(12, 8), [], ids)).toEqual([])
+  })
+  it('keeps the latest BACKFILL_MAX of a minute’s repeat begun long ago', () => {
+    const s = series({ from: '2026-10-01', time: '00:00', repeat: { kind: 'minutes', every: 1 } })
+    const made = backfillOccurrences(s, at(1), at(12, 8), [], ids)
+    expect(made).toHaveLength(BACKFILL_MAX)
+    expect(made.at(-1)!.tsEpochMs).toBe(at(12, 8))
+  })
+  it('staleFills: untouched filled ones in the stretch, not the kept one nor touched ones', () => {
+    const f = (id: string, h: number, more: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: at(12, h), label: '', seriesId: 'g', occurrence: `o${id}`, filled: true, ...more })
+    const list = [f('a', 1), f('b', 2), f('c', 3, { note: 'x' }), f('d', 4), f('e', 5, { filled: undefined }), f('k', 6), f('z', 9)]
+    expect(staleFills('g', list, at(12, 1), at(12, 8), new Set(['d']), 'k')).toEqual(['b'])
+  })
+})
+
+describe('restartAfterDone (a repeating todo after done, owner 2026-12-12)', () => {
+  const done = at(14, 15, 20) // Wed Oct 14, 3:20p
+  const next = (s: SeriesRecord) => nextOf(restartAfterDone(s, done), done)
+  it('every N days, weeks, months or years: one step on from the day it was done, at its time', () => {
+    expect(next(series({ repeat: { kind: 'interval', every: 3 } }))).toEqual({ date: '2026-10-17', ts: at(17, 7) })
+    // Weekly on Mondays: the first Monday a week on (Wed + 7 = Wed 21 → Mon 26).
+    expect(next(series({ repeat: { kind: 'weekly', days: [1] } }))?.date).toBe('2026-10-26')
+    expect(next(series({ repeat: { kind: 'monthly', day: 3, every: 3 } }))?.date).toBe('2027-01-14')
+    expect(next(series({ repeat: { kind: 'yearly', month: 3, day: 1 } }))?.date).toBe('2027-10-14')
+  })
+  it('a month on from the 31st is a short month’s last day', () => {
+    const s = series({ repeat: { kind: 'monthly', day: 5 } })
+    expect(nextOf(restartAfterDone(s, at(31, 9)), at(31, 9))?.date).toBe('2026-11-30')
+  })
+  it('every N minutes: N minutes after it was done', () => {
+    const s = series({ time: '09:00', repeat: { kind: 'minutes', every: 90 } })
+    expect(nextOf(restartAfterDone(s, done), done)?.ts).toBe(done + 90 * MINUTE)
+  })
+  it('after done, none are planned ahead or computed', () => {
+    const s = series({ repeat: { kind: 'interval', every: 1 }, todo: { after: 'done' } })
+    expect(planOccurrences([s], [], at(12, 8), at(30), ids)).toEqual([])
+    expect(virtualOccurrences([s], [], at(12, 8), at(12), at(30))).toEqual([])
+  })
+})
+
+describe('sanitizeGroups keeps a repeating todo’s after done', () => {
+  it('keeps after: done and drops anything else', () => {
+    const [kept] = sanitizeGroups([series({ todo: { durationMs: MINUTE, after: 'done' } })], 'UTC')
+    expect(kept.todo).toEqual({ durationMs: MINUTE, after: 'done' })
+    const [other] = sanitizeGroups([{ ...series(), todo: { after: 'later' } }], 'UTC')
+    expect(other.todo).toEqual({})
   })
 })

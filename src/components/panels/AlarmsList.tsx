@@ -20,7 +20,7 @@ import { LiveText } from '../../engine/LiveText.tsx'
 import { alarmList, repeatList } from '../../domain/alarmList.ts'
 import type { SeriesRecord } from '../../domain/series.ts'
 import type { AlarmAnswer, InstantRecord } from '../../domain/entities.ts'
-import { LOCAL_ZONE, describeRepeat, occurrenceTs, seriesZone } from '../../domain/series.ts'
+import { LOCAL_ZONE, describeRepeat, endsText, occurrenceTs, seriesZone } from '../../domain/series.ts'
 import type { Place } from '../../domain/places.ts'
 import { zoneShort } from '../../domain/places.ts'
 import { displayZone } from '../../domain/zones.ts'
@@ -149,10 +149,11 @@ function SeriesRow({ series, next, when, groups = false }: { series: SeriesRecor
   return (
     <div className={`alarm-row alarm-row--series glow-box${series.paused ? ' is-paused' : ''}`} role="button" tabIndex={0}
       onClick={() => go(next?.id)} onKeyDown={e => { if (e.key === 'Enter') go(next?.id) }}>
-      <span className="alarm-row__time mono">{series.sun ? sunEventName(series.sun.event) : formatClockCompact(occurrenceTs(series, series.from), false)}</span>
+      {/* Every N minutes or hours: its next one (its start says little). */}
+      <span className="alarm-row__time mono">{series.sun ? sunEventName(series.sun.event) : formatClockCompact(series.repeat.kind === 'minutes' && next ? next.tsEpochMs : occurrenceTs(series, series.from), false)}</span>
       <span className="alarm-row__main">
         <span className="alarm-row__name">{name}</span>
-        <span className="alarm-row__sub">{[describeRepeat(series.repeat, series.from), zoneNote(series, places), series.alarms.length > 0 ? warningsText(series.alarms) : 'no alarm'].filter(Boolean).join(' · ')}</span>
+        <span className="alarm-row__sub">{[[describeRepeat(series.repeat, series.from, series.time), endsText(series, Date.now())].filter(Boolean).join(', '), zoneNote(series, places), series.alarms.length > 0 ? warningsText(series.alarms) : 'no alarm'].filter(Boolean).join(' · ')}</span>
       </span>
       <span className="alarm-row__when">
         {series.paused ? 'Paused' : when !== null ? <LiveText watch={bySecond} compute={f => formatRelativeShort(when - f.now)} /> : '—'}

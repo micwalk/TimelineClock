@@ -1,4 +1,4 @@
-// Settings > Advanced: every behavior tunable as a number field, generated from the
+// Settings > Advanced: every behavior tunable as a number field (a switch as a checkbox), generated from the
 // tunables table, with a reset button on changed values.
 import { useState } from 'react'
 import { ArrowUturnLeftIcon } from '@heroicons/react/20/solid'
@@ -25,7 +25,9 @@ function TunableRow({ d }: { d: TunableDescriptor }) {
   return (
     <div className="settings__row settings__row--tunable">
       <label htmlFor={id}>{d.label}</label>
-      <input
+      {d.switch ? (
+        <input id={id} type="checkbox" checked={value !== 0} onChange={e => settings.setTunable(d.key, e.target.checked ? 1 : 0)} />
+      ) : <input
         id={id}
         type="number"
         min={d.min}
@@ -39,7 +41,7 @@ function TunableRow({ d }: { d: TunableDescriptor }) {
         }}
         onBlur={settle}
         onKeyDown={e => { if (e.key === 'Enter') settle() }}
-      />
+      />}
       {overridden ? (
         <IconButton icon={ArrowUturnLeftIcon} label={`Reset ${d.label}`} bare onClick={() => { setDraft(null); settings.resetTunable(d.key) }} />
       ) : (

@@ -186,6 +186,25 @@ final class Alarms {
     }
 
     /**
+     * A todo is done (ticked on a widget, maybe with the app closed, or done in the app): its
+     * ringing alarms are dismissed as from their notification (the page replays that, or already
+     * did), its notifications go, chimes too, and ring() keeps its others quiet until the page,
+     * hearing of it, drops them.
+     */
+    static void todoDone(Context c, String todoId) {
+        if (todoId == null || todoId.isEmpty()) return;
+        List<Integer> ringing = new ArrayList<>();
+        synchronized (AlarmStore.LOCK) {
+            for (AlarmSpec s : AlarmStore.alarms(c).values()) {
+                if (todoId.equals(s.todoId) && AlarmSpec.RINGING.equals(s.state)) ringing.add(s.id);
+            }
+        }
+        for (int id : ringing) dismiss(c, id);
+        NotificationViews.cancelForTodo(c, todoId);
+        Diag.log(c, "todo done: " + ringing.size() + " ringing stopped");
+    }
+
+    /**
      * Snooze from the notification: stop ringing, ring again in Settings' snooze time, and show
      * that as a countdown. The page later makes the snooze instant ("Snooze 1: …").
      */
@@ -276,7 +295,12 @@ final class Alarms {
      * countdown gone, and the unanswered timeout. A chime only sounds once (chime).
      */
     private static void ring(Context c, AlarmSpec s, long since) {
-        if (NotificationChannels.CHIME.equals(s.sound)) {
+        // Its todo was ticked done on a widget and the page hasn't heard yet: it would ring for nothing.
+        if (!s.todoId.isEmpty() && TodoWidgetStore.pendingDone(c).contains(s.todoId)) {
+            Diag.log(c, "not ringing " + s.id + ": its todo is done");
+            return;
+        }
+        if (NotificationChannels.isChime(s.sound)) {
             chime(c, s);
             return;
         }
@@ -351,7 +375,7 @@ final class Alarms {
     private static void stop(Context c, AlarmSpec s) {
         cancelAlarm(c, AlarmReceiver.ACTION_FIRE, s.id);
         cancelAlarm(c, AlarmReceiver.ACTION_RING_END, s.id);
-        boolean chimed = NotificationChannels.CHIME.equals(s.sound) && AlarmSpec.DISMISSED.equals(s.state);
+        boolean chimed = NotificationChannels.isChime(s.sound) && AlarmSpec.DISMISSED.equals(s.state);
         if (!chimed) NotificationViews.cancel(c, NotificationViews.TAG_RING, s.id);
         Ringer.stop(c, s.id);
     }

@@ -13,7 +13,8 @@ import { MINUTE } from '../../domain/time.ts'
 import { GEOMETRY } from './geometry.ts'
 
 beforeEach(() => {
-  useSettings.setState({ tunables: {} })
+  // No sky location: a sunset near the test's times would take a row.
+  useSettings.setState({ tunables: {}, skyLocation: null })
   useEntities.setState({ instants: [], spans: [] })
   useView.setState(initialViewState())
   useLayout.setState({ orientation: 'horizontal', dir: 1 })

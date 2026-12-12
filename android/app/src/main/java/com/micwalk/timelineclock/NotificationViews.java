@@ -38,6 +38,8 @@ final class NotificationViews {
     static final String EXTRA_KIND = "kind";
     /** On a ringing alarm's tap: which alarm to silence. */
     static final String EXTRA_ALARM_ID = "alarmId";
+    /** On a ringing alarm's or a chime's notification: the todo it is for, if any (cancelForTodo). */
+    static final String EXTRA_TODO_ID = "todoId";
 
     /** Android 17 (MetricStyle). */
     private static final int API_METRIC_STYLE = 37;
@@ -68,7 +70,16 @@ final class NotificationViews {
     static void cancelChimes(Context c) {
         NotificationManagerCompat nm = NotificationManagerCompat.from(c);
         for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
-            if (NotificationChannels.CHIME.equals(n.getNotification().getChannelId())) nm.cancel(n.getTag(), n.getId());
+            if (NotificationChannels.isChime(n.getNotification().getChannelId())) nm.cancel(n.getTag(), n.getId());
+        }
+    }
+
+    /** Takes down a todo's alarm notifications, ringing or chimed (its todo is done). */
+    static void cancelForTodo(Context c, String todoId) {
+        if (todoId == null || todoId.isEmpty()) return;
+        NotificationManagerCompat nm = NotificationManagerCompat.from(c);
+        for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
+            if (TAG_RING.equals(n.getTag()) && todoId.equals(n.getNotification().extras.getString(EXTRA_TODO_ID))) nm.cancel(n.getTag(), n.getId());
         }
     }
 
@@ -132,7 +143,7 @@ final class NotificationViews {
      * Alarms.ringInApp.)
      */
     static Notification ringing(Context c, AlarmSpec s, int snoozeMinutes, boolean silent) {
-        NotificationCompat.Builder b = base(c, NotificationChannels.forSound(s.sound), s.at, false, s.title, s.ringText)
+        NotificationCompat.Builder b = base(c, NotificationChannels.channelFor(s.sound), s.at, false, s.title, s.ringText)
             // Its own request code range, so it never shares a PendingIntent with a live notification.
             .setContentIntent(openApp(c, "alarm", s.instantId, s.id ^ 0x40000000, s.id))
             .setDeleteIntent(alarmBroadcast(c, AlarmReceiver.ACTION_DISMISS, s.id))
@@ -143,6 +154,7 @@ final class NotificationViews {
             // A group of its own: Android groups an app's ungrouped notifications once there are
             // two (a chime still showing, a running timer) and posts them silently.
             .setGroup("tc-ring-" + s.id)
+            .addExtras(todoExtras(s))
             .setAutoCancel(false);
         if (silent) b.setSilent(true).setOnlyAlertOnce(true);
         Notification n = withBigTime(c, b.build(), s.at, false, "over");
@@ -151,14 +163,15 @@ final class NotificationViews {
     }
 
     /**
-     * A chime: its name and line, sounding once on the Chime channel (`silent`: Ringer plays it,
+     * A chime: its name and line, sounding once on its chime's channel (`silent`: Ringer plays it,
      * the app being open, or an alarm rings); nothing to answer, a tap opens the app. A group of
      * its own, so it never bundles a ringing alarm's Dismiss and Snooze away.
      */
     static Notification chime(Context c, AlarmSpec s, boolean silent) {
-        return new NotificationCompat.Builder(c, NotificationChannels.CHIME)
+        return new NotificationCompat.Builder(c, NotificationChannels.channelFor(s.sound))
             .setSilent(silent)
             .setGroup("tc-chime-" + s.id)
+            .addExtras(todoExtras(s))
             .setSmallIcon(R.drawable.ic_stat_timeline)
             .setColor(ContextCompat.getColor(c, R.color.now_red))
             .setContentTitle(s.title)
@@ -168,9 +181,17 @@ final class NotificationViews {
             .setLocalOnly(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openApp(c, "alarm", s.instantId, s.id ^ 0x40000000, 0))
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            // An alarm's category: Android plays a channel's alarm-stream sound only for those (else
+            // the notification stream, silent on vibrate; owner 2026-12-11: chimes sound on vibrate).
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .build();
+    }
+
+    private static android.os.Bundle todoExtras(AlarmSpec s) {
+        android.os.Bundle b = new android.os.Bundle();
+        if (!s.todoId.isEmpty()) b.putString(EXTRA_TODO_ID, s.todoId);
+        return b;
     }
 
     /**

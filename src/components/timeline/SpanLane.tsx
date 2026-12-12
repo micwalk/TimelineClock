@@ -1,5 +1,5 @@
 // One span lane (a horizontal line, or a vertical bar at the right or, for live lanes, left edge): a glowing line between two times, off-screen chevrons,
-// endpoint arrows on the line at its visible ends, and a chip centered on the visible part of the line with tools on either side.
+// endpoint arrows for its ends off screen (half stars at the ends in view), and a chip centered on the visible part of the line with tools on either side.
 // Geometry is written per frame; React only re-renders when content changes.
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
@@ -192,6 +192,13 @@ export function SpanLane(props: SpanLaneProps) {
     }
     place(startEndRef.current, g.left)
     place(finishEndRef.current, g.right)
+    // A saved-side lane's arrow shows only for an end off screen (it goes there); an end in view
+    // has its half star instead (owner 2026-12-11). Checked every frame: the arrows mount on a tap.
+    if (!live) {
+      const away = (el: HTMLDivElement | null, off: boolean) => { if (el && el.hasAttribute('data-away') !== off) el.toggleAttribute('data-away', off) }
+      away(startEndRef.current, g.leftOffscreen)
+      away(finishEndRef.current, g.rightOffscreen)
+    }
     if (g.leftOffscreen !== s.l) {
       s.l = g.leftOffscreen
       leftChevRef.current?.classList.toggle('is-visible', s.l)
@@ -228,8 +235,11 @@ export function SpanLane(props: SpanLaneProps) {
   const leftTarget = aIsLeft ? aTarget : bTarget
   const rightTarget = aIsLeft ? bTarget : aTarget
 
-  const laneClass = `tl-lane tl-lane--${variant}${live ? ' tl-lane--live' : ''}${box ? ' tl-lane--box' : ''}${emphasis ? ' is-emphasis' : ''}${hot ? ' is-hot' : ''}`
+  const laneClass = `tl-lane tl-lane--${variant}${live ? ' tl-lane--live' : ''}${box ? ' tl-lane--box' : ''}${!box && !!arrows && !live ? ' has-caps' : ''}${emphasis ? ' is-emphasis' : ''}${hot ? ' is-hot' : ''}`
   const showArrows = !!arrows && showTools && !(vertical && barOnly)
+  // Half stars at its ends: a box's always; a saved-side lane with arrows (selected) has them where
+  // its arrows would be, so an end in view reads as one, its line meeting the bar.
+  const caps = !!box || (!!arrows && !live)
   const depth = box?.depth ?? 0
   const laneStyle = vertical
     ? ({ '--i': index, '--depth': depth } as CSSProperties)
@@ -243,7 +253,7 @@ export function SpanLane(props: SpanLaneProps) {
         {box && <div ref={boxRef} className="tl-lane__box" />}
         <div ref={lineRef} className="tl-lane__line">
           {/* Half stars where its ends' lines cross the bar, each instant's line showing between. */}
-          {box && <><i className="tl-lane__cap tl-lane__cap--lo" /><i className="tl-lane__cap tl-lane__cap--hi" /></>}
+          {caps && <><i className="tl-lane__cap tl-lane__cap--lo" /><i className="tl-lane__cap tl-lane__cap--hi" /></>}
           {/* A band along the bar: anything drawn over it (chips, tags) still takes its own taps. */}
           {onBarClick && <div className="tl-lane__hit" role="button" title={barLabel}
             onClick={onBarClick} onDoubleClick={onBarDoubleClick} />}

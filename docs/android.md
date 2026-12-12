@@ -20,6 +20,9 @@ What it adds:
   screen; swiping it away dismisses it) or the ring time in Settings runs out. Tapping the
   notification itself silences it and opens the app; it stays until answered. Answers given
   there reach the app the next time it runs.
+  Repeats are sent 14 days ahead; one every N minutes or hours sends its next 12 (Android allows
+  the app 64 alarms in all), so left closed long enough it goes quiet until the app runs again.
+  Chimes (Glass, Clock strike) are their own channels, "Chime 1" and "Chime 2", sounding once.
 - **Live notifications**: a running timer counts down, and a running stopwatch counts up, on
   the lock screen and in the notification shade. At zero a timer's countdown turns into its
   ringing alarm.
@@ -197,7 +200,9 @@ Long-press the home screen › Widgets › TimelineClock:
 - **Todos** (3×3, resizable): your todos, filtered by what you pick when you place it (and
   later from its ⚙): Now, Scheduled, Unscheduled, Done today, and how far ahead scheduled ones
   reach (Today, 3 days, 7 days, All). A row's box ticks it done (the app records it at that
-  time the next time it opens); the rest of the row opens it in the app; ＋ is quick add.
+  time the next time it opens). Ticking also stops that todo's alarm if it is ringing, takes down
+  its notifications, chimes included, and keeps its later alarms from ringing, all without
+  opening the app (each native alarm carries its `todoId`: `Alarms.todoDone`). The rest of the row opens it in the app; ＋ is quick add.
   The widget shows what the app last wrote: open the app after changing todos elsewhere.
 
 ## Updates
@@ -261,7 +266,8 @@ Netlify builds for every pull request).
   app's releases.
 - **Pick the PR**: on its first start it asks *Which preview?*. Type the pull request's
   number (or paste a preview address) and tap **Open**; it remembers it. To switch, open
-  Settings (it shows "Preview of PR #N") › **Change preview**, or long-press the app icon ›
+  Settings (it shows "Preview of PR #N") › **Change preview** (**Refresh** beside it loads the
+  PR's latest deploy now, rather than at the next hourly update check), or long-press the app icon ›
   **Change preview** (`PreviewPlugin.java` opens the same dialog; the page knows it is TC Preview
   from its version, "x.y.z-preview"). If the preview can't be loaded (wrong number, or Netlify
   is still building it), it asks again. **Live site** loads the live site instead.
@@ -286,8 +292,14 @@ Netlify builds for every pull request).
   - `MainActivity.java` creates the notification channels and registers the app's plugins.
   - `NotificationChannels.java`: the alarm sounds (#18, `src/domain/sounds.ts`) are channels:
     "Alarm tone 1" to "Alarm tone 4" (high importance, on the alarm stream, starting with
-    `res/raw/tone_1.ogg`…`tone_4.ogg`) and "Chime" (once, on the notification stream,
-    `res/raw/chime.ogg`); the `.ogg` files are rendered from `src/services/tones.ts` by
+    `res/raw/tone_1.ogg`…`tone_4.ogg`) and "Chime 1" and "Chime 2" (once, on the alarm stream
+    too, so they sound on vibrate at the alarm volume; their notifications are CATEGORY_ALARM, since
+    Android plays a channel's alarm-stream sound only for those; `res/raw/chime.ogg`, `chime_2.ogg`).
+    Channel ids are the page's sound name and a version (`channelFor`): tones `.v2`, chimes `.v3`. A
+    channel holds its sound file by name (`android.resource://<pkg>/raw/tone_1`), since the resource
+    numbers the first channels held move when a file is added (`chime_2` sorts before `tone_1`).
+    Creating a channel carries over what the user picked on its newest older one (a sound not the
+    app's own, the channel off, its vibration) and deletes the older ones. The `.ogg` files are rendered from `src/services/tones.ts` by
     `node scripts/render-tones.mjs`. The user changes a channel's sound in Android's settings for
     it (the page opens them: `AlarmsPlugin.openSoundSettings`, and reads what is set:
     `getSounds`). Plus "Running timers and stopwatch" (silent). The old "Alarms and timers"

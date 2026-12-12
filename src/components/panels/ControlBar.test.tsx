@@ -282,6 +282,7 @@ describe('the alarm picker', () => {
 
   it('Once can be picked again after a repeat', () => {
     open()
+    press('Calendar')
     press('Weekdays')
     press('Once')
     expect(screen.getByRole('button', { name: 'Once' }).getAttribute('aria-pressed')).toBe('true')
@@ -322,7 +323,7 @@ describe('the alarm picker, filled in', () => {
   })
 
   it('starts from the defaults in Settings', () => {
-    useSettings.setState({ alarmRings: { choices: [10 * MINUTE], onTime: false, warnings: [10 * MINUTE], sound: 'tone1' } })
+    useSettings.setState({ alarmRings: { choices: [10 * MINUTE], onTime: false, warnings: [10 * MINUTE], sound: 'tone1', frequentSound: 'chime' } })
     useUi.setState({ alarmMenuOpen: false, alarmMenuFromList: false, alarmEditSeries: null })
     useQuick.setState({ recentAlarms: [] })
     render(<ControlBar />)

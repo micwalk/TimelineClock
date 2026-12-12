@@ -176,7 +176,10 @@
   background: linear-gradient(to bottom, color-mix(in srgb, var(--c-now) 70%, transparent), var(--c-now));
   box-shadow: 0 0 calc(6px * var(--glow)) var(--c-now);
   pointer-events: none;
+  transition: opacity 150ms ease;
 }
+/* A chip's card (its note, #36) may reach down to the timeline's bottom: the stub would cross it. */
+body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { opacity: 0; }
 .controls__sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--ink-faint); opacity: 0.4; }
 .ctl-anchor { position: relative; display: inline-flex; }
 /* Undo and Redo (store/history): a pair that never splits, icons only (their names say what they would do). */
@@ -846,7 +849,7 @@
 .settings__action:disabled { opacity: 0.5; cursor: default; }
 /* Settings > Alarms > Sounds */
 .sound-list { list-style: none; margin: 4px 0 0; padding: 0; }
-.sound-list__row { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 8px; padding: 2px 0; font: 600 13px/1.2 var(--font-ui); }
+.sound-list__row { display: grid; grid-template-columns: auto auto auto 1fr auto; align-items: center; gap: 8px; padding: 2px 0; font: 600 13px/1.2 var(--font-ui); }
 .sound-list__slot { color: var(--ink-faint); font-size: 12px; }
 .sound-list__name { color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sound-list__name.is-off { color: var(--c-danger); }
@@ -1048,8 +1051,12 @@
 .controls__now-col .ctl-instant__name { font-size: 11px; flex: 1 0 100%; text-align: center; }
 .controls__now-col .ctl-instant__icon { width: 12px; height: 12px; }
 /* Stopwatch over Timer in column 5: labels without icons; Lap / Stop share the cell, icons over their times. */
+/* Stopwatch, Timer, Alarm, Todo and Zoom: an icon over the label (owner 2026-12-12). */
 .controls--vertical .ctl-btn--quick .ctl-btn__text { display: inline; font-size: 13px; }
-.controls--vertical .ctl-btn--quick:not(.ctl-btn--stack) .ctl-btn__icon { display: none; }
+.controls--vertical :is(.ctl-btn--quick:not(.ctl-btn--stack), .ctl-zoom > .ctl-btn) { flex-direction: column; gap: 2px; padding-block: 3px; }
+.controls--vertical :is(.ctl-btn--quick:not(.ctl-btn--stack), .ctl-zoom > .ctl-btn) .ctl-btn__icon { width: 16px; height: 16px; flex: none; }
+.controls--vertical :is(.ctl-btn--quick:not(.ctl-btn--stack), .ctl-zoom > .ctl-btn) .ctl-btn__text { font-size: 12px; line-height: 1; }
+.controls--vertical .ctl-zoom > .ctl-btn .ctl-btn__text { display: inline; }
 .controls--vertical .ctl-anchor, .controls--vertical .ctl-pair { display: flex; min-width: 0; }
 .controls--vertical .ctl-anchor > .ctl-btn, .controls--vertical .ctl-pair > .ctl-btn,
 .controls--vertical .ctl-btn--quick { flex: 1 1 0; height: auto; min-height: 44px; min-width: 0; justify-content: center; padding: 0 4px; }
@@ -1215,8 +1222,9 @@
   .alarm-row--series > .alarm-switch { grid-column: 4; grid-row: 1 / 3; }
 }
 
-/* TC Preview's Change preview button (Settings, preview app only) */
-.preview-switch__btn { width: auto; margin-top: 0; padding: 0 12px; grid-column: 2 / 4; }
+/* TC Preview's Change preview and Refresh buttons, side by side (Settings, preview app only) */
+.preview-switch__btn { width: auto; margin-top: 0; padding: 0 12px; }
+.preview-switch__btn:disabled { opacity: 0.6; }
 
 /* The strip's zone names over the track */
 .zoom-strip__zones { display: flex; justify-content: space-between; margin: -10px 0 6px; font: 700 10px/1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint); }
@@ -1450,7 +1458,33 @@
 .todo-dur-pick .todo-dur-pick__scope { min-width: 0; min-height: 26px; padding: 0 9px; font-size: 12px; }
 /* How it repeats (RepeatPick): the chip's Repeat picker, in the panel. */
 .todo-repeat-pick__now { color: var(--ink); font-size: 13px; }
-.todo-repeat-pick .repeat-picker { --accent: var(--c-alarm); --halo: var(--c-alarm); }
+/* The same picker as a chip's ⟳ (one component, one place to change a repeat), in the todo's
+   colours and the panel's buttons (owner 2026-12-12): purple, each choice its own button. */
+.todo-repeat-pick { --repeat-c: var(--c-todo); }
+.todo-repeat-pick .repeat-picker { --accent: var(--c-todo); --halo: var(--c-todo); }
+.todo-repeat-pick :is(.repeat-chip, .repeat-day, .repeat-step) { height: 32px; background: color-mix(in srgb, var(--c-todo) 12%, transparent); }
+.todo-repeat-pick :is(.repeat-chip, .repeat-day) { color: var(--c-todo); }
+.todo-repeat-pick :is(.repeat-chip, .repeat-day).is-on { background: color-mix(in srgb, var(--c-todo) 50%, transparent); color: #fff; }
+.todo-repeat-pick .repeat-day { width: 32px; }
+.todo-repeat-pick .repeat-units { display: inline-flex; flex-wrap: wrap; gap: 6px; overflow: visible; border-radius: 0; box-shadow: none; }
+.todo-repeat-pick .repeat-modes { display: flex; align-self: auto; }
+.todo-repeat-pick .repeat-units .repeat-unit {
+  flex: none;
+  min-width: 40px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1.5px solid var(--c-todo);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c-todo) 14%, transparent);
+  color: var(--c-todo);
+  font: 700 13px/1 var(--font-ui);
+  box-shadow: 0 0 calc(4px * var(--glow-soft, var(--glow))) color-mix(in srgb, var(--c-todo) 70%, transparent);
+}
+.todo-repeat-pick .repeat-units .repeat-unit:hover { background: color-mix(in srgb, var(--c-todo) 26%, transparent); }
+.todo-repeat-pick .repeat-units .repeat-unit.is-on { background: color-mix(in srgb, var(--c-todo) 50%, transparent); color: #fff; }
+/* When a repeating todo's next one comes: from when it was due or when it was done (owner 2026-12-12). */
+.todo-next-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; --accent: var(--c-todo); --halo: var(--c-todo); }
+.todo-next-pick__label { color: var(--ink-dim); font: 650 12px/1 var(--font-ui); }
 /* Time worked, not on the timeline (WorkedPick): its amount with a ×, then where to put it. */
 .todo-worked__extra { display: flex; flex-direction: column; gap: 6px; }
 .todo-worked__amount { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-dim); }
@@ -1531,3 +1565,6 @@
 
 /* Won't do (the Todos ⋯ menu, a todo's ringing card): a box of its own, quieter than the rest. */
 .todo-when .alarm-link.alarm-link--wont, .alarm-card .alarm-link.alarm-link--wont { --accent: color-mix(in srgb, var(--ink) 45%, transparent); color: var(--ink-dim); }
+
+/* An instant's note (#36) on its Agenda row (a span's row shows its start's): a full-width line under the row, two lines at most. */
+.list-row__note { grid-column: 1 / -1; margin-top: -6px; color: var(--ink-dim); font: 400 13px/1.35 var(--font-ui); -webkit-line-clamp: 2; }

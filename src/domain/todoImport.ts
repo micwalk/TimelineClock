@@ -15,12 +15,12 @@
 // and filler ("um", "remind me to") goes. What is left goes through the Add box's own reader
 // (domain/todos parseTodoInput), so typed "laundry 4p 20m" reads the same here.
 import type { AlarmTime } from './alarmPicker.ts'
-import { hour24, isAmbiguous } from './alarmPicker.ts'
+import { hour24, isAmbiguous, parseAlarmTime } from './alarmPicker.ts'
 import type { Repeat } from './series.ts'
 import { EVERY_DAY, REPEAT_MAX_EVERY, WEEKDAYS, WEEKENDS } from './series.ts'
-import type { TodoInput, TodoTimes } from './todos.ts'
-import { DEFAULT_TODO_TIMES, parseTodoInput, todoInputAt } from './todos.ts'
-import { HOUR, MINUTE } from './time.ts'
+import type { TodoEnds, TodoInput, TodoTimes } from './todos.ts'
+import { DEFAULT_TODO_TIMES, parseTodoInput, todoInputAt, windowClocks, windowFirst } from './todos.ts'
+import { DAY, HOUR, MINUTE } from './time.ts'
 import { dispDayStart, dispParts, dispTime } from './zones.ts'
 
 /** One todo read from the text, and what it will be. */
@@ -32,8 +32,12 @@ export interface ImportRow {
   /** When, or null for none (it goes on the list). */
   at: number | null
   durationMs?: number
-  /** Repeating (needs a time). */
+  /** Repeating (needs a time; every N minutes or hours runs from now without one). */
   repeat?: Repeat
+  /** How a repeat ends ("for 4h", "10 times", "until 6p"). */
+  ends?: TodoEnds
+  /** A repeat within hours of the day: the window's start ("HH:MM"); `at` is its first one from now. */
+  startClock?: string
   /** "- [x]": it comes in done. */
   done: boolean
   /** The day its list heading named ("2026-11-28"), for reading it again after an edit. */
@@ -180,6 +184,14 @@ export function readSpoken(text: string, now: number): SpokenTodo {
   }
 
   // Repeats first ("every morning" is a repeat and a half of the day).
+  // Every N minutes or hours (owner 2026-12-10): "every twenty minutes", "every 2 hours", "hourly", "every half hour".
+  take(new RegExp(`\\b(?:hourly|every\\s+hour)${END}`, 'i'), () => { repeat = { kind: 'minutes', every: 60 } })
+  take(new RegExp(`\\bevery\\s+half\\s+(?:an\\s+)?hour${END}`, 'i'), () => { repeat = { kind: 'minutes', every: 30 } })
+  take(new RegExp(`\\bevery\\s+(${NUM})\\s+(minutes?|mins?|hours?|hrs?)${END}`, 'i'), (_m, n, u) => {
+    const every = numberValue(n) * (/^h/i.test(u) ? 60 : 1)
+    if (!Number.isInteger(every) || every < 1 || every > REPEAT_MAX_EVERY.minutes) return false
+    repeat = { kind: 'minutes', every }
+  })
   take(new RegExp(`\\b(?:every\\s*day|daily)${END}`, 'i'), () => { repeat = { kind: 'weekly', days: [...EVERY_DAY] } })
   take(new RegExp(`\\bevery\\s+(morning|afternoon|evening|night)${END}`, 'i'), (_m, part) => {
     repeat = { kind: 'weekly', days: [...EVERY_DAY] }
@@ -210,6 +222,40 @@ export function readSpoken(text: string, now: number): SpokenTodo {
   take(new RegExp(`\\b(?:every\\s+(week|month|year)|(weekly|monthly|yearly|annually|biweekly|fortnightly))${END}`, 'i'), (_m, unit, word) => {
     const w = (word ?? '').toLowerCase()
     repeat = unit ? unitRepeat(unit, 1) : w === 'biweekly' || w === 'fortnightly' ? unitRepeat('week', 2) : unitRepeat(w === 'annually' ? 'year' : w.replace(/ly$/, ''), 1)
+  })
+
+  // A repeat's hours and its end (owner 2026-12-10), before times would take their clocks:
+  // "9a-9p", "between 9a and 9p", "until 6p", "10 times", "for 2 days". Only with a repeat.
+  let hours: [AlarmTime, AlarmTime] | null = null
+  const ends: TodoEnds = {}
+  const CLOCKISH = `\\d{1,2}(?::\\d{2})?\\s*(?:am|pm|[ap])?`
+  const clock = (t: string) => parseAlarmTime(t.replace(/\s+/g, ''))
+  take(new RegExp(`(?<![\\w:])(${CLOCKISH})\\s*[-–]\\s*(${CLOCKISH})${END}`, 'i'), (_m, a, b) => {
+    const ta = clock(a)
+    const tb = clock(b)
+    if (!repeat || hours || !ta || !tb || (!ta.meridiem && !tb.meridiem)) return false
+    hours = [ta, tb]
+  })
+  take(new RegExp(`\\bbetween\\s+(${CLOCKISH})\\s+and\\s+(${CLOCKISH})${END}`, 'i'), (_m, a, b) => {
+    const ta = clock(a)
+    const tb = clock(b)
+    if (!repeat || hours || !ta || !tb) return false
+    hours = [ta, tb]
+  })
+  take(new RegExp(`\\b(?:until|till|til)\\s+(${CLOCKISH})${END}`, 'i'), (_m, t) => {
+    const x = clock(t)
+    if (!repeat || !x) return false
+    ends.untilClock = x
+  })
+  take(new RegExp(`\\b(${NUM})\\s+times${END}`, 'i'), (_m, n) => {
+    const c = numberValue(n)
+    if (!repeat || !Number.isInteger(c) || c < 1 || c > 999) return false
+    ends.count = c
+  })
+  take(new RegExp(`\\bfor\\s+(an?|${NUM})\\s+(days?|weeks?)${END}`, 'i'), (_m, n, u) => {
+    const c = /^an?$/i.test(n) ? 1 : numberValue(n)
+    if (!repeat || !Number.isInteger(c) || c < 1) return false
+    ends.lengthMs = c * (/^d/i.test(u) ? DAY : 7 * DAY)
   })
 
   // "in 20 minutes": a time from now (before lengths, which would take its words).
@@ -305,6 +351,22 @@ export function readSpoken(text: string, now: number): SpokenTodo {
   if (len) input.durationMs = len
   const r = repeat ?? typed.repeat
   if (r) input.repeat = r
+  if (typed.ends && r === typed.repeat) input.ends = typed.ends
+  if (r && (ends.lengthMs || ends.count || ends.untilClock)) input.ends = { ...input.ends, ...ends }
+  // Hours of the day are a repeat every N minutes or hours': its window, from its time.
+  const window_ = hours as [AlarmTime, AlarmTime] | null
+  const clocks = window_ && r?.kind === 'minutes' ? windowClocks(window_[0], window_[1]) : null
+  if (clocks && r?.kind === 'minutes') {
+    input.repeat = { ...r, end: clocks.end }
+    input.time = clocks.start
+  }
+  // Said as a length ("for two hours") after a repeat every N minutes or hours: longer than the
+  // interval, it ends the repeat (as typed "for 2h" does), not how long each one takes.
+  const rr = input.repeat
+  if (rr?.kind === 'minutes' && input.durationMs && input.durationMs > rr.every * MINUTE && !input.ends?.lengthMs) {
+    input.ends = { ...input.ends, lengthMs: input.durationMs }
+    delete input.durationMs
+  }
   // Nothing left for a name: what was said is the name (as the Add box does).
   if (!input.label && command) return { input: { ...input, label: capitalize(command.toLowerCase().replace('to-do', 'todo')) }, ...out }
   if (!input.label) return { input: { label: text.trim() } }
@@ -344,7 +406,7 @@ export function spokenAt(p: SpokenTodo, now: number, times: TodoTimes = DEFAULT_
     return today > now ? today : dispTime(base.year, base.month, base.day + 1, p.partTime.h, p.partTime.m)
   }
   if (!time && p.input.day === 'today') return null
-  return todoInputAt({ time, day: p.input.day === 'today' ? undefined : p.input.day }, now, times)
+  return todoInputAt({ time, day: p.input.day === 'today' ? undefined : p.input.day, repeat: p.input.repeat }, now, times)
 }
 
 // ---------------------------------------------------------------------------
@@ -457,14 +519,18 @@ export function isList(text: string): boolean {
 export function readOne(source: string, now: number, times: TodoTimes = DEFAULT_TODO_TIMES, opts: { done?: boolean; headingDay?: string; capitalize?: boolean; key?: number } = {}): ImportRow {
   const p = readSpoken(source, now)
   if (opts.headingDay && !p.date && !p.input.day && p.inMs === undefined) p.date = opts.headingDay
-  const at = opts.done ? null : spokenAt(p, now, times)
+  // Within hours of the day: its first one from now, its time the window's start.
+  const first = windowFirst(p.input.repeat, opts.done ? null : spokenAt(p, now, times), now)
+  const at = first.at
   return {
+    ...(first.startClock && p.input.repeat && at !== null ? { startClock: first.startClock } : {}),
     key: opts.key ?? 0,
     source,
     label: opts.capitalize ? capitalize(p.input.label) : p.input.label,
     at,
     ...(p.input.durationMs ? { durationMs: p.input.durationMs } : {}),
     ...(p.input.repeat && at !== null ? { repeat: p.input.repeat } : {}),
+    ...(p.input.repeat && p.input.ends && at !== null ? { ends: p.input.ends } : {}),
     done: !!opts.done,
     ...(opts.headingDay ? { headingDay: opts.headingDay } : {}),
   }

@@ -6,7 +6,8 @@
 // A threshold is one of the ladder's stops or, with snapping off, any time on screen (ms).
 import type { InstantRecord } from './entities.ts'
 import { formatDurationShort } from './format.ts'
-import { DAY, HOUR, smoothstep } from './time.ts'
+import type { Repeat } from './series.ts'
+import { DAY, HOUR, MINUTE, smoothstep } from './time.ts'
 
 export type ZoomStop = 'hour' | '6h' | 'day' | '3d' | 'week' | 'month' | 'quarter' | 'year' | 'decade' | 'century' | 'always'
 /** A threshold: a stop on the ladder, or any time on screen in ms (snapping off). */
@@ -47,16 +48,48 @@ export type Stage = 'label' | 'mark' | 'hidden'
 /** The computed sunrises and sunsets. */
 export const SUN_GROUP = 'sun'
 
-/**
- * What each kind of group starts with: a repeat's occurrences Label up to 3 days, Mark up to 10
- * years; sunrises and sunsets Label up to 3 days, Mark up to a week (the sky shows them beyond).
- */
-export function defaultVisibility(key: string): Visibility {
-  if (key === SUN_GROUP) return { label: '3d', mark: 'week' }
-  return { label: '3d', mark: 'decade' }
+/** How far apart a repeat's occurrences are, on average (ms): every 20 minutes, 20 minutes; weekdays, 1.4 days. */
+export function repeatPeriodMs(r: Repeat): number {
+  switch (r.kind) {
+    case 'minutes': return r.every * MINUTE
+    case 'interval': return r.every * DAY
+    case 'weekly': return (7 * DAY * (r.every ?? 1)) / Math.max(1, r.days.length)
+    case 'monthly': return 30 * DAY * (r.every ?? 1)
+    case 'yearly': return 365 * DAY * (r.every ?? 1)
+  }
 }
 
-export const groupVisibility = (key: string, prefs: Readonly<Record<string, Visibility>>): Visibility => prefs[key] ?? defaultVisibility(key)
+/** Occurrences a repeat's default Label shows on screen at most (a daily one: Label up to 3 days). */
+export const LABEL_OCCURRENCES = 3
+/** Occurrences a repeat's default Mark shows on screen at most (a daily one: Mark up to a year). */
+export const MARK_OCCURRENCES = 300
+
+/** The ladder stop nearest `ms` on the log scale (between 1h and ∞'s last finite stop). */
+function nearestStop(ms: number): ZoomStop {
+  let best = ZOOM_STOPS[0]
+  for (const z of ZOOM_STOPS) {
+    if (!Number.isFinite(z.ms)) break
+    if (Math.abs(Math.log(z.ms / ms)) < Math.abs(Math.log(best.ms / ms))) best = z
+  }
+  return best.stop
+}
+
+/**
+ * What each kind of group starts with. A repeat's occurrences follow how often it repeats (owner
+ * 2026-12-10): a Label while about 3 of them are on screen, a Mark while about 300 are, each the
+ * nearest stop on the ladder (daily: Label up to 3 days, Mark up to a year; every 20 minutes:
+ * Label up to an hour, Mark up to 3 days; weekly: a month and 10 years). Without its rule (an old
+ * caller), a daily one's. Sunrises and sunsets Label up to 3 days, Mark up to a week (the sky
+ * shows them beyond).
+ */
+export function defaultVisibility(key: string, repeat?: Repeat): Visibility {
+  if (key === SUN_GROUP) return { label: '3d', mark: 'week' }
+  const period = repeat ? repeatPeriodMs(repeat) : DAY
+  return { label: nearestStop(period * LABEL_OCCURRENCES), mark: nearestStop(period * MARK_OCCURRENCES) }
+}
+
+/** A group's visibility: what was set for it, else its default (a repeat's from its rule, `repeat`). */
+export const groupVisibility = (key: string, prefs: Readonly<Record<string, Visibility>>, repeat?: Repeat): Visibility => prefs[key] ?? defaultVisibility(key, repeat)
 
 /** The stage at `visibleMs` of time on screen. */
 export function stageAt(v: Visibility, visibleMs: number): Stage {

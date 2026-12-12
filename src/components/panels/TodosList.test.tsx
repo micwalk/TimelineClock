@@ -298,18 +298,17 @@ describe('Start and finding a todo', () => {
 })
 
 describe('a todo’s Repeat section (owner 2026-12-03)', () => {
-  it('says how it repeats under Duration, and Edit opens the picker under that line', () => {
+  it('says how it repeats under Duration, the picker under that line, Once picked while it doesn\'t repeat', () => {
     actions.addTodo('Water plants 11:59pm 15m')
     const { container } = render(<TodosList />)
     const repeatSection = () => container.querySelector('.todo-repeat-pick') as HTMLElement
     fireEvent.click(screen.getByRole('button', { name: 'Move and more' }))
     const section = repeatSection()
     expect(section).toHaveTextContent('Doesn’t repeat')
-    expect(section.querySelector('.repeat-picker')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Edit repeat' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Daily' }))
+    expect(screen.getByRole('button', { name: 'Once' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar' }))
     expect(repeatSection()).toHaveTextContent('Daily at 11:59p')
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
-    expect(repeatSection().querySelector('.repeat-picker')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Once' }))
+    expect(repeatSection()).toHaveTextContent('Doesn’t repeat')
   })
 })

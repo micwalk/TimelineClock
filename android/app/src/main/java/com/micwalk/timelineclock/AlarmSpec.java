@@ -29,7 +29,7 @@ final class AlarmSpec {
     String ringText = "";
     /** The countdown notification to replace when it rings (0: none). */
     int liveId;
-    /** What it sounds like: "tone1"…"tone4" ring until answered, "chime" sounds once (NotificationChannels). */
+    /** What it sounds like: "tone1"…"tone4" ring until answered, "chime" and "chime2" sound once (NotificationChannels). */
     String sound = "tone1";
     /**
      * A repeat on local time (#9, "wherever I am"): its occurrence's date ("YYYY-MM-DD") and time
@@ -40,6 +40,8 @@ final class AlarmSpec {
     String wallDate = "";
     String wallTime = "";
     long wallOffsetMs;
+    /** The todo it is for ("" none): ticked done on a widget, it stops and doesn't ring (Alarms.todoDone). */
+    String todoId = "";
 
     String state = SCHEDULED;
     long ringingSince;
@@ -66,7 +68,7 @@ final class AlarmSpec {
     /** Same alarm as far as the page is concerned (it doesn't know about native state). */
     boolean samePageFields(AlarmSpec o) {
         return id == o.id && at == o.at && instantId.equals(o.instantId) && title.equals(o.title) && ringText.equals(o.ringText) && liveId == o.liveId && sound.equals(o.sound)
-            && wallDate.equals(o.wallDate) && wallTime.equals(o.wallTime) && wallOffsetMs == o.wallOffsetMs;
+            && wallDate.equals(o.wallDate) && wallTime.equals(o.wallTime) && wallOffsetMs == o.wallOffsetMs && todoId.equals(o.todoId);
     }
 
     JSONObject toJson() throws JSONException {
@@ -81,6 +83,7 @@ final class AlarmSpec {
             .put("wallDate", wallDate)
             .put("wallTime", wallTime)
             .put("wallOffsetMs", wallOffsetMs)
+            .put("todoId", todoId)
             .put("state", state)
             .put("ringingSince", ringingSince)
             .put("pendingAck", pendingAck)
@@ -102,6 +105,7 @@ final class AlarmSpec {
         s.wallDate = o.optString("wallDate", "");
         s.wallTime = o.optString("wallTime", "");
         s.wallOffsetMs = o.optLong("wallOffsetMs", 0);
+        s.todoId = o.optString("todoId", "");
         s.state = o.optString("state", SCHEDULED);
         s.ringingSince = o.optLong("ringingSince", 0);
         s.pendingAck = o.optBoolean("pendingAck", false);

@@ -39,6 +39,19 @@ export async function requestNativeNotifications() {
   }
 }
 
+/**
+ * A todo done in the app: the Android app takes down its notifications now (a chime's stays
+ * otherwise), rather than at the next sync. An app from before it has no such call: nothing happens.
+ */
+export async function nativeTodoDone(todoId: string) {
+  if (!isNativeShell()) return
+  try {
+    await (await import('./native/alarmsPlugin.ts')).Alarms.todoDone({ todoId })
+  } catch (err) {
+    console.warn('[Native] Could not clear the todo\'s notifications', err)
+  }
+}
+
 /** Silence in the app: the Android app's ringing alarm notifications go quiet too. */
 export async function silenceNativeAlarms() {
   if (!isNativeShell()) return

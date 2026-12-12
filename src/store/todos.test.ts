@@ -164,6 +164,36 @@ describe('when its alarm rings', () => {
     expect(stateOf(id)).toBe('scheduled')
   })
 
+  it('done answers whatever rings or chimed for it: its alarm, a snooze, a chime card', () => {
+    const { id, atId, key } = ringingTodo()
+    const snoozeId = entities.addAlarm(atId, { offsetMs: -MINUTE })
+    const chimeId = entities.addAlarm(atId, { offsetMs: -2 * MINUTE })
+    const ringing = useAlarms.getState().ringing
+    useAlarms.setState({
+      ringing: [...ringing, { ...ringing[0], alarmId: snoozeId }],
+      chimes: [{ instantId: atId, alarmId: chimeId, label: 'Feed cats', tsEpochMs: Date.now(), triggeredAt: Date.now() }],
+    })
+    act.doneTodo(id)
+    expect(useAlarms.getState().ringing).toEqual([])
+    expect(useAlarms.getState().chimes).toEqual([])
+    const alarms = entities.getInstant(atId)!.alarms!
+    expect(alarms.find(a => ringKey(atId, a.id) === key)?.answered).toBe('dismissed')
+    expect(alarms.find(a => a.id === snoozeId)?.answered).toBe('dismissed')
+    expect(stateOf(id)).toBe('done')
+  })
+
+  it.each([
+    ["Won't do", (id: string) => act.wontDoTodo(id)],
+    ['Delete', (id: string) => act.deleteTodo(id)],
+  ])('%s answers whatever rings or chimed for it too', (_name, close) => {
+    const { id, atId } = ringingTodo()
+    const chimeId = entities.addAlarm(atId, { offsetMs: -2 * MINUTE })
+    useAlarms.setState({ chimes: [{ instantId: atId, alarmId: chimeId, label: 'Feed cats', tsEpochMs: Date.now(), triggeredAt: Date.now() }] })
+    close(id)
+    expect(useAlarms.getState().ringing).toEqual([])
+    expect(useAlarms.getState().chimes).toEqual([])
+  })
+
   it("a chime's card goes with Start, Later and the rest", () => {
     const { id, atId, key } = ringingTodo()
     const alarmId = key.split('|')[1]
@@ -593,5 +623,51 @@ describe('time worked off the timeline (extra time)', () => {
     act.addTodoExtra(id, 20 * MINUTE)
     act.placeTodoExtra(id, { start: Date.now() - 3 * HOUR })
     expect(spansOf(id)).toHaveLength(2)
+  })
+})
+
+describe('a repeating todo’s next one: on schedule or after done (owner 2026-12-12)', () => {
+  /** "Air filter" every 3 days at 11:59pm today, as a repeating todo. */
+  function filter() {
+    const id = act.addTodo('Air filter 11:59pm')!
+    act.repeatInstant(atOf(id)!.id, { kind: 'interval', every: 3 })
+    return { id, series: useEntities.getState().groups[0] }
+  }
+  const openOnes = (seriesId: string) => todos().filter(t => t.seriesId === seriesId && t.status === 'open')
+
+  it('on schedule (the default) plans ahead, done or not', () => {
+    const { series } = filter()
+    expect(openOnes(series.id).length).toBeGreaterThan(1)
+  })
+
+  it('after done keeps one at a time; done, the next comes a repeat after it', () => {
+    const { id, series } = filter()
+    act.setTodoRepeatAfter(series.id, 'done')
+    expect(openOnes(series.id).map(t => t.id)).toEqual([id])
+    act.doneTodo(id)
+    const [next] = openOnes(series.id)
+    expect(next).toBeDefined()
+    const nextAt = atOf(next.id)!
+    expect(nextAt.occurrence).toBe(dateKey(Date.now() + 3 * DAY))
+    expect(nextAt.tsEpochMs).toBe(new Date(nextAt.tsEpochMs).setHours(23, 59, 0, 0))
+    expect(openOnes(series.id)).toHaveLength(1)
+  })
+
+  it('won’t do starts the next one too; opened again, the next one goes', () => {
+    const { id, series } = filter()
+    act.setTodoRepeatAfter(series.id, 'done')
+    act.wontDoTodo(id)
+    expect(openOnes(series.id)).toHaveLength(1)
+    act.reopenTodo(id)
+    expect(openOnes(series.id).map(t => t.id)).toEqual([id])
+  })
+
+  it('back to on schedule, it plans ahead again', () => {
+    const { series } = filter()
+    act.setTodoRepeatAfter(series.id, 'done')
+    act.setTodoRepeatAfter(series.id, 'schedule')
+    act.syncSeries()
+    expect(entities.getGroup(series.id)!.todo?.after).toBeUndefined()
+    expect(openOnes(series.id).length).toBeGreaterThan(1)
   })
 })
