@@ -1453,10 +1453,33 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .todo-dur-pick .todo-dur-pick__scope { min-width: 0; min-height: 26px; padding: 0 9px; font-size: 12px; }
 /* How it repeats (RepeatPick): the chip's Repeat picker, in the panel. */
 .todo-repeat-pick__now { color: var(--ink); font-size: 13px; }
-.todo-repeat-pick .repeat-picker { --accent: var(--c-alarm); --halo: var(--c-alarm); }
-/* When a repeating todo's next one comes: on schedule or after done (owner 2026-12-12). */
+/* The same picker as a chip's ⟳ (one component, one place to change a repeat), in the todo's
+   colours and the panel's buttons (owner 2026-12-12): purple, each choice its own button. */
+.todo-repeat-pick { --repeat-c: var(--c-todo); }
+.todo-repeat-pick .repeat-picker { --accent: var(--c-todo); --halo: var(--c-todo); }
+.todo-repeat-pick :is(.repeat-chip, .repeat-day, .repeat-step) { height: 32px; background: color-mix(in srgb, var(--c-todo) 12%, transparent); }
+.todo-repeat-pick :is(.repeat-chip, .repeat-day) { color: var(--c-todo); }
+.todo-repeat-pick :is(.repeat-chip, .repeat-day).is-on { background: color-mix(in srgb, var(--c-todo) 50%, transparent); color: #fff; }
+.todo-repeat-pick .repeat-day { width: 32px; }
+.todo-repeat-pick .repeat-units { display: inline-flex; flex-wrap: wrap; gap: 6px; overflow: visible; border-radius: 0; box-shadow: none; }
+.todo-repeat-pick .repeat-modes { display: flex; align-self: auto; }
+.todo-repeat-pick .repeat-units .repeat-unit {
+  flex: none;
+  min-width: 40px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1.5px solid var(--c-todo);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c-todo) 14%, transparent);
+  color: var(--c-todo);
+  font: 700 13px/1 var(--font-ui);
+  box-shadow: 0 0 calc(4px * var(--glow-soft, var(--glow))) color-mix(in srgb, var(--c-todo) 70%, transparent);
+}
+.todo-repeat-pick .repeat-units .repeat-unit:hover { background: color-mix(in srgb, var(--c-todo) 26%, transparent); }
+.todo-repeat-pick .repeat-units .repeat-unit.is-on { background: color-mix(in srgb, var(--c-todo) 50%, transparent); color: #fff; }
+/* When a repeating todo's next one comes: from when it was due or when it was done (owner 2026-12-12). */
 .todo-next-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; --accent: var(--c-todo); --halo: var(--c-todo); }
-.todo-next-pick__label { color: var(--ink); font-size: 13px; }
+.todo-next-pick__label { color: var(--ink-dim); font: 650 12px/1 var(--font-ui); }
 /* Time worked, not on the timeline (WorkedPick): its amount with a ×, then where to put it. */
 .todo-worked__extra { display: flex; flex-direction: column; gap: 6px; }
 .todo-worked__amount { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-dim); }

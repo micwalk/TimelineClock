@@ -432,7 +432,7 @@
 .repeat-picker, .alarm-pick__row { --glow-soft: calc(var(--glow) * 0.3); }
 :is(.repeat-picker, .alarm-pick__row) :is(.repeat-chip, .repeat-day, .repeat-step) { --glow: var(--glow-soft); }
 .repeat-chip, .repeat-day, .repeat-step {
-  --accent: color-mix(in srgb, var(--c-alarm) 55%, transparent);
+  --accent: color-mix(in srgb, var(--repeat-c, var(--c-alarm)) 55%, transparent);
   height: 30px;
   padding: 0 10px;
   border-radius: 8px;
@@ -442,7 +442,7 @@
 }
 .repeat-day { width: 30px; padding: 0; }
 .repeat-step { width: 30px; padding: 0; --accent: color-mix(in srgb, var(--ink) 30%, transparent); }
-.repeat-chip.is-on, .repeat-day.is-on { --accent: var(--c-alarm); background: color-mix(in srgb, var(--c-alarm) 35%, transparent); color: #fff; }
+.repeat-chip.is-on, .repeat-day.is-on { --accent: var(--repeat-c, var(--c-alarm)); background: color-mix(in srgb, var(--repeat-c, var(--c-alarm)) 35%, transparent); color: #fff; }
 .repeat-every { min-width: 24px; text-align: center; font-weight: 700; }
 .repeat-every__unit { color: var(--ink-dim); font: 600 13px/1 var(--font-ui); }
 /* Every N … days | weeks | months | years: one segmented control, the picked unit lit. */
@@ -450,12 +450,12 @@
 .repeat-unit { height: 30px; padding: 0 8px; background: none; color: var(--ink-dim); font: 600 13px/1 var(--font-ui); }
 .repeat-unit + .repeat-unit { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ink) 22%, transparent); }
 .repeat-unit:hover { color: var(--ink); }
-.repeat-unit.is-on { background: color-mix(in srgb, var(--c-alarm) 35%, transparent); color: #fff; }
+.repeat-unit.is-on { background: color-mix(in srgb, var(--repeat-c, var(--c-alarm)) 35%, transparent); color: #fff; }
 .repeat-chip:disabled { opacity: 0.35; cursor: default; }
 /* The count is a button: a tap types one (25, 90). */
 .repeat-every--tap { height: 30px; padding: 0 4px; border-radius: 6px; background: none; color: var(--ink); font: 700 14px/1 var(--font-mono); }
 .repeat-every--tap:hover { background: rgba(255, 255, 255, 0.06); }
-.repeat-every--box { width: 44px; height: 30px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--c-alarm) 55%, transparent); background: rgba(0, 0, 0, 0.3); color: var(--ink); font: 700 14px/1 var(--font-mono); }
+.repeat-every--box { width: 44px; height: 30px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--repeat-c, var(--c-alarm)) 55%, transparent); background: rgba(0, 0, 0, 0.3); color: var(--ink); font: 700 14px/1 var(--font-mono); }
 /* Hours of the day (every N minutes or hours) and Ends: a label, chips, small boxes. */
 .repeat-picker__hours, .repeat-picker__ends-row, .repeat-picker__end { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 /* Once | Calendar | Interval: a full-width segmented switch, the picker's first choice. */
@@ -472,7 +472,7 @@
 .repeat-picker__window, .repeat-picker__inline, .repeat-picker__count { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-dim); font: 600 13px/1 var(--font-ui); }
 .repeat-picker__window.is-off .repeat-clock { opacity: 0.45; }
 .repeat-clock, .repeat-date {
-  --accent: color-mix(in srgb, var(--c-alarm) 55%, transparent);
+  --accent: color-mix(in srgb, var(--repeat-c, var(--c-alarm)) 55%, transparent);
   --glow: var(--glow-soft);
   height: 30px;
   padding: 0 6px;

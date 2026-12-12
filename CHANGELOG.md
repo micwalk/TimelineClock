@@ -58,11 +58,13 @@ sound they make.
   have rung unheard). Changing the repeat while picking it (15 min, then 20) leaves only the last
   one's; filled-in ones you named, noted or otherwise touched stay. A repeating todo doesn't
   fill in its past.
-- **A repeating todo's next one: On schedule or After done** (its panel, under Repeat). On
-  schedule, as before, the next comes on its day whether or not you did the last (taking the bins
-  out every Tuesday). After done, the next comes one repeat after you finish the last, or tap
-  Won't do (replace the air filter every 3 months: done a week late, the next is 3 months from
-  then), and only one is open at a time.
+- **A repeating todo's next one: from Due or from Done** (its panel, under Repeat: Next from
+  Due | Done). From Due, as before, the next comes on its day whether or not you did the last
+  (taking the bins out every Tuesday). From Done, the next comes one repeat after you finish the
+  last, or tap Won't do (replace the air filter every 3 months: done a week late, the next is 3
+  months from then), and only one is open at a time.
+- **A todo's Repeat in its panel** is the same picker as a chip's ⟳, in the todo's purple, its
+  choices as separate buttons like Duration's (Once, Calendar, Interval).
 - **Moving a repeat's occurrence**: a ⟳ toggle leads the move tools. Lit, the later ones move
   with it, live, and land as the repeat's new time from there on; off, only this one moves (and
   offers Apply to all future, as before). An interval repeat (every N minutes, hours or days)

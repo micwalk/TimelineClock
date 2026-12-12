@@ -2346,7 +2346,7 @@ function makeNextAfterDone(todoId: string, ts: number) {
  * bins every Tuesday, done or not), or one step after the last was done ('done', an air filter).
  * To after done, the untouched ones planned ahead go but the first still open.
  */
-export const setTodoRepeatAfter = undoable('Next one', function setTodoRepeatAfter(seriesId: string, after: 'schedule' | 'done') {
+export const setTodoRepeatAfter = undoable('Next from', function setTodoRepeatAfter(seriesId: string, after: 'schedule' | 'done') {
   const series = entities.getGroup(seriesId)
   if (!series?.todo || nextAfterDone(series) === (after === 'done')) return
   const { after: _a, ...todo } = series.todo
