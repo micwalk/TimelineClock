@@ -7,6 +7,7 @@ import { useLayout } from '../../store/layout.ts'
 import { useUi } from '../../store/ui.ts'
 import { entities, useEntities } from '../../store/entities.ts'
 import { useView } from '../../store/view.ts'
+import * as act_ from '../../store/actions.ts'
 
 function setLayout(agendaPlacement: 'bottom' | 'side' | 'drawer', agendaCanDock = true) {
   act(() => useLayout.setState({ agendaPlacement, agendaCanDock, agendaOverride: null }))
@@ -105,10 +106,10 @@ describe('Agenda drawer', () => {
     // Tapped off, that one goes.
     fireEvent.click(screen.getByRole('button', { name: 'Alarm 15m before' }))
     expect(entities.getInstant(id)?.alarms?.map(a => a.offsetMs)).toEqual([0])
-    // A todo in a tap: its box then leads the row, and is its Done.
-    fireEvent.click(screen.getByRole('button', { name: 'Make it a todo' }))
-    const todoId = entities.getInstant(id)?.todo?.id
-    expect(todoId).toBeTruthy()
+    // A todo (made elsewhere): its box leads the row, and is its Done. Making one here is hidden for now.
+    expect(screen.queryByRole('button', { name: 'Make it a todo' })).toBeNull()
+    act(() => { act_.makeInstantTodo(id) })
+    expect(entities.getInstant(id)?.todo?.id).toBeTruthy()
     expect(screen.getByRole('button', { name: /^Done/ })).toBeTruthy()
     act(() => useUi.setState({ rowOpen: null, rowPart: null }))
   })

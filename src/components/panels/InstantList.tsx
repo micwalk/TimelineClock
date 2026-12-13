@@ -64,6 +64,9 @@ const bySecond = (f: { now: number }) => Math.floor(f.now / 1000)
 /** Day headers' words ("Today", "9 days ago") change with the minute at most. */
 const byMinute = (f: { now: number }) => Math.floor(f.now / 60_000)
 
+/** ☐ Make it a todo among a row's tools: hidden for now (owner 2026-12-12); a todo's box and ⌛ still show. */
+const ROW_MAKE_TODO = false
+
 /** A day's header stuck at the top of the list (panels.css `--day-h`). */
 const DAY_HEADER_PX = 30
 
@@ -235,7 +238,7 @@ function RowEditor({ inst, name }: { inst: InstantRecord; name: string }) {
         {/* An open todo: how long it takes (its plan), as its chip's ⌛. */}
         {openTodo && <IconButton icon={HourglassIcon} label={TODO_UI.lengthTool} color="var(--c-planned)" bare pressed={panel('length')} onClick={() => toggle('length')} />}
         {/* Any instant becomes a todo in a tap (its box then leads the row: Done), as from a bell on the timeline. */}
-        {!inst.todo && !fixed && (
+        {ROW_MAKE_TODO && !inst.todo && !fixed && (
           <IconButton icon={TodoBoxIcon} label={TODO_COPY.makeTodo(inst.seriesId ? displayName(inst.label, 'occurrence') : null)} color="var(--c-todo)" bare
             onClick={() => act.makeInstantTodo(inst.id)} />
         )}
