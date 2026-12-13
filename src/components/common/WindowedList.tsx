@@ -24,7 +24,7 @@ const ESTIMATE_PX = 56
 /** Room kept around a row scrolled into view, px. */
 const FOCUS_MARGIN_PX = 8
 
-export function WindowedList({ items, focusKey, jump, head, className = 'list-rows' }: {
+export function WindowedList({ items, focusKey, jump, head, className = 'list-rows', stickyTop = 0 }: {
   items: readonly ListItem[]
   /** The row to scroll into view whenever this changes (null: none). */
   focusKey: string | null
@@ -33,6 +33,8 @@ export function WindowedList({ items, focusKey, jump, head, className = 'list-ro
   /** Rendered first, above the rows (a header row). */
   head?: ReactNode
   className?: string
+  /** Px at the top that a stuck header covers: a row scrolled into view lands under it, not behind it. */
+  stickyTop?: number
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const beforeRef = useRef<HTMLDivElement>(null)
@@ -148,7 +150,10 @@ export function WindowedList({ items, focusKey, jump, head, className = 'list-ro
     // Opening: the row a third of the way down, with what comes before and after it in view.
     const target = first
       ? Math.max(0, offsetOf(slotsFor(items), index) - sc.clientHeight / 3)
-      : scrollToShow(slotsFor(items), index, sc.scrollTop - o, sc.clientHeight, FOCUS_MARGIN_PX)
+      : (() => {
+        const t = scrollToShow(slotsFor(items), index, sc.scrollTop - o + stickyTop, sc.clientHeight - stickyTop, FOCUS_MARGIN_PX)
+        return t === null ? null : Math.max(0, t - stickyTop)
+      })()
     if (target === null) return
     if (typeof sc.scrollTo === 'function') sc.scrollTo({ top: o + target, behavior: first ? 'auto' : 'smooth' })
     else sc.scrollTop = o + target

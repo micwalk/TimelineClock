@@ -1689,6 +1689,10 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .agenda-row.is-focused .agenda-row__head { background: color-mix(in srgb, var(--c-focused) 16%, transparent); box-shadow: inset 3px 0 0 var(--c-focused); }
 /* Open to edit: a card. */
 .agenda-row.is-open { --accent: var(--c-cursor); --halo: var(--c-cursor); margin: 6px 0; border-radius: 12px; background: var(--surface); }
+/* Its frame is one line all round: the rows' hairline above (none after a day's header or Now) is not its top. */
+.agenda-row.is-open, .agenda-day + .agenda-row.is-open, .agenda-now + .agenda-row.is-open { border: 1.5px solid var(--accent); }
+/* Open, the frame is its selection: no second highlight (the timeline's selected or focused tint) on its head. */
+.agenda-row.is-open .agenda-row__head { background: transparent; box-shadow: none; }
 .agenda-row.is-open + .agenda-row { border-top-color: transparent; }
 
 /* Now (and the cursor) between rows: a line with its time. */

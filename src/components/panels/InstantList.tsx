@@ -64,6 +64,9 @@ const bySecond = (f: { now: number }) => Math.floor(f.now / 1000)
 /** Day headers' words ("Today", "9 days ago") change with the minute at most. */
 const byMinute = (f: { now: number }) => Math.floor(f.now / 60_000)
 
+/** A day's header stuck at the top of the list (panels.css `--day-h`). */
+const DAY_HEADER_PX = 30
+
 const docked = () => useLayout.getState().agendaPlacement !== 'drawer'
 
 /** What a row calls an instant: its name, else a span's it borrows ("end of Drive"), else its note's first words, else "unnamed". */
@@ -424,7 +427,7 @@ export function InstantsList() {
       <div className="list-scroll agenda-scroll" role="tabpanel">
         {sorted.length === 0
           ? <p className="list-empty">{isFiltering(filter) ? AGENDA_UI.nothingFound : 'No instants yet.'}</p>
-          : <WindowedList items={items} focusKey={focusKey} jump={jump} className="list-rows agenda-rows" />}
+          : <WindowedList items={items} focusKey={focusKey} jump={jump} className="list-rows agenda-rows" stickyTop={DAY_HEADER_PX} />}
       </div>
     </>
   )
@@ -496,7 +499,7 @@ export function FavoritesList() {
       <div className="list-scroll agenda-scroll" role="tabpanel">
         {sorted.length === 0
           ? <p className="list-empty">{isFiltering(filter) ? AGENDA_UI.nothingFound : FAVORITE_UI.empty}</p>
-          : <WindowedList items={items} focusKey={v.mode === 'instant' ? v.focusedId : null} jump={jump} className="list-rows agenda-rows" />}
+          : <WindowedList items={items} focusKey={v.mode === 'instant' ? v.focusedId : null} jump={jump} className="list-rows agenda-rows" stickyTop={DAY_HEADER_PX} />}
       </div>
     </>
   )
