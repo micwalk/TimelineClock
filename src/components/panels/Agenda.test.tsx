@@ -7,6 +7,7 @@ import { useLayout } from '../../store/layout.ts'
 import { useUi } from '../../store/ui.ts'
 import { entities, useEntities } from '../../store/entities.ts'
 import { useView } from '../../store/view.ts'
+import * as act_ from '../../store/actions.ts'
 
 function setLayout(agendaPlacement: 'bottom' | 'side' | 'drawer', agendaCanDock = true) {
   act(() => useLayout.setState({ agendaPlacement, agendaCanDock, agendaOverride: null }))
@@ -56,20 +57,91 @@ describe('Agenda drawer', () => {
     expect(document.activeElement).toBe(btn)
   })
 
-  it('picking a row closes the drawer; a docked Agenda stays', () => {
+  it('a row opens to edit in the drawer (the drawer stays); Show on timeline focuses it and closes the drawer', () => {
     const id = entities.createInstant(Date.now() - 60_000, 'Rice')
+    useUi.setState({ listTab: 'instants', rowOpen: null })
     setLayout('drawer')
     const { unmount } = render(<Harness />)
     fireEvent.click(screen.getByRole('button', { name: 'Open Agenda' }))
     fireEvent.click(screen.getByText('Rice'))
+    expect(useUi.getState().rowOpen).toBe(id)
+    expect(screen.getByRole('dialog', { name: 'Agenda' })).toBeTruthy()
+    expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Rice')
+    fireEvent.click(screen.getByRole('button', { name: 'Show on timeline' }))
     expect(useView.getState()).toMatchObject({ viewFocusMode: 'instant', focusedInstantId: id })
-    expect(screen.queryByRole('dialog', { name: 'Agenda' })).toBeNull()
     expect(useUi.getState().agendaOpen).toBe(false)
     unmount()
+    // Docked: a tap opens the row and shows it on the timeline too.
+    act(() => useUi.setState({ rowOpen: null }))
+    act(() => useView.setState({ viewFocusMode: 'now', focusedInstantId: null }))
     setLayout('bottom')
     render(<Harness />)
     fireEvent.click(screen.getByText('Rice'))
-    expect(screen.getByRole('region', { name: 'Agenda' })).toBeTruthy() // docked: it stays
+    expect(useView.getState()).toMatchObject({ viewFocusMode: 'instant', focusedInstantId: id })
+    expect(screen.getByRole('region', { name: 'Agenda' })).toBeTruthy()
+    act(() => useUi.setState({ rowOpen: null }))
+  })
+
+  it('an open row moves by a typed offset (the time box behind Move), and sets an alarm', () => {
+    const at = Date.now() + 3_600_000
+    const id = entities.createInstant(at, 'Rice')
+    useUi.setState({ listTab: 'instants', rowOpen: id, rowPart: null })
+    setLayout('bottom')
+    render(<Agenda />)
+    // No date and time boxes until Move.
+    expect(screen.queryByRole('tab', { name: 'Move by' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Move…' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Move by' }))
+    fireEvent.change(screen.getByRole('textbox', { name: /^Offset from Rice/ }), { target: { value: '15' } })
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    expect(entities.getInstant(id)?.tsEpochMs).toBe(at + 15 * 60_000)
+    expect(useUi.getState().rowPart).toBe(null)
+    // Alarms: the picker's choices as switches, several at once, each read out under them.
+    fireEvent.click(screen.getByRole('button', { name: 'Alarms…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Alarm at its time' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Alarm 15m before' }))
+    expect(entities.getInstant(id)?.alarms?.map(a => a.offsetMs).sort((a, b) => a - b)).toEqual([0, 15 * 60_000])
+    expect(screen.getByText('15m before')).toBeTruthy()
+    expect(screen.getByText('At its time')).toBeTruthy()
+    // Tapped off, that one goes.
+    fireEvent.click(screen.getByRole('button', { name: 'Alarm 15m before' }))
+    expect(entities.getInstant(id)?.alarms?.map(a => a.offsetMs)).toEqual([0])
+    // A todo (made elsewhere): its box leads the row, and is its Done. Making one here is hidden for now.
+    expect(screen.queryByRole('button', { name: 'Make it a todo' })).toBeNull()
+    act(() => { act_.makeInstantTodo(id) })
+    expect(entities.getInstant(id)?.todo?.id).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Done/ })).toBeTruthy()
+    act(() => useUi.setState({ rowOpen: null, rowPart: null }))
+  })
+
+  it('an open row renames, and deletes with Undo in a toast', () => {
+    const id = entities.createInstant(Date.now() - 60_000, 'Rice')
+    useUi.setState({ listTab: 'instants', rowOpen: id, rowPart: null })
+    setLayout('bottom')
+    render(<Agenda />)
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    fireEvent.change(name, { target: { value: 'Rice on' } })
+    fireEvent.keyDown(name, { key: 'Enter' })
+    expect(entities.getInstant(id)?.label).toBe('Rice on')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(entities.getInstant(id)).toBeUndefined()
+    expect(useUi.getState().toast?.text).toBe('Deleted Rice on')
+    act(() => useUi.getState().toast?.action?.run())
+    expect(entities.getInstant(id)?.label).toBe('Rice on')
+    act(() => useUi.setState({ rowOpen: null, toast: null }))
+  })
+
+  it('the filter keeps what matches, by words and by what it has', () => {
+    entities.createInstant(Date.now() - 60_000, 'Rice')
+    entities.createInstant(Date.now() - 120_000, 'Coffee')
+    useUi.setState({ listTab: 'instants', rowOpen: null })
+    setLayout('bottom')
+    render(<Agenda />)
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search names and notes' }), { target: { value: 'cof' } })
+    expect(screen.queryByText('Rice')).toBeNull()
+    expect(screen.getByText('Coffee')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(screen.getByText('Rice')).toBeTruthy()
   })
 })
 
@@ -93,16 +165,16 @@ describe('dock toggle', () => {
 })
 
 describe('a row\'s eye', () => {
-  it('opens its Visibility under the row; Hide everywhere hides it', () => {
+  it('opens its Visibility in the open row; Hide everywhere hides it', () => {
     useEntities.setState({ instants: [], spans: [], groups: [] })
     const id = entities.createInstant(Date.now() - 60_000, 'Tea')
-    useUi.setState({ listTab: 'instants', visibilityOpen: null })
+    useUi.setState({ listTab: 'instants', rowOpen: id, rowPart: null })
     render(<Agenda />)
     fireEvent.click(screen.getByRole('button', { name: 'Visibility' }))
     expect(screen.getByRole('slider', { name: 'Label up to' })).toBeTruthy()
     expect(screen.getByText(/^Auto: Label up to 3 days/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Hide everywhere' }))
     expect(entities.getInstant(id)?.hidden).toBe(true)
-    act(() => useUi.setState({ visibilityOpen: null }))
+    act(() => useUi.setState({ rowOpen: null, rowPart: null }))
   })
 })

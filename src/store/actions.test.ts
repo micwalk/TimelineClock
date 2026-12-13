@@ -324,12 +324,31 @@ describe('favorites and alarms', () => {
     expect(view()).toMatchObject({ focusedSpanId: null, selectedSpanId: null })
   })
 
-  it('hiding a span to Now unfavorites its instant', () => {
+  it('hiding a span to Now keeps its instant a favorite: in the list only, off the timeline', () => {
     const id = entities.createInstant(Date.now() - HOUR, 'Start')
     act.setFavorite(id, true)
     act.toggleSpanVisible(entities.nowSpanOf(id)!.id)
-    expect(instant(id).favorite).toBe(false)
-    expect(entities.nowSpanOf(id)).toBeUndefined()
+    expect(instant(id).favorite).toBe(true)
+    expect(entities.nowSpanOf(id)?.visible).toBe(false)
+    act.setFavoriteLaneShown(id, true)
+    expect(entities.nowSpanOf(id)?.visible).toBe(true)
+  })
+
+  it('a favorite’s lane zoom range is set, shows a hidden lane, and Any zoom drops it', () => {
+    const id = entities.createInstant(Date.now() + 10 * 24 * HOUR, 'Christmas')
+    act.setFavorite(id, true)
+    act.setFavoriteLaneShown(id, false)
+    act.setFavoriteLaneZoom(id, { from: 'week', to: 'always' })
+    expect(entities.nowSpanOf(id)).toMatchObject({ visible: true, zoom: { from: 'week', to: 'always' } })
+    act.setFavoriteLaneZoom(id, undefined)
+    expect(entities.nowSpanOf(id)?.zoom).toBeUndefined()
+  })
+
+  it('a typed date and time moves an instant (not a sunrise), one undo step per instant', () => {
+    const id = entities.createInstant(Date.now() - HOUR, 'Tea')
+    const to = Date.now() - 2 * HOUR
+    act.setInstantAt(id, to)
+    expect(instant(id).tsEpochMs).toBe(to)
   })
 
   it('deleting a span to Now unfavorites its instant (no favorite is left without its span)', () => {

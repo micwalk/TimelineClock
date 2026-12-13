@@ -7,6 +7,8 @@ import { sanitizeVisibility } from './displayGroups.ts'
 import type { AlarmSound } from './sounds.ts'
 import { isSound } from './sounds.ts'
 import { sanitizeNote } from './notes.ts'
+import type { LaneZoom } from './laneZoom.ts'
+import { sanitizeLaneZoom } from './laneZoom.ts'
 
 export interface InstantRecord {
   id: string
@@ -110,6 +112,11 @@ export interface SpanRecord {
   look?: 'box' | 'line'
   /** What its reading says (#27): absent = its length (time left while it contains Now); 'percent' = how much is left ("62% left"). */
   reading?: 'length' | 'percent'
+  /**
+   * A favorite's span to Now: the zoom range its lane shows in (domain/laneZoom); absent = any zoom.
+   * `visible: false` keeps it off the timeline altogether (in the Favorites list only).
+   */
+  zoom?: LaneZoom
 }
 
 const randomId = () => Math.random().toString(36).slice(2, 11)
@@ -176,15 +183,19 @@ export function sanitizeSpans(data: unknown): SpanRecord[] {
       if (out.look !== undefined && out.look !== 'box' && out.look !== 'line') delete out.look
       // Only 'percent' is kept; anything else (or 'length') reads as the default, its length.
       if (out.reading !== 'percent') delete out.reading
+      const zoom = sanitizeLaneZoom(out.zoom)
+      if (zoom) out.zoom = zoom
+      else delete out.zoom
       return out
     })
 }
 
 /**
- * A favorite is an instant whose span to Now is tracked: every favorite has one span to Now,
- * shown, and nothing else has one. Repairs data saved before that rule (unfavoriting used to
- * hide the span, and an alarm used to make its instant a favorite, sometimes without a span:
- * those stop being favorites). Returns the inputs unchanged when they already follow it.
+ * A favorite is an instant whose span to Now is tracked: every favorite has one span to Now, and
+ * nothing else has one. Whether its lane shows (and at which zooms) is the span's own (`visible`,
+ * `zoom`): a favorite can be in the Favorites list only. Repairs data saved before that rule (an
+ * alarm used to make its instant a favorite, sometimes without a span: those stop being
+ * favorites). Returns the inputs unchanged when they already follow it.
  */
 export function syncFavorites(instants: InstantRecord[], spans: SpanRecord[]): { instants: InstantRecord[]; spans: SpanRecord[] } {
   const withSpan = new Set(spans.filter(sp => sp.endIsNow).map(sp => sp.startInstantId))
@@ -200,11 +211,7 @@ export function syncFavorites(instants: InstantRecord[], spans: SpanRecord[]): {
     else if (!favorites.has(sp.startInstantId) || seen.has(sp.startInstantId)) changed = true
     else {
       seen.add(sp.startInstantId)
-      if (sp.visible) nextSpans.push(sp)
-      else {
-        nextSpans.push({ ...sp, visible: true })
-        changed = true
-      }
+      nextSpans.push(sp)
     }
   }
   for (const id of favorites) {

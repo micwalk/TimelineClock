@@ -1568,3 +1568,224 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 
 /* An instant's note (#36) on its Agenda row (a span's row shows its start's): a full-width line under the row, two lines at most. */
 .list-row__note { grid-column: 1 / -1; margin-top: -6px; color: var(--ink-dim); font: 400 13px/1.35 var(--font-ui); -webkit-line-clamp: 2; }
+
+/* ---------------------------------------------------------------------------
+   The Instants and Favorites tabs (components/panels/InstantList): a filter bar over a list read
+   by day, rows that open to edit in place. Phone first: a row is its time, its whole name
+   (wrapping) and, near Now only, how far it is. */
+.agenda-filter { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 4px 4px; }
+.agenda-search {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 6px 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: var(--surface);
+}
+.agenda-search:focus-within { border-color: var(--c-cursor); box-shadow: 0 0 calc(6px * var(--glow)) color-mix(in srgb, var(--c-cursor) 60%, transparent); }
+.agenda-search__icon { flex: none; width: 16px; height: 16px; color: var(--ink-faint); }
+.agenda-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); font: 600 15px/1 var(--font-ui); }
+.agenda-search input::-webkit-search-cancel-button { display: none; }
+.agenda-filter__row { flex: 1 1 100%; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.agenda-filter__count { margin-left: auto; color: var(--ink-faint); font: 600 12px/1 var(--font-mono); white-space: nowrap; }
+.agenda-chip {
+  flex: none;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--ink-dim);
+  font: 700 13px/1 var(--font-ui);
+  white-space: nowrap;
+}
+.agenda-chip.is-on { color: #fff; border-color: var(--c-cursor); background: color-mix(in srgb, var(--c-cursor) 28%, transparent); box-shadow: 0 0 calc(6px * var(--glow) * var(--glow-soft, 0.6)) var(--c-cursor); }
+.agenda-chip--clear { border-style: dashed; }
+.agenda-chip--now { height: 36px; padding: 0 14px; border-radius: 10px; color: var(--c-now); border-color: color-mix(in srgb, var(--c-now) 60%, transparent); }
+.agenda-chip.is-danger { color: #fff; border-color: var(--c-danger); background: color-mix(in srgb, var(--c-danger) 25%, transparent); }
+
+.agenda-scroll { padding-top: 0; }
+.agenda-rows { --list-gap: 0px; --day-h: 30px; }
+
+/* A day's header: sticks at the top while its day is on screen; the next one slides over it. */
+.agenda-day {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  height: var(--day-h);
+  padding: 0 10px 5px;
+  background: var(--box-bg-strong);
+  color: var(--c-cursor);
+  font: 750 12px/1 var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-shadow: 0 0 calc(6px * var(--glow)) color-mix(in srgb, var(--c-cursor) 55%, transparent);
+}
+/* The header carried while its own row is unmounted (WindowedList carry): out of the flow. */
+.agenda-day.is-carried { margin-bottom: calc(-1 * var(--day-h)); }
+.agenda-day__text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agenda-day--section { color: var(--c-favorite); text-shadow: 0 0 calc(6px * var(--glow)) color-mix(in srgb, var(--c-favorite) 50%, transparent); }
+
+.agenda-row {
+  --accent: color-mix(in srgb, var(--c-instant) 55%, transparent);
+  --halo: color-mix(in srgb, var(--c-axis-glow) 60%, transparent);
+  border-top: 1px solid rgba(148, 163, 184, 0.1);
+  border-radius: 0;
+}
+.agenda-day + .agenda-row, .agenda-now + .agenda-row { border-top-color: transparent; }
+.agenda-row__head {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 10px;
+  min-height: 44px;
+  padding: 11px 10px 10px;
+  cursor: pointer;
+  border-radius: 10px;
+}
+.agenda-row__head:hover { background: var(--surface-raised); }
+.agenda-row__time { color: var(--ink-dim); font-size: 14px; font-weight: 600; text-align: right; white-space: nowrap; }
+.agenda-row.is-future .agenda-row__time { color: var(--c-future); }
+.agenda-row__main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.agenda-row__name {
+  color: var(--ink);
+  font: 650 15px/1.3 var(--font-ui);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.agenda-row.is-open .agenda-row__name { -webkit-line-clamp: unset; }
+.agenda-row__name.is-borrowed { font-style: italic; color: var(--c-span); }
+.agenda-row__name.is-note { font-style: italic; color: var(--c-note); }
+.agenda-row__name.is-none { font-style: italic; font-weight: 500; color: var(--ink-faint); }
+.agenda-row__badges { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: -2px; }
+.agenda-row__badges:empty { display: none; }
+.agenda-row__badge { width: 15px; height: 15px; }
+.agenda-row__badge.is-fav { color: var(--c-favorite); filter: drop-shadow(0 0 3px var(--c-favorite)); }
+.agenda-row__badge.is-bell { color: var(--c-alarm); filter: drop-shadow(0 0 3px var(--c-alarm)); }
+/* The bell and its offsets, as a chip's folded bells read them ("🔔 −15m, −1h"). */
+.agenda-row__alarms { display: inline-flex; align-items: center; gap: 3px; }
+.agenda-row__offsets { color: var(--c-alarm); font-size: 12px; font-weight: 700; font-style: normal; white-space: nowrap; }
+/* A todo's box leads its name, as on its selected chip: Done. */
+.agenda-row__line { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.agenda-row__line > .agenda-row__name, .agenda-row__line > .row-edit__name { flex: 1; min-width: 0; }
+.agenda-row__todo { --c: var(--c-todo); flex: none; width: 22px; height: 22px; margin: -1px 0 0; color: var(--c-todo); }
+.agenda-row__todo > svg { width: 20px; height: 20px; }
+.agenda-row__badge.is-repeat { color: var(--ink-dim); }
+.agenda-row__badge.is-hidden { color: var(--ink-faint); }
+.agenda-row__note { color: var(--ink-dim); font: 400 13px/1.3 var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agenda-row__rel { color: var(--ink-dim); font: 600 13px/1 var(--font-ui); white-space: nowrap; }
+.agenda-row.is-future .agenda-row__rel { color: var(--c-future); }
+.agenda-row.is-past .agenda-row__rel { color: var(--c-past); }
+.agenda-row.is-selected .agenda-row__head { background: color-mix(in srgb, var(--c-selected) 14%, transparent); }
+.agenda-row.is-focused .agenda-row__head { background: color-mix(in srgb, var(--c-focused) 16%, transparent); box-shadow: inset 3px 0 0 var(--c-focused); }
+/* Open to edit: a card. */
+.agenda-row.is-open { --accent: var(--c-cursor); --halo: var(--c-cursor); margin: 6px 0; border-radius: 12px; background: var(--surface); }
+/* Its frame is one line all round: the rows' hairline above (none after a day's header or Now) is not its top. */
+.agenda-row.is-open, .agenda-day + .agenda-row.is-open, .agenda-now + .agenda-row.is-open { border: 1.5px solid var(--accent); }
+/* Open, the frame is its selection: no second highlight (the timeline's selected or focused tint) on its head. */
+.agenda-row.is-open .agenda-row__head { background: transparent; box-shadow: none; }
+.agenda-row.is-open + .agenda-row { border-top-color: transparent; }
+
+/* Now (and the cursor) between rows: a line with its time. */
+.agenda-now { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; cursor: pointer; color: var(--c-now); }
+.agenda-now::after { content: ''; flex: 1; height: 2px; border-radius: 1px; background: currentColor; box-shadow: 0 0 calc(6px * var(--glow)) currentColor; }
+.agenda-now__label { font: 800 12px/1 var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; text-shadow: 0 0 calc(6px * var(--glow)) currentColor; }
+.agenda-now__time { order: 3; font-size: 13px; font-weight: 700; }
+.agenda-now--cursor { color: var(--c-cursor); }
+
+/* A row opened to edit. */
+.row-edit { display: flex; flex-direction: column; gap: 8px; padding: 0 10px 10px; cursor: default; }
+.row-edit__field {
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--ink);
+  font: 600 15px/1 var(--font-ui);
+  color-scheme: dark;
+}
+.row-edit__field:focus { outline: 0; border-color: var(--c-cursor); box-shadow: 0 0 calc(6px * var(--glow)) color-mix(in srgb, var(--c-cursor) 60%, transparent); }
+.row-edit__field:disabled { opacity: 0.6; }
+.row-edit__note { display: block; width: 100%; padding: 8px 10px; border-radius: 8px; text-align: left; background: color-mix(in srgb, var(--c-note) 8%, transparent); color: var(--ink-dim); font: 400 14px/1.4 var(--font-ui); }
+.row-edit__tools { display: flex; align-items: center; gap: 2px; }
+/* The chip's tools on one line: they draw closer before they would wrap. */
+.row-edit__tools .icon-btn { flex: 0 1 36px; min-width: 24px; width: auto; height: 36px; }
+.row-edit__parts:empty { display: none; }
+.row-edit__tools .icon-btn > svg { width: 20px; height: 20px; }
+.row-edit__tools .icon-btn[aria-pressed='true'] { background: var(--box-bg-raised); }
+.row-edit__gap { flex: 1; }
+.row-edit__ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.row-edit__panel { padding: 10px; border-radius: 10px; background: var(--box-bg); }
+/* Alarms and Repeat: the chip's bell and ⟳ tools, in the alarm colour. */
+.row-edit__panel--alarm { --accent: var(--c-alarm); display: flex; flex-direction: column; gap: 8px; }
+.row-edit__apply { align-self: flex-start; }
+/* Move: the time box the Now button's long-press opens (Time, or Move by), in the row. */
+.row-edit__move { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px; background: var(--box-bg); }
+.time-entry-inline { --accent: var(--c-cursor); }
+.row-edit__entry .time-entry__hint { width: auto; min-width: 0; }
+.row-edit__link { display: inline-flex; align-items: center; gap: 6px; align-self: center; padding: 4px 8px; border-radius: 6px; color: var(--c-cursor); font: 650 13px/1 var(--font-ui); }
+.row-edit__link:hover { background: color-mix(in srgb, var(--c-cursor) 14%, transparent); }
+.row-edit__link-icon { width: 16px; height: 16px; }
+/* A row's alarms: when each rings, its offset typed, its sound, its trash; then Add, Cancel all, Make it a todo. */
+.row-alarms { display: flex; flex-direction: column; gap: 8px; }
+.row-alarms__none { margin: 0; color: var(--ink-dim); font: 500 13px/1.3 var(--font-ui); }
+.row-alarms__list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.row-alarm { display: flex; flex-direction: column; gap: 6px; }
+.row-alarm__line { display: flex; align-items: center; gap: 2px; min-height: 36px; }
+.row-alarm__icon { flex: none; width: 18px; height: 18px; margin-right: 6px; color: var(--c-alarm); }
+.row-alarm__when { flex: 1; min-width: 0; color: var(--ink); font: 650 14px/1.25 var(--font-ui); }
+.row-alarm__at { display: block; color: var(--ink-dim); font-size: 12px; font-weight: 600; }
+.row-alarm__answer { color: var(--ink-faint); font-weight: 600; }
+.row-alarm.is-answered .row-alarm__when { color: var(--ink-dim); }
+.row-alarm.is-answered .row-alarm__icon { opacity: 0.6; }
+.row-alarm .icon-btn { width: 34px; height: 34px; }
+.row-alarm .icon-btn[aria-pressed='true'] { background: var(--box-bg-raised); }
+.row-alarms__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.row-alarms__btn-icon { width: 16px; height: 16px; }
+.row-alarms__todo { --accent: var(--c-todo); }
+
+/* Favorites: a countdown or count-up, big, with where its lane shows. */
+.agenda-row--fav .agenda-row__head { grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; }
+.agenda-row__star { width: 18px; height: 18px; color: var(--c-favorite); filter: drop-shadow(0 0 4px var(--c-favorite)); }
+.agenda-row__when { color: var(--ink-dim); font: 600 13px/1.2 var(--font-ui); }
+.agenda-row__lane { color: var(--ink-faint); font: 600 12px/1.2 var(--font-ui); }
+.agenda-row__lane.is-off { font-style: italic; }
+.agenda-row__count { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.agenda-row__big { color: var(--c-favorite); font-size: 18px; font-weight: 700; white-space: nowrap; text-shadow: 0 0 calc(6px * var(--glow)) color-mix(in srgb, var(--c-favorite) 50%, transparent); }
+.agenda-row__dir { color: var(--ink-faint); font: 700 11px/1 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* A favorite's lane: On the timeline (by zoom) or List only. */
+.lane-editor { display: flex; flex-direction: column; gap: 8px; }
+.lane-editor__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.lane-editor__title { color: var(--c-favorite); font: 700 13px/1 var(--font-ui); }
+.lane-editor .span-look { --c-span: var(--c-favorite); }
+.lane-editor .span-look__opt { min-width: 72px; height: 32px; font-size: 13px; white-space: nowrap; }
+.lane-editor__note { margin: 0; color: var(--ink-dim); font: 500 13px/1.35 var(--font-ui); }
+.lane-editor__any { align-self: flex-start; }
+.zoom-strip__seg.is-lane { background: var(--c-favorite); box-shadow: 0 0 calc(6px * var(--glow)) var(--c-favorite); }
+.zoom-strip__handle.is-to { top: 100%; margin-top: -6px; }
+.zoom-strip__handle.is-to::after { top: 8px; border-bottom: 11px solid var(--c-favorite); filter: drop-shadow(0 0 calc(4px * var(--glow)) var(--c-favorite)); }
+.zoom-strip--lane .zoom-strip__handle.is-label::after { filter: drop-shadow(0 0 calc(4px * var(--glow)) var(--c-favorite)); }
+
+/* Wider: the row's time and its day's date fit side by side with room to spare. */
+@container (min-width: 561px) {
+  .agenda-filter__row { flex: 0 1 auto; }
+  .row-edit__move { align-self: flex-start; }
+  .agenda-row__head .row-edit__name { max-width: 560px; }
+  .agenda-row__head { grid-template-columns: 72px minmax(0, 1fr) auto; }
+}
+.agenda-row.is-open .agenda-row__head { align-items: center; cursor: default; }
+.agenda-row.is-open .agenda-row__head:hover { background: transparent; }
+.agenda-row__head .row-edit__name { width: 100%; font-weight: 650; }
+.agenda-row.is-open .agenda-row__line { align-items: center; }

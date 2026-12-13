@@ -18,6 +18,7 @@ import { agendaFromSettings, recomputeLayout, useLayout } from './layout.ts'
 import { resolveOrientation } from '../domain/layoutMode.ts'
 import type { SettingsState } from './settings.ts'
 import { getTodoTimes, getTunables, sanitizeSettings, useSettings } from './settings.ts'
+import type { LaneZoom } from '../domain/laneZoom.ts'
 import type { Visibility } from '../domain/displayGroups.ts'
 import { labelSpacingPx, nearestFinestTick } from '../domain/ticks.ts'
 import { nearestOffsetTick } from '../domain/offsetTicks.ts'
@@ -57,7 +58,7 @@ import { sunEventName } from '../domain/sun.ts'
 import { computedSunFor, isAtSun, parseSunVirtualId } from '../domain/sunEvents.ts'
 import { parseSeasonVirtualId, seasonName } from '../domain/seasons.ts'
 import { addCalendarDays, addCalendarMonths, describeShift, dstShifts, isFixedTime, parseDstVirtualId } from '../domain/dst.ts'
-import { findAlarm, hasArmedAlarm, isArmed, parseRingKey, rearmAfterMove, ringKey, ringingChoices, snoozeLanding, syncAlarmVisibility } from '../domain/alarms.ts'
+import { findAlarm, hasArmedAlarm, isArmed, openAlarms as liveAlarms, parseRingKey, rearmAfterMove, ringKey, ringingChoices, snoozeLanding, syncAlarmVisibility } from '../domain/alarms.ts'
 import { quick, useQuick } from './quick.ts'
 import { history, undoable, untracked } from './history.ts'
 import {
@@ -722,6 +723,27 @@ export const addAlarm = undoable('Add alarm', function addAlarm(id: string): str
   return alarmId
 })
 
+/**
+ * Sets one more alarm on an instant, `offsetMs` before it (negative: after), as a picked choice
+ * (an Agenda row's chips): nothing selected, one step. Not where one still to ring already is,
+ * nor where it would ring in the past.
+ */
+export const addAlarmAt = undoable('Add alarm', function addAlarmAt(id: string, offsetMs: number): string | undefined {
+  const inst = entities.getInstant(id)
+  if (!inst || inst.tsEpochMs - offsetMs <= nowTime()) return
+  if (liveAlarms(inst).some(a => a.offsetMs === offsetMs)) return
+  const alarmId = entities.addAlarm(id, { offsetMs })
+  touchOccurrence(id)
+  void primeNotifications()
+  return alarmId
+})
+
+/** Deletes the alarms still to ring at one offset (an Agenda row's lit chip, tapped off). */
+export const removeAlarmsAt = undoable('Delete alarm', function removeAlarmsAt(id: string, offsetMs: number) {
+  const inst = entities.getInstant(id)
+  for (const a of inst ? liveAlarms(inst).filter(x => x.offsetMs === offsetMs) : []) removeAlarm(id, a.id)
+})
+
 /** Deletes one alarm; a ringing one is answered first (it was heard). */
 export const removeAlarm = undoable('Delete alarm', function removeAlarm(id: string, alarmId: string) {
   const key = ringKey(id, alarmId)
@@ -947,6 +969,17 @@ function setInstantTime(id: string, ts: number) {
   if (alarms) entities.patchInstant(id, () => ({ alarms }))
 }
 
+/**
+ * Puts an instant at a typed date and time (its Agenda row): as a move would land it, alarms
+ * re-armed if ahead again; an occurrence is then changed on its own. Not a sunrise, sunset or clock change.
+ */
+export const setInstantAt = undoable('Change time', function setInstantAt(id: string, ts: number) {
+  const inst = entities.getInstant(id)
+  if (!inst || isFixedTime(inst) || !Number.isFinite(ts) || inst.tsEpochMs === ts) return
+  setInstantTime(id, ts)
+  touchOccurrence(id)
+}, { merge: (...[id]: [string, number]) => `time:${id}` })
+
 export function enterMove(id: string) {
   const inst = entities.getInstant(id)
   // A sunrise, sunset or clock change is where the world puts it: it never moves.
@@ -1158,13 +1191,26 @@ export const setSpanReading = undoable('Span reading', function setSpanReading(i
   entities.setSpanReading(id, reading)
 })
 
-export const toggleSpanVisible = undoable((id: string) => (entities.getSpan(id)?.visible ? 'Show span' : 'Hide span'), function toggleSpanVisible(id: string) {
+export const toggleSpanVisible = undoable((id: string) => (entities.getSpan(id)?.visible ? 'Hide span' : 'Show span'), function toggleSpanVisible(id: string) {
   const sp = entities.getSpan(id)
   if (!sp) return
-  // A span to Now is shown exactly while its instant is a favorite.
-  if (sp.endIsNow) setFavorite(sp.startInstantId, !sp.visible)
-  else entities.setSpanVisible(id, !sp.visible)
+  // A favorite's span to Now hidden stays a favorite: in the Favorites list, off the timeline.
+  entities.setSpanVisible(id, !sp.visible)
 })
+
+/** A favorite's lane on the timeline or not (the Favorites list keeps it either way). */
+export const setFavoriteLaneShown = undoable((_id: string, shown: boolean) => (shown ? 'Show on timeline' : 'List only'), function setFavoriteLaneShown(instantId: string, shown: boolean) {
+  const sp = entities.nowSpanOf(instantId)
+  if (sp) entities.setSpanVisible(sp.id, shown)
+})
+
+/** The zooms a favorite's lane shows at (domain/laneZoom; undefined: any zoom). One step per drag of a handle. */
+export const setFavoriteLaneZoom = undoable('Lane zoom', function setFavoriteLaneZoom(instantId: string, zoom: LaneZoom | undefined) {
+  const sp = entities.nowSpanOf(instantId)
+  if (!sp) return
+  entities.setSpanZoom(sp.id, zoom)
+  if (zoom && sp.visible === false) entities.setSpanVisible(sp.id, true)
+}, { merge: (...[id]: [string, LaneZoom | undefined]) => `lane-zoom:${id}` })
 
 /** Double-click on a span: focus and fit it, or rename if it's already focused. */
 /**

@@ -13,6 +13,8 @@ export function useHotkeys() {
       // A text box keeps its own undo (Ctrl+Z in what is being typed).
       if (isTyping(document.activeElement)) return
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
+      // A slider (a zoom strip's handle, the Zoom dialog) steps with the arrows itself.
+      if (k.startsWith('Arrow') && document.activeElement?.getAttribute('role') === 'slider') return
       const run = (fn: () => void) => { e.preventDefault(); fn() }
       // Undo / Redo (store/history): Ctrl+Z (⌘Z), Ctrl+Shift+Z or Ctrl+Y.
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !useUi.getState().helpOpen) {

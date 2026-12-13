@@ -1,6 +1,8 @@
 // Transient UI state that isn't part of the timeline model.
 import { create } from 'zustand'
 import type { DoneOrigin } from '../domain/doneBurst.ts'
+import type { AgendaFilter } from '../domain/agendaList.ts'
+import { NO_FILTER } from '../domain/agendaList.ts'
 
 export type ListTab = 'instants' | 'favorites' | 'todos' | 'spans' | 'alarms' | 'groups'
 
@@ -39,6 +41,13 @@ export interface UiState {
   groupOpen: string | null
   /** The instant whose Visibility is open under its Agenda row. */
   visibilityOpen: string | null
+  /** The instant whose Agenda row is open to edit (InstantList), and which part of it is open. */
+  rowOpen: string | null
+  rowPart: RowPart | null
+  /** A row (or 'now') the Agenda's list scrolls to, once per `n` (an open row moved in time goes along). */
+  agendaJump: { key: string; n: number } | null
+  /** The Instants and Favorites tabs' filter (this session). */
+  agendaFilter: AgendaFilter
   timeInput: TimeInputTarget | null
   tagMenu: TagMenu | null
   /** The live lane (by key) whose chip was tapped: its tools show until the next outside tap. */
@@ -112,10 +121,17 @@ export interface Toast {
   action?: { label: string; danger?: boolean; run: () => void }
 }
 
+/** What an open Agenda row has open under its tools (one at a time). */
+export type RowPart = 'move' | 'alarms' | 'repeat' | 'length' | 'note' | 'visibility' | 'lane'
+
 export const useUi = create<UiState>(() => ({
   listTab: 'instants',
   groupOpen: null,
   visibilityOpen: null,
+  rowOpen: null,
+  rowPart: null,
+  agendaJump: null,
+  agendaFilter: NO_FILTER,
   timeInput: null,
   tagMenu: null,
   laneTools: null,
@@ -172,6 +188,11 @@ export const ui = {
   setListTab: (listTab: ListTab) => useUi.setState({ listTab }),
   setGroupOpen: (groupOpen: string | null) => useUi.setState({ groupOpen }),
   setVisibilityOpen: (visibilityOpen: string | null) => useUi.setState({ visibilityOpen }),
+  /** Opens an Agenda row to edit (or closes it: null); one at a time. */
+  openRow: (rowOpen: string | null, rowPart: UiState['rowPart'] = null) => useUi.setState({ rowOpen, rowPart }),
+  setRowPart: (rowPart: UiState['rowPart']) => useUi.setState({ rowPart }),
+  jumpAgendaTo: (key: string) => useUi.setState(s => ({ agendaJump: { key, n: (s.agendaJump?.n ?? 0) + 1 } })),
+  setAgendaFilter: (patch: Partial<AgendaFilter>) => useUi.setState(s => ({ agendaFilter: { ...s.agendaFilter, ...patch } })),
   openTimeInput: (timeInput: TimeInputTarget) => useUi.setState({ timeInput, tagMenu: null }),
   closeTimeInput: () => useUi.setState({ timeInput: null }),
   toggleTagMenu: (which: TagMenu) => useUi.setState(s => ({ tagMenu: s.tagMenu === which ? null : which, timeInput: null })),
