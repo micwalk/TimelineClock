@@ -370,7 +370,6 @@ export const AGENDA_UI = {
   moveBy: 'Move by',
   moveOnTimeline: 'Drag on the timeline',
   repeat: 'Repeat',
-  todo: 'In Todos',
   show: 'Show on timeline',
   favorite: 'Favorite',
   unfavorite: 'Unfavorite',
@@ -390,6 +389,11 @@ export const AGENDA_UI = {
 /** An Agenda row's alarms (components/panels/RowAlarms). */
 export const ALARM_ROW_UI = {
   atTime: 'At its time',
+  /** The chip for an alarm at the instant's time (the Alarm picker's). */
+  onTime: 'On time',
+  chips: 'When it rings',
+  chipLabel: (when: string) => `Alarm ${when.toLowerCase()}`,
+  other: 'Another: how long before (20, 1h30), or after (+20)',
   before: (len: string) => `${len} before`,
   after: (len: string) => `${len} after`,
   snooze: '(snooze)',
@@ -398,9 +402,6 @@ export const ALARM_ROW_UI = {
   type: 'Type when it rings, before or after',
   sound: 'Sound',
   remove: 'Delete alarm',
-  none: 'No alarms.',
   nonePast: 'No alarms. It has passed.',
-  add: 'Add alarm',
-  addAnother: 'Add another',
   cancelAll: (n: number) => `Cancel all ${n}`,
 } as const

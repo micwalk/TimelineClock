@@ -122,7 +122,7 @@ export interface Toast {
 }
 
 /** What an open Agenda row has open under its tools (one at a time). */
-export type RowPart = 'move' | 'alarms' | 'repeat' | 'note' | 'visibility' | 'lane'
+export type RowPart = 'move' | 'alarms' | 'repeat' | 'length' | 'note' | 'visibility' | 'lane'
 
 export const useUi = create<UiState>(() => ({
   listTab: 'instants',

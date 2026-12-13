@@ -1,25 +1,25 @@
-// An Agenda row's alarms: what a chip's bells and their tools do, as a list. Each alarm still to
-// ring reads when it rings ("15m before · 6:45p"), with its offset typed (the time box, inline),
-// its sound and its trash; under them Add alarm (the next one opens to type), Cancel all, and
-// Make it a todo. Answered alarms are history, shown faint.
+// An Agenda row's alarms: what a chip's bells and their tools do. On top, the Alarm picker's Rings
+// choices as switches (On time, −5m, −15m, …, and "other"): each tap sets or takes away one alarm,
+// so several are set in a few taps. Under them each alarm reads its offset and when it rings
+// ("15m before / rings 6:45p"), with its offset typed (the time box, inline), its sound and its
+// trash; then Cancel all. Answered alarms are history, shown faint.
 import { useState } from 'react'
-import { MusicalNoteIcon, PlusIcon, TrashIcon } from '@heroicons/react/20/solid'
+import { MusicalNoteIcon, TrashIcon } from '@heroicons/react/20/solid'
 import type { AlarmRecord, InstantRecord } from '../../domain/entities.ts'
-import { displayName } from '../../domain/entities.ts'
 import { openAlarms, ringTime } from '../../domain/alarms.ts'
-import { isFixedTime } from '../../domain/dst.ts'
+import { parseWarning } from '../../domain/alarmPicker.ts'
+import { alarmChips } from '../../domain/rowAlarms.ts'
 import { formatClockCompact, formatDuration } from '../../domain/format.ts'
 import { soundOf } from '../../domain/sounds.ts'
 import { endpointName } from '../../domain/spans.ts'
 import { useSettings } from '../../store/settings.ts'
 import { useFrameValue } from '../../engine/hooks.ts'
 import * as act from '../../store/actions.ts'
-import { ALARM_ROW_UI, TODO_COPY } from '../../config/labels.ts'
+import { ALARM_ROW_UI } from '../../config/labels.ts'
 import { IconButton } from '../common/IconButton.tsx'
 import { OffsetIcon } from '../common/OffsetIcon.tsx'
 import { SoundIcon } from '../common/BellIcons.tsx'
 import { SoundChips } from '../common/SoundPicker.tsx'
-import { TodoBoxIcon } from '../common/TodoIcons.tsx'
 import { TimeEntry } from '../timeline/TimeEntryPopover.tsx'
 
 const bellColor = 'var(--c-alarm)'
@@ -67,38 +67,47 @@ function AlarmLine({ inst, alarm, typing, onType }: { inst: InstantRecord; alarm
 
 export function RowAlarms({ inst }: { inst: InstantRecord }) {
   const [typing, setTyping] = useState<string | null>(null)
+  const [other, setOther] = useState('')
+  const choices = useSettings(s => s.alarmRings.choices)
+  // Which offsets would ring in the past changes with the minute at most.
+  const minute = useFrameValue(f => Math.floor(f.now / 60_000))
   const past = useFrameValue(f => inst.tsEpochMs <= f.now)
   const open = openAlarms(inst)
+  const chips = alarmChips(inst, choices, minute * 60_000, ALARM_ROW_UI.onTime)
   // Still to ring, nearest its instant first; then history.
   const alarms = [...(inst.alarms ?? [])].sort((a, b) => Number(!!a.answered) - Number(!!b.answered) || Math.abs(a.offsetMs) - Math.abs(b.offsetMs))
-  const canTodo = !inst.todo && open.length > 0 && !isFixedTime(inst)
-  const add = () => {
-    const had = open.length > 0
-    const id = act.addAlarm(inst.id)
-    // A second alarm at the same time says little: it opens to type when it rings.
-    if (id && had) setTyping(id)
+  const otherMs = parseWarning(other)
+  const addOther = () => {
+    if (otherMs === null) return
+    act.addAlarmAt(inst.id, otherMs)
+    setOther('')
   }
   return (
     <div className="row-alarms">
-      {alarms.length === 0 && <p className="row-alarms__none">{past ? ALARM_ROW_UI.nonePast : ALARM_ROW_UI.none}</p>}
+      {/* The Alarm picker's Rings choices, as switches: several at once, each one alarm. */}
+      {!past && (
+        <div className="alarm-pick__row row-alarms__chips" role="group" aria-label={ALARM_ROW_UI.chips}>
+          {chips.map(c => (
+            <button key={c.offsetMs} type="button" className={`repeat-chip glow-box${c.on ? ' is-on' : ''}`} aria-pressed={c.on} disabled={c.gone}
+              aria-label={ALARM_ROW_UI.chipLabel(offsetWords(c.offsetMs))}
+              onClick={() => (c.on ? act.removeAlarmsAt(inst.id, c.offsetMs) : act.addAlarmAt(inst.id, c.offsetMs))}>{c.text}</button>
+          ))}
+          <input className={`repeat-chip alarm-pick__other mono${other && otherMs === null ? ' is-invalid' : ''}`} aria-label={ALARM_ROW_UI.other}
+            aria-invalid={!!other && otherMs === null} placeholder="other" value={other} onChange={e => setOther(e.target.value)} onBlur={addOther}
+            onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); addOther() } }} enterKeyHint="done" autoComplete="off" />
+        </div>
+      )}
+      {alarms.length === 0 && past && <p className="row-alarms__none">{ALARM_ROW_UI.nonePast}</p>}
       {alarms.length > 0 && (
         <ul className="row-alarms__list">
           {alarms.map(a => <AlarmLine key={a.id} inst={inst} alarm={a} typing={typing === a.id} onType={on => setTyping(on ? a.id : null)} />)}
         </ul>
       )}
-      <div className="row-alarms__actions">
-        {!past && (
-          <button type="button" className="alarm-link glow-box row-alarms__add" onClick={add}>
-            <PlusIcon aria-hidden className="row-alarms__btn-icon" />{open.length > 0 ? ALARM_ROW_UI.addAnother : ALARM_ROW_UI.add}
-          </button>
-        )}
-        {open.length > 1 && <button type="button" className="alarm-link glow-box" onClick={() => act.cancelAlarms(inst.id)}>{ALARM_ROW_UI.cancelAll(open.length)}</button>}
-        {canTodo && (
-          <button type="button" className="alarm-link glow-box row-alarms__todo" onClick={() => act.makeInstantTodo(inst.id)}>
-            <TodoBoxIcon aria-hidden className="row-alarms__btn-icon" />{TODO_COPY.makeTodo(inst.seriesId ? displayName(inst.label, 'occurrence') : null)}
-          </button>
-        )}
-      </div>
+      {open.length > 1 && (
+        <div className="row-alarms__actions">
+          <button type="button" className="alarm-link glow-box" onClick={() => act.cancelAlarms(inst.id)}>{ALARM_ROW_UI.cancelAll(open.length)}</button>
+        </div>
+      )}
     </div>
   )
 }

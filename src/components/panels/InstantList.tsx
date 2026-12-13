@@ -27,7 +27,7 @@ import { LiveText } from '../../engine/LiveText.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
 import { reducedMotion } from '../../engine/viewportEngine.ts'
 import type { InstantRecord } from '../../domain/entities.ts'
-import { storedInstants } from '../../domain/entities.ts'
+import { displayName, storedInstants } from '../../domain/entities.ts'
 import { openAlarms } from '../../domain/alarms.ts'
 import { isFixedTime } from '../../domain/dst.ts'
 import { notePreview } from '../../domain/notes.ts'
@@ -45,15 +45,19 @@ import { ui, useUi } from '../../store/ui.ts'
 import type { RowPart } from '../../store/ui.ts'
 import { useLayout } from '../../store/layout.ts'
 import * as act from '../../store/actions.ts'
-import { AGENDA_UI, FAVORITE_UI, HISTORY_COPY, MARKS, NOTE_UI } from '../../config/labels.ts'
+import { AGENDA_UI, ALARM_ROW_UI, FAVORITE_UI, HISTORY_COPY, MARKS, NOTE_UI, TODO_COPY, TODO_UI } from '../../config/labels.ts'
 import { VisibilityEditor } from './VisibilityEditor.tsx'
 import { FavoriteLaneEditor } from './LaneZoomStrip.tsx'
 import { RowAlarms } from './RowAlarms.tsx'
 import { TimeEntry } from '../timeline/TimeEntryPopover.tsx'
 import { InstantRepeatEditor } from '../common/InstantRepeatEditor.tsx'
 import { TodoBoxIcon } from '../common/TodoIcons.tsx'
+import { HourglassIcon } from '../common/HourglassIcon.tsx'
 import { useInstantSeries } from '../../hooks/useInstantSeries.ts'
 import { canRepeat } from '../../domain/instantTools.ts'
+import { alarmOffsetsText } from '../../domain/rowAlarms.ts'
+import { useLongPress } from '../../hooks/useLongPress.ts'
+import { doneOrigin } from '../common/doneOrigin.ts'
 
 /** A row's relative text changes only with the clock's second, never with a pan or zoom. */
 const bySecond = (f: { now: number }) => Math.floor(f.now / 1000)
@@ -185,7 +189,7 @@ function RowEditor({ inst, name }: { inst: InstantRecord; name: string }) {
   const fixed = isFixedTime(inst)
   const alarms = openAlarms(inst)
   const { series, rule } = useInstantSeries(inst)
-  const todoId = inst.todo?.id
+  const openTodo = useEntities(s => (inst.todo?.role === 'at' ? s.todos?.find(t => t.id === inst.todo!.id && t.status === 'open') : undefined))
   const showOnTimeline = () => {
     act.focusInstant(inst.id)
     if (!docked()) ui.closeAgenda()
@@ -225,7 +229,13 @@ function RowEditor({ inst, name }: { inst: InstantRecord; name: string }) {
         <IconButton icon={DocumentTextIcon} label={inst.note ? NOTE_UI.toolEdit : NOTE_UI.add} color="var(--c-note)" bare pressed={panel('note')} onClick={() => toggle('note')} />
         <IconButton icon={inst.hidden ? EyeSlashIcon : EyeIcon} label={AGENDA_UI.visibility} color={inst.hidden ? 'var(--ink-dim)' : 'var(--ink)'} bare
           pressed={panel('visibility')} onClick={() => toggle('visibility')} />
-        {todoId && <IconButton icon={TodoBoxIcon} label={AGENDA_UI.todo} color="var(--c-todo)" bare onClick={() => act.findTodo(todoId)} />}
+        {/* An open todo: how long it takes (its plan), as its chip's ⌛. */}
+        {openTodo && <IconButton icon={HourglassIcon} label={TODO_UI.lengthTool} color="var(--c-planned)" bare pressed={panel('length')} onClick={() => toggle('length')} />}
+        {/* Any instant becomes a todo in a tap (its box then leads the row: Done), as from a bell on the timeline. */}
+        {!inst.todo && !fixed && (
+          <IconButton icon={TodoBoxIcon} label={TODO_COPY.makeTodo(inst.seriesId ? displayName(inst.label, 'occurrence') : null)} color="var(--c-todo)" bare
+            onClick={() => act.makeInstantTodo(inst.id)} />
+        )}
         <span className="row-edit__gap" />
         <DeleteTool inst={inst} name={name} />
       </div>
@@ -238,6 +248,13 @@ function RowEditor({ inst, name }: { inst: InstantRecord; name: string }) {
       <div ref={partsRef} className="row-edit__parts">
         {panel('move') && !fixed && <MoveEntry inst={inst} name={name} />}
         {panel('alarms') && <div className="row-edit__panel row-edit__panel--alarm"><RowAlarms inst={inst} /></div>}
+        {panel('length') && openTodo && (
+          <div className="row-edit__move">
+            <TimeEntry inline title={TODO_UI.lengthTool} className="row-edit__entry"
+              offset={{ initialMs: openTodo.durationMs ?? 0, from: displayName(inst.label, 'todo'), unsigned: true, onSubmit: ms => { act.setTodoLength(openTodo.id, ms, 'later'); ui.setRowPart(null) } }}
+              onCancel={() => ui.setRowPart(null)} />
+          </div>
+        )}
         {panel('repeat') && <div className="row-edit__panel row-edit__panel--alarm"><InstantRepeatEditor inst={inst} onDone={() => ui.setRowPart(null)} /></div>}
         {panel('visibility') && <div className="row-edit__panel"><VisibilityEditor inst={inst} /></div>}
         {panel('lane') && inst.favorite && <div className="row-edit__panel"><FavoriteLaneEditor instantId={inst.id} /></div>}
@@ -255,12 +272,44 @@ function tapRow(inst: InstantRecord, open: boolean, part: 'lane' | null = null) 
   if (!open && docked()) act.focusInstant(inst.id)
 }
 
+/**
+ * A todo's box on its row, as on its selected chip: a tap is Done (it charges and pops), a
+ * long-press opens the Todos tab at it; a closed one's (✓, passed, won't do) opens it again.
+ */
+function RowTodoBox({ inst }: { inst: InstantRecord }) {
+  const todoId = inst.todo?.role === 'at' ? inst.todo.id : null
+  const todo = useEntities(s => (todoId ? s.todos?.find(t => t.id === todoId) : undefined))
+  const popping = useUi(s => !!todoId && s.celebrating?.todoId === todoId && !!s.celebrating.origin?.box)
+  const ref = useRef<HTMLButtonElement>(null)
+  const open = todo?.status === 'open'
+  const press = useLongPress(() => { if (todoId) act.findTodo(todoId) }, () => {
+    if (!todo) return
+    if (open) act.completeTodo(todo.id, ref.current ? doneOrigin(ref.current) : undefined)
+    else act.reopenTodo(todo.id)
+  })
+  if (!todo) return null
+  return (
+    <button ref={ref} type="button" className={`todo-check agenda-row__todo is-${open ? 'open' : todo.status}${popping ? ' is-popping' : ''}`}
+      aria-label={open ? `${TODO_UI.done} (long-press: show it in the Todos tab)` : TODO_UI.openAgain} title={open ? `${TODO_UI.done} (long-press: show it in the Todos tab)` : TODO_UI.openAgain}
+      {...press} onClick={e => { e.stopPropagation(); press.onClick() }} onKeyDown={e => e.stopPropagation()}>
+      <TodoBoxIcon state={open ? 'open' : (todo.status as 'done' | 'passed' | 'dropped')} aria-hidden />
+    </button>
+  )
+}
+
 function Badges({ inst }: { inst: InstantRecord }) {
   const alarms = openAlarms(inst)
+  // Its alarms' offsets ("−15m, −1h"), as its chip's folded bells say them.
+  const offsets = alarmOffsetsText(inst, ALARM_ROW_UI.onTime.toLowerCase())
   return (
     <span className="agenda-row__badges">
       {inst.favorite && <StarSolid className="agenda-row__badge is-fav" aria-label="Favorite" />}
-      {alarms.length > 0 && <AlarmBellIcon alarms={alarms} className="agenda-row__badge is-bell" label="Alarm set" />}
+      {alarms.length > 0 && (
+        <span className="agenda-row__alarms">
+          <AlarmBellIcon alarms={alarms} className="agenda-row__badge is-bell" label="Alarm set" />
+          {offsets && <span className="agenda-row__offsets mono">{offsets}</span>}
+        </span>
+      )}
       {inst.seriesId && <ArrowPathIcon className="agenda-row__badge is-repeat" aria-label="Repeats" />}
       {inst.hidden && <EyeSlashIcon className="agenda-row__badge is-hidden" aria-label="Hidden" />}
     </span>
@@ -279,7 +328,10 @@ const InstantRow = memo(function InstantRow({ inst, past, focused, selected, ope
         onClick={() => tapRow(inst, open)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapRow(inst, open) } }}>
         <span className="agenda-row__time mono">{formatClockCompact(inst.tsEpochMs, false)}</span>
         <span className="agenda-row__main">
-          {open ? <NameField inst={inst} /> : <span className={`agenda-row__name is-${name.kind}`}>{name.text}<Badges inst={inst} /></span>}
+          <span className="agenda-row__line">
+            <RowTodoBox inst={inst} />
+            {open ? <NameField inst={inst} /> : <span className={`agenda-row__name is-${name.kind}`}>{name.text}<Badges inst={inst} /></span>}
+          </span>
           {inst.note && name.kind !== 'note' && !open && <span className="agenda-row__note">{notePreview(inst.note, 12, 90)}</span>}
         </span>
         <LiveText className="agenda-row__rel" watch={bySecond} compute={f => rowRelative(inst.tsEpochMs, f.now)} />
@@ -392,7 +444,10 @@ const FavoriteRow = memo(function FavoriteRow({ inst, focused, open }: { inst: I
         onClick={() => tapRow(inst, open, 'lane')} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapRow(inst, open, 'lane') } }}>
         <StarSolid className="agenda-row__star" aria-hidden />
         <span className="agenda-row__main">
-          {open ? <NameField inst={inst} /> : <span className={`agenda-row__name is-${name.kind}`}>{name.text}<Badges inst={{ ...inst, favorite: false }} /></span>}
+          <span className="agenda-row__line">
+            <RowTodoBox inst={inst} />
+            {open ? <NameField inst={inst} /> : <span className={`agenda-row__name is-${name.kind}`}>{name.text}<Badges inst={{ ...inst, favorite: false }} /></span>}
+          </span>
           <span className="agenda-row__when">
             <LiveText watch={byMinute} compute={f => formatDayLabel(inst.tsEpochMs, f.now)} /> · {formatClockCompact(inst.tsEpochMs, false)}
           </span>

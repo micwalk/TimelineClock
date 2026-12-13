@@ -1671,6 +1671,14 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .agenda-row__badge { width: 15px; height: 15px; }
 .agenda-row__badge.is-fav { color: var(--c-favorite); filter: drop-shadow(0 0 3px var(--c-favorite)); }
 .agenda-row__badge.is-bell { color: var(--c-alarm); filter: drop-shadow(0 0 3px var(--c-alarm)); }
+/* The bell and its offsets, as a chip's folded bells read them ("🔔 −15m, −1h"). */
+.agenda-row__alarms { display: inline-flex; align-items: center; gap: 3px; }
+.agenda-row__offsets { color: var(--c-alarm); font-size: 12px; font-weight: 700; font-style: normal; white-space: nowrap; }
+/* A todo's box leads its name, as on its selected chip: Done. */
+.agenda-row__line { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.agenda-row__line > .agenda-row__name, .agenda-row__line > .row-edit__name { flex: 1; min-width: 0; }
+.agenda-row__todo { --c: var(--c-todo); flex: none; width: 22px; height: 22px; margin: -1px 0 0; color: var(--c-todo); }
+.agenda-row__todo > svg { width: 20px; height: 20px; }
 .agenda-row__badge.is-repeat { color: var(--ink-dim); }
 .agenda-row__badge.is-hidden { color: var(--ink-faint); }
 .agenda-row__note { color: var(--ink-dim); font: 400 13px/1.3 var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1776,3 +1784,4 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .agenda-row.is-open .agenda-row__head { align-items: center; cursor: default; }
 .agenda-row.is-open .agenda-row__head:hover { background: transparent; }
 .agenda-row__head .row-edit__name { width: 100%; font-weight: 650; }
+.agenda-row.is-open .agenda-row__line { align-items: center; }

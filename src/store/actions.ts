@@ -58,7 +58,7 @@ import { sunEventName } from '../domain/sun.ts'
 import { computedSunFor, isAtSun, parseSunVirtualId } from '../domain/sunEvents.ts'
 import { parseSeasonVirtualId, seasonName } from '../domain/seasons.ts'
 import { addCalendarDays, addCalendarMonths, describeShift, dstShifts, isFixedTime, parseDstVirtualId } from '../domain/dst.ts'
-import { findAlarm, hasArmedAlarm, isArmed, parseRingKey, rearmAfterMove, ringKey, ringingChoices, snoozeLanding, syncAlarmVisibility } from '../domain/alarms.ts'
+import { findAlarm, hasArmedAlarm, isArmed, openAlarms as liveAlarms, parseRingKey, rearmAfterMove, ringKey, ringingChoices, snoozeLanding, syncAlarmVisibility } from '../domain/alarms.ts'
 import { quick, useQuick } from './quick.ts'
 import { history, undoable, untracked } from './history.ts'
 import {
@@ -721,6 +721,27 @@ export const addAlarm = undoable('Add alarm', function addAlarm(id: string): str
   void primeNotifications() // the first bell asks for notification permission
   ui.selectBell(alarmId)
   return alarmId
+})
+
+/**
+ * Sets one more alarm on an instant, `offsetMs` before it (negative: after), as a picked choice
+ * (an Agenda row's chips): nothing selected, one step. Not where one still to ring already is,
+ * nor where it would ring in the past.
+ */
+export const addAlarmAt = undoable('Add alarm', function addAlarmAt(id: string, offsetMs: number): string | undefined {
+  const inst = entities.getInstant(id)
+  if (!inst || inst.tsEpochMs - offsetMs <= nowTime()) return
+  if (liveAlarms(inst).some(a => a.offsetMs === offsetMs)) return
+  const alarmId = entities.addAlarm(id, { offsetMs })
+  touchOccurrence(id)
+  void primeNotifications()
+  return alarmId
+})
+
+/** Deletes the alarms still to ring at one offset (an Agenda row's lit chip, tapped off). */
+export const removeAlarmsAt = undoable('Delete alarm', function removeAlarmsAt(id: string, offsetMs: number) {
+  const inst = entities.getInstant(id)
+  for (const a of inst ? liveAlarms(inst).filter(x => x.offsetMs === offsetMs) : []) removeAlarm(id, a.id)
 })
 
 /** Deletes one alarm; a ringing one is answered first (it was heard). */

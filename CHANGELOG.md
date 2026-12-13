@@ -17,9 +17,13 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   a line between the rows.
 - Edit an instant from its Agenda row: a tap opens it, with the same tools as its chip on the
   timeline: its name, Move (the time box NOW's long-press opens: type a new date and time, or
-  Move by to go forward or back), favorite, alarms (when each rings, its sound, add, cancel, make
-  it a todo), repeat, note, visibility and delete (Undo in a toast), and a button to show it on
-  the timeline.
+  Move by to go forward or back), favorite, alarms, todo, repeat, note, visibility and delete (Undo
+  in a toast), and a button to show it on the timeline.
+- Several alarms on an instant in a few taps from its row: On time, −5m, −15m, −30m, −1h (or type
+  another) each switch one on or off, and each alarm reads when it rings, with its sound. A row's
+  bell says its offsets ("−15m, −1h").
+- ☐ in a row makes the instant a todo; its box then leads the row and is its Done, as on the
+  timeline (long-press it for the Todos tab), and ⌛ sets how long it takes.
 - A long list no longer jumps away from a row opened tall.
 - A filter over the Instants and Favorites tabs: search names and notes, or show only named
   instants, ones with alarms or ones with notes.

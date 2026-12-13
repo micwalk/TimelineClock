@@ -95,13 +95,21 @@ describe('Agenda drawer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'OK' }))
     expect(entities.getInstant(id)?.tsEpochMs).toBe(at + 15 * 60_000)
     expect(useUi.getState().rowPart).toBe(null)
-    // Alarms: the chip's bell, as a list.
+    // Alarms: the picker's choices as switches, several at once, each read out under them.
     fireEvent.click(screen.getByRole('button', { name: 'Alarms…' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Add alarm' }))
-    expect(entities.getInstant(id)?.alarms).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Alarm at its time' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Alarm 15m before' }))
+    expect(entities.getInstant(id)?.alarms?.map(a => a.offsetMs).sort((a, b) => a - b)).toEqual([0, 15 * 60_000])
+    expect(screen.getByText('15m before')).toBeTruthy()
     expect(screen.getByText('At its time')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Delete alarm' }))
-    expect(entities.getInstant(id)?.alarms ?? []).toHaveLength(0)
+    // Tapped off, that one goes.
+    fireEvent.click(screen.getByRole('button', { name: 'Alarm 15m before' }))
+    expect(entities.getInstant(id)?.alarms?.map(a => a.offsetMs)).toEqual([0])
+    // A todo in a tap: its box then leads the row, and is its Done.
+    fireEvent.click(screen.getByRole('button', { name: 'Make it a todo' }))
+    const todoId = entities.getInstant(id)?.todo?.id
+    expect(todoId).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Done/ })).toBeTruthy()
     act(() => useUi.setState({ rowOpen: null, rowPart: null }))
   })
 
