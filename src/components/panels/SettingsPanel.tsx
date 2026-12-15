@@ -207,7 +207,7 @@ export function SettingsPanel() {
             <TodoSettings />
           </section>
 
-          <section className="settings__group">
+          <section className="settings__group" data-settings="data">
             <h3>Data</h3>
             <DataSettings onLeave={() => setPos(null)} />
           </section>

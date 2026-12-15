@@ -171,7 +171,7 @@ function HelpContent() {
           <p>
             Everything you save is stored only in this browser, on this device. Nothing is sent to a
             server or synced to a database, so it won’t appear on your other devices, and clearing
-            this site’s data deletes it. To keep a copy or move it, use Settings › Data to export a backup.
+            this site’s data deletes it. To keep a copy or move it, use Settings › Data to export a backup. To start from a blank slate, Settings › Data › <b>Start over</b> resets the settings, deletes every alarm, deletes all the data, or all of it, once you type “reset” (Undo brings back deleted data and alarms, not settings).
             The Android app keeps its own copy, separate from the browser’s: move data between them the same way.
             The one exception is a zip code or city typed in Settings › Sky, which is looked up once at open-meteo.com.
           </p>

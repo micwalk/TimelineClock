@@ -20,6 +20,9 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   Double-tap a day, week or month to see that stretch on the timeline.
 - TC Preview: *Which preview?* lists the open pull requests, the most recently updated marked
   "(latest)", the one showing "· now"; a tap opens one.
+- Settings › Data › **Start over**: Reset settings, Delete all alarms, Delete all data (every
+  group too; Default stays, emptied and named Default again) or Reset everything, each only once you
+  type "reset". Deleted alarms and data are one step Undo takes back; settings aren't.
 
 - Habits: tag an instant with an emoji (💊, 🏋️, ⚖️) and it counts. Selecting a new instant shows
   your recent emoji over its chip (⋯ for any other, and to name it); or type the emoji first in a

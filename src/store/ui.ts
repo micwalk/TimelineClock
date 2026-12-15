@@ -25,7 +25,7 @@ export type TagMenu = 'now' | 'cursor'
 export interface PlusMorph { id: string; phase: 'in' }
 
 /** A part of Settings that can be opened from elsewhere (its section gets `data-settings="<name>"`). */
-export type SettingsSection = 'sounds' | 'places'
+export type SettingsSection = 'sounds' | 'places' | 'data'
 
 // The app remounts on a new timeline zone (ZonedApp). What was open opens again at once, with no
 // opening animation (the drawer sliding in, Settings popping in): nothing moves but the times.

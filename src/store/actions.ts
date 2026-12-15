@@ -12,7 +12,8 @@ import { resolveTimeRef, spanChain } from '../domain/spans.ts'
 import { DAY, MINUTE, SECOND, TIME_INCREMENT_OPTIONS, incrementOption } from '../domain/time.ts'
 import { atClockTimeOnDay, formatClockCompact, parseDurationInput, to24h } from '../domain/format.ts'
 import { entities, shownInstants, useEntities } from './entities.ts'
-import { useView, view } from './view.ts'
+import type { EntitiesState } from './entities.ts'
+import { initialViewState, useView, view } from './view.ts'
 import type { MoveMode } from './view.ts'
 import { agendaFromSettings, recomputeLayout, useLayout } from './layout.ts'
 import { resolveOrientation } from '../domain/layoutMode.ts'
@@ -2940,18 +2941,78 @@ export function importBackup(backup: Backup, choice: ImportChoice) {
       : [...before.collections, ...(mapped?.added ?? [])]
     const todos = merged.todos ?? []
     const next = { instants: syncAlarmVisibility(synced.instants, nowTime()), spans: synced.spans, groups: merged.groups ?? [], collections, todos, tags: syncTags(merged.tags ?? [], synced.instants, todos) }
-    const instantIds = new Set(next.instants.map(i => i.id))
-    const spanIds = new Set(next.spans.map(sp => sp.id))
-    const lostFocus = v().viewFocusMode === 'instant' && !!v().focusedInstantId && !instantIds.has(v().focusedInstantId!)
-    for (const r of useAlarms.getState().ringing) if (!instantIds.has(r.instantId)) dismiss(ringKey(r.instantId, r.alarmId))
-    for (const sp of before.spans) if (!spanIds.has(sp.id)) forgetSpan(sp.id)
-    for (const i of before.instants) if (!instantIds.has(i.id)) view.forgetInstant(i.id)
-    if (lostFocus) focusCursorAt(v().timeCenter, false)
-    useEntities.setState(next)
+    putAllData(next)
     // The data was replaced: what undo would put back no longer fits it.
     history.clear()
   }
 }
+
+/**
+ * Puts `next` in place of all the data (an import, a reset): alarms ringing for instants that go
+ * are dismissed, and the view lets go of what went (selection, focus, a move) first.
+ */
+function putAllData(next: Pick<EntitiesState, 'instants' | 'spans' | 'groups' | 'collections' | 'todos' | 'tags'>) {
+  const before = useEntities.getState()
+  const instantIds = new Set(next.instants.map(i => i.id))
+  const spanIds = new Set(next.spans.map(sp => sp.id))
+  const lostFocus = v().viewFocusMode === 'instant' && !!v().focusedInstantId && !instantIds.has(v().focusedInstantId!)
+  const mm = v().moveMode
+  if (mm && !instantIds.has(mm.instantId)) view.setMoveMode(null)
+  for (const r of useAlarms.getState().ringing) if (!instantIds.has(r.instantId)) dismiss(ringKey(r.instantId, r.alarmId))
+  for (const sp of before.spans) if (!spanIds.has(sp.id)) forgetSpan(sp.id)
+  for (const i of before.instants) if (!instantIds.has(i.id)) view.forgetInstant(i.id)
+  if (lostFocus) focusCursorAt(v().timeCenter, false)
+  useEntities.setState(next)
+}
+
+// ---------------------------------------------------------------------------
+// Reset (Settings › Data › Start over; each confirmed by typing "reset")
+
+/**
+ * Every setting back to how a new install has it: preferences, places and zones, alarm settings,
+ * the view's preferences, recent timers and alarms. Not undoable (settings never are); the data stays.
+ */
+export function resetSettings() {
+  useSettings.setState({ ...sanitizeSettings({}), layoutVersion: useSettings.getState().layoutVersion })
+  useAlarms.setState(sanitizeAlarmPrefs({}))
+  const fresh = initialViewState()
+  view.setImpliedVisible('selected-now', fresh.showImpliedSelectedNow)
+  view.setImpliedVisible('selected-prev', fresh.showImpliedSelectedPrev)
+  view.setTimeIncrement(fresh.timeIncrement)
+  useQuick.setState({ recentTimers: [], recentAlarms: [] })
+}
+
+/**
+ * All the data gone: instants, spans, repeats, todos, habits and every group, Default emptied and
+ * named as new (it always stays). The stopwatch stops. One step that Undo takes back.
+ */
+export const deleteAllData = undoable('Delete all data', function deleteAllData() {
+  ui.openHabit(null)
+  ui.openRow(null)
+  putAllData({ instants: [], spans: [], groups: [], collections: sanitizeCollections([]), todos: [], tags: [] })
+  quick.resetStopwatch()
+  useAlarms.setState({ chimes: [] })
+})
+
+/**
+ * Every alarm gone, rung or still to ring (ringing ones are dismissed first), and repeats make
+ * their occurrences with none from now on. Instants, timers and todos stay. One step Undo takes back.
+ */
+export const deleteAllAlarms = undoable('Delete all alarms', function deleteAllAlarms() {
+  for (const r of useAlarms.getState().ringing) dismiss(ringKey(r.instantId, r.alarmId))
+  useAlarms.setState({ chimes: [] })
+  ui.selectBell(null)
+  ui.setTypingBell(null)
+  useEntities.setState(s => ({
+    instants: s.instants.map(i => {
+      if (!i.alarms) return i
+      const { alarms: _gone, ...rest } = i
+      void _gone
+      return rest
+    }),
+    groups: (s.groups ?? []).map(g => (g.kind === 'series' && g.alarms.length > 0 ? { ...g, alarms: [] } : g)),
+  }))
+})
 
 // ---------------------------------------------------------------------------
 // Habits and emoji tags (docs/prd_habits.md)

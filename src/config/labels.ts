@@ -303,6 +303,41 @@ export const HISTORY_COPY = {
   zoomTitle: 'Time on screen',
 } as const
 
+/** Settings › Data › Start over (components/panels/StartOver): wiping things for a clean slate. */
+export const RESET_UI = {
+  title: 'Start over',
+  intro: 'For a clean slate. Each asks you to type reset first.',
+  /** What has to be typed, any case. */
+  word: 'reset',
+  typeIt: 'Type reset to confirm',
+  cancel: 'Cancel',
+  undoNote: 'Undo takes it back.',
+  settings: {
+    button: 'Reset settings…',
+    go: 'Reset settings',
+    what: 'Every setting goes back to how a new install has it: look, timeline, places and zones, alarms and sounds, todos, Advanced, recent timers and alarms. Your data stays. Undo can’t bring settings back.',
+    done: 'Settings reset.',
+  },
+  alarms: {
+    button: 'Delete all alarms…',
+    go: 'Delete all alarms',
+    what: (n: number) => `${n === 1 ? 'The one alarm' : `All ${n} alarms`}, rung or still to ring, go, and repeats come with none from now on. Instants, timers and todos stay.`,
+    done: 'Deleted all alarms.',
+  },
+  data: {
+    button: 'Delete all data…',
+    go: 'Delete all data',
+    what: (counts: string) => `Everything you saved goes${counts ? ` (${counts})` : ''}, and every group but Default, which is emptied and named Default again. Settings stay.`,
+    done: 'Deleted all data.',
+  },
+  everything: {
+    button: 'Reset everything…',
+    go: 'Reset everything',
+    what: 'All your data and every setting, as on a new install. Undo brings back the data, not the settings.',
+    done: 'Deleted all data and reset settings.',
+  },
+} as const
+
 /** Words for notes on instants (#36): the chip's note tool, its box, the Agenda. */
 export const NOTE_UI = {
   tool: 'Note',

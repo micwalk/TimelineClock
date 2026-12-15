@@ -13,6 +13,7 @@ import { useEntities } from '../../store/entities.ts'
 import * as act from '../../store/actions.ts'
 import { readFileText, saveText } from '../../services/fileTransfer.ts'
 import { HABIT_UI } from '../../config/labels.ts'
+import { StartOver } from './StartOver.tsx'
 
 interface Pending {
   backup: Backup
@@ -150,6 +151,8 @@ export function DataSettings({ onLeave }: { onLeave?: () => void } = {}) {
       )}
 
       {message && <p className={`data-settings__message${message.error ? ' is-error' : ''}`} role="status">{message.text}</p>}
+
+      <StartOver />
     </div>
   )
 }

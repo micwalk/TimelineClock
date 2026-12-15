@@ -947,6 +947,17 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .data-settings__mode input[type='radio'] { width: 14px; height: 14px; accent-color: var(--c-cursor); }
 .data-settings__message { margin-top: 8px; font: 600 12px/1.3 var(--font-ui); color: var(--ink-dim); }
 .data-settings__message.is-error { color: var(--c-danger); }
+/* Settings › Data › Start over (StartOver.tsx): wiping, each confirmed by typing reset */
+.start-over { margin-top: 14px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--c-danger) 35%, transparent); }
+.start-over__title { margin: 0 0 2px; font: 700 13px/1.3 var(--font-ui); color: var(--c-danger); }
+.start-over__intro { margin: 0 0 8px; font: 500 12px/1.3 var(--font-ui); color: var(--ink-dim); }
+.start-over__pick { --accent: var(--c-danger); --halo: var(--c-danger); }
+.start-over__pick.is-on { background: color-mix(in srgb, var(--c-danger) 22%, var(--surface)); }
+.start-over__confirm { display: flex; flex-direction: column; gap: 8px; }
+.start-over__input { padding: 7px 9px; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--c-danger) 50%, transparent); background: var(--surface-solid, var(--surface)); color: var(--ink); font: 600 14px var(--font-ui); }
+.start-over__input:focus { outline: 2px solid var(--c-danger); outline-offset: 1px; }
+.start-over__go { --accent: var(--c-danger); --halo: var(--c-danger); background: color-mix(in srgb, var(--c-danger) 40%, var(--surface)); color: #fff; }
+.start-over__go:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* Settings > Advanced: long list, so the panel scrolls */
 .settings__panel { max-height: calc(100vh - 16px); overflow-y: auto; }
