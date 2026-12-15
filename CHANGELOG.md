@@ -9,7 +9,14 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 
 ## 0.14.0 — 2026-12-14
 
-**Android app:** web only.
+**Android app:** web only. **TC Preview:** install again for the list of open pull requests.
+
+- Android: the back button closes what you opened last, one thing a press: a menu or popover,
+  Settings, Help, a habit's page (back to the Habits tab), an open Agenda row, the Agenda drawer,
+  then the timeline's own menus, naming, a move and the selection. With nothing open it puts the
+  app in the background (it used to close it).
+- TC Preview: *Which preview?* lists the open pull requests, the most recently updated marked
+  "(latest)", the one showing "· now"; a tap opens one.
 
 - Habits: tag an instant with an emoji (💊, 🏋️, ⚖️) and it counts. Selecting a new instant shows
   your recent emoji over its chip (⋯ for any other, and to name it); or type the emoji first in a

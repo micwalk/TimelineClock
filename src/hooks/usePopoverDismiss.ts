@@ -1,11 +1,13 @@
-// Closes a popover or menu on Escape or a press outside `ref` (capture phase, so it
-// runs before the press does anything else).
+// Closes a popover or menu on Escape, Android's back button or a press outside `ref` (capture
+// phase, so it runs before the press does anything else).
 import { useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
+import { useBackHandler } from './useBackHandler.ts'
 
 export function usePopoverDismiss(ref: RefObject<HTMLElement | null>, onDismiss: () => void, enabled = true) {
   const dismissRef = useRef(onDismiss)
   dismissRef.current = onDismiss
+  useBackHandler(enabled, () => dismissRef.current())
   useEffect(() => {
     if (!enabled) return
     const onDown = (e: PointerEvent) => {

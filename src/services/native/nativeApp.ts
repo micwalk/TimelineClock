@@ -1,9 +1,9 @@
 // The Android app's side of the page (loaded only inside it, by services/nativeShell): native
-// alarms, live timer/stopwatch notifications, notification taps, and the shell's version.
+// alarms, live timer/stopwatch notifications, notification taps, the back button, and the shell's version.
 // Each part fails on its own, so one problem can't stop the others.
 import { App } from '@capacitor/app'
 import type { NotificationKind } from '../../domain/nativeNotifications.ts'
-import { revealLive } from '../../store/actions.ts'
+import { back, revealLive } from '../../store/actions.ts'
 import { useAlarms } from '../../store/alarms.ts'
 import { useEntities } from '../../store/entities.ts'
 import { useQuick } from '../../store/quick.ts'
@@ -114,6 +114,12 @@ export function startNativeApp() {
   })
   useQuick.subscribe((s, prev) => { if (s.stopwatch !== prev.stopwatch) syncSoon() })
   useAlarms.subscribe((s, prev) => { if (s.autoDismissMs !== prev.autoDismissMs || s.unattended !== prev.unattended) syncSoon() })
+  // Back closes what is open, one thing a press (act.back); with nothing open the app goes to the
+  // background, as Android's own back does, rather than closing (alarms keep their page).
+  // Listening replaces Capacitor's default (the WebView's history, else closing the app).
+  App.addListener('backButton', () => {
+    if (!back()) App.minimizeApp().catch(warn('Minimize'))
+  }).catch(warn('Back button listener'))
   App.addListener('resume', () => { diag('resume'); drainWidgets(); syncAll(true) }).catch(warn('Resume listener'))
   drainWidgets()
   // Leaving the app: don't wait out the debounce.

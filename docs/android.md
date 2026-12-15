@@ -264,8 +264,10 @@ Netlify builds for every pull request).
   Secrets and variables › Actions › Variables) to move every build from then on; delete the
   variable to go back to `preview`. Version tags (`v1.2.3`) are refused: they are the real
   app's releases.
-- **Pick the PR**: on its first start it asks *Which preview?*. Type the pull request's
-  number (or paste a preview address) and tap **Open**; it remembers it. To switch, open
+- **Pick the PR**: on its first start it asks *Which preview?*. Tap one of the open pull
+  requests it lists under the box (most recently updated first, marked "(latest)"; read from
+  GitHub's public API, `OpenPulls.java`), or type the pull request's number (or paste a preview
+  address) and tap **Open**; it remembers it. To switch, open
   Settings (it shows "Preview of PR #N") › **Change preview** (**Refresh** beside it loads the
   PR's latest deploy now, rather than at the next hourly update check), or long-press the app icon ›
   **Change preview** (`PreviewPlugin.java` opens the same dialog; the page knows it is TC Preview

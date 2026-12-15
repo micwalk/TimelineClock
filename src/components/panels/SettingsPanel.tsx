@@ -19,6 +19,7 @@ import { SkyHelp, SkySettings } from './SkySettings.tsx'
 import { PlacesHelp, PlacesSettings } from './PlacesSettings.tsx'
 import { InfoTip } from '../common/InfoTip.tsx'
 import { panelPosition } from './panelPosition.ts'
+import { useBackHandler } from '../../hooks/useBackHandler.ts'
 import { parseWarningList, warnText } from '../../domain/alarmPicker.ts'
 import { SoundSettings } from './SoundSettings.tsx'
 import { playDoneSound } from '../../services/AlarmScheduler.ts'
@@ -41,6 +42,7 @@ export function SettingsPanel() {
   const ringMs = useAlarms(s => s.autoDismissMs)
   const unattended = useAlarms(s => s.unattended)
   const open = pos !== null
+  useBackHandler(open, () => setPos(null))
   const [quiet, setQuiet] = useState(false)
   const request = useUi(s => s.settingsRequest)
 

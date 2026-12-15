@@ -24,6 +24,7 @@ import { labelSpacingPx, nearestFinestTick } from '../domain/ticks.ts'
 import { nearestOffsetTick } from '../domain/offsetTicks.ts'
 import { readsRelative } from '../domain/places.ts'
 import { ui, useUi } from './ui.ts'
+import { closeTopLayer } from '../services/backLayers.ts'
 import type { ListTab } from './ui.ts'
 import { sanitizeAlarmPrefs, useAlarms } from './alarms.ts'
 import type { Backup, ImportMode } from '../domain/backup.ts'
@@ -512,6 +513,40 @@ export function escape() {
     if (s.movePending) { moveSeq++; view.setMovePending(false) }
     view.deselect()
   }
+}
+
+/**
+ * Android's back button (services/native/nativeApp): closes what was opened last, one thing a
+ * press: Help, then a popover, menu or Settings (services/backLayers), the todo capture box, then
+ * in the Agenda a habit's page (or the tag review) and an open row, then the drawer, then the
+ * timeline's own: a tag's menu or time box, the control bar's menus, lane tools, a bell, naming,
+ * a move, the selection. False when nothing was open (the app then goes to the background).
+ */
+export function back(): boolean {
+  const u = useUi.getState()
+  if (u.helpOpen) { ui.closeHelp(); return true }
+  if (closeTopLayer()) return true
+  if (u.captureOpen) { ui.setCapture(false); return true }
+  const drawer = useLayout.getState().agendaPlacement === 'drawer'
+  if (!drawer || u.agendaOpen) {
+    if (u.listTab === 'habits' && u.tagReviewOpen) { ui.setTagReviewOpen(false); return true }
+    if (u.listTab === 'habits' && u.habitOpen) { ui.openHabit(null); return true }
+    if (u.rowOpen) { ui.openRow(null); return true }
+  }
+  if (drawer && u.agendaOpen) { ui.closeAgenda(); return true }
+  if (u.timeInput) { ui.closeTimeInput(); return true }
+  if (u.tagMenu) { ui.closeTagMenu(); return true }
+  if (u.jumpOpen) { ui.setJump(false); return true }
+  if (u.timerMenuOpen) { ui.setTimerMenu(false); return true }
+  if (u.alarmMenuOpen) { ui.setAlarmMenu(false); return true }
+  if (u.laneTools) { ui.closeLaneTools(); return true }
+  if (u.tagPicker) { ui.openTagPicker(null); return true }
+  if (u.selectedBell) { ui.selectBell(null); return true }
+  const s = v()
+  if (s.editingInstantId) { endNaming(); return true }
+  if (s.editingSpanId) { view.editSpan(null); return true }
+  if (s.moveMode || s.movePending || s.secondarySelectedInstantId || s.currentSelectedInstantId || s.selectedSpanId) { escape(); return true }
+  return false
 }
 
 // ---------------------------------------------------------------------------
