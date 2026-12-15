@@ -211,7 +211,7 @@ describe('a todo ringing', () => {
     })
     useAlarms.setState({ ringing: [{ instantId: 'i1', alarmId: 'a1', label: 'Feed cats', tsEpochMs: now - MINUTE, triggeredAt: now }] })
     render(<RingingAlarms />)
-    for (const name of [/^Start$/, /Done/, /Snooze 5m/, /^Ignore$/, /^Unschedule$/, /Won't do/]) expect(screen.getByRole('button', { name })).toBeTruthy()
+    for (const name of [/^Start$/, /✓ Done$/, /^Done earlier…$/, /Snooze 5m/, /^Ignore$/, /^Unschedule$/, /Won't do/]) expect(screen.getByRole('button', { name })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Move/ })).toBeNull()
     // A time reads "until"; the todo moves there.
     const box = screen.getByRole('textbox', { name: 'Snooze for' })
@@ -234,7 +234,7 @@ describe('a todo ringing', () => {
     })
     useAlarms.setState({ chimes: [{ instantId: 'i1', alarmId: 'a1', label: 'Feed cats', tsEpochMs: now - MINUTE, triggeredAt: now }] })
     render(<RingingAlarms />)
-    for (const name of [/^Start$/, /Done/, /Snooze 5m/, /Won't do/]) expect(screen.getByRole('button', { name })).toBeTruthy()
+    for (const name of [/^Start$/, /✓ Done$/, /Snooze 5m/, /Won't do/]) expect(screen.getByRole('button', { name })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Ignore$/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /Snooze 5m/ }))
     expect(useAlarms.getState().chimes).toEqual([])

@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { DAY, HOUR } from './time.ts'
-import { ANY_ZOOM, describeLaneZoom, isAnyZoom, laneShownAt, sanitizeLaneZoom, setLaneEnd } from './laneZoom.ts'
+import { ANY_ZOOM, autoLaneShown, describeLaneZoom, isAnyZoom, laneShownAt, sanitizeLaneZoom, setLaneEnd } from './laneZoom.ts'
 
 describe('laneZoom', () => {
-  it('shows at any zoom without a range', () => {
+  it('without a range it is Auto (the caller says); Any zoom is a range of its own', () => {
     expect(laneShownAt(undefined, 60_000)).toBe(true)
-    expect(laneShownAt(ANY_ZOOM, 1e15)).toBe(true)
+    expect(laneShownAt(undefined, 60_000, false)).toBe(false)
+    expect(laneShownAt(ANY_ZOOM, 1e15, false)).toBe(true)
+    expect(isAnyZoom(undefined)).toBe(false)
+  })
+
+  it('Auto: shown while its start is within a few screens of Now', () => {
+    const now = 1e12
+    expect(autoLaneShown(now - 3 * HOUR, now, HOUR, 4)).toBe(true)
+    expect(autoLaneShown(now - 5 * HOUR, now, HOUR, 4)).toBe(false)
+    expect(autoLaneShown(now + 5 * HOUR, now, 2 * HOUR, 4)).toBe(true)
+    expect(autoLaneShown(now - 400 * DAY, now, HOUR, 0)).toBe(true)
   })
 
   it('a countdown shown zoomed out only: hidden on a day, shown on a week', () => {
@@ -28,13 +38,14 @@ describe('laneZoom', () => {
   })
 
   it('says it in words', () => {
-    expect(describeLaneZoom(undefined)).toBe('At any zoom')
+    expect(describeLaneZoom(undefined)).toMatch(/^Auto/)
+    expect(describeLaneZoom(ANY_ZOOM)).toBe('At any zoom')
     expect(describeLaneZoom({ from: 'week', to: 'always' })).toBe('Zoomed out to a week or more')
     expect(describeLaneZoom({ from: 'hour', to: 'day' })).toBe('Up to a day on screen')
     expect(describeLaneZoom({ from: 'week', to: 'quarter' })).toBe('From a week to 3 months on screen')
   })
 
-  it('sanitizes: junk is any zoom, ends are put in order', () => {
+  it('sanitizes: junk is Auto, ends are put in order, Any zoom is kept', () => {
     expect(sanitizeLaneZoom(null)).toBeUndefined()
     expect(sanitizeLaneZoom({ from: 'nope', to: 'day' })).toBeUndefined()
     expect(sanitizeLaneZoom({ from: 'year', to: 'week' })).toEqual({ from: 'week', to: 'year' })

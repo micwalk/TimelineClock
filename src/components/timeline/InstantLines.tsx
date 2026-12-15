@@ -8,6 +8,7 @@ import type { InstantRecord } from '../../domain/entities.ts'
 import { useFrameListener } from '../../engine/hooks.ts'
 import { savedLayoutAt } from './savedLayout.ts'
 import * as act from '../../store/actions.ts'
+import { useEntities } from '../../store/entities.ts'
 import { placeAlong, translateMain as translate } from './axisPlace.ts'
 
 /** Re-base the camera when the container would sit this far off screen (keeps offsets small). */
@@ -39,14 +40,18 @@ export function InstantLines({ instants, lineClass, movingId, ghostTs, lineEnds 
   // Every line carries the shape that morphs into a mark (timeline.css is-morph), so any instant
   // becoming a mark animates the same way: the line shrinks to a stub from the axis and, with an
   // alarm to come, amber grows in it (the sun's colour for computed sun times).
+  // A todo's plan (a repeating todo's computed one too) marks in the todo's colour (owner 2026-12-14).
+  const groups = useEntities(s => s.groups)
+  const todoSeries = useMemo(() => new Set((groups ?? []).filter(g => g.kind === 'series' && !!g.todo).map(g => g.id)), [groups])
   const morphClass = useMemo(() => {
     const out = new Map<string, string>()
     for (const i of instants) {
       const sun = i.virtual && i.sun
-      out.set(i.id, sun ? ' is-morph is-alarmed is-sun' : i.alarms?.some(a => !a.answered) ? ' is-morph is-alarmed' : ' is-morph')
+      const plan = i.todo ? i.todo.role === 'at' || i.todo.role === 'was' : !!i.virtual && !!i.seriesId && todoSeries.has(i.seriesId)
+      out.set(i.id, (sun ? ' is-morph is-alarmed is-sun' : i.alarms?.some(a => !a.answered) ? ' is-morph is-alarmed' : ' is-morph') + (plan ? ' is-todo-plan' : ''))
     }
     return out
-  }, [instants])
+  }, [instants, todoSeries])
   const cam = useRef({ origin: NaN, k: NaN, mainSize: NaN, orientation: '' as string, base: NaN, nodes: new Map<string, LineNode>() })
 
   useFrameListener(f => {
@@ -103,7 +108,9 @@ export function InstantLines({ instants, lineClass, movingId, ghostTs, lineEnds 
       const mark = !!layout.marks[id]
       const fade = mark ? layout.markFade[id] : undefined
       const end = !mark && f.orientation === 'vertical' && lineEnds[id] !== undefined ? `${lineEnds[id]}px` : ''
-      place(id, x, `${mark ? 'is-mark' : lineClass[id] ?? ''}${morphClass.get(id) ?? ' is-morph'}${end ? ' is-box-line' : ''}`, fade === undefined ? '' : String(fade), end)
+      // An emoji (a tagged instant zoomed out, §3.3): its line stops at the chips' column, where the emoji sits.
+      const emoji = !mark && !!layout.emojis[id]
+      place(id, x, `${mark ? 'is-mark' : lineClass[id] ?? ''}${emoji ? ' is-emoji' : ''}${morphClass.get(id) ?? ' is-morph'}${end && !emoji ? ' is-box-line' : ''}`, fade === undefined ? '' : String(fade), end)
     }
     if (ghostTs !== null) place(GHOST, (ghostTs - s.origin) * k, 'is-ghost')
     for (const [key, n] of s.nodes) {

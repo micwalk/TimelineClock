@@ -13,6 +13,7 @@ Everything on it is one of these:
 - **alarms** on an instant;
 - **todos**;
 - **repeating series** (repeating alarms or todos);
+- **habits**: an emoji on instants and todos that counts them (💊, 🏋️, ⚖️);
 - **groups** of all these.
 
 The app reads one JSON file, a backup in the format described below. Your job is to write that
@@ -55,6 +56,7 @@ Daylight saving matters: the same zone has different UTC offsets in summer and w
     "instants": [ … ],      // required (may be [])
     "spans": [ … ],         // required (may be [])
     "todos": [ … ],         // optional
+    "tags": [ … ],          // optional: habits' names (see Habits)
     "groups": [ … ]         // optional: repeating series (yes, "groups" here means series)
   }
 }
@@ -112,8 +114,9 @@ Daylight saving matters: the same zone has different UTC offsets in summer and w
 | `collectionId` | string | optional | Its group's id (see Groups). Leave it out for Default. |
 | `note` | string | optional | Free text shown under its chip when selected and on its Agenda row: details, what you did last time, links (`http`/`https` links are clickable). Line breaks (`
 `) are kept; up to 4000 characters. Leave it out rather than write `""`. A span has no note of its own: it shows its start's. |
-| `visibility` | object | optional | Overrides when it shows as you zoom out: `{ "label": Z, "mark": Z }`. Up to `label` time on screen it has its chip; up to `mark` it is a short line on the axis; beyond that it is hidden. `Z` is one of `"hour"`, `"6h"`, `"day"`, `"3d"`, `"week"`, `"month"`, `"quarter"`, `"year"`, `"decade"`, `"century"`, `"always"`, or a number of ms. `label` must not exceed `mark`. Usually leave it out: the app's own rule (from `createdAt`, alarms and spans) is good. |
+| `visibility` | object | optional | Overrides when it shows as you zoom out: `{ "label": Z, "mark": Z }`. Up to `label` time on screen it has its chip; up to `mark` it is a short line on the axis; beyond that it is hidden. `Z` is one of `"hour"`, `"6h"`, `"day"`, `"3d"`, `"week"`, `"month"`, `"quarter"`, `"year"`, `"decade"`, `"century"`, `"always"`, or a number of ms. `label` must not exceed `mark`. Usually leave it out: the app's own rule (from `createdAt`, alarms and spans) is good, and close to Now it keeps its chip anyway. Ignored on an instant with a `tag`: a habit has one setting for all its instants (in settings, `groupVisibility` under `"tag:<emoji>"`). |
 | `todo` | object | todos only | `{ "id": "t_…", "role": "at" \| "done" \| "start" \| "pause" }`: this instant belongs to that todo (see Todos). |
+| `tag` | string | optional | One emoji: the habit it counts (see Habits). |
 | `hidden` | boolean | avoid | Hidden from the timeline. Don't write it unless asked. |
 
 **Don't write these fields:** `seriesId`, `occurrence`, `seriesEdited`, `filled` (the app makes a
@@ -178,9 +181,9 @@ A span is the stretch between two instants, both in the same file:
 | `label` | string | recommended | Its name. `""` shows its length alone. |
 | `visible` | boolean | recommended | `true`: its lane always shows. Without it, the lane shows only while one of its ends is selected. Write `true`. |
 | `endIsNow` | `true` | favorites only | It runs to Now (see below). Leave it out otherwise. |
-| `look` | string | optional | How it is drawn: leave it out for a box from the axis to its lane (the default), or `"line"` for a thin bar. |
+| `look` | string | optional | How it is drawn: leave it out for a box from the axis to its lane (the default; one many screens long draws as a line), `"box"` to keep it a box at every zoom, or `"line"` for a thin bar. |
 | `reading` | string | optional | What its label says: leave it out for its length (the time left while it contains Now), or `"percent"` for how much of it is left ("62% left"; 100% before it starts, 0% after). Suits a long span watched zoomed out, such as a lifetime. Spans to Now ignore it. |
-| `zoom` | object | optional, spans to Now only | The zooms its lane shows at: `{ "from": "week", "to": "always" }` shows a countdown only with a week or more on screen. Each end is a stop (`"hour"`, `"6h"`, `"day"`, `"3d"`, `"week"`, `"month"`, `"quarter"`, `"year"`, `"decade"`, `"century"`, `"always"`) or a length in ms; `"from": "hour"` means any zoom in. Leave it out for any zoom. |
+| `zoom` | object | optional, spans to Now only | The zooms its lane shows at: `{ "from": "week", "to": "always" }` shows a countdown only with a week or more on screen. Each end is a stop (`"hour"`, `"6h"`, `"day"`, `"3d"`, `"week"`, `"month"`, `"quarter"`, `"year"`, `"decade"`, `"century"`, `"always"`) or a length in ms; `"from": "hour"` means any zoom in, so `{ "from": "hour", "to": "always" }` is any zoom. Leave it out for Auto: the lane shows while its instant is within a few screens of Now, and always while it runs (an alarm still to ring on it, a stopwatch, a todo counting). |
 
 - The app drops a span when either of its instants is missing from the file.
 - Spans may overlap and nest. The app stacks them in lanes, with a long span outside the shorter
@@ -222,6 +225,8 @@ at it through their `todo` field.
 | `closedAt` | integer | done only | When it was done or dropped. |
 | `extraMs` | integer | optional | Time already worked on it that isn't on the timeline (at most 1000 hours). It counts in how long it took. |
 | `collectionId` | string | optional | Its group. Give its instants the same group. |
+| `tag` | string | optional | One emoji: the habit it belongs to (see Habits). |
+| `plannedTs` | integer | done only | When a done todo with no length was planned. The app keeps it when the ✓ takes the place of the planned instant: a done todo like that has only its `done` instant. Write it for a done todo that had a time, if you know it. |
 
 **Don't write these fields:** `seriesId`, `occurrence` or `startedId`. Repeating todos come
 from a series (below), and `startedId` means it is being timed right now.
@@ -233,7 +238,11 @@ A todo's instants, by `todo.role`:
   when that time is still ahead; a todo with no time simply sits in the Unscheduled list.
 - **`start`**: where work on it started. Its label is `"▶ "` plus the todo's label.
 - **`pause`**: where work stopped while it is still open. Its label is `"⏸ "` plus the label.
-- **`done`**: where it was finished, at `closedAt`. Its label is `"✓ "` plus the label.
+- **`done`**: where it was finished, at `closedAt`. When a stretch ends at it, its label is
+  `"✅ "` plus the label; otherwise (done with nothing timed) it is the todo's label, and the app
+  draws it with a checked box. For a done todo with no `durationMs` and nothing worked on it, write only this one, with no
+  `at`: once a todo like that is done, the app keeps only the `done` instant. Put the time it was
+  planned for in the todo's `plannedTs`.
 - A **stretch** of work is a span from a `start` to the `pause` or `done` that ends it. Its
   label is the todo's label, with `"visible": true`.
 - The app writes the `was` role itself; don't use it.
@@ -251,7 +260,7 @@ A todo's instants, by `todo.role`:
       "todo": { "id": "t_bib", "role": "at" }, "alarms": [{ "id": "a_bib", "offsetMs": 0 }] },
     { "id": "i_plan_start", "tsEpochMs": 1795570500000, "label": "▶ Write race-day plan", "createdAt": 1795570500000,
       "todo": { "id": "t_plan", "role": "start" } },
-    { "id": "i_plan_done", "tsEpochMs": 1795572000000, "label": "✓ Write race-day plan", "createdAt": 1795572000000,
+    { "id": "i_plan_done", "tsEpochMs": 1795572000000, "label": "✅ Write race-day plan", "createdAt": 1795572000000,
       "todo": { "id": "t_plan", "role": "done" } }
   ],
   "spans": [
@@ -266,6 +275,43 @@ In this example:
 - "Pick up race bib" is scheduled for Dec 12, 3:00 PM, with a reminder at its time.
 - "Write race-day plan" was done on Nov 24: 25 minutes on the timeline plus 10 minutes worked
   elsewhere.
+
+## Habits
+
+A habit is an emoji. An instant with a `tag` is one time it happened: the Habits tab counts them,
+charts them by day, week or month, and reads numbers in their names ("⚖️" named `"182.4"`).
+
+- Put the emoji in `tag`, **not in the name**. The name is what's left: `"182.4"`, `"legs"`, or
+  `""` (an unnamed instant then reads as the habit's name).
+- One emoji per instant or todo. A todo's `tag` shows on its `at` as planned; only its `done`
+  instant counts, so give the `done` instant the todo's `tag` too.
+- `data.tags` names the habits: `{ "id": "💊", "name": "Meds", "usedAt": …, "createdAt": … }`,
+  `id` being the emoji, `usedAt` the latest tagged time, `createdAt` when you write the file.
+  Optional: a tag with no record still counts, unnamed. `"name": ""` means no name on purpose
+  (the emoji alone); leave `name` out when you don't know one. A record for an emoji the user already has
+  keeps their name unless yours is given.
+
+```json
+{
+  "tags": [
+    { "id": "⚖️", "name": "Weight", "usedAt": 1795604400000, "createdAt": 1795741200000 },
+    { "id": "💊", "name": "Meds", "usedAt": 1795572000000, "createdAt": 1795741200000 }
+  ],
+  "instants": [
+    { "id": "i_w1", "tsEpochMs": 1795518000000, "label": "183.1", "createdAt": 1795518000000, "tag": "⚖️" },
+    { "id": "i_w2", "tsEpochMs": 1795604400000, "label": "182.6", "createdAt": 1795604400000, "tag": "⚖️" },
+    { "id": "i_meds_done", "tsEpochMs": 1795572000000, "label": "Take meds", "createdAt": 1795572000000,
+      "todo": { "id": "t_meds", "role": "done" }, "tag": "💊" }
+  ],
+  "todos": [
+    { "id": "t_meds", "label": "Take meds", "createdAt": 1795570000000, "status": "done", "order": 0, "closedAt": 1795572000000, "plannedTs": 1795570200000, "tag": "💊" }
+  ]
+}
+```
+
+A series has one habit for all its occurrences: put `"tag"` on the series (a repeating alarm or
+instant), or in a repeating todo's `todo` template, `{ "tag": "💊" }`. Every one it makes carries
+it.
 
 ## Repeating series
 
@@ -310,7 +356,8 @@ going as days pass. **Write only the series, never its occurrences.**
 | `skips` | `"YYYY-MM-DD"`[] | optional | Dates left out. |
 | `paused` | boolean | optional | `true`: no occurrences are made. |
 | `collectionId` | string | optional | The group of its occurrences. |
-| `todo` | object | optional | Makes it a repeating todo: `{}`, or `{ "durationMs": … }` for an estimate. Each occurrence gets its own todo record, made by the app. Add `"after": "done"` when the next one should come one repeat after the last was done (an air filter every 3 months) rather than on the schedule (the bins every Tuesday, the default): only one is open at a time. |
+| `tag` | string | optional | One emoji: its habit, on every occurrence (see Habits). A repeating todo puts it in `todo` instead. |
+| `todo` | object | optional | Makes it a repeating todo: `{}`, or `{ "durationMs": … }` for an estimate, `"tag"` for its habit. Each occurrence gets its own todo record, made by the app. Add `"after": "done"` when the next one should come one repeat after the last was done (an air filter every 3 months) rather than on the schedule (the bins every Tuesday, the default): only one is open at a time. |
 
 Leave out `sun` (sunrise and sunset series need the user's location, so make those in the app) and `endsBy` (the app keeps there what its Ends options said; `until` or `untilTs` is enough).
 
@@ -351,10 +398,11 @@ Groups are `data.collections`:
    has exactly one span to Now, and nothing else has one.
 5. Alarms ring in the future (`tsEpochMs − offsetMs` is after now), unless marked `answered`.
 6. Each todo has at most one `at`, which is ahead. Each `todo.id` names a todo in the file.
-   Labels follow the ▶ ⏸ ✓ pattern.
+   Labels follow the ▶ ⏸ ✅ pattern (a `done` with no stretch ending at it: the todo's label).
 7. Series have valid `time`, `from` and `repeat`, and no occurrence instants.
 8. Everything carries your group's `collectionId`, and that group is in `collections`.
-9. There are no fields beyond the ones in this document.
+9. Habits' emoji are in `tag`, not in names; a tagged todo's `done` instant has its tag too.
+10. There are no fields beyond the ones in this document.
 
 Hand it over as a `.json` file, named something like `timeline-clock-lisbon-trip.json`. Then tell
 the user in a few lines what's in it (how many of what, the group name) and how to import it:
@@ -386,7 +434,7 @@ It holds:
         "todo": { "id": "t_bib", "role": "at" }, "alarms": [{ "id": "a_bib", "offsetMs": 0 }] },
       { "id": "i_plan_start", "tsEpochMs": 1795570500000, "label": "▶ Write race-day plan", "createdAt": 1795570500000, "collectionId": "c_training",
         "todo": { "id": "t_plan", "role": "start" } },
-      { "id": "i_plan_done", "tsEpochMs": 1795572000000, "label": "✓ Write race-day plan", "createdAt": 1795572000000, "collectionId": "c_training",
+      { "id": "i_plan_done", "tsEpochMs": 1795572000000, "label": "✅ Write race-day plan", "createdAt": 1795572000000, "collectionId": "c_training",
         "todo": { "id": "t_plan", "role": "done" } }
     ],
     "spans": [
@@ -412,7 +460,7 @@ The times, in the example's zone (EST, UTC−5):
 | Instant | Local time | `tsEpochMs` |
 |---|---|---|
 | Long run → Home | Sun Nov 22, 7:00 AM → 8:32 AM | 1795348800000 → 1795354320000 |
-| ▶ / ✓ Write race-day plan | Tue Nov 24, 8:35 PM → 9:00 PM | 1795570500000 → 1795572000000 |
+| ▶ / ✅ Write race-day plan | Tue Nov 24, 8:35 PM → 9:00 PM | 1795570500000 → 1795572000000 |
 | Written (`createdAt` of plans) | Thu Nov 26, 8:00 PM | 1795741200000 |
 | Pick up race bib | Sat Dec 12, 3:00 PM | 1797105600000 |
 | Half marathon | Sun Dec 13, 7:30 AM | 1797165000000 |
@@ -425,11 +473,11 @@ The times, in the example's zone (EST, UTC−5):
 ignore it.*
 
 This file describes what the app's import accepts: backup format version 1, checked against app
-version 0.13.0. Update it in the same change as anything that alters a backup:
+version 0.14.0. Update it in the same change as anything that alters a backup:
 
 - the envelope (src/domain/backup.ts);
 - the sanitizers that read each record (src/domain/entities.ts for instants, alarms and spans;
-  todos.ts; series.ts; collections.ts);
+  todos.ts; series.ts; collections.ts; habits.ts for tags);
 - what an import does with the data (store/actions `importBackup`, domain/collections
   `mapImport`).
 

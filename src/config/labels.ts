@@ -12,6 +12,8 @@ export const MARKS = {
   /** A todo's chip and row (domain/todos), by its state: open, done, passed (a repeat's next one came), won't do. */
   todoOpen: '☐',
   todoDone: '✓',
+  /** Before the name of a ✓ that ends a stretch worked ("✅ Laundry"); done with nothing worked keeps its name and box. Names saved before 0.14.0 used todoDone. */
+  todoDoneName: '✅',
   todoPassed: '↷',
   todoDropped: '–',
   /** A todo started after its time (its ▶ instant: "▶ Laundry"). */
@@ -29,8 +31,8 @@ export const MARKS = {
  * 7:00a", not "late"; "passed", not "missed"; "31m · planned 20m", not "11m over").
  */
 export const TODO_COPY = {
-  /** The instant where a todo was done: "✓ Feed cats". */
-  doneName: (name: string) => `${MARKS.todoDone} ${name}`,
+  /** The instant where a stretch worked on a todo ended in done: "✅ Feed cats". */
+  doneName: (name: string) => `${MARKS.todoDoneName} ${name}`,
   /** The instant where a todo was started after its time: "▶ Feed cats". */
   startName: (name: string) => `${MARKS.todoStart} ${name}`,
   /** The instant where a todo was paused: "⏸ Feed cats". */
@@ -72,6 +74,8 @@ export const TODO_COPY = {
  * are changed in one place.
  */
 export const TODO_UI = {
+  /** The toast after a ✓ that took its plan's place well after it: done then, only recorded late. */
+  itWasAt: (time: string) => `It was at ${time}`,
   schedule: 'Schedule',
   /** Moving a todo that has a time to another (act.rescheduleTodo). */
   reschedule: 'Move',
@@ -339,6 +343,8 @@ export const FAVORITE_UI = {
   listOnly: 'List only',
   listOnlyNote: 'Only in Favorites: no lane on the timeline (it still shows while selected).',
   anyZoom: 'Any zoom',
+  /** No range picked: shown while it starts near Now, or while it runs (domain/laneZoom autoLaneShown). */
+  auto: 'Auto',
   /** The lane's eye on the timeline. */
   laneTool: 'When its lane shows',
   ahead: 'Ahead',
@@ -404,4 +410,99 @@ export const ALARM_ROW_UI = {
   remove: 'Delete alarm',
   nonePast: 'No alarms. It has passed.',
   cancelAll: (n: number) => `Cancel all ${n}`,
+} as const
+
+/** Habits and emoji tags (docs/prd_habits.md; components/timeline/TagStrip, panels/HabitsList). */
+export const HABIT_UI = {
+  /** The habit's visibility (one for all its instants, owner 2026-12-14): who it is for. */
+  visibilityFor: (tag: string, name?: string) => `For every ${tag}${name ? ` ${name}` : ''}`,
+  /** Unset: each shows as it would by itself. */
+  visibilityAuto: (what: string) => `each by itself (${what} here), close to Now keeps its Label`,
+  /** The habit page's section (folded): how its instants show zoomed out. */
+  visibility: 'Visibility',
+  tab: 'Habits',
+  /** The chip's slot with no tag yet (selected): opens the strip. */
+  addTag: 'Tag it with an emoji',
+  /** A todo's panel section (§2.5). */
+  habit: 'Habit',
+  more: 'More tags…',
+  removeTag: 'Remove tag',
+  pickerTitle: 'Tag',
+  search: 'Search, or type an emoji to add one',
+  pickTyped: (emoji: string) => `Use ${emoji}`,
+  recent: 'Recent',
+  yours: 'Your habits',
+  suggestions: 'Suggestions',
+  /** An unnamed tag's name where a name goes. */
+  nameThis: 'Name this…',
+  nameTag: (emoji: string) => `Name ${emoji}`,
+  /** §2.6: a tag goes on near a due todo with that tag. */
+  doneMatch: (name: string, due: string) => `Done: ${name}? (was due ${due})`,
+  doneMatchAction: 'Done',
+  /** After a dose taken late on a schedule. */
+  doneLate: (name: string, at: string, next: string) => `✓ ${name} at ${at}. Next at ${next}.`,
+  moveNext: (to: string) => `Move it to ${to}`,
+  fromDone: 'Always count from done',
+  logged: (emoji: string, name: string) => `${emoji} ${name} logged`,
+  nameIt: 'Name it',
+  /** ‹ › on a selected chip. */
+  /** A forecast's one button (a repeat after done, past its next): to the next one, which has the tools. */
+  toForecastHead: 'Next due',
+  toForecastHeadTitle: 'A forecast (as if each is done on time): go to the next one due, which has its tools',
+  prev: (what: string) => `Previous ${what}`,
+  next: (what: string) => `Next ${what}`,
+  /** The Habits tab. */
+  empty: 'No habits yet. Tag an instant with an emoji (tap a selected chip’s dotted ＋, or start its name with one) and it shows here.',
+  lastUsed: 'Last used first',
+  archived: (n: number) => `Archived (${n})`,
+  log: (name: string) => `Log ${name} now`,
+  back: 'Back to habits',
+  showOnly: 'Show only this on the timeline',
+  shownOnly: 'Showing only this on the timeline',
+  archive: 'Archive',
+  unarchive: 'Bring back',
+  takeOff: (emoji: string) => `Take ${emoji} off everything`,
+  takeOffSure: (n: number) => `Take it off ${n}? (Undo puts it back)`,
+  /** The review of names with emoji (§2.3). */
+  reviewCard: (n: number, sample: string) => `${n} name${n === 1 ? ' has' : 's have'} an emoji (${sample})`,
+  review: 'Review…',
+  /** A habit's name box: empty leaves it unnamed; a space leaves it blank on purpose. */
+  namePlaceholder: 'Name (a space: none)',
+  /** A habit left without a name on purpose, on its page (a tap names it). */
+  blankName: '✎',
+  holdForHabit: 'Hold for its habit',
+  reviewSettings: 'Review emoji in names…',
+  reviewTitle: 'Emoji in names',
+  reviewHelp: 'Ticked names get the emoji as their tag. A leading one is ticked for you; one in the middle or at the end waits for you.',
+  reviewFoot: 'Unticked ones won’t be asked about again. Undo takes it all back.',
+  apply: (n: number) => `Apply ${n}`,
+  reviewDone: (n: number) => `${n} tagged`,
+  place: { start: '', end: 'end', middle: 'middle', only: '' } as Record<'start' | 'end' | 'middle' | 'only', string>,
+  /** The Zoom dialog's filter (§3.4). */
+  show: 'Show',
+  all: 'All',
+  everything: 'everything',
+  only: (emojis: string) => `only ${emojis}`,
+  filterOn: (emojis: string) => `Timeline shows only ${emojis}`,
+  showAll: 'Show all',
+  /** Done at a past time (§2.7). */
+  doneEarlier: 'Done earlier…',
+  doneAt: 'Done at',
+  atItsTime: 'Its time',
+  ago: (m: string) => `${m} ago`,
+  doneAtBox: '8:30a, 40m ago',
+  /** Stats. */
+  periods: { day: 'Day', week: 'Week', month: 'Month' },
+  frequency: 'Frequency',
+  timeOfDay: 'Time of day',
+  numbers: 'Numbers',
+  /** How long it lasts: the spans its entries start (a stopwatch tagged gym). */
+  timeSpent: 'Duration',
+  /** The Duration chart's key: bars the time spent in all, dots the average session. */
+  spentTotal: 'total',
+  spentAvg: 'avg session',
+  asTodo: 'As a todo',
+  snoozes: 'Snoozes',
+  entries: 'Entries',
+  chartShows: 'What the chart shows',
 } as const

@@ -16,6 +16,7 @@ import { DEFAULT_TODO_TIMES, parseClockSetting } from '../domain/todos.ts'
 import type { Place, SkyLocation, ZoneSettings } from '../domain/places.ts'
 import { arrive, chooseTimelineZone, removePlace, sanitizePlaces, sanitizeSkyLocation, sanitizeZones, swapZones, timelineZone, viewZoneOf, withZoneLocation, zoneSkyLocation } from '../domain/places.ts'
 import { phoneZone, setViewZone } from '../domain/zones.ts'
+import { sanitizeTag } from '../domain/habits.ts'
 
 export type VerticalDir = 'down' | 'up'
 
@@ -43,6 +44,8 @@ export interface SettingsState {
   tickSnap: boolean
   /** Stopwatch laps keep the start favorited (its span to Now shows the total) alongside the latest lap. */
   stopwatchKeepStart: boolean
+  /** A selected chip's tools sit on a dark backing (both orientations), so lines and chips under them don't show through. */
+  toolsBacked: boolean
   /** Where the Agenda lives: Auto docks when there is room, Docked prefers a dock, Drawer always uses the drawer. */
   agendaPlacement: AgendaSetting
   /** The Alarm picker's rings: what a new alarm starts with, and the warnings it offers. */
@@ -76,6 +79,10 @@ export interface SettingsState {
   /** The Done sound on ✓ (services/tones: a charge and a ding), and how loud (0–1); stored under their first names (a fanfare). */
   doneFanfare: boolean
   fanfareVolume: number
+  /** The timeline shows only instants with these tags (docs/prd_habits.md §3.4; the Zoom dialog's Show); empty = everything. */
+  timelineFilter: string[]
+  /** Instants and todos whose emoji-in-name the review has seen (§2.3): not offered again. */
+  tagReviewed: string[]
   /** Last layout version whose one-time migrations ran (see store/migrations.ts). */
   layoutVersion: number
 }
@@ -90,6 +97,7 @@ export function sanitizeSettings(raw: unknown): SettingsState {
     verticalDir: r.verticalDir === 'up' ? 'up' : 'down',
     tickSnap: r.tickSnap !== false,
     stopwatchKeepStart: r.stopwatchKeepStart !== false,
+    toolsBacked: r.toolsBacked !== false,
     agendaPlacement: r.agendaPlacement === 'docked' || r.agendaPlacement === 'drawer' ? r.agendaPlacement : 'auto',
     alarmRings: sanitizeRingDefaults(r.alarmRings),
     sky: r.sky === 'fixed' || r.sky === 'off' ? r.sky : 'auto',
@@ -108,6 +116,8 @@ export function sanitizeSettings(raw: unknown): SettingsState {
     todoTomorrow: parseClockSetting(r.todoTomorrow) ? r.todoTomorrow as string : '09:00',
     doneFanfare: r.doneFanfare !== false,
     fanfareVolume: typeof r.fanfareVolume === 'number' && Number.isFinite(r.fanfareVolume) ? Math.min(1, Math.max(0, r.fanfareVolume)) : 0.7,
+    timelineFilter: Array.isArray(r.timelineFilter) ? [...new Set(r.timelineFilter.map(sanitizeTag).filter((t): t is string => !!t))].slice(0, 50) : [],
+    tagReviewed: Array.isArray(r.tagReviewed) ? r.tagReviewed.filter((x): x is string => typeof x === 'string').slice(-5000) : [],
     layoutVersion: typeof r.layoutVersion === 'number' && Number.isFinite(r.layoutVersion) ? r.layoutVersion : 0,
   }
 }
@@ -143,7 +153,7 @@ const syncSky = () => {
 syncSky()
 useSettings.subscribe((s, prev) => { if (s.places !== prev.places || s.zones !== prev.zones) syncSky() })
 
-useSettings.subscribe(s => saveJson(SETTINGS_KEY, { glow: s.glow, tunables: s.tunables, orientation: s.orientation, verticalDir: s.verticalDir, tickSnap: s.tickSnap, stopwatchKeepStart: s.stopwatchKeepStart, agendaPlacement: s.agendaPlacement, alarmRings: s.alarmRings, sky: s.sky, skyStyle: s.skyStyle, skyLocation: s.skyLocation, places: s.places, zones: s.zones, tagsShowSecondary: s.tagsShowSecondary, placeAsked: s.placeAsked, sunEvents: s.sunEvents, dstShifts: s.dstShifts, seasons: s.seasons, groupVisibility: s.groupVisibility, stripSnap: s.stripSnap, todoTonight: s.todoTonight, todoTomorrow: s.todoTomorrow, doneFanfare: s.doneFanfare, fanfareVolume: s.fanfareVolume, layoutVersion: s.layoutVersion }))
+useSettings.subscribe(s => saveJson(SETTINGS_KEY, { glow: s.glow, tunables: s.tunables, orientation: s.orientation, verticalDir: s.verticalDir, tickSnap: s.tickSnap, stopwatchKeepStart: s.stopwatchKeepStart, toolsBacked: s.toolsBacked, agendaPlacement: s.agendaPlacement, alarmRings: s.alarmRings, sky: s.sky, skyStyle: s.skyStyle, skyLocation: s.skyLocation, places: s.places, zones: s.zones, tagsShowSecondary: s.tagsShowSecondary, placeAsked: s.placeAsked, sunEvents: s.sunEvents, dstShifts: s.dstShifts, seasons: s.seasons, groupVisibility: s.groupVisibility, stripSnap: s.stripSnap, todoTonight: s.todoTonight, todoTomorrow: s.todoTomorrow, doneFanfare: s.doneFanfare, fanfareVolume: s.fanfareVolume, timelineFilter: s.timelineFilter, tagReviewed: s.tagReviewed, layoutVersion: s.layoutVersion }))
 
 /** Mirrors appearance settings onto the document root. */
 export function applySettingsToDocument() {
@@ -152,6 +162,9 @@ export function applySettingsToDocument() {
     // theme.css swaps the sky tokens (and the axis) for Rainbow road.
     if (s.skyStyle === 'rainbow') document.documentElement.dataset.sky = 'rainbow'
     else delete document.documentElement.dataset.sky
+    // timeline.css backs the tool rows under chips while this is on.
+    if (s.toolsBacked) document.documentElement.dataset.toolsBacked = ''
+    else delete document.documentElement.dataset.toolsBacked
   }
   apply(useSettings.getState())
   useSettings.subscribe(apply)
@@ -172,6 +185,7 @@ export const settings = {
   setVerticalDir: (verticalDir: VerticalDir) => useSettings.setState({ verticalDir }),
   setTickSnap: (tickSnap: boolean) => useSettings.setState({ tickSnap }),
   setStopwatchKeepStart: (stopwatchKeepStart: boolean) => useSettings.setState({ stopwatchKeepStart }),
+  setToolsBacked: (toolsBacked: boolean) => useSettings.setState({ toolsBacked }),
   setAgendaPlacement: (agendaPlacement: AgendaSetting) => useSettings.setState({ agendaPlacement }),
   setSky: (sky: SkyMode) => useSettings.setState({ sky }),
   setSkyStyle: (skyStyle: SkyStyle) => useSettings.setState({ skyStyle }),
@@ -223,6 +237,10 @@ export const settings = {
     return left
   },
   setLayoutVersion: (layoutVersion: number) => useSettings.setState({ layoutVersion }),
+  /** The timeline's tag filter (the Zoom dialog's Show): these tags only; empty shows everything. */
+  setTimelineFilter: (tags: readonly string[]) => useSettings.setState({ timelineFilter: [...new Set(tags)] }),
+  /** Names the emoji review has seen (they aren't offered again). */
+  markTagReviewed: (ids: readonly string[]) => useSettings.setState(s => ({ tagReviewed: [...new Set([...s.tagReviewed, ...ids])].slice(-5000) })),
   setAlarmRings: (alarmRings: AlarmRingDefaults) => useSettings.setState({ alarmRings: sanitizeRingDefaults(alarmRings) }),
   setTunable: (key: TunableKey, value: number) => {
     if (!Number.isFinite(value)) return

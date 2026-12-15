@@ -55,12 +55,38 @@ export function longestSpans(spans: readonly { startInstantId: string; endInstan
   return out
 }
 
+/** What decides an instant's visibility besides itself: its group's (`groupSet`: set by hand, not its default), its habit's when set. */
+export interface VisibilitySources {
+  group: Visibility | null
+  groupSet?: boolean
+  /** Tagged (an emoji: its own, a todo's plan's, a repeating todo's): its habit decides, never the instant or its series. */
+  tagged?: boolean
+  /** Its habit's visibility, when one was set. */
+  habit?: Visibility | null
+  /** Its series' default (by how often it repeats), for a tagged occurrence whose habit has none set. */
+  groupDefault?: Visibility | null
+}
+
 /**
- * How an instant shows by zoom: its own visibility, else its group's, else its reach's.
- * `group`: its display group and that group's visibility, if it has one.
+ * How an instant shows by zoom, and whether that is automatic (`auto`: nobody set it, so it keeps
+ * its Label close to Now: displayGroups nearNow). A tagged one follows its habit's setting, else
+ * what it would get by itself (its series' default for an occurrence); others their own, else
+ * their group's (a recurring thing always its group's), else their reach.
  */
-export function instantVisibility(i: InstantRecord, o: ReachOptions & { group: Visibility | null }): Visibility {
+export function resolveVisibility(i: InstantRecord, o: ReachOptions & VisibilitySources): { v: Visibility; auto: boolean } {
+  if (o.tagged) {
+    if (o.habit) return { v: o.habit, auto: false }
+    const series = recurringGroupOf(i) ? o.groupDefault ?? null : null
+    return { v: series ?? reachVisibility(autoReach(i, o)), auto: true }
+  }
   // A recurring thing (a series, the sun) is always its group's: an occurrence has no visibility of its own.
-  if (o.group && recurringGroupOf(i)) return o.group
-  return i.visibility ?? o.group ?? reachVisibility(autoReach(i, o))
+  if (o.group && recurringGroupOf(i)) return { v: o.group, auto: !o.groupSet }
+  if (i.visibility) return { v: i.visibility, auto: false }
+  if (o.group) return { v: o.group, auto: !o.groupSet }
+  return { v: reachVisibility(autoReach(i, o)), auto: true }
+}
+
+/** How an instant shows by zoom (resolveVisibility without whether it is automatic). */
+export function instantVisibility(i: InstantRecord, o: ReachOptions & VisibilitySources): Visibility {
+  return resolveVisibility(i, o).v
 }

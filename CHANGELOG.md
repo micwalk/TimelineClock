@@ -7,6 +7,88 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.14.0 — 2026-12-14
+
+**Android app:** web only.
+
+- Habits: tag an instant with an emoji (💊, 🏋️, ⚖️) and it counts. Selecting a new instant shows
+  your recent emoji over its chip (⋯ for any other, and to name it); or type the emoji first in a
+  name ("⚖️ 182.4"). An unnamed tagged instant reads as its habit's name.
+- Todos take a tag too (typed in the name, or the panel's Habit section). The plan shows the
+  emoji hollow; only the ✓ counts.
+- A repeat has one emoji: tagging any of its occurrences (or a repeating todo) tags them all, past
+  and ahead, and the ones still to come, with nothing to confirm. A new habit takes the repeat's
+  name.
+- Hold any emoji (on a chip, zoomed out, in the strip, a todo's row, the Zoom dialog) to open its
+  habit's page.
+- A habit's page: tap a tile to chart it. Frequency (counts against plans) is first; Time of day
+  shows a dot for each time it happened, period by period (drift and a second dose show); As a
+  todo shows how many were done of those planned (never how late: a ✓ is often only recorded
+  late); Snoozes shows snoozes against times it rang; Numbers shows the numbers in names.
+- A todo with no length, done, keeps only what happened: its ✓ takes the place of its plan (one
+  chip, not two). Its alarms stay where they rang. Done well after its time, a toast offers "It was
+  at 9:00a" to put the ✓ there; Open again puts the plan back. A todo with a length keeps its plan
+  and its stretches as before.
+- A todo done with no time worked (ticked off, or done before it was started) is one instant with
+  the todo's own name and its checked box, like its plan, no longer a second "✓ name" chip. A ✓
+  that ends a stretch of work reads "✅ Laundry" (it was "✓ Laundry"; old names keep theirs).
+- A habit's page: "Show only this on the timeline" has a funnel icon (its ⏷ didn't draw on Android).
+- A habit's page folds its zoom setting away under **Visibility** 👁 ›; tap it to open.
+- A repeat counted from Done: moving a ✓ moves the next one with it, and the timeline shows the
+  ones after the next (as if each is done on time), so you can see whether the dose after next
+  lands at night. They aren't in the Todos tab, and have no tools (they're a forecast): selected, one
+  has ‹ › and Next due, which goes to the next one, where its tools are.
+- A repeating todo's emoji reaches every one it makes: a tagged todo made to repeat, and a repeat
+  tagged before it was made a todo (both repaired on open). Its ones past what is stored show
+  their ☐ and hollow emoji, and ‹ › walk on into them.
+- An unnamed habit's "Name this…" names it right there. Type a space to leave it without a name
+  on purpose: it is then just its emoji, and nothing asks for one.
+- Tag an instant near a due todo of that habit and a toast offers to make it the todo's Done.
+  Done late on a schedule, it offers to move just the next one, or to count from done from now on.
+- Done earlier: the ringing card's "Done earlier…" and the Todos panel's Done at put the ✓ at its
+  time, 15m, 30m or 1h ago, or a typed time ("8:30a", "40m ago").
+- ‹ › on a selected tagged instant (or a repeat's occurrence) walk its habit (its series); keys
+  `[` `]`.
+- Zoomed out, a tagged instant shows just its emoji where others become Marks: a month reads like
+  a habit calendar. It shows its number too ("⚖️ 182.7"), a ☐ on a todo's plan and a 🔔 while an
+  alarm is to ring; every occurrence of a repeat collapses the same way, the computed ones too. A
+  todo's plan with no emoji becomes a Mark in the todo colour.
+- A habit shows by one setting: tagged instants have no visibility of their own, and a tagged
+  repeat follows its habit, not its series. Set it from any of its chips' eye or its page's
+  "Zoomed out"; until then each shows as it would by itself.
+- Close to Now stays in detail: whatever shows by itself keeps its Label within a quarter screen
+  ahead of Now and an eighth behind, however far out you zoom (Settings › Advanced › Labels).
+- Spans by how they fit: one too short on screen to read says its length in its start's chip
+  ("Tea 4:46p ⌛2m") and its bar goes bare; a box longer than 20 screens draws as a line (pick Box
+  under its eye to keep it a box).
+- A favorite's lane is Auto by default: it shows while where it starts is within 4 screens of Now,
+  and always while it runs (a stopwatch, a todo counting, a countdown whose alarm is still to
+  ring). Its lane box offers Auto and Any zoom; a range picked before stays.
+- Zoomed out, an emoji on its line is a pin: a teardrop whose point the line runs into (turned
+  toward it when the emoji slides), with the chips' own border and glow.
+- Habits that start spans count how long they last: a gym visit timed with the stopwatch, or a
+  todo's time worked. The habit's row says "58m a time · last 40m", and each entry lists its length.
+  Its page has a Duration section: this period, the average a period, the average and median
+  session, last, longest, shortest, sessions, in all and the trend, with a chart of the time spent
+  each period (bars), the average session (dots) and the average a period (a dashed line).
+- A stopwatch tagged as a habit drops its "Stopwatch" name: its start reads as the habit ("🏋️
+  Gym"), and so does its run's label. A name you typed stays.
+- Agenda rows show a tagged instant's emoji (an unnamed one reads as its habit, not "unnamed"),
+  search finds them by habit, and an open row's habit tool (after the star) sets or changes the
+  tag, as on the timeline.
+- Deleting the focused span (a stopwatch's run after Stop) no longer throws the view somewhere
+  else: it stays where it is.
+- The Agenda's new Habits tab: each habit's last 7 days, how often and when, numbers in its names
+  and how its todo is kept, with ＋ to log one now. A habit's page charts it by day, week or month
+  against what was planned, with its numbers on a chart of their own, and lists every entry.
+- The Zoom dialog's Show picks which habits the timeline shows (it stays until you pick All); while
+  it's on, the Zoom button wears their emoji and the Agenda's list says so.
+- Names written with an emoji before tags: Review… in the Habits tab (or Settings › Data) lists
+  them to tag at once, a leading emoji ticked for you; one undo step.
+- Backups carry tags (`data.tags`, `tag` on instants and todos); the import skill describes them.
+- Settings › Timeline › "Tools on a dark backing": a selected chip's tools get the same dark box in
+  vertical as in horizontal (on by default).
+
 ## 0.13.0 — 2026-12-12
 
 **Android app:** web only.

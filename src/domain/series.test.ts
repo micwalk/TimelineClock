@@ -351,6 +351,16 @@ describe('restartAfterDone (a repeating todo after done, owner 2026-12-12)', () 
     expect(planOccurrences([s], [], at(12, 8), at(30), ids)).toEqual([])
     expect(virtualOccurrences([s], [], at(12, 8), at(12), at(30))).toEqual([])
   })
+  it('after done, the timeline still shows the ones after the next, as if each is done on time (owner 2026-12-14)', () => {
+    const s = series({ time: '09:00', repeat: { kind: 'minutes', every: 360 }, todo: { after: 'done' } })
+    const next = { id: 'n', tsEpochMs: at(12, 15), label: 'Meds', seriesId: s.id, occurrence: '2026-10-12T15:00', todo: { id: 't', role: 'at' as const } }
+    const v = virtualOccurrences([s], [next], at(12, 11), at(12), at(13, 12))
+    expect(v.map(i => i.tsEpochMs)).toEqual([at(12, 21), at(13, 3), at(13, 9)])
+    expect(v.every(i => i.virtual)).toBe(true)
+    // A count of Occurrences: only as many as are left.
+    const counted = { ...s, endsBy: { since: 0, count: 2 } }
+    expect(virtualOccurrences([counted], [next], at(12, 11), at(12), at(13, 12)).map(i => i.tsEpochMs)).toEqual([at(12, 21)])
+  })
 })
 
 describe('sanitizeGroups keeps a repeating todo’s after done', () => {

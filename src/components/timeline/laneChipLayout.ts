@@ -78,6 +78,8 @@ export function laneChipLayout(f: Frame): LaneChipPlacement {
       if (look === 'bar') { bare[lane.key] = true; continue }
     }
     const pin = laneHasControls(lane, inputs.selectedSpanId)
+    // Too short to show: its start's chip says its length (savedLayout spanFolded), its bar draws alone.
+    if (!pin && lane.kind === 'saved' && savedNow().spanFolded[lane.span.start.id] !== undefined && Math.abs(pb - pa) < getTunables().spanFoldPx) { bare[lane.key] = true; continue }
     const width = laneChipWidth(lane.key) ?? CHIP_WIDTH_GUESS
     // Chips meet only on their own track (lane slot): a track is a band across the axis.
     const item = { key: lane.key, lo: g.left, hi: g.right, prefer: g.mid, size: width, xlo: lane.index, xhi: lane.index + 0.5 }

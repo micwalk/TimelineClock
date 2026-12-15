@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { InstantRecord } from '../../domain/entities.ts'
 import type { Frame } from '../../engine/viewportEngine.ts'
 import type { LayoutContext, SavedLayoutInputs } from './savedLayout.ts'
-import { ZOOM_REUSE, createSavedLayoutCache, estimateChipWidth, layoutItems, layoutStats, useChipWidths } from './savedLayout.ts'
+import { ZOOM_REUSE, createSavedLayoutCache, estimateChipWidth, layoutItems, layoutStats, spanFolds, useChipWidths } from './savedLayout.ts'
 import { useSettings } from '../../store/settings.ts'
 import type { InstantOpts } from '../../test/fixtures.ts'
 import { instantFields } from '../../test/fixtures.ts'
@@ -105,7 +105,11 @@ describe('createSavedLayoutCache', () => {
     const unnamed = [inst('u1', -DAYMS / 2), inst('u2', 0), inst('u3', DAYMS / 2)].map(i => ({ ...i, label: '' }))
     expect(createSavedLayoutCache()(at(0.5), inputs(unnamed)).marks).toEqual({})
     let r = createSavedLayoutCache()(at(2), inputs(unnamed))
-    expect(keys(r.marks)).toEqual(['u1', 'u2', 'u3'])
+    // Close to Now (a quarter screen ahead, an eighth behind) keeps its Label: only u1 is a Mark.
+    expect(keys(r.marks)).toEqual(['u1'])
+    useSettings.setState({ tunables: { nearNowAhead: 0, nearNowBehind: 0 } })
+    r = createSavedLayoutCache()(at(2), inputs(unnamed))
+    expect(keys(r.marks)).toEqual(['u1', 'u2', 'u3']) // 0 turns it off
     expect(r.markFade).toEqual({}) // far from Hidden: no fade
     // Computed sun times (a group): Mark past 3 days, fading toward a week, Hidden past it, unless selected.
     const sun = { event: 'sunset' as const, lat: 0, lon: 0 }
@@ -245,5 +249,21 @@ describe('useChipWidths.prune', () => {
     const same = useChipWidths.getState().widths
     useChipWidths.getState().prune(new Set(['a']))
     expect(useChipWidths.getState().widths).toBe(same)
+  })
+})
+
+describe('spanFolds', () => {
+  const at = (id: string, ts: number) => ({ id, tsEpochMs: ts, label: id })
+  const byId = new Map([at('a', 0), at('b', 60_000), at('c', 600_000), at('d', 3_600_000)].map(i => [i.id, i]))
+  const sp = (id: string, s: string, e: string, extra = {}) => ({ id, startInstantId: s, endInstantId: e, label: '', visible: true, ...extra })
+  const pos = (ts: number) => ts / 10_000 // 6px a minute
+  it('a span too short on screen says its length in its start\'s chip, the longest from it', () => {
+    const out = spanFolds([sp('x', 'a', 'b'), sp('y', 'a', 'c'), sp('z', 'c', 'd')], id => byId.get(id), pos, 100, () => true)
+    expect(out).toEqual({ a: 600_000 })
+  })
+  it('only where the start has its chip; never a span to Now or a hidden one', () => {
+    expect(spanFolds([sp('x', 'a', 'b')], id => byId.get(id), pos, 100, () => false)).toEqual({})
+    expect(spanFolds([sp('x', 'a', 'b', { endIsNow: true })], id => byId.get(id), pos, 100, () => true)).toEqual({})
+    expect(spanFolds([sp('x', 'a', 'b', { visible: false })], id => byId.get(id), pos, 100, () => true)).toEqual({})
   })
 })

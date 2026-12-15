@@ -8,7 +8,7 @@ import { MARKS, SPAN_NAMES } from '../config/labels.ts'
 import type { InstantRecord, SpanRecord } from './entities.ts'
 import { endpointName } from './spans.ts'
 
-/** How a saved span is drawn (SpanRecord.look); absent = the default, a box. */
+/** How a saved span is drawn (SpanRecord.look); absent = the default, a box (useBottomLanes draws one longer than `spanLineScreens` screens as a line; 'box' picked keeps it a box). */
 export type SpanLook = 'box' | 'line'
 
 /** A saved span's draw style: a box unless you picked a line. Spans to Now are always lines. */
@@ -26,7 +26,7 @@ export interface SpanNames {
 }
 
 /** Glyphs the app puts before a todo's instants' names ("▶ Laundry", "✓ Laundry"). */
-const LEADING_MARKS = [MARKS.todoStart, MARKS.todoPause, MARKS.todoDone]
+const LEADING_MARKS = [MARKS.todoStart, MARKS.todoPause, MARKS.todoDoneName, MARKS.todoDone]
 
 const bare = (s: string) => {
   let t = s.trim()

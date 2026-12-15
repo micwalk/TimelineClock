@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MARK_FACTOR, MIN_MARK_MS, autoReach, instantVisibility, longestSpans, reachVisibility } from './reach.ts'
-import { stageAt } from './displayGroups.ts'
+import { MARK_FACTOR, MIN_MARK_MS, autoReach, instantVisibility, longestSpans, reachVisibility, resolveVisibility } from './reach.ts'
+import { nearNow, stageAt } from './displayGroups.ts'
 import { DAY, HOUR, MINUTE } from './time.ts'
 
 const now = 1_000_000_000_000
@@ -60,4 +60,28 @@ it('longestSpans takes each instant\'s longest span, not spans to Now', () => {
   expect(m.get('a')).toBe(3 * DAY)
   expect(m.get('b')).toBe(DAY)
   expect(m.get('c')).toBe(3 * DAY)
+})
+
+describe('habit visibility and Now', () => {
+  const o = { now, countdown: false, longestSpanMs: 0, group: null }
+  const habit = { label: 'day' as const, mark: 'year' as const }
+  it('a tagged instant follows its habit, never its own or its series\'', () => {
+    const own = { label: 'hour' as const, mark: 'day' as const }
+    const i = { id: 'a', tsEpochMs: now, label: 'Pill', tag: '💊', visibility: own, seriesId: 's', occurrence: '2026-12-14' }
+    expect(resolveVisibility(i, { ...o, tagged: true, habit, group: own, groupSet: true })).toEqual({ v: habit, auto: false })
+    // No habit setting: its series' default, still automatic (so Now keeps it a Label).
+    const r = resolveVisibility(i, { ...o, tagged: true, habit: null, groupDefault: own })
+    expect(r).toEqual({ v: own, auto: true })
+  })
+  it('untagged: its own setting is not automatic, reach is', () => {
+    const own = { label: 'hour' as const, mark: 'day' as const }
+    expect(resolveVisibility({ id: 'b', tsEpochMs: now, label: 'x', visibility: own }, o)).toEqual({ v: own, auto: false })
+    expect(resolveVisibility({ id: 'b', tsEpochMs: now, label: 'x' }, o).auto).toBe(true)
+  })
+  it('near Now: a quarter screen ahead, an eighth behind', () => {
+    expect(nearNow(now + 2 * HOUR, now, 8 * HOUR, 0.25, 0.125)).toBe(true)
+    expect(nearNow(now + 3 * HOUR, now, 8 * HOUR, 0.25, 0.125)).toBe(false)
+    expect(nearNow(now - HOUR, now, 8 * HOUR, 0.25, 0.125)).toBe(true)
+    expect(nearNow(now - 2 * HOUR, now, 8 * HOUR, 0.25, 0.125)).toBe(false)
+  })
 })

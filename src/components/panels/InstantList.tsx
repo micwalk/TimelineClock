@@ -39,13 +39,14 @@ import { describeLaneZoom } from '../../domain/laneZoom.ts'
 import { dispDayStart } from '../../domain/zones.ts'
 import type { SpanNames } from '../../domain/spanNames.ts'
 import { referenceName } from '../../domain/spanNames.ts'
-import { useEntities, useShownInstants, useSpanNames } from '../../store/entities.ts'
+import { entities, useEntities, useShownInstants, useSpanNames } from '../../store/entities.ts'
 import { useView } from '../../store/view.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import type { RowPart } from '../../store/ui.ts'
 import { useLayout } from '../../store/layout.ts'
+import { useSettings } from '../../store/settings.ts'
 import * as act from '../../store/actions.ts'
-import { AGENDA_UI, ALARM_ROW_UI, FAVORITE_UI, HISTORY_COPY, MARKS, NOTE_UI, TODO_COPY, TODO_UI } from '../../config/labels.ts'
+import { AGENDA_UI, ALARM_ROW_UI, FAVORITE_UI, HABIT_UI, HISTORY_COPY, MARKS, NOTE_UI, TODO_COPY, TODO_UI } from '../../config/labels.ts'
 import { VisibilityEditor } from './VisibilityEditor.tsx'
 import { FavoriteLaneEditor } from './LaneZoomStrip.tsx'
 import { RowAlarms } from './RowAlarms.tsx'
@@ -57,6 +58,10 @@ import { useInstantSeries } from '../../hooks/useInstantSeries.ts'
 import { canRepeat } from '../../domain/instantTools.ts'
 import { alarmOffsetsText } from '../../domain/rowAlarms.ts'
 import { useLongPress } from '../../hooks/useLongPress.ts'
+import { useTagName, useTagShown } from '../../hooks/useTags.ts'
+import { HabitEmoji } from '../common/HabitEmoji.tsx'
+import { TagPickRow } from '../common/TagPicker.tsx'
+import { FaceSmileIcon } from '@heroicons/react/24/outline'
 import { doneOrigin } from '../common/doneOrigin.ts'
 
 /** A row's relative text changes only with the clock's second, never with a pan or zoom. */
@@ -81,7 +86,41 @@ function rowName(names: SpanNames, inst: InstantRecord): { text: string; kind: '
   return { text: AGENDA_UI.unnamed, kind: 'none' }
 }
 
-const searchText = (names: SpanNames, inst: InstantRecord) => (inst.label ? inst.label : names.reference.get(inst.id) ?? '')
+/**
+ * A row's name with its habit: a tagged instant's emoji leads it (a hold opens its habit's page,
+ * a tap is the row's), and an unnamed one reads as its habit's name, never "unnamed", as its chip does.
+ */
+function useRowName(names: SpanNames, inst: InstantRecord) {
+  const shown = useTagShown(inst)
+  const habit = useTagName(shown?.tag)
+  const name = rowName(names, inst)
+  return shown && name.kind === 'none' ? { shown, text: habit ?? '', kind: 'own' as const } : { shown, ...name }
+}
+
+/** The row's habit tool: its emoji (a todo plan's hollow), or a faint face while it has none. */
+function RowTagTool({ inst, pressed, onClick }: { inst: InstantRecord; pressed: boolean; onClick: () => void }) {
+  const shown = useTagShown(inst)
+  const name = useTagName(shown?.tag)
+  const label = shown ? `${HABIT_UI.habit}: ${shown.tag} ${name ?? ''}`.trim() : HABIT_UI.addTag
+  return (
+    <button type="button" className={`row-edit__tag${shown ? '' : ' is-empty'}${shown?.planned ? ' is-planned' : ''}${pressed ? ' is-on' : ''}`}
+      aria-pressed={pressed} aria-label={label} title={label} onClick={onClick}>
+      {shown ? shown.tag : <FaceSmileIcon aria-hidden />}
+    </button>
+  )
+}
+
+/** The tag a row's picker starts from: its own, or its todo's on a plan. */
+const tagOf = (inst: InstantRecord): string | undefined => inst.tag ?? (inst.todo ? entities.getTodo(inst.todo.id)?.tag : undefined)
+
+function RowTag({ inst, open, shown }: { inst: InstantRecord; open: boolean; shown: { tag: string; planned: boolean } | null }) {
+  if (!shown) return null
+  return <HabitEmoji tag={shown.tag} className={`agenda-row__tag${shown.planned ? ' is-planned' : ''}`} title={HABIT_UI.holdForHabit} onTap={() => tapRow(inst, open)} />
+}
+
+/** What the search reads for a row: its name (or the span's it borrows), and its habit, emoji and name ("💊 Meds"). */
+const searchText = (names: SpanNames, inst: InstantRecord, habit: (tag: string) => string) =>
+  `${inst.label ? inst.label : names.reference.get(inst.id) ?? ''}${inst.tag ? ` ${inst.tag} ${habit(inst.tag)}` : ''}`
 
 // ---------------------------------------------------------------------------
 // The filter bar (over both tabs; the Agenda puts it above the scrolling list)
@@ -221,6 +260,8 @@ function RowEditor({ inst, name }: { inst: InstantRecord; name: string }) {
         {!fixed && <IconButton icon={ArrowsRightLeftIcon} label={`${AGENDA_UI.move}…`} color="var(--c-cursor)" bare pressed={panel('move')} onClick={() => toggle('move')} />}
         <IconButton icon={inst.favorite ? StarSolid : StarOutline} label={inst.favorite ? AGENDA_UI.unfavorite : AGENDA_UI.favorite}
           color="var(--c-favorite)" bare pressed={!!inst.favorite} onClick={() => act.toggleFavorite(inst.id)} />
+        {/* Its habit, after the star as on its chip: its emoji, or a faint face to add one. */}
+        {!isFixedTime(inst) && <RowTagTool inst={inst} pressed={panel('tag')} onClick={() => toggle('tag')} />}
         {inst.favorite && (
           <IconButton icon={AdjustmentsHorizontalIcon} label={FAVORITE_UI.laneTitle} color="var(--c-favorite)" bare pressed={panel('lane')} onClick={() => toggle('lane')} />
         )}
@@ -262,6 +303,7 @@ function RowEditor({ inst, name }: { inst: InstantRecord; name: string }) {
           </div>
         )}
         {panel('repeat') && <div className="row-edit__panel row-edit__panel--alarm"><InstantRepeatEditor inst={inst} onDone={() => ui.setRowPart(null)} /></div>}
+        {panel('tag') && <div className="row-edit__panel"><TagPickRow id={`row-tag-${inst.id}`} current={tagOf(inst)} onSet={t => act.setTag(inst.id, t)} /></div>}
         {panel('visibility') && <div className="row-edit__panel"><VisibilityEditor inst={inst} /></div>}
         {panel('lane') && inst.favorite && <div className="row-edit__panel"><FavoriteLaneEditor instantId={inst.id} /></div>}
       </div>
@@ -283,22 +325,25 @@ function tapRow(inst: InstantRecord, open: boolean, part: 'lane' | null = null) 
  * long-press opens the Todos tab at it; a closed one's (✓, passed, won't do) opens it again.
  */
 function RowTodoBox({ inst }: { inst: InstantRecord }) {
-  const todoId = inst.todo?.role === 'at' ? inst.todo.id : null
+  // A ✓ that ends no stretch (done with nothing worked) is its checked box, as on its chip.
+  const ended = useEntities(s => inst.todo?.role === 'done' && !s.spans.some(sp => sp.endInstantId === inst.id))
+  const todoId = inst.todo?.role === 'at' || ended ? inst.todo!.id : null
   const todo = useEntities(s => (todoId ? s.todos?.find(t => t.id === todoId) : undefined))
   const popping = useUi(s => !!todoId && s.celebrating?.todoId === todoId && !!s.celebrating.origin?.box)
   const ref = useRef<HTMLButtonElement>(null)
-  const open = todo?.status === 'open'
+  const open = !ended && todo?.status === 'open'
   const press = useLongPress(() => { if (todoId) act.findTodo(todoId) }, () => {
     if (!todo) return
     if (open) act.completeTodo(todo.id, ref.current ? doneOrigin(ref.current) : undefined)
-    else act.reopenTodo(todo.id)
+    else if (todo.status !== 'open') act.reopenTodo(todo.id)
   })
   if (!todo) return null
+  const status = ended ? 'done' : todo.status
   return (
-    <button ref={ref} type="button" className={`todo-check agenda-row__todo is-${open ? 'open' : todo.status}${popping ? ' is-popping' : ''}`}
+    <button ref={ref} type="button" className={`todo-check agenda-row__todo is-${open ? 'open' : status}${popping ? ' is-popping' : ''}`}
       aria-label={open ? `${TODO_UI.done} (long-press: show it in the Todos tab)` : TODO_UI.openAgain} title={open ? `${TODO_UI.done} (long-press: show it in the Todos tab)` : TODO_UI.openAgain}
       {...press} onClick={e => { e.stopPropagation(); press.onClick() }} onKeyDown={e => e.stopPropagation()}>
-      <TodoBoxIcon state={open ? 'open' : (todo.status as 'done' | 'passed' | 'dropped')} aria-hidden />
+      <TodoBoxIcon state={open ? 'open' : (status as 'done' | 'passed' | 'dropped')} aria-hidden />
     </button>
   )
 }
@@ -326,7 +371,7 @@ const InstantRow = memo(function InstantRow({ inst, past, focused, selected, ope
   inst: InstantRecord; past: boolean; focused: boolean; selected: boolean; open: boolean
 }) {
   const names = useSpanNames()
-  const name = rowName(names, inst)
+  const name = useRowName(names, inst)
   return (
     <div data-key={inst.id} data-focused={focused}
       className={`agenda-row${past ? ' is-past' : ' is-future'}${focused ? ' is-focused' : selected ? ' is-selected' : ''}${open ? ' is-open glow-box' : ''}`}>
@@ -336,6 +381,7 @@ const InstantRow = memo(function InstantRow({ inst, past, focused, selected, ope
         <span className="agenda-row__main">
           <span className="agenda-row__line">
             <RowTodoBox inst={inst} />
+            <RowTag inst={inst} open={open} shown={name.shown} />
             {open ? <NameField inst={inst} /> : <span className={`agenda-row__name is-${name.kind}`}>{name.text}<Badges inst={inst} /></span>}
           </span>
           {inst.note && name.kind !== 'note' && !open && <span className="agenda-row__note">{notePreview(inst.note, 12, 90)}</span>}
@@ -383,15 +429,29 @@ function lowerBound(sorted: readonly InstantRecord[], ts: number) {
 function useFiltered(favoritesOnly: boolean, filter: AgendaFilter) {
   const instants = storedInstants(useShownInstants())
   const names = useSpanNames()
+  const tags = useEntities(s => s.tags)
   return useMemo(() => {
+    const habit = (tag: string) => tags?.find(t => t.id === tag)?.name ?? ''
     const pool = instants.filter(i => !favoritesOnly || i.favorite)
-    const kept = isFiltering(filter) ? pool.filter(i => matchesFilter(i, filter, searchText(names, i))) : pool
+    const kept = isFiltering(filter) ? pool.filter(i => matchesFilter(i, filter, searchText(names, i, habit))) : pool
     return { sorted: [...kept].sort((a, b) => a.tsEpochMs - b.tsEpochMs), total: pool.length }
-  }, [instants, names, favoritesOnly, filter])
+  }, [instants, names, tags, favoritesOnly, filter])
 }
 
 // ---------------------------------------------------------------------------
 // All Instants
+
+/** While the timeline shows only some habits (docs/prd_habits.md §3.4), the list says so: a filter that persists must be seen. */
+function TimelineFilterNote() {
+  const filter = useSettings(s => s.timelineFilter)
+  if (filter.length === 0) return null
+  return (
+    <p className="agenda-timeline-filter" role="status">
+      <span>{HABIT_UI.filterOn(filter.join(' '))}</span>
+      <button type="button" className="agenda-chip" onClick={() => act.setTimelineFilter([])}>{HABIT_UI.showAll}</button>
+    </p>
+  )
+}
 
 export function InstantsList() {
   const filter = useUi(s => s.agendaFilter)
@@ -427,6 +487,7 @@ export function InstantsList() {
   return (
     <>
       <AgendaFilterBar shown={sorted.length} total={total} onNow={() => ui.jumpAgendaTo('now')} />
+      <TimelineFilterNote />
       <div className="list-scroll agenda-scroll" role="tabpanel">
         {sorted.length === 0
           ? <p className="list-empty">{isFiltering(filter) ? AGENDA_UI.nothingFound : 'No instants yet.'}</p>
@@ -441,7 +502,7 @@ export function InstantsList() {
 
 const FavoriteRow = memo(function FavoriteRow({ inst, focused, open }: { inst: InstantRecord; focused: boolean; open: boolean }) {
   const names = useSpanNames()
-  const name = rowName(names, inst)
+  const name = useRowName(names, inst)
   const lane = useEntities(s => s.spans.find(x => x.startInstantId === inst.id && x.endIsNow))
   const laneWords = !lane ? '' : lane.visible === false ? FAVORITE_UI.listOnly : describeLaneZoom(lane.zoom)
   return (
@@ -452,6 +513,7 @@ const FavoriteRow = memo(function FavoriteRow({ inst, focused, open }: { inst: I
         <span className="agenda-row__main">
           <span className="agenda-row__line">
             <RowTodoBox inst={inst} />
+            <RowTag inst={inst} open={open} shown={name.shown} />
             {open ? <NameField inst={inst} /> : <span className={`agenda-row__name is-${name.kind}`}>{name.text}<Badges inst={{ ...inst, favorite: false }} /></span>}
           </span>
           <span className="agenda-row__when">

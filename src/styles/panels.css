@@ -374,8 +374,8 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
     letter-spacing: 0.12em;
     text-transform: uppercase;
   }
-  .list-tabs { order: 1; flex: 1 0 100%; gap: 10px; justify-content: space-between; }
-  .list-tab { font-size: 14px; }
+  .list-tabs { order: 1; flex: 1 0 100%; gap: 8px; justify-content: space-between; }
+  .list-tab { font-size: 13.5px; }
   .list-tab__long { display: none; }
   .list-tab__short { display: inline; }
 }
@@ -1664,6 +1664,14 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 }
 .agenda-row.is-open .agenda-row__name { -webkit-line-clamp: unset; }
 .agenda-row__name.is-borrowed { font-style: italic; color: var(--c-span); }
+/* A tagged row's emoji before its name (a hold opens the habit's page); a todo's plan shows it hollow. */
+.agenda-row__tag { flex: none; padding: 0; margin-right: 6px; background: none; border: 0; font: 400 1.1em/1 var(--font-ui); cursor: pointer; }
+.agenda-row__tag.is-planned { opacity: 0.55; }
+/* An open row's habit tool (after the star, as on its chip): its emoji, or a faint face to add one. */
+.row-edit__tag { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 8px; background: none; font: 400 19px/1 var(--font-ui); color: var(--c-tag); cursor: pointer; }
+.row-edit__tag > svg { width: 20px; height: 20px; opacity: 0.7; }
+.row-edit__tag.is-planned { opacity: 0.6; }
+.row-edit__tag.is-on { background: color-mix(in srgb, var(--c-tag) 20%, transparent); }
 .agenda-row__name.is-note { font-style: italic; color: var(--c-note); }
 .agenda-row__name.is-none { font-style: italic; font-weight: 500; color: var(--ink-faint); }
 .agenda-row__badges { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: -2px; }
@@ -1772,7 +1780,10 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .lane-editor .span-look { --c-span: var(--c-favorite); }
 .lane-editor .span-look__opt { min-width: 72px; height: 32px; font-size: 13px; white-space: nowrap; }
 .lane-editor__note { margin: 0; color: var(--ink-dim); font: 500 13px/1.35 var(--font-ui); }
+.lane-editor__picks { display: flex; gap: 8px; }
 .lane-editor__any { align-self: flex-start; }
+/* Auto (no range picked): the strip stands at Any zoom, dimmed, until a handle picks one. */
+.zoom-strip--lane.is-auto .zoom-strip__seg.is-lane { opacity: 0.35; }
 .zoom-strip__seg.is-lane { background: var(--c-favorite); box-shadow: 0 0 calc(6px * var(--glow)) var(--c-favorite); }
 .zoom-strip__handle.is-to { top: 100%; margin-top: -6px; }
 .zoom-strip__handle.is-to::after { top: 8px; border-bottom: 11px solid var(--c-favorite); filter: drop-shadow(0 0 calc(4px * var(--glow)) var(--c-favorite)); }

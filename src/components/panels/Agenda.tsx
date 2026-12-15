@@ -28,6 +28,7 @@ import { AlarmsList, RepeatsList } from './AlarmsList.tsx'
 import { TodosList } from './TodosList.tsx'
 import { FavoritesList, InstantsList } from './InstantList.tsx'
 import { useTodoNowCount } from '../../hooks/useTodos.ts'
+import { HabitsList } from './HabitsList.tsx'
 
 /** Each tab's name, and a short one for a narrow Agenda (side dock, drawer: panels.css container query). */
 const TABS: { key: ListTab; label: string; short: string }[] = [
@@ -37,6 +38,7 @@ const TABS: { key: ListTab; label: string; short: string }[] = [
   { key: 'spans', label: 'All Spans', short: 'Spans' },
   { key: 'alarms', label: 'Alarms', short: 'Alarms' },
   { key: 'groups', label: 'Groups', short: 'Groups' },
+  { key: 'habits', label: 'Habits', short: 'Habits' },
 ]
 
 /** A row that focuses something: in the drawer, close it so the result is not hidden behind it. */
@@ -185,6 +187,8 @@ export function Agenda() {
               className={`list-tab${tab === t.key ? ' is-active' : ''}`}
               aria-label={t.label}
               onClick={() => ui.setListTab(t.key)}
+              // Seven tabs may not fit a narrow Agenda: the one picked scrolls into view.
+              ref={tab === t.key ? el => el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) : undefined}
             >
               <span className="list-tab__long">{t.label}</span>
               <span className="list-tab__short" aria-hidden>{t.short}</span>
@@ -204,7 +208,7 @@ export function Agenda() {
         <SettingsPanel />
       </div>
       {/* The instant lists have a filter bar over their own scroller. */}
-      {tab === 'instants' ? <InstantsList /> : tab === 'favorites' ? <FavoritesList /> : (
+      {tab === 'instants' ? <InstantsList /> : tab === 'favorites' ? <FavoritesList /> : tab === 'habits' ? <div className="list-scroll"><HabitsList /></div> : (
         <div className="list-scroll" role="tabpanel">
           {tab === 'spans' ? <SpansList /> : tab === 'alarms' ? <AlarmsList /> : tab === 'groups' ? <RepeatsList /> : <TodosList />}
         </div>

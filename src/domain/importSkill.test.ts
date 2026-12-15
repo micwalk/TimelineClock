@@ -10,13 +10,13 @@ import { DEFAULT_COLLECTION } from './collections.ts'
 import { NOW_SENTINEL, syncFavorites } from './entities.ts'
 
 /** The fields the skill lets an agent write (instants and spans keep unknown fields, so they are checked by name). */
-const INSTANT_KEYS = ['id', 'tsEpochMs', 'label', 'createdAt', 'favorite', 'alarms', 'collectionId', 'visibility', 'todo', 'hidden', 'note']
+const INSTANT_KEYS = ['id', 'tsEpochMs', 'label', 'createdAt', 'favorite', 'alarms', 'collectionId', 'visibility', 'todo', 'hidden', 'note', 'tag']
 const ALARM_KEYS = ['id', 'offsetMs', 'sound', 'answered']
 const SPAN_KEYS = ['id', 'startInstantId', 'endInstantId', 'label', 'visible', 'endIsNow', 'zoom']
 const RESERVED = /^(v:|sun:|dst:|season:)/
 
 type Rec = Record<string, unknown>
-interface RawData { instants?: Rec[]; spans?: Rec[]; todos?: Rec[]; groups?: Rec[]; collections?: Rec[] }
+interface RawData { instants?: Rec[]; spans?: Rec[]; todos?: Rec[]; groups?: Rec[]; collections?: Rec[]; tags?: Rec[] }
 
 const blocks = [...doc.matchAll(/```json\r?\n([\s\S]*?)```/g)].map(m => m[1])
 
@@ -46,6 +46,7 @@ describe('the import skill', () => {
       expect(data.spans).toEqual(raw.spans ?? [])
       expect(data.todos ?? []).toEqual(raw.todos ?? [])
       expect(data.groups ?? []).toEqual(raw.groups ?? [])
+      expect(data.tags ?? []).toEqual(raw.tags ?? [])
       expect((data.collections ?? []).filter(c => c.id !== DEFAULT_COLLECTION)).toEqual(raw.collections ?? [])
       // It already keeps the favorite rule: the repair on import changes nothing.
       const synced = syncFavorites(data.instants, data.spans)
@@ -82,8 +83,9 @@ describe('the import skill', () => {
       for (const r of [...(raw.instants ?? []), ...(raw.todos ?? []), ...(raw.groups ?? [])]) {
         if (r.collectionId !== undefined) expect(groups.has(r.collectionId as string)).toBe(true)
       }
-      // A todo's instants: its todo is in the file, at most one `at`, and the ▶ ⏸ ✓ names.
-      const names: Record<string, (label: string) => string> = { at: l => l, start: TODO_COPY.startName, pause: TODO_COPY.pauseName, done: TODO_COPY.doneName }
+      // A todo's instants: its todo is in the file, at most one `at`, and the ▶ ⏸ ✅ names (a ✓ ending no stretch: the todo's own).
+      const ends = new Set((raw.spans ?? []).map(s => s.endInstantId as string))
+      const names: Record<string, (label: string, id: string) => string> = { at: l => l, start: TODO_COPY.startName, pause: TODO_COPY.pauseName, done: (l, id) => (ends.has(id) ? TODO_COPY.doneName(l) : l) }
       const ats = new Map<string, number>()
       for (const i of raw.instants ?? []) {
         const link = i.todo as { id: string; role: string } | undefined
@@ -91,7 +93,7 @@ describe('the import skill', () => {
         const todo = todos.get(link.id)
         expect(todo).toBeDefined()
         expect(Object.keys(names)).toContain(link.role)
-        expect(i.label).toBe(names[link.role](todo!.label as string))
+        expect(i.label).toBe(names[link.role](todo!.label as string, i.id as string))
         if (link.role === 'at') ats.set(link.id, (ats.get(link.id) ?? 0) + 1)
       }
       for (const n of ats.values()) expect(n).toBe(1)

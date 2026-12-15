@@ -8,9 +8,11 @@ import { useRef } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import { useFrameValue } from '../../engine/hooks.ts'
 import type { Visibility, ZoomValue } from '../../domain/displayGroups.ts'
-import { ZOOM_STOPS, describeVisibility, groupVisibility, setThreshold, valueAtPosition, valuePosition, valueWords, zoomPosition } from '../../domain/displayGroups.ts'
+import { ZOOM_STOPS, defaultVisibility, describeVisibility, groupVisibility, habitKey, setThreshold, valueAtPosition, valuePosition, valueWords, zoomPosition } from '../../domain/displayGroups.ts'
 import { settings, useSettings } from '../../store/settings.ts'
 import { useEntities } from '../../store/entities.ts'
+import { seriesTag } from '../../domain/series.ts'
+import { HABIT_UI } from '../../config/labels.ts'
 
 const LAST = ZOOM_STOPS.length - 1
 const pct = (p: number) => `${(p / LAST) * 100}%`
@@ -85,10 +87,30 @@ export function ZoomStrip({ value, onChange, note }: {
   )
 }
 
-/** A group's visibility strip (Groups tab), kept in Settings. */
+/** A group's visibility strip (Groups tab), kept in Settings. A tagged repeat shows by its habit's instead. */
 export function GroupZoomStrip({ groupKey }: { groupKey: string }) {
   const prefs = useSettings(s => s.groupVisibility)
   // A repeat's default follows how often it repeats.
-  const repeat = useEntities(s => s.groups?.find(g => g.id === groupKey)?.repeat)
-  return <ZoomStrip value={groupVisibility(groupKey, prefs, repeat)} onChange={v => settings.setGroupVisibility(groupKey, v)} />
+  const group = useEntities(s => s.groups?.find(g => g.id === groupKey))
+  const tag = seriesTag(group)
+  if (tag) return <HabitZoomStrip tag={tag} auto={defaultVisibility(groupKey, group?.repeat)} />
+  return <ZoomStrip value={groupVisibility(groupKey, prefs, group?.repeat)} onChange={v => settings.setGroupVisibility(groupKey, v)} />
+}
+
+/**
+ * A habit's visibility (owner 2026-12-14): one setting for every instant tagged with its emoji,
+ * a tagged repeat's occurrences too; none of them has one of its own. Unset, each shows as it
+ * would by itself (`auto`, what this one gets), close to Now keeping its Label.
+ */
+export function HabitZoomStrip({ tag, auto, scope = true }: { tag: string; auto: Visibility; scope?: boolean }) {
+  const set = useSettings(s => s.groupVisibility[habitKey(tag)])
+  const name = useEntities(s => s.tags?.find(t => t.id === tag)?.name)
+  return (
+    <div className="habit-zoom">
+      {scope && <p className="visibility-editor__scope">{HABIT_UI.visibilityFor(tag, name)}</p>}
+      <ZoomStrip value={set ?? auto} onChange={v => settings.setGroupVisibility(habitKey(tag), v)}
+        note={set ? undefined : `Auto: ${HABIT_UI.visibilityAuto(describeVisibility(auto))}`} />
+      {set && <button type="button" className="alarm-link glow-box" onClick={() => settings.resetGroupVisibility(habitKey(tag))}>Auto</button>}
+    </div>
+  )
 }

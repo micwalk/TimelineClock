@@ -11,7 +11,7 @@
 // The record is the plan; what is saved is what happened. A scheduled todo with a length draws a
 // planned block (domain/blocks) computed from the record, never stored. Its stretches (time
 // actually worked) are the spans between its own instants, made by the favorite's stop.
-import { TODO_COPY } from '../config/labels.ts'
+import { MARKS, TODO_COPY } from '../config/labels.ts'
 import type { InstantRecord, SpanRecord } from './entities.ts'
 import type { TimeBlock } from './blocks.ts'
 import type { GroupRecord, Repeat, RepeatEnds, SeriesRecord } from './series.ts'
@@ -21,6 +21,7 @@ import { hour24, isAmbiguous, nextAt, parseAlarmTime, soonerIsPm } from './alarm
 import { parseTimerInput } from './quickCreate.ts'
 import { DAY, MINUTE } from './time.ts'
 import { dispParts, dispTime, displayZone } from './zones.ts'
+import { sanitizeTag } from './habits.ts'
 
 export type TodoStatus = 'open' | 'done' | 'dropped' | 'passed'
 
@@ -56,6 +57,14 @@ export interface TodoRecord {
    * stretch (a ▶ and a ⏸ instant and the span between them) at the cursor or a typed time.
    */
   extraMs?: number
+  /** Its habit's emoji (domain/habits): its plans show it hollow, its ✓ instant holds it. A repeating todo's series template carries it. */
+  tag?: string
+  /**
+   * When it was planned, once its ✓ took its plan's place (owner 2026-12-14: a todo with no length,
+   * never worked on, keeps only what happened; `takesPlanPlace`). Kept quietly: the habit page counts
+   * it as planned, the ✓'s "It was at" toast offers it, and Open again puts the plan back there.
+   */
+  plannedTs?: number
 }
 
 /** The most extra time a todo holds (a typo's 999h stays out). */
@@ -86,6 +95,7 @@ export function sanitizeTodos(data: unknown): TodoRecord[] {
     const length = num(r.durationMs)
     const extra = num(r.extraMs)
     const closedAt = num(r.closedAt)
+    const plannedTs = num(r.plannedTs)
     const series = typeof r.seriesId === 'string' && r.seriesId && typeof r.occurrence === 'string' && OCCURRENCE_KEY.test(r.occurrence)
     return [{
       id: r.id,
@@ -99,12 +109,14 @@ export function sanitizeTodos(data: unknown): TodoRecord[] {
       ...(series ? { seriesId: r.seriesId as string, occurrence: r.occurrence as string } : {}),
       ...(typeof r.startedId === 'string' && r.startedId ? { startedId: r.startedId } : {}),
       ...(extra !== undefined && extra > 0 ? { extraMs: Math.min(extra, MAX_EXTRA_MS) } : {}),
+      ...(sanitizeTag(r.tag) ? { tag: sanitizeTag(r.tag)! } : {}),
+      ...(plannedTs !== undefined ? { plannedTs } : {}),
     }]
   })
 }
 
 /** A new open todo. */
-export function makeTodo(p: { label: string; durationMs?: number; collectionId?: string; seriesId?: string; occurrence?: string }, id: string, now: number, order: number): TodoRecord {
+export function makeTodo(p: { label: string; durationMs?: number; collectionId?: string; seriesId?: string; occurrence?: string; tag?: string }, id: string, now: number, order: number): TodoRecord {
   return {
     id,
     label: p.label,
@@ -114,6 +126,7 @@ export function makeTodo(p: { label: string; durationMs?: number; collectionId?:
     order,
     ...(p.collectionId && p.collectionId !== 'default' ? { collectionId: p.collectionId } : {}),
     ...(p.seriesId && p.occurrence ? { seriesId: p.seriesId, occurrence: p.occurrence } : {}),
+    ...(p.tag ? { tag: p.tag } : {}),
   }
 }
 
@@ -229,6 +242,41 @@ export const hasStretches = (mine: readonly InstantRecord[], spans: readonly Spa
   todoStretches(mine, spans, now, startedId).length > 0
 
 /**
+ * Whether a todo's ✓ takes its plan's place when it is done (owner 2026-12-14): one with no length,
+ * never started or worked on, keeps only what happened. The plan instant becomes the ✓ (its slot
+ * in a repeat, and its alarms' history, go with it) and the plan's time is kept on the record
+ * (`plannedTs`). One with a length keeps its plan: its block and stretches are what it is about.
+ */
+export function takesPlanPlace(todo: Pick<TodoRecord, 'durationMs' | 'startedId'>, mine: readonly InstantRecord[], spans: readonly SpanRecord[], now: number): boolean {
+  if (todo.durationMs || todo.startedId) return false
+  return !!todoAt(mine) && !countingInstant(mine, now) && !hasStretches(mine, spans, now)
+}
+
+/**
+ * The name a ✓ takes: ending a stretch worked ("✅ Laundry"), else the todo's own name (owner
+ * 2026-12-14: done with nothing worked is one instant, its chip the checked box, as a plan is).
+ */
+export const doneLabel = (name: string, worked: boolean) => (worked ? TODO_COPY.doneName(name) : name)
+
+/** A ✓'s name without the mark it was saved with ("✅ Laundry", or "✓ Laundry" before 0.14.0). */
+export function stripDoneMark(label: string): string {
+  for (const m of [MARKS.todoDoneName, MARKS.todoDone]) if (label.startsWith(`${m} `)) return label.slice(m.length + 1)
+  return label
+}
+
+/** Whether a name is only a todo's ✓ name (either mark), so it can go back to the todo's own. */
+export const isDoneNameOf = (label: string, name: string) => label !== name && stripDoneMark(label) === name
+
+/**
+ * An instant's alarms after it moved by `deltaMs`, each still ringing (or having rung) when it did:
+ * a ✓ moved keeps its plan's alarms where they rang. Undefined when it has none.
+ */
+export function keepRingTimes<A extends { offsetMs: number }>(alarms: readonly A[] | undefined, deltaMs: number): A[] | undefined {
+  if (!alarms?.length) return undefined
+  return deltaMs === 0 ? [...alarms] : alarms.map(a => ({ ...a, offsetMs: a.offsetMs + deltaMs }))
+}
+
+/**
  * Time actually worked: its stretches (spans between its own instants), the one counting now, and
  * its extra time (worked, not on the timeline; `extraMs` only when there is some).
  */
@@ -265,6 +313,31 @@ export function parsePlaceTime(text: string, extraMs: number, now: number): { st
   }
   const at = isAmbiguous(time) ? Math.max(latest(false), latest(true)) : latest(false)
   return until ? { start: at - extraMs, end: at } : { start: at, end: at + extraMs }
+}
+
+/**
+ * When a todo was done, typed in its Done at box (docs/prd_habits.md §2.7): a length with a unit or
+ * "ago" ("40m ago", "1h30") is that long before `now`; else a clock time ("8:30a", "830") is the
+ * latest such time at or before `now`; a bare number that isn't a clock time is minutes ago.
+ * Never after `now`. Null when it doesn't read.
+ */
+export function parseDoneAt(text: string, now: number): number | null {
+  const t = text.trim().toLowerCase().replace(/^(at|done)\b\s*/, '')
+  if (!t) return null
+  const ago = /\s*ago$/.test(t)
+  const body = t.replace(/\s*ago$/, '')
+  const asLength = () => { const ms = parseTimerInput(body); return ms !== null && ms > 0 ? now - ms : null }
+  if (ago || /^\d+(\.\d+)?\s*(h|hrs?|hours?|m|mins?|minutes?|s|secs?|seconds?)(\s*\d+\s*(m|mins?|minutes?|s)?)?$/.test(body)) return asLength()
+  const time = parseAlarmTime(body)
+  if (time) {
+    const latest = (pm: boolean) => {
+      const d = dispParts(now)
+      const at = dispTime(d.year, d.month, d.day, hour24(time, pm), time.m)
+      return at <= now ? at : dispTime(d.year, d.month, d.day - 1, hour24(time, pm), time.m)
+    }
+    return isAmbiguous(time) ? Math.max(latest(false), latest(true)) : latest(false)
+  }
+  return asLength()
 }
 
 /**
@@ -369,7 +442,7 @@ export function todoOccurrences(made: readonly InstantRecord[], groups: readonly
   const instants = made.map(i => {
     const s = i.seriesId ? byId.get(i.seriesId) : undefined
     if (!s?.todo || !i.occurrence || i.todo) return i
-    const t = makeTodo({ label: s.label, durationMs: s.todo.durationMs, collectionId: s.collectionId, seriesId: s.id, occurrence: i.occurrence }, newId(), now, 0)
+    const t = makeTodo({ label: s.label, durationMs: s.todo.durationMs, collectionId: s.collectionId, seriesId: s.id, occurrence: i.occurrence, tag: s.todo.tag }, newId(), now, 0)
     todos.push(t)
     return { ...i, todo: { id: t.id, role: 'at' as const } }
   })

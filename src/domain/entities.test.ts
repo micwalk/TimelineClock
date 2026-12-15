@@ -26,7 +26,7 @@ describe('syncFavorites', () => {
   it('keeps a lane’s zoom range through sanitizing', () => {
     const [sp] = sanitizeSpans([{ ...toNow('n', 'a'), zoom: { from: 'month', to: 'week' } }])
     expect(sp.zoom).toEqual({ from: 'week', to: 'month' })
-    expect(sanitizeSpans([{ ...toNow('n', 'a'), zoom: { from: 'hour', to: 'always' } }])[0].zoom).toBeUndefined()
+    expect(sanitizeSpans([{ ...toNow('n', 'a'), zoom: { from: 'hour', to: 'always' } }])[0].zoom).toEqual({ from: 'hour', to: 'always' }) // Any zoom is kept: absent is Auto
     expect(sanitizeSpans([{ ...toNow('n', 'a'), zoom: { from: 'bogus', to: 'always' } }])[0].zoom).toBeUndefined()
   })
 

@@ -46,6 +46,11 @@ export function useHotkeys() {
         case 'u': return run(e.shiftKey ? act.redo : act.undo)
         case 'q': return run(() => act.navigateFocusHistory(-1))
         case 'e': return run(() => act.navigateFocusHistory(1))
+        // The selected instant's family, previous and next (docs/prd_habits.md §3.2): ‹ › on its chip.
+        case '[': case ']': {
+          const id = useView.getState().currentSelectedInstantId
+          return id ? run(() => act.stepFamily(id, k === ']' ? 1 : -1)) : undefined
+        }
         case '?': return run(ui.openHelp)
         case 'Escape': return run(act.escape)
         case 'Enter':

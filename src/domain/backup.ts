@@ -9,6 +9,8 @@ import type { CollectionRecord } from './collections.ts'
 import { sanitizeCollections } from './collections.ts'
 import type { TodoRecord } from './todos.ts'
 import { sanitizeTodos } from './todos.ts'
+import type { TagRecord } from './habits.ts'
+import { sanitizeTagRecords } from './habits.ts'
 
 export const BACKUP_FORMAT = 'timeline-clock-backup'
 export const BACKUP_VERSION = 1
@@ -22,6 +24,8 @@ export interface BackupData {
   collections?: CollectionRecord[]
   /** Todos (domain/todos; missing from backups made before them). */
   todos?: TodoRecord[]
+  /** Emoji tags' names (domain/habits; missing from backups made before them). */
+  tags?: TagRecord[]
 }
 
 /** Settings sections, kept as raw records here; the stores sanitize them on import. */
@@ -61,10 +65,12 @@ export function cleanData(data: BackupData): BackupData {
   for (const s of spans) if (s.endIsNow) nowSpanByStart.set(s.startInstantId, s.id)
   const groups = [...new Map((data.groups ?? []).map(g => [g.id, g])).values()]
   const todos = [...new Map((data.todos ?? []).map(t => [t.id, t])).values()]
+  const tags = [...new Map((data.tags ?? []).map(t => [t.id, t])).values()]
   return {
     instants, spans: spans.filter(s => !s.endIsNow || nowSpanByStart.get(s.startInstantId) === s.id), ...(groups.length > 0 ? { groups } : {}),
     ...(data.collections ? { collections: sanitizeCollections([...new Map(data.collections.map(c => [c.id, c])).values()]) } : {}),
     ...(todos.length > 0 ? { todos } : {}),
+    ...(tags.length > 0 ? { tags } : {}),
   }
 }
 
@@ -93,7 +99,7 @@ export function parseBackup(text: string): ParseResult {
   if (r.data && typeof r.data === 'object') {
     const d = asRecord(r.data)
     backup.data = cleanData({ instants: sanitizeInstants(d.instants), spans: sanitizeSpans(d.spans), groups: sanitizeGroups(d.groups),
-      ...(Array.isArray(d.collections) ? { collections: sanitizeCollections(d.collections) } : {}), todos: sanitizeTodos(d.todos) })
+      ...(Array.isArray(d.collections) ? { collections: sanitizeCollections(d.collections) } : {}), todos: sanitizeTodos(d.todos), tags: sanitizeTagRecords(d.tags) })
   }
   if (!backup.settings && !backup.data) return { ok: false, error: 'The backup has no settings or data.' }
   return { ok: true, backup }
@@ -111,9 +117,20 @@ export function combineData(current: BackupData, incoming: BackupData): BackupDa
     spans: [...current.spans.filter(s => !(s.endIsNow && incomingNowStarts.has(s.startInstantId))), ...incoming.spans],
     groups: [...(current.groups ?? []), ...(incoming.groups ?? [])],
     todos: [...(current.todos ?? []), ...(incoming.todos ?? [])],
+    tags: mergeTags(current.tags ?? [], incoming.tags ?? []),
     // Your groups stay; the import adds its new ones (domain/collections mapImport).
     ...(current.collections || incoming.collections ? { collections: [...(current.collections ?? []), ...(incoming.collections ?? [])] } : {}),
   })
+}
+
+/** Tags by emoji: the file's name wins when it has one; the later use and earlier making are kept. */
+function mergeTags(current: readonly TagRecord[], incoming: readonly TagRecord[]): TagRecord[] {
+  const by = new Map(current.map(t => [t.id, t]))
+  for (const t of incoming) {
+    const had = by.get(t.id)
+    by.set(t.id, had ? { ...had, ...t, name: t.name ?? had.name, usedAt: Math.max(had.usedAt, t.usedAt), createdAt: Math.min(had.createdAt, t.createdAt) || had.createdAt } : t)
+  }
+  return [...by.values()].map(t => (t.name === undefined ? (({ name: _n, ...rest }) => { void _n; return rest })(t) : t))
 }
 
 /** The data after an import in the given mode. */

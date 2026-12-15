@@ -4,7 +4,7 @@ import type { DoneOrigin } from '../domain/doneBurst.ts'
 import type { AgendaFilter } from '../domain/agendaList.ts'
 import { NO_FILTER } from '../domain/agendaList.ts'
 
-export type ListTab = 'instants' | 'favorites' | 'todos' | 'spans' | 'alarms' | 'groups'
+export type ListTab = 'instants' | 'favorites' | 'todos' | 'spans' | 'alarms' | 'groups' | 'habits'
 
 /** Which time-entry popover is open, if any. */
 export type TimeInputTarget =
@@ -109,20 +109,34 @@ export interface UiState {
   placeAsk: string | null
   /** Instants whose note is folded away under their chip (#36; this session only): its chip's note mark unfolds it. */
   notesFolded: Readonly<Record<string, true>>
+  /**
+   * The quick tag strip over a chip (docs/prd_habits.md §2.1): `open` by its slot, or folded away
+   * (`open: false`) on a chip where it would open by itself (selected, no name, no tag).
+   */
+  tagStrip: { id: string; open: boolean } | null
+  /** The tag picker (the strip's ⋯): for an instant, or a todo (`todo:` + id). */
+  tagPicker: string | null
+  /** The Habits tab: a habit's page (its emoji; `series:` + id for a repeat's), or the list. */
+  habitOpen: string | null
+  /** The review of names with emoji (§2.3) is open. */
+  tagReviewOpen: boolean
 }
 
 /**
  * What a toast says, and its one choice: "Laundry is back on the list · Delete todo". `n` tells
  * one from the next. (Phase 2a's Undo, docs/prd_todos_phase2.md, is meant to speak through it.)
  */
+export interface ToastAction { label: string; danger?: boolean; run: () => void }
 export interface Toast {
   n: number
   text: string
-  action?: { label: string; danger?: boolean; run: () => void }
+  action?: ToastAction
+  /** More choices after the first (a late dose: "Move it to 4:30p", "Always count from done"). */
+  more?: ToastAction[]
 }
 
 /** What an open Agenda row has open under its tools (one at a time). */
-export type RowPart = 'move' | 'alarms' | 'repeat' | 'length' | 'note' | 'visibility' | 'lane'
+export type RowPart = 'move' | 'alarms' | 'repeat' | 'length' | 'note' | 'visibility' | 'lane' | 'tag'
 
 export const useUi = create<UiState>(() => ({
   listTab: 'instants',
@@ -160,6 +174,10 @@ export const useUi = create<UiState>(() => ({
   toast: null,
   placeAsk: null,
   notesFolded: {},
+  tagStrip: null,
+  tagPicker: null,
+  habitOpen: null,
+  tagReviewOpen: false,
 }))
 
 /** How long a toast stays. */
@@ -186,6 +204,11 @@ let dropTimer: ReturnType<typeof setTimeout> | null = null
 
 export const ui = {
   setListTab: (listTab: ListTab) => useUi.setState({ listTab }),
+  /** The tag strip over a chip: opened by its slot, or folded away. */
+  setTagStrip: (id: string, open: boolean) => useUi.setState({ tagStrip: { id, open } }),
+  openTagPicker: (tagPicker: string | null) => useUi.setState({ tagPicker }),
+  openHabit: (habitOpen: string | null) => useUi.setState({ habitOpen }),
+  setTagReviewOpen: (tagReviewOpen: boolean) => useUi.setState({ tagReviewOpen }),
   setGroupOpen: (groupOpen: string | null) => useUi.setState({ groupOpen }),
   setVisibilityOpen: (visibilityOpen: string | null) => useUi.setState({ visibilityOpen }),
   /** Opens an Agenda row to edit (or closes it: null); one at a time. */
@@ -243,11 +266,11 @@ export const ui = {
     useUi.setState({ foundTodo: { id, n } })
     foundTimer = setTimeout(() => { foundTimer = null; useUi.setState(s => (s.foundTodo?.n === n ? { foundTodo: null } : s)) }, FOUND_MS)
   },
-  showToast(text: string, action?: Toast['action']) {
+  showToast(text: string, action?: Toast['action'], more?: ToastAction[], ms = TOAST_MS) {
     if (toastTimer) clearTimeout(toastTimer)
     const n = ++toasts
-    useUi.setState({ toast: { n, text, ...(action ? { action } : {}) } })
-    toastTimer = setTimeout(() => { toastTimer = null; useUi.setState(s => (s.toast?.n === n ? { toast: null } : s)) }, TOAST_MS)
+    useUi.setState({ toast: { n, text, ...(action ? { action } : {}), ...(more?.length ? { more } : {}) } })
+    toastTimer = setTimeout(() => { toastTimer = null; useUi.setState(s => (s.toast?.n === n ? { toast: null } : s)) }, ms)
   },
   askPlace: (zone: string | null) => useUi.setState({ placeAsk: zone }),
   /** Folds an instant's note away under its chip, or unfolds it (#36). */
