@@ -25,12 +25,12 @@ export function Toast({ inDrawer = false }: { inDrawer?: boolean }) {
   return (
     <div key={toast.n} className="toast glow-box" role="status" aria-live="polite" data-no-pan>
       <span className="toast__text">{toast.text}</span>
-      {toast.action && (
-        <button type="button" className={`toast__action glow-box${toast.action.danger ? ' is-danger' : ''}`}
-          onClick={() => { toast.action!.run(); ui.closeToast() }}>
-          {toast.action.label}
+      {[toast.action, ...(toast.more ?? [])].filter(a => !!a).map((a, k) => (
+        <button key={k} type="button" className={`toast__action glow-box${a.danger ? ' is-danger' : ''}${k > 0 ? ' toast__action--more' : ''}`}
+          onClick={() => { a.run(); ui.closeToast() }}>
+          {a.label}
         </button>
-      )}
+      ))}
       <IconButton icon={XMarkIcon} label="Close" color="var(--ink-dim)" bare onClick={() => ui.closeToast()} />
     </div>
   )

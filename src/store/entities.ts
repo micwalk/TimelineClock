@@ -7,7 +7,6 @@ import type { AlarmAnswer, AlarmRecord, InstantRecord, SpanRecord } from '../dom
 import type { AlarmSound } from '../domain/sounds.ts'
 import { NOW_SENTINEL, newAlarmId, newInstantId, newSpanId, sanitizeInstants, sanitizeSpans, storedInstants, syncFavorites } from '../domain/entities.ts'
 import type { LaneZoom } from '../domain/laneZoom.ts'
-import { isAnyZoom } from '../domain/laneZoom.ts'
 import { syncAlarmVisibility } from '../domain/alarms.ts'
 import type { GroupRecord } from '../domain/series.ts'
 import { sanitizeGroups } from '../domain/series.ts'
@@ -17,6 +16,8 @@ import type { TodoLink, TodoRecord } from '../domain/todos.ts'
 import { sanitizeTodos } from '../domain/todos.ts'
 import { loadJson, saveJson } from './storage.ts'
 import type { SpanNames } from '../domain/spanNames.ts'
+import type { TagRecord } from '../domain/habits.ts'
+import { sanitizeTagRecords, syncTags, touchTag } from '../domain/habits.ts'
 import { spanNamesOf } from '../domain/spanNames.ts'
 
 const INSTANTS_KEY = 'timeline.saved.v1'
@@ -24,6 +25,7 @@ const SPANS_KEY = 'timeline.spans.v1'
 const GROUPS_KEY = 'timeline.groups.v1'
 const COLLECTIONS_KEY = 'timeline.collections.v1'
 const TODOS_KEY = 'timeline.todos.v1'
+const TAGS_KEY = 'timeline.tags.v1'
 
 export interface EntitiesState {
   instants: InstantRecord[]
@@ -34,6 +36,8 @@ export interface EntitiesState {
   collections: CollectionRecord[]
   /** Todos (domain/todos): records of things to do; their instants point at them. */
   todos: TodoRecord[]
+  /** Emoji tags (domain/habits): a name for each habit, and when it was last used. */
+  tags: TagRecord[]
 }
 
 const loadInstants = () => sanitizeInstants(loadJson<unknown>(INSTANTS_KEY, []))
@@ -41,10 +45,12 @@ const loadSpans = () => sanitizeSpans(loadJson<unknown>(SPANS_KEY, []))
 const loadGroups = () => sanitizeGroups(loadJson<unknown>(GROUPS_KEY, []))
 const loadCollections = () => sanitizeCollections(loadJson<unknown>(COLLECTIONS_KEY, []))
 const loadTodos = () => sanitizeTodos(loadJson<unknown>(TODOS_KEY, []))
+const loadTags = () => sanitizeTagRecords(loadJson<unknown>(TAGS_KEY, []))
 
 export const useEntities = create<EntitiesState>(() => {
   const { instants, spans } = syncFavorites(loadInstants(), loadSpans())
-  return { instants: syncAlarmVisibility(instants, Date.now()), spans, groups: loadGroups(), collections: loadCollections(), todos: loadTodos() }
+  const todos = loadTodos()
+  return { instants: syncAlarmVisibility(instants, Date.now()), spans, groups: loadGroups(), collections: loadCollections(), todos, tags: syncTags(loadTags(), instants, todos) }
 })
 
 // Series stored before zones (#9) were just given the phone's zone (sanitizeGroups): save that now,
@@ -61,6 +67,7 @@ useEntities.subscribe((s, prev) => {
   if (s.groups !== prev.groups && s.groups) saveJson(GROUPS_KEY, s.groups)
   if (s.collections !== prev.collections && s.collections) saveJson(COLLECTIONS_KEY, s.collections)
   if (s.todos !== prev.todos && s.todos) saveJson(TODOS_KEY, s.todos)
+  if (s.tags !== prev.tags && s.tags) saveJson(TAGS_KEY, s.tags)
 })
 
 /**
@@ -83,7 +90,7 @@ export function useShownInstants(): InstantRecord[] {
   const instants = useEntities(s => s.instants)
   const groups = useEntities(s => s.groups)
   const collections = useEntities(s => s.collections)
-  return useMemo(() => shownInstants({ instants, spans: [], groups, collections, todos: [] }), [instants, groups, collections])
+  return useMemo(() => shownInstants({ instants, spans: [], groups, collections, todos: [], tags: [] }), [instants, groups, collections])
 }
 
 /** Borrowed names (domain/spanNames) for the instants shown: what unnamed ends say on chips and in references. */
@@ -140,6 +147,14 @@ function withoutOrphanOccurrences(todos: TodoRecord[] | undefined, instants: rea
 const withoutCollection = <T extends { collectionId?: string }>(rec: T): T => {
   const { collectionId: _c, ...rest } = rec
   void _c
+  return rest as T
+}
+
+/** A record with its tag set, or the field dropped. */
+const withTag = <T extends { tag?: string }>(rec: T, tag: string | undefined): T => {
+  if (tag) return { ...rec, tag }
+  const { tag: _t, ...rest } = rec
+  void _t
   return rest as T
 }
 
@@ -216,6 +231,21 @@ export const entities = {
   },
 
   setInstantLabel: (id: string, label: string) => patchInstant(id, () => ({ label })),
+  /** Puts an emoji tag on an instant (undefined takes it off); the tag is marked used. */
+  setInstantTag(id: string, tag: string | undefined, now = Date.now()) {
+    patchInstant(id, () => ({ tag }))
+    if (tag) entities.touchTag(tag, now)
+  },
+  /** Puts an emoji tag on a todo (undefined takes it off). */
+  setTodoTag(id: string, tag: string | undefined, now = Date.now()) {
+    set(s => ({ todos: (s.todos ?? []).map(t => (t.id === id ? withTag(t, tag) : t)) }))
+    if (tag) entities.touchTag(tag, now)
+  },
+  /** Marks a tag used now (made the first time). */
+  touchTag: (tag: string, now = Date.now()) => set(s => ({ tags: touchTag(s.tags ?? [], tag, now) })),
+  /** Replaces a tag's record (name, archived). */
+  putTag: (t: TagRecord) => set(s => ({ tags: (s.tags ?? []).some(x => x.id === t.id) ? s.tags.map(x => (x.id === t.id ? t : x)) : [...(s.tags ?? []), t] })),
+  removeTagRecord: (id: string) => set(s => ({ tags: (s.tags ?? []).filter(t => t.id !== id) })),
   setInstantTime: (id: string, tsEpochMs: number) => patchInstant(id, () => ({ tsEpochMs })),
   setFavoriteFlag: (id: string, favorite: boolean) => patchInstant(id, () => ({ favorite })),
   setHiddenFlag: (id: string, hidden: boolean) => patchInstant(id, () => ({ hidden })),
@@ -300,9 +330,9 @@ export const entities = {
   setSpanLabel: (id: string, label: string) => patchSpan(id, { label }),
   setSpanVisible: (id: string, visible: boolean) => patchSpan(id, { visible }),
   /** A favorite's lane's zoom range (domain/laneZoom); any zoom drops the field. */
-  setSpanZoom: (id: string, zoom: LaneZoom | undefined) => patchSpan(id, { zoom: isAnyZoom(zoom) ? undefined : zoom }),
+  setSpanZoom: (id: string, zoom: LaneZoom | undefined) => patchSpan(id, { zoom }),
   /** Box (the default: the field is dropped) or line (docs/prd_spans.md). */
-  setSpanLook: (id: string, look: 'box' | 'line') => patchSpan(id, { look: look === 'line' ? 'line' : undefined }),
+  setSpanLook: (id: string, look: 'box' | 'line') => patchSpan(id, { look }),
   /** Its length (the default: the field is dropped) or the percent left (#27). */
   setSpanReading: (id: string, reading: 'length' | 'percent') => patchSpan(id, { reading: reading === 'percent' ? 'percent' : undefined }),
 

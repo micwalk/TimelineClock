@@ -1,8 +1,10 @@
 // Visibility by zoom (#10). Pure. One rule for every instant on the timeline: as you zoom out it
 // is a Label (its chip) out to one zoom, a Mark (a short line from the axis, no chip) out to a
 // wider one, then Hidden; zooming back in brings it back. "Zoom" is how much time is on screen.
-// An instant's own visibility (its eye) wins; else its group's (a repeat's occurrences, the
-// computed sun times: set in the Groups tab); else what it gets by itself (domain/reach). What you are working with (selected, focused, ringing...) keeps its label.
+// A tagged instant's is its habit's (habitKey; else what it gets by itself); an instant's own
+// visibility (its eye) wins otherwise; else its group's (a repeat's occurrences, the computed sun
+// times: set in the Groups tab); else what it gets by itself (domain/reach), which keeps its Label
+// close to Now for the zoom (nearNow). What you are working with (selected, focused, ringing...) keeps its label.
 // A threshold is one of the ladder's stops or, with snapping off, any time on screen (ms).
 import type { InstantRecord } from './entities.ts'
 import { formatDurationShort } from './format.ts'
@@ -90,6 +92,22 @@ export function defaultVisibility(key: string, repeat?: Repeat): Visibility {
 
 /** A group's visibility: what was set for it, else its default (a repeat's from its rule, `repeat`). */
 export const groupVisibility = (key: string, prefs: Readonly<Record<string, Visibility>>, repeat?: Repeat): Visibility => prefs[key] ?? defaultVisibility(key, repeat)
+
+/**
+ * A habit's visibility, keyed by its emoji (owner 2026-12-14): every instant tagged with it (a
+ * tagged series' occurrences too) shows by this one setting, never one of its own.
+ */
+export const habitKey = (tag: string): string => `tag:${tag}`
+
+/**
+ * Close to Now for this zoom (owner 2026-12-14): within `ahead` of a screen after Now or `behind`
+ * of a screen before it. What shows by itself keeps its Label there, so the stretch around Now is
+ * always in detail while further out steps down; it only ever adds Labels. 0 turns a side off.
+ */
+export function nearNow(ts: number, now: number, visibleMs: number, ahead: number, behind: number): boolean {
+  const d = ts - now
+  return d >= 0 ? ahead > 0 && d <= ahead * visibleMs : behind > 0 && -d <= behind * visibleMs
+}
 
 /** The stage at `visibleMs` of time on screen. */
 export function stageAt(v: Visibility, visibleMs: number): Stage {

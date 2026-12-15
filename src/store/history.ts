@@ -32,7 +32,7 @@ interface Snapshot { lists: EntityLists; stopwatch: StopwatchState }
 const snapshot = (): Snapshot => {
   const s = useEntities.getState()
   return {
-    lists: { instants: s.instants, spans: s.spans, groups: s.groups ?? [], collections: s.collections ?? [], todos: s.todos ?? [] },
+    lists: { instants: s.instants, spans: s.spans, groups: s.groups ?? [], collections: s.collections ?? [], todos: s.todos ?? [], tags: s.tags ?? [] },
     stopwatch: useQuick.getState().stopwatch,
   }
 }
@@ -56,7 +56,7 @@ function applyData(delta: Delta, dir: Direction, stopwatch: StopwatchState | und
   const next = applyDelta(s, delta, dir, { now, answered: (i, a) => answers.get(answerKey(i, a)) })
   const synced = syncFavorites(next.instants, dropDanglingSpans(next.instants, next.spans))
   useEntities.setState({
-    instants: syncAlarmVisibility(synced.instants, now), spans: synced.spans, groups: next.groups, collections: next.collections, todos: next.todos,
+    instants: syncAlarmVisibility(synced.instants, now), spans: synced.spans, groups: next.groups, collections: next.collections, todos: next.todos, tags: next.tags,
   })
   if (stopwatch) useQuick.setState({ stopwatch })
 }

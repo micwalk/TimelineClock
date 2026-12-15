@@ -12,7 +12,7 @@ import type { TimeBlock } from '../../domain/blocks.ts'
 import { FAVORITE_UI, MARKS, SPAN_NAMES, TODO_UI } from '../../config/labels.ts'
 import { useEntities, useSpanNames } from '../../store/entities.ts'
 import type { SpanNames } from '../../domain/spanNames.ts'
-import { referenceName, spanLook } from '../../domain/spanNames.ts'
+import { referenceName } from '../../domain/spanNames.ts'
 import { SECOND } from '../../domain/time.ts'
 import type { InstantRecord } from '../../domain/entities.ts'
 import type { ResolvedSpan, TimeRef } from '../../domain/spans.ts'
@@ -489,7 +489,7 @@ function SavedSpanLane({ r, laneKey, top, index, variant, controls, emphasis, li
       barLabel={live ? undefined : `${spanHeader(r) ?? `${endpointName(r.start)} → ${r.end ? endpointName(r.end) : 'Now'}`}: tap to select`}
       tools={moving ? () => ({ right: <MoveSpanTools onType={lengthTypable ? () => setTypingMove(true) : undefined} /> })
         : controls ? () => ({ right: <SavedSpanTools spanId={r.span.id} visible={r.span.visible !== false} onTypeLength={typeLength}
-        favoriteOf={isFavoriteNowSpan(r) ? r.start : undefined} look={r.end && !live ? spanLook(r.span) : undefined}
+        favoriteOf={isFavoriteNowSpan(r) ? r.start : undefined} look={r.end && !live ? (box ? 'box' : 'line') : undefined}
         reading={r.span.reading === 'percent' ? 'percent' : 'length'} /> }) : undefined}
       below={moveEntry ?? lengthEntry}
     />

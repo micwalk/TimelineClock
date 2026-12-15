@@ -1,12 +1,12 @@
 // Saved instant markers: a line (in the shared lines layer, InstantLines) plus one compact chip,
 // placed along the time axis each frame with its animated layout offsets (chipPlacement).
-import { MARKS, MOVE_UI, NOTE_UI, SPAN_NAMES, TODO_COPY, TODO_UI } from '../../config/labels.ts'
+import { HABIT_UI, MARKS, MOVE_UI, NOTE_UI, SPAN_NAMES, TODO_COPY, TODO_UI } from '../../config/labels.ts'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { StarIcon as StarOutline, BellIcon as BellOutline } from '@heroicons/react/24/outline'
 import { StarIcon as StarSolid } from '@heroicons/react/24/solid'
-import { ArrowPathIcon, ArrowUturnLeftIcon, ArrowsRightLeftIcon, SunIcon, BellSlashIcon, CheckIcon, ClockIcon, EyeIcon, EyeSlashIcon, MapPinIcon, MusicalNoteIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
+import { ArrowPathIcon, ArrowUturnLeftIcon, ArrowsRightLeftIcon, SunIcon, BellIcon as BellSolid, BellSlashIcon, CheckIcon, ClockIcon, EyeIcon, EyeSlashIcon, MapPinIcon, MusicalNoteIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import { useFrameValue, useFrameValueWhile } from '../../engine/hooks.ts'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { formatChipTime } from '../../domain/format.ts'
@@ -34,7 +34,8 @@ import { NotTodoIcon, TodoBoxIcon } from '../common/TodoIcons.tsx'
 import { HourglassIcon } from '../common/HourglassIcon.tsx'
 import { OffsetIcon } from '../common/OffsetIcon.tsx'
 import { doneOrigin } from '../common/doneOrigin.ts'
-import { hasStretches } from '../../domain/todos.ts'
+import { hasStretches, stripDoneMark } from '../../domain/todos.ts'
+import { emojiNumberPx, numberText } from '../../domain/habits.ts'
 import { useLongPress } from '../../hooks/useLongPress.ts'
 import { GEOMETRY, GEOMETRY_VERTICAL } from './geometry.ts'
 import { usePopoverDismiss } from '../../hooks/usePopoverDismiss.ts'
@@ -45,10 +46,14 @@ import { IconButton } from '../common/IconButton.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
 import { NoteText } from '../common/NoteText.tsx'
 import { NoteEditor } from '../common/NoteEditor.tsx'
-import { ChevronDownIcon, DocumentPlusIcon, DocumentTextIcon } from '@heroicons/react/24/outline'
+import { ChevronDoubleLeftIcon, ChevronDownIcon, DocumentPlusIcon, DocumentTextIcon } from '@heroicons/react/24/outline'
 import { ClusterChip } from './ClusterChip.tsx'
 import { TimeEntry } from './TimeEntryPopover.tsx'
 import { measureChipSizes } from './chipFit.ts'
+import { FamilySteps, TagSlot, TagStrip } from './TagSlot.tsx'
+import { useStripOpen, useTagName, useTagShown } from '../../hooks/useTags.ts'
+import { TagPicker } from '../common/TagPicker.tsx'
+import { HabitEmoji } from '../common/HabitEmoji.tsx'
 import { ONE_LINE, chipFit } from '../../domain/chipFit.ts'
 import type { ChipFitWay, ChipSizes } from '../../domain/chipFit.ts'
 import { chipToolsBelow, useChipWidth, useChipWidths, useSavedLayoutStructure } from './savedLayout.ts'
@@ -116,6 +121,8 @@ interface ChipProps {
   doneFolded: string
   /** Its todo's plan folded into this chip (close to its start, or vertical: savedLayout planFolded): its length, ms, or 0. */
   planFolded: number
+  /** A saved span from this instant, too short on screen for a label of its own (savedLayout spanFolded): its length, ms, or 0. */
+  spanFolded: number
   selected: boolean
   focused: boolean
   editing: boolean
@@ -128,11 +135,15 @@ interface ChipProps {
 /** A chip's sizes against its room (vertical, with a note): measured by the chip, the room from its placement (SavedMarker). */
 interface ChipFitRef { sizes: ChipSizes | null; room: number; refit: () => void }
 
-function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded, doneFolded, planFolded, selected, focused, editing, moving, fineSeconds, leaving, belowRef, moveTimeRef, way, fitRef }: ChipProps & { belowRef: React.RefObject<HTMLDivElement | null>; moveTimeRef: React.RefObject<HTMLSpanElement | null>; way: ChipFitWay; fitRef: React.RefObject<ChipFitRef> }) {
+function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded, doneFolded, planFolded, spanFolded, selected, focused, editing, moving, fineSeconds, leaving, belowRef, moveTimeRef, way, fitRef }: ChipProps & { belowRef: React.RefObject<HTMLDivElement | null>; moveTimeRef: React.RefObject<HTMLSpanElement | null>; way: ChipFitWay; fitRef: React.RefObject<ChipFitRef> }) {
   const ts = inst.tsEpochMs
   // A todo's `at` leads with its state (☐ open, ✓ done, ↷ passed, – won't do: config/labels).
-  const todoStatus = useEntities(s => (inst.todo?.role === 'at' ? s.todos?.find(t => t.id === inst.todo!.id)?.status : undefined))
-  const openTodo = todoStatus === 'open' ? inst.todo!.id : null
+  // A repeating todo's computed one (past what is stored, or after done past its next) has no record yet: an open box, only drawn.
+  // A ✓ that ends no stretch (done with nothing worked) is its checked box, as its plan was; one ending a stretch reads "✅ Laundry".
+  const todoStatus = useEntities(s => (inst.todo?.role === 'at' ? s.todos?.find(t => t.id === inst.todo!.id)?.status
+    : inst.todo?.role === 'done' ? (s.spans.some(sp => sp.endInstantId === inst.id) ? undefined : 'done' as const)
+    : inst.virtual && !inst.todo && inst.seriesId && s.groups?.some(g => g.id === inst.seriesId && g.kind === 'series' && !!g.todo) ? 'open' as const : undefined))
+  const openTodo = todoStatus === 'open' && inst.todo ? inst.todo.id : null
   // Counting already (its `at`, or a ▶ start, a favorite): no ▶ Start.
   // Worked on (a stretch saved, or counting now): it can't stop being a todo.
   // Its length (the planned block), typed from its ⌛ tool while selected.
@@ -166,11 +177,16 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   // The layout measures the chip with its bell (the group); the ＋ flows into the chip itself.
   useChipWidth(groupRef, inst.id, !leaving)
   useMorphChip(chipRef, inst.id)
-  const name = chipName(inst.label)
+  const name = chipName(inst.todo?.role === 'done' && todoStatus ? stripDoneMark(inst.label) : inst.label)
   const vertical = useLayout(s => s.orientation === 'vertical')
   // 1: later is down (vertical) or right; -1: up or left.
   const dir = useLayout(s => s.dir)
   const unnamed = !inst.label
+  // Its emoji tag (docs/prd_habits.md): its own, or its todo's (hollow) on a plan; an unnamed one says the tag's name.
+  const tagShown = useTagShown(inst)
+  const tagName = useTagName(tagShown?.tag)
+  const stripOpen = useStripOpen(inst, selected && !moving, !!tagShown)
+  const pickerOpen = useUi(s => s.tagPicker === inst.id) && selected
   // Its main part: a button, but a plain box while it is being named (it holds the name's text box).
   const MainTag = editing ? 'span' : 'button'
 
@@ -244,8 +260,21 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
 
   const toolButtons = bellSelected && !moving && toolAlarm ? (
     <BellTools inst={inst} alarm={toolAlarm} canAdd={!isPast} />
+  ) : selected && !moving && act.isProjection(inst) ? (
+    // A repeat after done, past its next one: a forecast (done on time each time), only walked
+    // through; its one button goes to the next one due, which has the tools.
+    <>
+      <FamilySteps inst={inst} />
+      {act.forecastHead(inst) && (
+        <button type="button" className="chip-forecast-head glow-box" title={HABIT_UI.toForecastHeadTitle} onClick={() => act.goToForecastHead(inst.id)}>
+          <ChevronDoubleLeftIcon aria-hidden />{HABIT_UI.toForecastHead}
+        </button>
+      )}
+    </>
   ) : selected && !moving ? (
     <>
+      {/* ‹ › first: its habit's or its repeat's previous and next (docs/prd_habits.md §3.2). */}
+      <FamilySteps inst={inst} />
       {/* A todo: Not a todo (its box is its Done; Start is in the Todos tab, a long-press on the box away), not once it was worked on.
           Only with Settings › Advanced's switch (owner 2026-12-12: the row was getting long; it is always in the todo's panel). */}
       {openTodo && !todoWorked && notTodoTool && <IconButton icon={NotTodoIcon} label={`${TODO_UI.notTodo}: keep it as a plain instant`} color="var(--c-todo)" bare onClick={() => act.untodo(inst.id)} />}
@@ -365,6 +394,11 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
             <HourglassIcon className="chip__plan-icon" aria-hidden />{formatDuration(planFolded, { exact: true })}
           </span>
         )}
+        {spanFolded > 0 && !(planFolded > 0) && (
+          <span className="chip__plan chip__plan--span" title={`Span: ${formatDuration(spanFolded, { exact: true })}`}>
+            <HourglassIcon className="chip__plan-icon" aria-hidden />{formatDurationShort(spanFolded)}
+          </span>
+        )}
         {showRelative && !moving && <LiveText className="chip__rel" watch={bySecond} compute={f => `· ${formatRelativeShort(ts - f.now)}`} />}
         {/* Its ✓, folded in: when it was done, "· +12m". */}
         {doneFoldTs !== undefined && <span className="chip__rel">· {TODO_COPY.foldAfter(formatDurationShort(doneFoldTs - ts))}</span>}
@@ -392,14 +426,16 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
           <AlarmBellIcon alarms={atInstant} />
         </button>
       )}
-      <div ref={chipRef} className={`chip chip--saved glow-box glow-text${editing ? ' chip--editing' : ''}${focused ? ' chip--full' : ''}${inst.label || borrowed || preview || editing ? '' : ' chip--empty'}${armed || ringingIds.length > 0 ? ' has-alarm' : ''}${todoStatus ? ` is-todo is-todo-${todoStatus}` : ''}${celebrating ? ' is-celebrating' : ''}${popping ? ' is-done-popping' : ''}`}>
+      <div ref={chipRef} className={`chip chip--saved glow-box glow-text${editing ? ' chip--editing' : ''}${focused ? ' chip--full' : ''}${inst.label || borrowed || preview || editing || tagShown ? '' : ' chip--empty'}${armed || ringingIds.length > 0 ? ' has-alarm' : ''}${todoStatus ? ` is-todo is-todo-${todoStatus}` : ''}${celebrating ? ' is-celebrating' : ''}${popping ? ' is-done-popping' : ''}`}>
         {inst.favorite && (
           <IconButton icon={StarSolid} label="Unfavorite" color={starColor} bare pressed onClick={() => act.toggleFavorite(inst.id)} />
         )}
+        {/* The star, then the emoji (owner 2026-12-14). */}
+        {!moving && <TagSlot inst={inst} selected={selected} stripOpen={stripOpen} />}
         {/* A selected open todo's box is its Done, as on its Todos row; a long-press finds it there. */}
         {selected && openTodo && !moving && <TodoBoxButton todoId={openTodo} name={displayName(inst.label, 'todo')} />}
         {/* Its note's first words stand in for a name: tapped while selected, they name it (no "name…" beside them). */}
-        {unnamed && selected && !editing && !(preview && !borrowed) && (
+        {unnamed && selected && !editing && !(preview && !borrowed) && !tagName && (
           <button type="button" className="chip__name-hint" aria-label="Name this instant" onClick={() => view.editInstant(inst.id)}>name…</button>
         )}
         {/* Being named, the chip stays as it is (selected or focused), only its name is a text box
@@ -420,12 +456,15 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
                 initial={inst.label}
                 ariaLabel="Instant name"
                 multiline
-                placeholder="Name"
+                placeholder={tagName || 'Name'}
                 className="chip__name chip__name-input"
                 onCommit={v => act.renameInstant(inst.id, v)}
                 onCancel={() => view.editInstant(null)}
               />
             ) : !unnamed ? <span className="chip__name">{name}</span>
+              : tagName ? <span className={`chip__name chip__name--borrowed chip__name--tag${tagShown?.planned ? ' is-planned' : ''}`}
+                  title={`${tagName}: its tag's name. Tap again to name this instant`}
+                  onClick={selected ? e => { e.stopPropagation(); view.editInstant(inst.id) } : undefined}>{tagName}</span>
               : borrowed ? <span className="chip__name chip__name--borrowed" title={`${borrowed}: its span's name. Tap name… to name this instant`}>{borrowed}</span>
               : preview && <span className="chip__name chip__name--note" title={NOTE_UI.previewTitle}
                   onClick={selected ? e => { e.stopPropagation(); view.editInstant(inst.id) } : undefined}>{preview}</span>}
@@ -477,6 +516,13 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       )}
       {/* Under the chip and its tools while they show (owner 2026-12-11); beside a plain chip otherwise. */}
       {seriesHint && !editing && !(toolsBelow || noteShown) && applyHint}
+      {/* The quick tag strip over the chip (§2.1); it folds away once a name is being typed (CSS). */}
+      {stripOpen && !pickerOpen && <TagStrip inst={inst} />}
+      {pickerOpen && (
+        <TagPicker current={tagShown?.tag} className="popover--chip tag-picker--chip"
+          onPick={(tag, name) => { act.setTag(inst.id, tag); if (tag && name) act.renameTag(tag, name); ui.setTagStrip(inst.id, false) }}
+          onClose={() => ui.openTagPicker(null)} />
+      )}
       {foldCount > 0 && (
         <button type="button" className="tl-col__fold glow-box glow-text" aria-label={`${foldCount} snooze${foldCount > 1 ? 's' : ''}, zoom to fit`} onClick={zoomToFold}>
           {SNOOZE_MARK}{foldCount}
@@ -891,8 +937,8 @@ const BellMarker = memo(function BellMarker({ inst, alarm, siblings, past, selec
  * A chip that the layout placed: moved along the time axis to its line each frame, plus its
  * animated layout offsets. Its line is drawn by InstantLines (clustered and folded instants keep theirs).
  */
-const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, boxEnd, foldCount, foldedIds, bellFolded, doneFolded, planFolded, bellLinked, selected, focused, secondary, spanEnd, editing, moving, fineSeconds, captured, leaving }:
-  { inst: InstantRecord; ride?: number; borrowed: string; refName: string; boxEnd: boolean; foldCount: number; foldedIds: string; bellFolded: string; doneFolded: string; planFolded: number; bellLinked: boolean; captured: boolean } & SavedFlags) {
+const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, boxEnd, foldCount, foldedIds, bellFolded, doneFolded, planFolded, spanFolded, bellLinked, selected, focused, secondary, spanEnd, editing, moving, fineSeconds, captured, leaving }:
+  { inst: InstantRecord; ride?: number; borrowed: string; refName: string; boxEnd: boolean; foldCount: number; foldedIds: string; bellFolded: string; doneFolded: string; planFolded: number; spanFolded: number; bellLinked: boolean; captured: boolean } & SavedFlags) {
   const ts = inst.tsEpochMs
   const name = refName
   const dropped = useUi(s => s.droppedId === inst.id)
@@ -975,10 +1021,59 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
   return (
     <div ref={ref} className={`tl-col tl-col--label ${stateClass}${boxEnd ? ' is-box-end' : ''}${inst.virtual ? ' is-virtual' : ''}${leaving ? ' is-leaving' : ''}`} role="group" aria-label={`Instant ${name}`} aria-hidden={leaving || undefined} data-instant={inst.id}>
       {linked && <div ref={alarmStubRef} className="tl-col__alarm-stub" aria-hidden />}
-      <SavedChip inst={inst} borrowed={borrowed} ride={ride} foldCount={foldCount} foldedIds={foldedIds} bellFolded={bellFolded} doneFolded={doneFolded} planFolded={planFolded} belowRef={belowRef} moveTimeRef={moveTimeRef} way={way} fitRef={fitRef}
+      <SavedChip inst={inst} borrowed={borrowed} ride={ride} foldCount={foldCount} foldedIds={foldedIds} bellFolded={bellFolded} doneFolded={doneFolded} planFolded={planFolded} spanFolded={spanFolded} belowRef={belowRef} moveTimeRef={moveTimeRef} way={way} fitRef={fitRef}
         selected={selected} focused={focused} editing={editing} moving={moving} fineSeconds={fineSeconds} leaving={leaving} />
       {/* Horizontal: under the chip, its tools beside it (vertical: in the row under it, SavedChip). */}
       {moving && !vertical && <div className="tl-col__badge glow-box glow-text">{MOVE_UI.badge}</div>}
+    </div>
+  )
+})
+
+/**
+ * A tagged instant zoomed out to where it would be a Mark (docs/prd_habits.md §3.3): its emoji
+ * alone, a small round chip on its line (hollow on a plan). A tap selects it (a Label again), a
+ * double tap focuses it. Placed by the chips' layout like any chip.
+ */
+const EmojiMarker = memo(function EmojiMarker({ inst, leaving }: { inst: InstantRecord; leaving: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const shown = useTagShown(inst)
+  const name = useTagName(shown?.tag)
+  const px = useSettings(st => st.tunables.emojiStepPx)
+  const ts = inst.tsEpochMs
+  const size = typeof px === 'number' ? px : 28
+  // A pin while on its line (no row out): its tail points at the line's end, turned toward it as
+  // the marker slides along time (habits.css .chip-emoji__shape). Written only when it changes.
+  const pin = useRef('')
+  useChipPlacement(ref, inst.id, false, f => f.pos(ts), (f, _t, cur) => {
+    const el = ref.current
+    if (!el) return
+    const on = Math.abs(cur.cross) < 1
+    const reach = (size / 2) * Math.SQRT2
+    const rot = Math.max(-55, Math.min(55, (Math.atan2(f.orientation === 'vertical' ? cur.shift : -cur.shift, reach) * 180) / Math.PI))
+    const key = on ? `${rot.toFixed(1)}|${(-cur.shift).toFixed(1)}` : ''
+    if (key === pin.current) return
+    pin.current = key
+    el.toggleAttribute('data-pinned', on)
+    if (on) { el.style.setProperty('--pin-rot', `${rot.toFixed(1)}deg`); el.style.setProperty('--pin-x', `${(-cur.shift).toFixed(1)}px`) }
+  })
+  if (!shown) return null
+  const label = [shown.tag, inst.label || name].filter(Boolean).join(' ')
+  // Its number ("⚖️ 182.4"), and what it is besides: a todo's plan (☐) and an alarm still to ring (🔔), so they read zoomed out too.
+  const num = numberText(inst.label)
+  const bell = inst.alarms?.some(a => !a.answered)
+  return (
+    <div ref={ref} className={`tl-col tl-col--label tl-col--emoji${leaving ? ' is-leaving' : ''}`} data-instant={inst.id} aria-hidden={leaving || undefined}>
+      <div className="tl-col__chip">
+        <HabitEmoji tag={shown.tag} className={`chip-emoji${shown.planned ? ' is-planned is-todo' : ''}${num ? ' has-num' : ''}`} data-no-pan aria-label={label} title={`${label}: hold for its habit`}
+          style={{ '--emoji-px': `${size}px`, '--emoji-num-px': `${emojiNumberPx(size)}px` } as React.CSSProperties}
+          onTap={() => act.tapInstant(inst)} onDoubleClick={() => act.activateInstant(inst.id)}>
+          <span className="chip-emoji__shape" aria-hidden />
+          <span className="chip-emoji__face">{shown.tag}</span>
+          {num && <span className="chip-emoji__num">{num}</span>}
+          {shown.planned && <TodoBoxIcon className="chip-emoji__todo" aria-hidden />}
+          {bell && <BellSolid className="chip-emoji__bell" aria-hidden />}
+        </HabitEmoji>
+      </div>
     </div>
   )
 })
@@ -991,12 +1086,13 @@ const CHIP_COLLAPSE_MS = 260
  * longer (same key, so they stay mounted where they were) while they shrink away. Worked out
  * during render, so a chip never unmounts for a frame in between.
  */
-function useCollapsingChips(chipIds: readonly string[], marks: Readonly<Record<string, true>>): string[] {
+function useCollapsingChips(chipIds: readonly string[], marks: Readonly<Record<string, true>>, emojis?: readonly string[]): string[] {
   const key = chipIds.join(',')
   const [track, setTrack] = useState({ key, ids: chipIds, leaving: [] as string[] })
   if (track.key !== key) {
     const shown = new Set(chipIds)
-    const gone = reducedMotion() ? [] : track.ids.filter(id => !shown.has(id) && marks[id])
+    // Into a Mark, or (a tagged one) into its emoji (§3.3).
+    const gone = reducedMotion() ? [] : track.ids.filter(id => !shown.has(id) && (marks[id] || emojis?.includes(id)))
     setTrack({ key, ids: chipIds, leaving: [...new Set([...track.leaving.filter(id => !shown.has(id)), ...gone])] })
   }
   useEffect(() => {
@@ -1010,7 +1106,8 @@ function useCollapsingChips(chipIds: readonly string[], marks: Readonly<Record<s
 
 export function SavedInstantColumns({ lineEnds }: { lineEnds?: Readonly<Record<string, number>> } = {}) {
   const layout = useSavedLayoutStructure()
-  const leaving = useCollapsingChips(layout.chipIds, layout.marks)
+  const leaving = useCollapsingChips(layout.chipIds, layout.marks, layout.emojiIds)
+  const emojiLeaving = useCollapsingChips(layout.emojiIds, layout.marks)
   const instants = useTimelineInstants()
   const spans = useEntities(s => s.spans)
   const v = useView(useShallow(s => ({
@@ -1116,6 +1213,7 @@ export function SavedInstantColumns({ lineEnds }: { lineEnds?: Readonly<Record<s
             bellFolded={layout.bellFolded[id] ?? ''}
             doneFolded={layout.doneFolded[id] ?? ''}
             planFolded={layout.planFolded[id] ?? 0}
+            spanFolded={layout.spanFolded[id] ?? 0}
             bellLinked={bellsByInstant.has(id)}
             selected={v.selected === id}
             focused={focusedId === id}
@@ -1128,6 +1226,10 @@ export function SavedInstantColumns({ lineEnds }: { lineEnds?: Readonly<Record<s
             leaving={leaving.includes(id)}
           />
         )
+      })}
+      {[...layout.emojiIds, ...emojiLeaving].map(id => {
+        const inst = byId.get(id)
+        return inst ? <EmojiMarker key={`emoji:${id}`} inst={inst} leaving={emojiLeaving.includes(id)} /> : null
       })}
       {layout.bellIds.map(id => {
         const b = alarmsById.get(id)

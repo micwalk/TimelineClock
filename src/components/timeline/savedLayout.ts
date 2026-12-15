@@ -21,14 +21,15 @@ import { pushClear } from '../../domain/pushClear.ts'
 import { hasArmedAlarm, parseRingKey, ringKey } from '../../domain/alarms.ts'
 import { bellItemId, bellsToShow } from '../../domain/bells.ts'
 import type { Stage, Visibility } from '../../domain/displayGroups.ts'
-import { groupVisibility, markFade, recurringGroupOf, stageAt } from '../../domain/displayGroups.ts'
+import { defaultVisibility, groupVisibility, habitKey, markFade, nearNow, recurringGroupOf, stageAt } from '../../domain/displayGroups.ts'
 import { HOUR } from '../../domain/time.ts'
-import { instantVisibility, longestSpans } from '../../domain/reach.ts'
+import { longestSpans, resolveVisibility } from '../../domain/reach.ts'
 import { doneFolds, instantsByTodo, plannedBlocks } from '../../domain/todos.ts'
 import type { TimeBlock } from '../../domain/blocks.ts'
 import type { Repeat } from '../../domain/series.ts'
 import { planFolds } from '../../domain/blocks.ts'
 import { spanNamesOf } from '../../domain/spanNames.ts'
+import { emojiNumberPx, numberText, numberWidthPx } from '../../domain/habits.ts'
 import type { SpanRecord } from '../../domain/entities.ts'
 import { useUi } from '../../store/ui.ts'
 import { bellDragAt } from './bellDrag.ts'
@@ -184,7 +185,8 @@ export interface LayoutContext {
  * first to become a mark.
  */
 export const isMinorInstant = (i: InstantRecord, borrowed?: ReadonlySet<string> | ReadonlyMap<string, string>): boolean =>
-  (!i.label && !i.note && !borrowed?.has(i.id)) || (!!i.todo && i.todo.role !== 'at')
+  // A tagged instant holds its place like a named one (its tag names it: docs/prd_habits.md).
+  (!i.label && !i.note && !i.tag && !borrowed?.has(i.id)) || (!!i.todo && i.todo.role !== 'at' && !i.tag)
 
 /** Layout items for the given instants. Priority: focused 0, selected 1, secondary 1.5, moving/editing 2, ringing 3, (bells 3.5), upcoming alarm 4, favorite 5, other 6, minor 6.5 (isMinorInstant). */
 export function layoutItems(instants: readonly InstantRecord[], c: LayoutContext): LabelItem[] {
@@ -251,10 +253,18 @@ export interface SavedLayout {
   doneFolded: Record<string, string>
   /** A todo's `at` id → its plan's length, ms, folded into its chip (domain/blocks planFolds): close to its start, or vertical. Its plan draws its bar alone. */
   planFolded: Record<string, number>
+  /**
+   * A saved span's start id → its length, ms: a span too short on screen to show (under the
+   * `spanFoldPx` tunable, owner 2026-12-14) says its length in its start's chip ("Drive 8:15a ⌛
+   * 1h 30m"), the longest when several start there; its own label gives way (its bar alone).
+   */
+  spanFolded: Record<string, number>
   /** Instants shown as a Mark (a line from the axis, no chip): past their Label zoom (domain/displayGroups), or crowded (no room for their chip). */
   marks: Record<string, true>
   /** Marks fading out before their zoom hides them (id → opacity, absent = 1); not structure. */
   markFade: Record<string, number>
+  /** Tagged instants shown as their emoji alone (docs/prd_habits.md §3.3: where they would be a Mark); placed in rows like chips. */
+  emojis: Record<string, true>
   /** Rows the chips occupy, at least 1. */
   rowsUsed: number
 }
@@ -271,7 +281,7 @@ export function layoutEqual(a: SavedLayout, b: SavedLayout): boolean {
   if (a === b) return true
   return a.rowsUsed === b.rowsUsed && sameStrings(a.visibleIds, b.visibleIds) &&
     sameStrings(a.bellIds, b.bellIds) && sameRecord(a.bellFolded, b.bellFolded) && sameRecord(a.doneFolded, b.doneFolded) &&
-    sameRecord(a.planFolded, b.planFolded) && sameRecord(a.marks, b.marks) &&
+    sameRecord(a.planFolded, b.planFolded) && sameRecord(a.spanFolded, b.spanFolded) && sameRecord(a.marks, b.marks) && sameRecord(a.emojis, b.emojis) &&
     sameRecord(a.rows, b.rows) && sameRecord(a.crossOffsets, b.crossOffsets) && sameRecord(a.shifts, b.shifts) &&
     sameRecord(a.folded, b.folded) && sameRecord(a.foldCount, b.foldCount) &&
     a.clusters.length === b.clusters.length &&
@@ -320,6 +330,38 @@ export interface SavedLayoutInputs {
   spans?: readonly SpanRecord[]
   /** Todos' plans (domain/todos plannedBlocks): close to their start they fold into their `at` chips. Absent = none. */
   plans?: readonly TimeBlock[]
+  /** Todos' tags by todo id: a todo's `at` shows its todo's (docs/prd_habits.md §2.5). Absent = none. */
+  todoTags?: ReadonlyMap<string, string>
+  /** Repeating todos' tags by series id: their computed ones (no todo record yet) show it. Absent = none. */
+  seriesTodoTags?: ReadonlyMap<string, string>
+}
+
+/** Instants by id, per inputs (the spans' ends). */
+const byIdCache = new WeakMap<SavedLayoutInputs, Map<string, InstantRecord>>()
+function byIdOf(c: SavedLayoutInputs): Map<string, InstantRecord> {
+  let m = byIdCache.get(c)
+  if (!m) { m = new Map(c.instants.map(i => [i.id, i])); byIdCache.set(c, m) }
+  return m
+}
+
+/**
+ * Saved spans too short on screen to show (under `maxPx`): each says its length in its start's
+ * chip, the longest when several start there. Only where that chip shows (`chip`); spans to Now
+ * and hidden spans never fold.
+ */
+export function spanFolds(spans: readonly SpanRecord[], instantOf: (id: string) => InstantRecord | undefined, pos: (ts: number) => number, maxPx: number, chip: (id: string) => boolean): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (maxPx <= 0) return out
+  for (const sp of spans) {
+    if (sp.endIsNow || sp.visible === false) continue
+    const a = instantOf(sp.startInstantId)
+    const b = instantOf(sp.endInstantId)
+    if (!a || !b || !chip(a.id)) continue
+    const len = Math.abs(b.tsEpochMs - a.tsEpochMs)
+    if (Math.abs(pos(b.tsEpochMs) - pos(a.tsEpochMs)) >= maxPx) continue
+    if ((out[a.id] ?? 0) < len) out[a.id] = len
+  }
+  return out
 }
 
 type FrameLike = Pick<Frame, 'now' | 'pos' | 'start' | 'end' | 'pxPerMs' | 'mainSize' | 'crossSize'> & { center?: number }
@@ -376,12 +418,34 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
     const ringingInstants = new Set(c.ringing.map(k => parseRingKey(k).instantId))
     const longest = longestSpansOf(c)
     const unnamedReachMs = getTunables().unnamedReachHours * HOUR
-    const visibilityOf = (i: InstantRecord): Visibility => {
+    // Its emoji: its own, its todo's on a plan, a repeating todo's on a computed one.
+    const tagOf = (i: InstantRecord) => i.tag ?? (i.todo && (i.todo.role === 'at' || i.todo.role === 'was') ? c.todoTags?.get(i.todo.id)
+      : i.virtual && !i.todo && i.seriesId ? c.seriesTodoTags?.get(i.seriesId) : undefined)
+    const tun = getTunables()
+    const resolved = new Map<string, { v: Visibility; auto: boolean }>()
+    const resolve = (i: InstantRecord) => {
+      let r = resolved.get(i.id)
+      if (r) return r
       const g = recurringGroupOf(i)
-      const group = g ? groupVisibility(g, c.groupVisibility, c.seriesRepeats?.get(g)) : null
-      return instantVisibility(i, { now: f.now, countdown: !!i.favorite || hasArmedAlarm(i, f.now), longestSpanMs: longest.get(i.id) ?? 0, unnamedReachMs, group })
+      const repeat = g ? c.seriesRepeats?.get(g) : undefined
+      const tag = tagOf(i)
+      r = resolveVisibility(i, {
+        now: f.now, countdown: !!i.favorite || hasArmedAlarm(i, f.now), longestSpanMs: longest.get(i.id) ?? 0, unnamedReachMs,
+        group: g ? groupVisibility(g, c.groupVisibility, repeat) : null, groupSet: !!g && !!c.groupVisibility[g],
+        // A tagged one is its habit's (owner 2026-12-14), a tagged series' occurrences too.
+        tagged: !!tag, habit: tag ? c.groupVisibility[habitKey(tag)] ?? null : null, groupDefault: g ? defaultVisibility(g, repeat) : null,
+      })
+      resolved.set(i.id, r)
+      return r
     }
-    const stageOf = (i: InstantRecord): Stage => (ringingInstants.has(i.id) ? 'label' : stageAt(visibilityOf(i), visibleMs))
+    const visibilityOf = (i: InstantRecord): Visibility => resolve(i).v
+    // Close to Now for this zoom, what shows by itself keeps its Label (owner 2026-12-14).
+    const stageOf = (i: InstantRecord): Stage => {
+      if (ringingInstants.has(i.id)) return 'label'
+      const r = resolve(i)
+      const stage = stageAt(r.v, visibleMs)
+      return stage !== 'label' && r.auto && nearNow(tsOf(i), f.now, visibleMs, tun.nearNowAhead, tun.nearNowBehind) ? 'label' : stage
+    }
     const zoomHidden = (i: InstantRecord) => stageOf(i) === 'hidden'
     const isVisible = (i: InstantRecord) =>
       i.id === c.selected || i.id === c.secondary || i.id === c.focusedInstantId || i.id === c.editing || i.id === c.moving ||
@@ -425,19 +489,23 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
     // (the overlap layout's `marked`), rather than sliding far from their lines.
     const marks: Record<string, true> = {}
     const fades: Record<string, number> = {}
+    // A tagged instant where it would be a Mark shows its emoji alone (docs/prd_habits.md §3.3:
+    // Label → Emoji → Mark → Hidden); crowded, it is a Mark after all.
+    const emojiIds = new Set<string>()
     for (const i of visible) {
       if (worked.has(i.id) || ringingIds.has(i.id)) continue
       const v = visibilityOf(i)
-      if (stageAt(v, visibleMs) !== 'mark') continue
+      if (stageOf(i) !== 'mark') continue
+      if (tagOf(i)) { emojiIds.add(i.id); continue }
       marks[i.id] = true
       const fade = markFade(v, visibleMs)
       if (fade < 1) fades[i.id] = Math.round(fade * 50) / 50
     }
     // A todo's ✓ close to its todo folds into its chip (as bells do): the ✓ draws as a mark (a
     // stub from the axis), its `at` chip says when ("✓ Feed cats · +12m"). Zoom in and it is back.
-    const doneFolded = doneFolds(visible.filter(i => !marks[i.id]), f.pos, t.doneFoldPx, id => worked.has(id) || ringingIds.has(id))
-    for (const d of Object.values(doneFolded)) marks[d] = true
-    const items = layoutItems(visible.filter(i => !marks[i.id]), {
+    const doneFolded = doneFolds(visible.filter(i => !marks[i.id] && !emojiIds.has(i.id)), f.pos, t.doneFoldPx, id => worked.has(id) || ringingIds.has(id))
+    for (const d of Object.values(doneFolded)) { marks[d] = true; emojiIds.delete(d) }
+    const items = layoutItems(visible.filter(i => !marks[i.id] && !emojiIds.has(i.id)), {
       now: f.now,
       pos: ts => f.pos(ts) - originPos,
       mainSize: f.mainSize,
@@ -468,6 +536,14 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
         pinned: true,
       })
     }
+    // Emoji: a small round chip on its line (and its number beside it: "⚖️ 182.4"), yielding before any Label.
+    const emojiPx = t.emojiStepPx
+    for (const i of visible) {
+      if (!emojiIds.has(i.id)) continue
+      const num = numberText(i.label)
+      const long = emojiPx + (num ? numberWidthPx(num, emojiNumberPx(emojiPx)) : 0)
+      items.push({ id: i.id, pos: f.pos(tsOf(i)) - originPos, mainExtent: vertical ? emojiPx : long, crossExtent: vertical ? long : emojiPx, priority: 7, pinned: false })
+    }
     const r = layoutLabels(items, {
       orientation: c.orientation,
       crossBudget: vertical ? verticalCrossBudget(f.crossSize, c.laneCount) : Infinity,
@@ -483,6 +559,8 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
     })
     // Crowded: no room for its chip, so a mark (its bells and ✓ fold with it).
     for (const id of r.marked) marks[id] = true
+    const emojis: Record<string, true> = {}
+    for (const id of emojiIds) if (r.placed[id]) emojis[id] = true
     const rows = Object.fromEntries(Object.entries(r.placed).map(([id, p]) => [id, p.slot]))
     const crossOffsets = Object.fromEntries(Object.entries(r.placed).map(([id, p]) => [id, p.crossOffset]))
     const shifts = Object.fromEntries(Object.entries(r.placed).filter(([, p]) => p.shift !== 0).map(([id, p]) => [id, Math.round(p.shift)]))
@@ -507,8 +585,10 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
       doneFolded: Object.fromEntries(Object.entries(doneFolded).filter(([id]) => !marks[id])),
       // A plan close to its start (or any, in vertical) says its length in its todo's chip.
       planFolded: Object.fromEntries(Object.entries(planFolds(c.plans ?? [], f.pos, t.planFoldPx, vertical)).filter(([id]) => r.placed[id] && !marks[id])),
+      spanFolded: spanFolds(c.spans ?? NO_SPANS, id => byIdOf(c).get(id), f.pos, t.spanFoldPx, id => !!r.placed[id] && !marks[id] && !emojis[id] && !c.revealIds?.includes(id)),
       marks,
       markFade: fades,
+      emojis,
       rowsUsed: Math.max(1, deepest + 1),
     }
     // Keep the old object when nothing visible changed, so React skips the render. The fade isn't
@@ -548,8 +628,11 @@ export interface SavedLayoutStructure {
   bellFolded: Record<string, string>
   doneFolded: Record<string, string>
   planFolded: Record<string, number>
+  spanFolded: Record<string, number>
   /** Instants shown as marks (they leave the chips, so the chips' change covers it). */
   marks: Record<string, true>
+  /** Tagged instants shown as their emoji alone (§3.3), in time order; not among `chipIds`. */
+  emojiIds: string[]
   rowsUsed: number
 }
 
@@ -561,9 +644,9 @@ const sameKeys = (a: Readonly<Record<string, unknown>>, b: Readonly<Record<strin
 /** Same structure: the same chips, folds and clusters, wherever they sit. */
 export function layoutStructureEqual(a: SavedLayout, b: SavedLayout): boolean {
   if (a === b) return true
-  return a.rowsUsed === b.rowsUsed && sameKeys(a.rows, b.rows) &&
+  return a.rowsUsed === b.rowsUsed && sameKeys(a.rows, b.rows) && sameRecord(a.emojis, b.emojis) &&
     sameStrings(a.bellIds, b.bellIds) && sameRecord(a.bellFolded, b.bellFolded) && sameRecord(a.doneFolded, b.doneFolded) &&
-    sameRecord(a.planFolded, b.planFolded) && sameRecord(a.folded, b.folded) && sameRecord(a.foldCount, b.foldCount) &&
+    sameRecord(a.planFolded, b.planFolded) && sameRecord(a.spanFolded, b.spanFolded) && sameRecord(a.folded, b.folded) && sameRecord(a.foldCount, b.foldCount) &&
     a.clusters.length === b.clusters.length &&
     a.clusters.every((c, k) => {
       const d = b.clusters[k]
@@ -572,7 +655,8 @@ export function layoutStructureEqual(a: SavedLayout, b: SavedLayout): boolean {
 }
 
 export const structureOf = (l: SavedLayout): SavedLayoutStructure => ({
-  chipIds: l.visibleIds.filter(id => l.rows[id] !== undefined),
+  chipIds: l.visibleIds.filter(id => l.rows[id] !== undefined && !l.emojis[id]),
+  emojiIds: l.visibleIds.filter(id => l.emojis[id]),
   folded: l.folded,
   foldCount: l.foldCount,
   clusters: l.clusters.map(c => ({ id: c.id, memberIds: c.memberIds, topPriority: c.topPriority })),
@@ -580,11 +664,12 @@ export const structureOf = (l: SavedLayout): SavedLayoutStructure => ({
   bellFolded: l.bellFolded,
   doneFolded: l.doneFolded,
   planFolded: l.planFolded,
+  spanFolded: l.spanFolded,
   marks: l.marks,
   rowsUsed: l.rowsUsed,
 })
 
-export const EMPTY_LAYOUT: SavedLayout = { visibleIds: [], rows: {}, crossOffsets: {}, shifts: {}, folded: {}, foldCount: {}, clusters: [], bellIds: [], bellFolded: {}, doneFolded: {}, planFolded: {}, marks: {}, markFade: {}, rowsUsed: 1 }
+export const EMPTY_LAYOUT: SavedLayout = { visibleIds: [], rows: {}, crossOffsets: {}, shifts: {}, folded: {}, foldCount: {}, clusters: [], bellIds: [], bellFolded: {}, doneFolded: {}, planFolded: {}, spanFolded: {}, marks: {}, markFade: {}, emojis: {}, rowsUsed: 1 }
 
 const source: {
   compute: ReturnType<typeof createSavedLayoutCache>
@@ -709,10 +794,12 @@ export function useSavedLayoutSource(laneCount = 0): number {
   const groupVisibility = useSettings(s => s.groupVisibility) // so do the groups' visibility
   const groups = useEntities(s => s.groups)
   const seriesRepeats = useMemo(() => new Map((groups ?? []).map(g => [g.id, g.repeat])), [groups])
+  const todoTags = useMemo(() => new Map((todos ?? []).flatMap(t => (t.tag ? [[t.id, t.tag] as const] : []))), [todos])
+  const seriesTodoTags = useMemo(() => new Map((groups ?? []).flatMap(g => (g.kind === 'series' && g.todo?.tag ? [[g.id, g.todo.tag] as const] : []))), [groups])
   useEffect(() => { useChipWidths.getState().prune(new Set(instants.map(i => i.id))) }, [instants])
   const inputs = useMemo<SavedLayoutInputs>(
-    () => ({ orientation, dir, instants, ...v, ringing, ...bellUi, widths, heights, tunables, groupVisibility, seriesRepeats, laneCount, revealIds, spans, plans }),
-    [orientation, dir, instants, v, ringing, bellUi, widths, heights, tunables, groupVisibility, seriesRepeats, laneCount, revealIds, spans, plans],
+    () => ({ orientation, dir, instants, ...v, ringing, ...bellUi, widths, heights, tunables, groupVisibility, seriesRepeats, laneCount, revealIds, spans, plans, todoTags, seriesTodoTags }),
+    [orientation, dir, instants, v, ringing, bellUi, widths, heights, tunables, groupVisibility, seriesRepeats, laneCount, revealIds, spans, plans, todoTags, seriesTodoTags],
   )
   // Set during render so the children rendering next (the chips) read these inputs.
   source.inputs = inputs

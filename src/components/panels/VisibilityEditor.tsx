@@ -2,7 +2,8 @@
 // what it gets by itself (its group's, or its reach: domain/reach), and Hide everywhere. The same
 // box opens from the eye on its chip and on its Agenda row. A recurring thing (a repeat's
 // occurrence, a computed sunrise or sunset) always sets its whole series: one day of a repeat
-// never shows differently from the rest. At the top, the group it is in (domain/collections; a
+// never shows differently from the rest; a tagged one sets its habit's (every instant with its
+// emoji, a tagged repeat's occurrences too: owner 2026-12-14). At the top, the group it is in (domain/collections; a
 // repeat's sets its series'); a computed one (the sun) is in none.
 import type { InstantRecord } from '../../domain/entities.ts'
 import type { Visibility } from '../../domain/displayGroups.ts'
@@ -14,7 +15,8 @@ import { hasArmedAlarm } from '../../domain/alarms.ts'
 import { useEntities } from '../../store/entities.ts'
 import { getTunables, settings, useSettings } from '../../store/settings.ts'
 import * as act from '../../store/actions.ts'
-import { ZoomStrip } from './ZoomStrip.tsx'
+import { HabitZoomStrip, ZoomStrip } from './ZoomStrip.tsx'
+import { useTagShown } from '../../hooks/useTags.ts'
 import { GroupSelect } from './GroupSelect.tsx'
 import { collectionOf, seriesGroupLookup } from '../../domain/collections.ts'
 
@@ -32,6 +34,7 @@ function autoVisibility(inst: InstantRecord): Visibility {
 export function VisibilityEditor({ inst, onDone }: { inst: InstantRecord; onDone?: () => void }) {
   const groups = useSettings(s => s.groupVisibility)
   const recurring = recurringGroupOf(inst)
+  const tagged = useTagShown(inst)
   const seriesName = useEntities(s => (inst.seriesId ? displayName(s.groups?.find(g => g.id === inst.seriesId)?.label ?? '', 'this repeat') : ''))
   const armed = hasArmedAlarm(inst, act.nowTime())
   const series = useEntities(s => s.groups)
@@ -46,6 +49,17 @@ export function VisibilityEditor({ inst, onDone }: { inst: InstantRecord; onDone
       {inst.hidden ? 'Show' : 'Hide everywhere'}
     </button>
   )
+  if (tagged) {
+    // Tagged: its habit's visibility, for every one of them (owner 2026-12-14), a tagged repeat's too.
+    const repeat = recurring ? series?.find(g => g.id === recurring)?.repeat : undefined
+    return (
+      <div className="visibility-editor">
+        {groupPick}
+        <HabitZoomStrip tag={tagged.tag} auto={recurring ? defaultVisibility(recurring, repeat) : autoVisibility(inst)} />
+        <div className="visibility-editor__actions">{!inst.virtual && hide}</div>
+      </div>
+    )
+  }
   if (recurring) {
     // The series' (or the sun's) visibility, for every one of them.
     const custom = !!groups[recurring]

@@ -1,8 +1,9 @@
 // A menu that opens from a control-bar button: placed on whichever side of it has room,
-// kept inside the viewport, and closed by an outside press or Escape.
+// kept inside the viewport, and closed by an outside press, Escape or Android's back button.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { placeMenu } from '../domain/menuPlacement.ts'
 import type { MenuPlacement } from '../domain/menuPlacement.ts'
+import { useBackHandler } from './useBackHandler.ts'
 
 export function useAnchoredMenu(open: boolean, close: () => void) {
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -10,6 +11,7 @@ export function useAnchoredMenu(open: boolean, close: () => void) {
   const [placement, setPlacement] = useState<MenuPlacement | null>(null)
   const closeRef = useRef(close)
   closeRef.current = close
+  useBackHandler(open, () => closeRef.current())
 
   // Open on whichever side of the trigger has room, capped to it, and inside the viewport.
   useLayoutEffect(() => {

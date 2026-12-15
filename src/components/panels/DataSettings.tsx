@@ -12,6 +12,8 @@ import { storedInstants } from '../../domain/entities.ts'
 import { useEntities } from '../../store/entities.ts'
 import * as act from '../../store/actions.ts'
 import { readFileText, saveText } from '../../services/fileTransfer.ts'
+import { HABIT_UI } from '../../config/labels.ts'
+import { StartOver } from './StartOver.tsx'
 
 interface Pending {
   backup: Backup
@@ -26,7 +28,7 @@ interface ExportChoice {
   settings: boolean
 }
 
-export function DataSettings() {
+export function DataSettings({ onLeave }: { onLeave?: () => void } = {}) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [exporting, setExporting] = useState<ExportChoice | null>(null)
@@ -96,6 +98,8 @@ export function DataSettings() {
       <div className="data-settings__buttons">
         <button type="button" className="settings__action settings__action--plain glow-box" onClick={startExport}>Export…</button>
         <button type="button" className="settings__action settings__action--plain glow-box" onClick={() => fileRef.current?.click()}>Import…</button>
+        {/* Emoji in names becoming tags (docs/prd_habits.md §2.3): the review, in the Habits tab. */}
+        <button type="button" className="settings__action settings__action--plain glow-box" onClick={() => { onLeave?.(); act.openTagReview() }}>{HABIT_UI.reviewSettings}</button>
       </div>
       <input
         ref={fileRef}
@@ -147,6 +151,8 @@ export function DataSettings() {
       )}
 
       {message && <p className={`data-settings__message${message.error ? ' is-error' : ''}`} role="status">{message.text}</p>}
+
+      <StartOver />
     </div>
   )
 }

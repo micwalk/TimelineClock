@@ -19,6 +19,7 @@ import { SkyHelp, SkySettings } from './SkySettings.tsx'
 import { PlacesHelp, PlacesSettings } from './PlacesSettings.tsx'
 import { InfoTip } from '../common/InfoTip.tsx'
 import { panelPosition } from './panelPosition.ts'
+import { useBackHandler } from '../../hooks/useBackHandler.ts'
 import { parseWarningList, warnText } from '../../domain/alarmPicker.ts'
 import { SoundSettings } from './SoundSettings.tsx'
 import { playDoneSound } from '../../services/AlarmScheduler.ts'
@@ -36,10 +37,12 @@ export function SettingsPanel() {
   const dstShifts = useSettings(s => s.dstShifts)
   const seasons = useSettings(s => s.seasons)
   const stopwatchKeepStart = useSettings(s => s.stopwatchKeepStart)
+  const toolsBacked = useSettings(s => s.toolsBacked)
   const agendaPlacement = useSettings(s => s.agendaPlacement)
   const ringMs = useAlarms(s => s.autoDismissMs)
   const unattended = useAlarms(s => s.unattended)
   const open = pos !== null
+  useBackHandler(open, () => setPos(null))
   const [quiet, setQuiet] = useState(false)
   const request = useUi(s => s.settingsRequest)
 
@@ -159,6 +162,10 @@ export function SettingsPanel() {
               <span>Solstices and equinoxes on the timeline</span>
               <input type="checkbox" checked={seasons} onChange={e => settings.setSeasons(e.target.checked)} />
             </label>
+            <label className="settings__row" title="A selected chip's tools sit on a dark box, so the lines and chips under them don't show through">
+              <span>Tools on a dark backing</span>
+              <input type="checkbox" checked={toolsBacked} onChange={e => settings.setToolsBacked(e.target.checked)} />
+            </label>
             <label className="settings__row">
               <span>Snap cursor to ticks</span>
               <input type="checkbox" checked={tickSnap} onChange={e => settings.setTickSnap(e.target.checked)} />
@@ -200,9 +207,9 @@ export function SettingsPanel() {
             <TodoSettings />
           </section>
 
-          <section className="settings__group">
+          <section className="settings__group" data-settings="data">
             <h3>Data</h3>
-            <DataSettings />
+            <DataSettings onLeave={() => setPos(null)} />
           </section>
 
           <section className="settings__group">

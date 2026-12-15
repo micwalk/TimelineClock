@@ -13,9 +13,13 @@ import type { Orientation } from '../../domain/layoutMode.ts'
 import { lanesTop, liveLaneTop } from './geometry.ts'
 import { boxDepths, packSlots, stableSlots } from '../../domain/laneSlots.ts'
 import { spanLook } from '../../domain/spanNames.ts'
-import { laneShownAt } from '../../domain/laneZoom.ts'
+import { autoLaneShown, laneShownAt } from '../../domain/laneZoom.ts'
+import { useQuick } from '../../store/quick.ts'
+import { stopwatchPhase } from '../../domain/quickCreate.ts'
 import type { TimeBlock } from '../../domain/blocks.ts'
 import { instantsByTodo, plannedBlocks } from '../../domain/todos.ts'
+import { getTunables, useSettings } from '../../store/settings.ts'
+import { tagFilterHidden } from '../../domain/habits.ts'
 
 const LANE_HEIGHT = 40
 const LANES_BOTTOM_PAD = 18
@@ -50,10 +54,17 @@ export type BottomLane = LaneBase & (
  */
 export function useVisibleLanes(): BottomLane[] {
   // A span with an end in a group you switched off has no lane (resolveSpan finds no end).
-  const instants = useShownInstants()
+  const shownAll = useShownInstants()
   const spans = useEntities(s => s.spans)
   // A plan shows while its todo is scheduled, waiting or counting: what changes that is the data, not the clock.
   const todos = useEntities(s => s.todos)
+  // The tag filter (docs/prd_habits.md §3.4): a span goes when an end goes (as for a group switched off).
+  const filter = useSettings(s => s.timelineFilter)
+  const keepKey = useView(s => [s.currentSelectedInstantId, s.focusedInstantId, s.editingInstantId, s.moveMode?.instantId].filter(Boolean).join(','))
+  const instants = useMemo(() => {
+    const hide = tagFilterHidden(filter, todos ?? [], new Set(keepKey.split(',')))
+    return hide ? shownAll.filter(i => !hide(i)) : shownAll
+  }, [shownAll, filter, todos, keepKey])
   const v = useView(useShallow(s => ({
     mode: s.viewFocusMode,
     focusedInstantId: s.focusedInstantId,
@@ -134,19 +145,43 @@ export function useVisibleLanes(): BottomLane[] {
     return out
   }, [instants, spans, todos, v, cursorHidden])
 
-  // A favorite's lane may show only at some zooms (domain/laneZoom: a countdown zoomed out); one the
-  // selection or focus is about always shows, and so does one whose tools are open (its range is
-  // being set there: it never vanishes under the finger).
+  // A favorite's lane may show only at some zooms (domain/laneZoom: a countdown zoomed out); with no
+  // range (Auto) while it starts within `countdownScreens` screens of Now, or runs (a stopwatch's
+  // marks, a todo counting, a countdown with its alarm still to ring). One the selection or focus is
+  // about always shows, and so does one whose tools are open (its range is being set there: it never
+  // vanishes under the finger).
   const toolsOpen = useUi(s => s.laneTools)
-  const onScreenKeys = useFrameValue((f: Frame) => candidates
-    .filter(c => !(c.kind === 'saved' && c.span.priority === 2 && c.key !== toolsOpen && !laneShownAt(c.span.span.zoom, f.end - f.start)))
-    .filter(c => spanGeometry(f.pos(resolveTimeRef(c.a, f.now, f.center)), f.pos(resolveTimeRef(c.b, f.now, f.center)), f.mainSize).onScreen)
-    .map(c => c.key), shallowArrayEqual)
+  const swMarks = useQuick(s => (stopwatchPhase(s.stopwatch) === 'running' ? s.stopwatch.marks : null))
+  const running = useMemo(() => {
+    const ids = new Set<string>(swMarks ?? [])
+    for (const t of todos ?? []) if (t.startedId && t.status === 'open') ids.add(t.startedId)
+    for (const i of instants) if (i.alarms?.some(a => !a.answered)) ids.add(i.id)
+    return ids
+  }, [swMarks, todos, instants])
+  const onScreenKeys = useFrameValue((f: Frame) => {
+    const visibleMs = f.end - f.start
+    const screens = getTunables().countdownScreens
+    return candidates
+      .filter(c => !(c.kind === 'saved' && c.span.priority === 2 && c.key !== toolsOpen && !laneShownAt(c.span.span.zoom, visibleMs,
+        !c.span.span.endIsNow || running.has(c.span.start.id) || autoLaneShown(c.span.start.tsEpochMs, f.now, visibleMs, screens))))
+      .filter(c => spanGeometry(f.pos(resolveTimeRef(c.a, f.now, f.center)), f.pos(resolveTimeRef(c.b, f.now, f.center)), f.mainSize).onScreen)
+      .map(c => c.key)
+  }, shallowArrayEqual)
+  // A box longer than `spanLineScreens` screens draws as a line (its look left to the default: a
+  // 'box' picked stays a box): a week's span on an hour's view would only wash the whole screen.
+  const lineKeys = useFrameValue((f: Frame) => {
+    const max = getTunables().spanLineScreens * (f.end - f.start)
+    if (!(max > 0)) return [] as string[]
+    return candidates
+      .filter(c => c.kind === 'saved' && c.box && c.span.span.look === undefined && c.span.end && Math.abs(c.span.end.tsEpochMs - c.span.start.tsEpochMs) > max)
+      .map(c => c.key)
+  }, shallowArrayEqual)
 
   return useMemo(() => {
     const keys = new Set(onScreenKeys)
-    return candidates.filter(c => keys.has(c.key))
-  }, [candidates, onScreenKeys])
+    const lines = new Set(lineKeys)
+    return candidates.filter(c => keys.has(c.key)).map(c => (c.kind === 'saved' && lines.has(c.key) ? { ...c, box: false } : c))
+  }, [candidates, onScreenKeys, lineKeys])
 }
 
 /**

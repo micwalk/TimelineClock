@@ -3,17 +3,21 @@
 // domain/zoomSlider). Sliding zooms the timeline as you go; a tap on a stop's label eases there;
 // arrow keys step a stop. Closed by a press outside or Escape. Pinch, the wheel and I / O still
 // zoom too, and the handle follows them.
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
 import { MagnifyingGlassIcon } from '@heroicons/react/20/solid'
-import { HISTORY_COPY } from '../../config/labels.ts'
+import { HABIT_UI, HISTORY_COPY } from '../../config/labels.ts'
 import { useFrameValue } from '../../engine/hooks.ts'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { formatDurationShort } from '../../domain/format.ts'
 import { ZOOM_SLIDER_LAST, ZOOM_SLIDER_STOPS, zoomSliderPosition, zoomSliderStep, zoomSliderWidth } from '../../domain/zoomSlider.ts'
 import { useAnchoredMenu } from '../../hooks/useAnchoredMenu.ts'
+import { filterBadge, recentTags } from '../../domain/habits.ts'
 import * as act from '../../store/actions.ts'
+import { useEntities } from '../../store/entities.ts'
+import { useSettings } from '../../store/settings.ts'
 import { CtlButton } from './CtlButton.tsx'
+import { HabitEmoji } from '../common/HabitEmoji.tsx'
 
 const pct = (p: number) => `${(p / ZOOM_SLIDER_LAST) * 100}%`
 
@@ -59,16 +63,50 @@ export function ZoomSlider() {
   )
 }
 
+/**
+ * What is on screen (docs/prd_habits.md §3.4): All, then each habit as an emoji toggle, recent
+ * first. Several may be on; All clears them. Kept in settings, so it lasts until turned off.
+ */
+export function ZoomFilter() {
+  const tags = useEntities(s => s.tags)
+  const filter = useSettings(s => s.timelineFilter)
+  const list = useMemo(() => {
+    const shown = recentTags(tags ?? [], Infinity)
+    // A habit archived while it filters stays here, so it can be turned off.
+    for (const t of filter) if (!shown.some(x => x.id === t)) shown.push({ id: t, usedAt: 0, createdAt: 0 })
+    return shown
+  }, [tags, filter])
+  if (list.length === 0) return null
+  const toggle = (tag: string) => act.setTimelineFilter(filter.includes(tag) ? filter.filter(t => t !== tag) : [...filter, tag])
+  return (
+    <div className="zoom-filter" data-no-pan>
+      <span className="zoom-slider__title">{HABIT_UI.show}</span>
+      <div className="zoom-filter__row" role="group" aria-label={HABIT_UI.show}>
+        <button type="button" className={`zoom-filter__all${filter.length === 0 ? ' is-on' : ''}`} aria-pressed={filter.length === 0}
+          onClick={() => act.setTimelineFilter([])}>{HABIT_UI.all}</button>
+        {list.map(t => (
+          <HabitEmoji key={t.id} tag={t.id} className={`zoom-filter__tag${filter.includes(t.id) ? ' is-on' : ''}`} aria-pressed={filter.includes(t.id)}
+            title={`${t.name || t.id}: hold for its habit`} aria-label={t.name ? `${t.id} ${t.name}` : t.id} onTap={() => toggle(t.id)} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function ZoomButton({ style }: { style?: CSSProperties }) {
   const [open, setOpen] = useState(false)
   const { wrapRef, menuRef, menuStyle, above } = useAnchoredMenu(open, () => setOpen(false))
+  const filter = useSettings(s => s.timelineFilter)
+  const badge = filterBadge(filter)
   return (
     <div ref={wrapRef} className="ctl-anchor ctl-zoom" style={style}>
-      <CtlButton icon={MagnifyingGlassIcon} label={`${HISTORY_COPY.zoom}: ${HISTORY_COPY.zoomTitle.toLowerCase()}`} aria-expanded={open} aria-haspopup="dialog"
-        onClick={() => setOpen(o => !o)}>{HISTORY_COPY.zoom}</CtlButton>
+      <CtlButton icon={MagnifyingGlassIcon} label={`${HISTORY_COPY.zoom}: ${HISTORY_COPY.zoomTitle.toLowerCase()}${badge ? `, ${HABIT_UI.filterOn(filter.join(' '))}` : ''}`} aria-expanded={open} aria-haspopup="dialog"
+        className={badge ? 'has-filter' : undefined} onClick={() => setOpen(o => !o)}>{HISTORY_COPY.zoom}</CtlButton>
+      {badge && <span className="ctl-zoom__badge" aria-hidden>{badge}</span>}
       {open && (
         <div ref={menuRef} className={`menu zoom-menu glow-box${above ? ' menu--above' : ''}`} role="dialog" aria-label={HISTORY_COPY.zoom} style={menuStyle}>
           <ZoomSlider />
+          <ZoomFilter />
         </div>
       )}
     </div>

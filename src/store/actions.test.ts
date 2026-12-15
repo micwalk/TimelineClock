@@ -119,6 +119,19 @@ describe('Timer and Stopwatch buttons', () => {
     useSettings.setState({ stopwatchKeepStart: true })
   })
 
+  it('deleting the focused run after Stop keeps the view where it is (no jump to an old center)', () => {
+    useView.setState({ timeCenter: Date.now() - 30 * 24 * HOUR, timeWidth: 400 * HOUR }) // long out of date
+    act.startStopwatch()
+    act.stopStopwatch()
+    expect(view().viewFocusMode).toBe('span')
+    engine.cancelTransition()
+    const before = engine.sample()
+    act.deleteSpan(view().focusedSpanId!)
+    expect(view().viewFocusMode).toBe('cursor')
+    expect(view().timeCenter).toBeCloseTo(before.center, -2)
+    expect(view().timeWidth).toBeCloseTo(before.end - before.start, -2)
+  })
+
   it('stopping without laps saves the whole run as "Stopwatch"', () => {
     act.startStopwatch()
     act.stopStopwatch()

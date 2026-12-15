@@ -18,6 +18,7 @@ import { useSettings } from '../../store/settings.ts'
 import { useView } from '../../store/view.ts'
 import { SUN_GROUP, groupVisibility, stageAt } from '../../domain/displayGroups.ts'
 import { groupHiddenTest } from '../../domain/collections.ts'
+import { tagFilterHidden } from '../../domain/habits.ts'
 
 /**
  * Sunrises, sunsets and clock changes are computed only while this much time is on screen at most
@@ -47,7 +48,12 @@ export function useTimelineInstants(): InstantRecord[] {
   // A repeat's occurrence moved with its later ones: the computed ones riding along (they may come
   // onto the screen from days the view doesn't compute).
   const riding = useView(s => s.moveMode?.virtuals)
-  const list = useMemo(() => {
+  // The tag filter (the Zoom dialog's Show, docs/prd_habits.md §3.4): only its tags' instants, and
+  // what is selected, focused or being named (a fresh drop never vanishes under it).
+  const filter = useSettings(s => s.timelineFilter)
+  const todos = useEntities(s => s.todos)
+  const keepKey = useView(s => [s.currentSelectedInstantId, s.focusedInstantId, s.editingInstantId, s.moveMode?.instantId].filter(Boolean).join(','))
+  const full = useMemo(() => {
     const hidden = groupHiddenTest(collections ?? [], groups ?? [], engine.sample().now)
     const shown = (list: InstantRecord[]) => (hidden ? list.filter(i => !hidden(i)) : list)
     const sun = loc && wide
@@ -62,6 +68,10 @@ export function useTimelineInstants(): InstantRecord[] {
     const turns = seasons && dstNear ? virtualSeasons(withOccurrences, first * DAY, last * DAY, lat) : []
     return suns.length + shifts.length + turns.length > 0 ? [...withOccurrences, ...suns, ...shifts, ...turns] : withOccurrences
   }, [instants, groups, collections, range, loc, wide, sunEvents, dst, seasons, lat, dstNear])
+  const list = useMemo(() => {
+    const hide = tagFilterHidden(filter, todos ?? [], new Set(keepKey.split(',')))
+    return hide ? full.filter(i => !hide(i)) : full
+  }, [full, filter, todos, keepKey])
   return useMemo(() => {
     if (!riding || riding.length === 0) return list
     const ids = new Set(list.map(i => i.id))

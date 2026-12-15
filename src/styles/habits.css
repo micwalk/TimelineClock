@@ -1,0 +1,374 @@
+/* Habits and emoji tags (docs/prd_habits.md): the chip's tag slot, the quick strip over a chip,
+   the picker, ‹ › among the tools, the Zoom dialog's Show, the Habits tab and the review. */
+
+:root {
+  /** The tag strip and slot's own colour (the selection's), and an emoji's size on a chip. */
+  --c-tag: var(--c-selected);
+  --tag-emoji-size: 16px;
+}
+
+/* The slot after the star: the emoji, or (selected, untagged) a faint dotted ＋. */
+.chip__tag {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 22px;
+  margin-inline: -3px -1px;
+  padding: 0 1px;
+  border-radius: 6px;
+  background: none;
+  font: 400 var(--tag-emoji-size)/1 var(--font-ui);
+  cursor: pointer;
+  -webkit-touch-callout: none;
+}
+.chip__tag:focus-visible { outline: 1.5px solid var(--c-tag); }
+/* A plan's (a todo's `at`): its todo's tag, hollow (dimmer, a dashed ring). */
+.chip__tag.is-planned { opacity: 0.55; outline: 1px dashed color-mix(in srgb, var(--c-todo) 80%, transparent); outline-offset: -1px; border-radius: 50%; filter: saturate(0.6); }
+.chip__tag--add {
+  width: 22px;
+  border: 1.5px dotted color-mix(in srgb, var(--c-tag) 70%, var(--ink-faint));
+  border-radius: 50%;
+  color: color-mix(in srgb, var(--c-tag) 80%, var(--ink));
+}
+.chip__tag--add > svg { width: 14px; height: 14px; }
+.chip__tag.is-open { background: color-mix(in srgb, var(--c-tag) 30%, transparent); }
+.chip__name--tag { color: color-mix(in srgb, var(--c-tag) 45%, var(--ink)); }
+.chip__name--tag.is-planned { color: color-mix(in srgb, var(--c-todo) 55%, var(--ink)); }
+
+/* The quick strip: over the chip (the tools stay under it), drawn over the chips it covers, taking no room. */
+.tag-strip {
+  --accent: var(--c-tag);
+  --halo: var(--c-tag);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--box-bg-strong);
+  white-space: nowrap;
+  animation: tools-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  pointer-events: auto;
+}
+.timeline:not([data-orientation='vertical']) .tag-strip { left: 50%; translate: -50% 0; }
+/* Typing a name first folds the strip away; its slot brings it back. */
+.tl-col__chip:has(.chip__name-input:not(:placeholder-shown)) > .tag-strip { display: none; }
+.tag-strip__tag, .tag-strip__more {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: none;
+  font: 400 20px/1 var(--font-ui);
+  cursor: pointer;
+}
+.tag-strip__tag:hover, .tag-strip__more:hover { background: var(--box-bg-raised); }
+.tag-strip__tag.is-on { background: color-mix(in srgb, var(--c-tag) 40%, transparent); box-shadow: 0 0 calc(8px * var(--glow)) var(--c-tag); }
+.tag-strip__more { color: var(--ink-dim); }
+.tag-strip__more > svg { width: 20px; height: 20px; }
+@media (prefers-reduced-motion: reduce) { .tag-strip { animation: none; } }
+
+/* ‹ › first among a selected chip's tools: its family's previous and next. */
+.family-steps { display: inline-flex; align-items: center; margin-right: 2px; border-radius: 9px; background: color-mix(in srgb, var(--c-tag) 18%, transparent); }
+.family-steps__btn { display: grid; place-items: center; width: 24px; height: 28px; background: none; color: var(--ink); cursor: pointer; }
+.family-steps__btn > svg { width: 18px; height: 18px; }
+.family-steps__btn:disabled { opacity: 0.3; cursor: default; }
+.family-steps__what { font: 400 15px/1 var(--font-ui); color: var(--c-alarm); }
+.family-steps__what.is-planned { opacity: 0.6; }
+/* A forecast's button to the next one due (InstantColumns; the forecast has no other tools). */
+.chip-forecast-head { --accent: var(--c-todo); --halo: var(--c-todo); display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 8px; border-radius: 9px; font: 600 13px/1 var(--font-ui); color: var(--ink); white-space: nowrap; cursor: pointer; }
+.chip-forecast-head > svg { width: 14px; height: 14px; }
+
+/* The picker. */
+.tag-picker {
+  --accent: var(--c-tag);
+  --halo: var(--c-tag);
+  width: min(300px, calc(100vw - 24px));
+  max-height: min(70vh, 460px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--ink);
+  font: 500 14px/1.3 var(--font-ui);
+}
+.tag-picker--chip { left: 0; top: calc(100% + 8px); }
+.tag-picker h4 { margin: 2px 0 4px; font: 600 12px/1 var(--font-ui); color: var(--ink-dim); }
+.tag-picker__box { height: 38px; padding: 0 10px; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--c-tag) 50%, transparent); background: var(--box-bg); color: var(--ink); font: inherit; }
+.tag-picker__use { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px; border-radius: 9px; background: color-mix(in srgb, var(--c-tag) 30%, transparent); color: var(--ink); text-align: left; }
+.tag-picker__recent, .tag-picker__suggest { display: flex; flex-wrap: wrap; gap: 2px; }
+.tag-picker__list { display: flex; flex-direction: column; }
+.tag-picker__row { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 8px; border-radius: 8px; background: none; color: var(--ink); text-align: left; }
+.tag-picker__row:hover { background: var(--box-bg-raised); }
+.tag-picker__row.is-on { background: color-mix(in srgb, var(--c-tag) 30%, transparent); }
+.tag-picker__emoji { font: 400 20px/1 var(--font-ui); width: 26px; text-align: center; }
+.tag-picker__name.is-unnamed { font-style: italic; color: var(--ink-dim); }
+.tag-picker__remove { align-self: flex-start; height: 34px; padding: 0 10px; border-radius: 8px; background: none; color: var(--c-danger); }
+
+/* --- The Habits tab ---------------------------------------------------------------------- */
+.habits, .habit-page, .tag-review { display: flex; flex-direction: column; gap: 0; color: var(--ink); font: 500 14px/1.3 var(--font-ui); }
+.habit-review-card {
+  --accent: var(--c-tag);
+  display: flex; align-items: center; gap: 10px;
+  margin: 8px 4px 6px; padding: 10px 12px;
+  border: 1px dashed var(--c-tag); border-radius: 10px;
+  font-size: 13px;
+}
+.habit-review-card > span { flex: 1; }
+.habit-review-card > button { flex: none; height: 36px; padding: 0 12px; border-radius: 8px; background: color-mix(in srgb, var(--c-tag) 30%, transparent); color: var(--ink); }
+.habit-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 8px 4px; font-size: 12px; color: var(--ink-faint); white-space: nowrap; }
+.habit-head > .habit-week { margin-right: 52px; }
+.habit-week { display: grid; grid-template-columns: repeat(7, var(--cell, 18px)); gap: 2px; text-align: center; }
+.habit-row { display: flex; align-items: center; gap: 8px; padding: 8px 8px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); }
+.habit-row.is-archived { opacity: 0.6; }
+.habit-row__open {
+  flex: 1; min-width: 0;
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 8px; row-gap: 3px; align-items: center;
+  background: none; color: inherit; text-align: left; cursor: pointer;
+}
+.habit-row__emoji { grid-row: span 3; font: 400 26px/1 var(--font-ui); text-align: center; }
+.habit-row__name { font-weight: 650; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.habit-row__name.is-unnamed, .habit-page__name.is-unnamed { font-style: italic; color: var(--ink-dim); }
+.habit-row__line { grid-column: 2 / span 2; font-size: 12.5px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.habit-row__line.is-todo { color: color-mix(in srgb, var(--c-todo) 75%, var(--ink)); }
+.habit-cell { position: relative; width: var(--cell, 18px); height: var(--cell, 18px); box-sizing: border-box; border-radius: 5px; border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.habit-cell.is-on { border-color: transparent; background: color-mix(in srgb, var(--c-span) calc(var(--n, 0.6) * 100%), transparent); box-shadow: 0 0 calc(5px * var(--glow)) color-mix(in srgb, var(--c-span) 50%, transparent); }
+/* A day with a plan: a hollow ring, filled once done. */
+.habit-cell.has-plan::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; border: 1.5px dashed var(--c-todo); }
+.habit-cell.has-plan.is-done::after { border-style: solid; background: var(--c-todo); }
+.habit-row__log {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px;
+  border-radius: 10px; border: 1.5px solid color-mix(in srgb, var(--c-now) 60%, transparent);
+  background: color-mix(in srgb, var(--c-now) 12%, transparent); color: color-mix(in srgb, var(--c-now) 60%, var(--ink));
+}
+.habit-row__log > svg { width: 22px; height: 22px; }
+.habit-archived { margin: 8px; align-self: flex-start; background: none; color: var(--ink-faint); font-size: 13px; }
+
+/* A habit's page. */
+.habit-page { gap: 10px; padding: 8px 6px 16px; }
+.habit-page__head { display: flex; align-items: center; gap: 10px; }
+.habit-page__back { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: none; border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent); color: var(--ink-dim); }
+.habit-page__back > svg { width: 18px; height: 18px; }
+.habit-page__emoji { font: 400 30px/1 var(--font-ui); }
+.habit-page__name { flex: 1; min-width: 0; background: none; color: var(--ink); font: 700 19px/1.2 var(--font-ui); text-align: left; }
+.habit-page__name-input { flex: 1; min-width: 0; font: 700 19px/1.2 var(--font-ui); }
+.habit-page__only { align-self: flex-start; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--c-cursor) 50%, transparent); background: none; color: var(--ink-dim); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+.habit-page__only > svg { width: 14px; height: 14px; }
+.habit-page__only.is-on { background: color-mix(in srgb, var(--c-cursor) 22%, transparent); color: var(--ink); box-shadow: 0 0 calc(8px * var(--glow)) color-mix(in srgb, var(--c-cursor) 60%, transparent); }
+.habit-page__h { margin: 6px 2px 0; font: 600 12px/1 var(--font-ui); color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.06em; }
+.habit-page__fold-h { margin-bottom: -4px; }
+.habit-page__fold { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 2px; background: none; border: 0; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.habit-page__fold > svg { width: 15px; height: 15px; }
+.habit-page__fold:hover, .habit-page__fold.is-open { color: var(--ink); }
+.habit-page__chev { transform: rotate(-90deg); transition: transform 0.18s ease; }
+.habit-page__fold.is-open .habit-page__chev { transform: none; }
+.habit-page__folded { animation: habit-unfold 0.18s ease; }
+@keyframes habit-unfold { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .habit-page__chev, .habit-page__folded { transition: none; animation: none; } }
+.habit-seg { display: inline-flex; align-self: flex-start; padding: 2px; border-radius: 10px; background: var(--box-bg); }
+.habit-seg > button { height: 30px; padding: 0 14px; border-radius: 8px; background: none; color: var(--ink-dim); }
+.habit-seg > button.is-on { background: color-mix(in srgb, var(--c-selected) 40%, transparent); color: var(--ink); }
+
+/* Charts: thin marks, rounded tops, a recessive grid; text in text inks. */
+/* The chart scrolls sideways through the periods (hooks/useChartPan): a vertical swipe still scrolls the page. */
+.habit-chart-pan { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; border-radius: 12px; }
+.habit-chart-pan:active { cursor: grabbing; }
+.habit-chart-pan:focus-visible { outline: 2px solid var(--c-selected); outline-offset: 2px; }
+.habit-chart-pan .habit-chart__hit { cursor: inherit; }
+.habit-page__period { display: flex; align-items: center; gap: 8px; }
+.habit-chart__latest {
+  margin-left: auto; height: 28px; padding: 0 12px; border-radius: 14px;
+  background: var(--box-bg-strong); color: var(--ink); font-size: 12px;
+  border: 1px solid color-mix(in srgb, var(--c-selected) 50%, transparent);
+  animation: habit-unfold 0.18s ease;
+}
+@media (prefers-reduced-motion: reduce) { .habit-chart__latest { animation: none; } }
+.habit-chart { margin: 0; padding: 8px 8px 4px; border-radius: 12px; background: var(--box-bg); }
+.habit-chart__read { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 18px; font-size: 13px; color: var(--ink-dim); }
+.habit-chart__read > b { color: var(--ink); }
+.habit-chart__key { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.habit-chart__key > i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-left: 6px; }
+.habit-chart__key > i.is-done { background: var(--c-span); }
+.habit-chart__key > i.is-plan { border: 1.5px dashed var(--c-todo); }
+.habit-chart__key > i.is-spent { background: var(--c-span); }
+.habit-chart__key > i.is-avg { width: 8px; height: 8px; border-radius: 50%; background: var(--c-cursor); }
+/* Duration: the time spent a period on average (periods done), a dashed line across. */
+.habit-chart__avg { stroke: color-mix(in srgb, var(--c-span) 70%, transparent); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.habit-chart__svg { display: block; width: 100%; height: auto; }
+.habit-chart__base { stroke: color-mix(in srgb, var(--ink) 35%, transparent); stroke-width: 1; }
+.habit-chart__grid { stroke: color-mix(in srgb, var(--ink) 12%, transparent); stroke-width: 1; stroke-dasharray: 2 3; }
+.habit-chart__tick { fill: var(--ink-faint); font: 500 9px var(--font-ui); }
+.habit-chart__bar { fill: var(--c-span); }
+.habit-chart__plan { fill: none; stroke: var(--c-todo); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.habit-chart g.is-hit .habit-chart__bar { filter: drop-shadow(0 0 calc(4px * var(--glow)) var(--c-span)); }
+.habit-chart__hit { fill: transparent; cursor: pointer; }
+.habit-chart__line { fill: none; stroke: var(--c-cursor); stroke-width: 2; stroke-linejoin: round; }
+.habit-chart__whisker { stroke: color-mix(in srgb, var(--c-cursor) 45%, transparent); stroke-width: 2; stroke-linecap: round; }
+.habit-chart__dot { fill: var(--c-cursor); stroke: var(--box-bg-strong); stroke-width: 2; }
+.habit-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 6px; }
+.habit-tile { display: flex; flex-direction: column; justify-content: flex-start; width: 100%; padding: 8px 10px; border-radius: 10px; background: var(--box-bg); color: var(--ink); text-align: left; font: inherit; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease; }
+.habit-tile:hover { border-color: color-mix(in srgb, var(--c-span) 50%, transparent); }
+/* Picked: what the chart above shows. */
+.habit-tile.is-on { border-color: var(--c-span); background: color-mix(in srgb, var(--c-span) 10%, var(--box-bg));
+  box-shadow: 0 0 calc(8px * var(--glow)) color-mix(in srgb, var(--c-span) 45%, transparent); }
+.habit-tile.is-todo.is-on { border-color: var(--c-todo); background: color-mix(in srgb, var(--c-todo) 10%, var(--box-bg)); box-shadow: inset 2px 0 0 var(--c-todo), 0 0 calc(8px * var(--glow)) color-mix(in srgb, var(--c-todo) 45%, transparent); }
+.habit-tile.is-todo { box-shadow: inset 2px 0 0 var(--c-todo); }
+.habit-tile h4 { margin: 0 0 6px; font: 600 12px/1 var(--font-ui); color: var(--ink-dim); }
+.habit-tile dl { margin: 0; display: flex; flex-direction: column; gap: 3px; }
+.habit-tile dl > div { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.habit-tile dt { color: var(--ink-dim); }
+.habit-tile dd { margin: 0; font-weight: 650; text-align: right; }
+/* A wide tile (Duration): the whole row, its readouts in two columns that never wrap. */
+.habit-tile.is-wide { grid-column: 1 / -1; }
+.habit-tile.is-wide dl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+.habit-tile.is-wide dl > div { white-space: nowrap; }
+.habit-entries { display: flex; flex-direction: column; }
+.habit-entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 8px 4px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 7%, transparent); background: none; color: var(--ink); text-align: left; font-size: 13.5px; }
+.habit-entry.is-plan { color: color-mix(in srgb, var(--c-todo) 70%, var(--ink)); }
+.habit-entry.is-plan .habit-entry__when::before { content: '◌ '; }
+.habit-entry__when { color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.habit-entry__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.habit-entry__lasted { color: var(--c-span); font-variant-numeric: tabular-nums; }
+.habit-entry__rel { color: var(--ink-faint); font-size: 12px; }
+.habit-more { align-self: flex-start; margin: 6px 4px; background: none; color: var(--c-cursor); }
+.habit-page__foot { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.habit-page__foot > button { height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent); background: none; color: var(--ink); }
+.habit-page__foot > button.is-danger { border-color: color-mix(in srgb, var(--c-danger) 55%, transparent); color: var(--c-danger); }
+
+/* The review. */
+.tag-review { padding: 8px 6px 0; gap: 6px; min-height: 100%; }
+.tag-review__title { margin: 0; font: 700 18px/1.2 var(--font-ui); }
+.tag-review__help { margin: 0 2px; font-size: 13px; color: var(--ink-dim); }
+.tag-review__list { flex: 1; display: flex; flex-direction: column; }
+.tag-review__head { display: flex; align-items: center; gap: 10px; padding: 10px 6px 6px; background: var(--box-bg); border-radius: 8px; margin-top: 6px; }
+.tag-review__emoji { font: 400 22px/1 var(--font-ui); flex: 1; }
+.tag-review__count { font-size: 12.5px; color: var(--ink-dim); }
+.tag-review__row { display: flex; align-items: center; gap: 10px; padding: 7px 6px 7px 30px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 7%, transparent); }
+.tag-review__names { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+.tag-review__before { color: var(--ink-faint); }
+.tag-review__row.is-on .tag-review__before { text-decoration: line-through; }
+.tag-review__after { opacity: 0.45; }
+.tag-review__row.is-on .tag-review__after { opacity: 1; }
+.tag-review__tag, .tag-review__cycle { display: inline-block; padding: 0 3px; border: 1px solid var(--c-tag); border-radius: 5px; background: none; font: inherit; }
+.tag-review__where { font-size: 12px; color: var(--ink-faint); white-space: nowrap; }
+.tag-review__foot { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 10px 6px 12px; background: var(--box-bg-strong); border-top: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); font-size: 12.5px; color: var(--ink-dim); }
+.tag-review__foot > span { flex: 1; }
+.tag-review__foot > button { flex: none; height: 44px; padding: 0 16px; border-radius: 10px; background: color-mix(in srgb, var(--c-tag) 40%, transparent); color: var(--ink); font-weight: 700; }
+/* Roomier where the Agenda is wide. */
+@container (min-width: 420px) { .habits { --cell: 22px; } .habit-week { gap: 3px; } }
+
+/* The Zoom dialog's filter (§3.4): All, then the habits as emoji toggles, on one line that scrolls sideways. */
+.zoom-filter { display: grid; gap: 8px; padding: 10px 20px 14px; border-top: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); }
+.zoom-filter__row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.zoom-filter__row > button { flex: none; height: 34px; min-width: 34px; border-radius: 17px; border: 1px solid var(--ink-faint); color: var(--ink-dim); }
+.zoom-filter__all { padding: 0 12px; font: 600 13px/1 var(--font-ui); }
+.zoom-filter__tag { padding: 0 6px; font-size: 18px; line-height: 1; opacity: 0.75; }
+.zoom-filter__row > button.is-on { --accent: var(--c-tag); --halo: var(--c-tag); opacity: 1; color: var(--ink); border-color: var(--c-tag);
+  background: color-mix(in srgb, var(--c-tag) 22%, transparent); box-shadow: 0 0 calc(8px * var(--glow)) var(--c-tag); }
+/* The badge the Zoom button wears while the filter is on: the filter is never out of sight. */
+.ctl-zoom__badge { position: absolute; top: -7px; right: -6px; z-index: 1; padding: 1px 5px; border-radius: 9px; pointer-events: none;
+  font: 600 11px/16px var(--font-ui); color: var(--ink); background: var(--box-bg-strong); border: 1px solid var(--c-tag);
+  box-shadow: 0 0 calc(6px * var(--glow)) var(--c-tag); }
+.ctl-zoom > .ctl-btn.has-filter { --accent: var(--c-tag); --halo: var(--c-tag); }
+/* All Instants says the timeline is filtered (§3.4). */
+.agenda-timeline-filter { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 10px 6px; padding: 5px 6px 5px 10px; border-radius: 9px;
+  font: 600 12.5px/1.2 var(--font-ui); color: var(--ink); border: 1px solid var(--c-tag); background: color-mix(in srgb, var(--c-tag) 14%, transparent); }
+/* Done at a past time (§2.7): its time or 15m / 30m / 1h ago, each with its clock under it, then a typed box. */
+.done-at { --accent: var(--c-ok); display: grid; gap: 6px; margin-top: 8px; }
+.done-at__title { font: 700 11px/1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-dim); }
+.done-at__choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 6px; }
+.done-at__choice { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 4px; border-radius: 9px; white-space: nowrap;
+  font: 600 12px/1.1 var(--font-ui); color: var(--ink); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+.done-at__choice small { font-size: 10.5px; color: var(--ink-dim); }
+.done-at__choice:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+/* Narrow (a drawer, a phone): the week goes under the name, so the name keeps its room; the day letters line up over it. */
+@container (max-width: 400px) {
+  .habit-row__name { grid-column: 2 / span 2; }
+  .habit-row__open > .habit-week { grid-column: 2 / span 2; justify-self: start; }
+  .habit-row__emoji { grid-row: span 4; }
+  .habit-head { justify-content: flex-start; padding-left: 46px; }
+  .habit-head > span:first-child { display: none; }
+  .habit-head > .habit-week { margin-right: 0; }
+}
+/* A todo's Habit (§2.5): the recent tags and ⋯ in its panel; the row leads with its emoji. */
+.todo-tag-pick__row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.todo-tag-pick__anchor { position: relative; }
+.tag-picker--panel { position: absolute; z-index: 30; right: 0; top: calc(100% + 6px); }
+.todo-row__tag { margin-right: 6px; font: 400 1.05em/1 var(--font-ui); }
+
+/* The emoji step (§3.3): zoomed out, a tagged instant is its emoji alone, a round chip on its line;
+   its number beside it in a pill ("⚖️ 182.4"); a todo's plan wears a ☐ (bottom left), an alarm to ring a 🔔 (top left) (owner 2026-12-14).
+   Its shape is a layer of its own (__shape: the body ::before, a tail ::after) under one glow, so a
+   marker on its line (no row out: [data-pinned], InstantColumns EmojiMarker) is a pin: the tail is a
+   square turned 45° whose two edges are tangent to the emoji's circle, its point where the line ends,
+   turned about the circle's centre toward the line as the marker slides (--pin-rot). On the flat top
+   of a pill in horizontal it stands on the edge at the line instead (--pin-x). The line runs into its tip. */
+.tl-col--emoji { z-index: calc(var(--z-chips) + 2); }
+.chip-emoji {
+  /* The chips' own edge (theme .glow-box): 1.5px in the instant's --accent, its glow in --halo. */
+  --emoji-edge: var(--accent);
+  --emoji-fill: var(--box-bg-strong);
+  position: relative; display: inline-flex; align-items: center; height: var(--emoji-px, 28px); min-width: var(--emoji-px, 28px);
+  padding: 0; border: 0; border-radius: calc(var(--emoji-px, 28px) / 2); line-height: 1; color: var(--ink); background: none;
+  cursor: pointer; animation: chip-enter 200ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.chip-emoji__shape { position: absolute; inset: 0; pointer-events: none;
+  filter: drop-shadow(0 0 calc(4px * var(--glow)) color-mix(in srgb, var(--halo, var(--accent)) 90%, transparent))
+    drop-shadow(0 0 calc(10px * var(--glow)) color-mix(in srgb, var(--halo, var(--accent)) 40%, transparent)); }
+.chip-emoji__shape::before { content: ''; position: absolute; inset: 0; border-radius: calc(var(--emoji-px, 28px) / 2);
+  background: var(--emoji-fill); border: 1.5px solid var(--emoji-edge);
+  box-shadow: inset 0 0 calc(10px * var(--glow)) color-mix(in srgb, var(--halo, var(--accent)) 22%, transparent); }
+/* The tail: side half the height (its edges tangent to the circle), centred on the circle's centre,
+   then turned to point left (BL corner), moved out by r·√2/2 and turned about the centre. */
+.chip-emoji__shape::after { content: none; position: absolute; box-sizing: border-box;
+  left: calc(var(--emoji-px, 28px) / 4); top: calc(var(--emoji-px, 28px) / 4); width: calc(var(--emoji-px, 28px) / 2); height: calc(var(--emoji-px, 28px) / 2);
+  background: var(--emoji-fill); border: 0 solid var(--emoji-edge); border-left-width: 1.5px; border-bottom-width: 1.5px; border-radius: 0 0 0 2px;
+  transform: rotate(calc(var(--pin-base, 0deg) + var(--pin-rot, 0deg))) translateX(calc(var(--emoji-px, 28px) * -0.35355)) rotate(45deg); }
+[data-pinned] .chip-emoji__shape::after { content: ''; }
+.timeline:not([data-orientation='vertical']) .chip-emoji { --pin-base: 90deg; }
+/* A pill in horizontal: the tail stands on its flat top at the line, as tall as on a circle. */
+.timeline:not([data-orientation='vertical']) .chip-emoji.has-num .chip-emoji__shape::after {
+  --tail: calc(var(--emoji-px, 28px) * 0.2929);
+  left: clamp(calc(var(--emoji-px, 28px) / 2), calc(50% + var(--pin-x, 0px)), calc(100% - var(--emoji-px, 28px) / 2));
+  top: 0; width: var(--tail); height: var(--tail); margin: calc(var(--tail) / -2) 0 0 calc(var(--tail) / -2);
+  border-width: 1.5px 0 0 1.5px; border-radius: 2px 0 0 0; transform: rotate(45deg); }
+.chip-emoji__face { position: relative; display: grid; place-items: center; flex: none; width: var(--emoji-px, 28px); height: 100%; font-size: calc(var(--emoji-px, 28px) * 0.62); }
+.chip-emoji__num { position: relative; padding-right: 8px; font: 650 var(--emoji-num-px, 13px)/1 var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chip-emoji__todo, .chip-emoji__bell { position: absolute; width: 12px; height: 12px; pointer-events: none; }
+.chip-emoji__todo { left: -4px; bottom: -4px; color: var(--c-todo); background: var(--box-bg-strong); border-radius: 3px;
+  filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-todo)); }
+.chip-emoji__bell { left: -5px; top: -5px; color: var(--c-alarm); filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-alarm)); }
+.timeline:not([data-orientation='vertical']) .tl-col--emoji .tl-col__chip { top: calc(var(--tl-chip-top) + 3px); }
+.timeline[data-orientation='vertical'] .tl-col--emoji .tl-col__chip { left: calc(var(--tl-chip-start) + 2px); }
+/* A plan: hollow (dashed, its face dimmer, the fill faint), its edge the todo's colour. */
+.chip-emoji.is-todo { --accent: var(--c-todo); --halo: var(--c-todo); }
+.chip-emoji.is-planned { --emoji-fill: color-mix(in srgb, var(--box-bg-strong) 70%, transparent); }
+.chip-emoji.is-planned .chip-emoji__shape { filter: none; }
+.chip-emoji.is-planned .chip-emoji__shape::before, .chip-emoji.is-planned .chip-emoji__shape::after { border-style: dashed; }
+.chip-emoji.is-planned .chip-emoji__face { opacity: 0.7; }
+@media (prefers-reduced-motion: reduce) { .chip-emoji { animation: none; } }
+/* Its line runs into the pin's tip, just short of the chips' column (the --rh-* stops animate, so a Label shrinking to its emoji pulls its line in). */
+.tl-col--line.is-emoji { filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--halo, var(--accent))); }
+.tl-col--line.is-morph.is-emoji .tl-col__line { --rh-solid: calc(var(--tl-chip-top) - 3px); --rh-end: calc(var(--tl-chip-top) - 1px); box-shadow: none; }
+.tl-col--line.is-morph.is-emoji .tl-col__line { clip-path: polygon(-24px var(--tl-axis), calc(100% + 24px) var(--tl-axis), calc(100% + 24px) 100%, -24px 100%); }
+.timeline[data-orientation='vertical'] .tl-col--line.is-morph.is-emoji .tl-col__line { --rh-solid: calc(var(--tl-chip-start) - 3px); --rh-end: calc(var(--tl-chip-start) - 1px);
+  clip-path: polygon(var(--tl-axis) -24px, 100% -24px, 100% calc(100% + 24px), var(--tl-axis) calc(100% + 24px)); }
+/* A habit row: the row opens its page; "Name this…" names it right there. */
+.habit-row__open { cursor: pointer; }
+button.habit-row__name { padding: 0; background: none; text-align: left; font: inherit; font-weight: 650; font-size: 15px; cursor: text; }
+.habit-row__name-input { width: 100%; min-width: 0; font: 650 15px/1.2 var(--font-ui); }
+.family-steps__what { padding: 0; background: none; border: 0; }
+.todo-row__tag { padding: 0; background: none; border: 0; }
+/* The charts a tile picks (owner 2026-12-14): time of day, as a todo (done or not), snoozes. */
+.habit-chart__bar--snooze { fill: var(--c-alarm); }
+.habit-chart--snooze .habit-chart__key > i.is-done { background: var(--c-alarm); }
+.habit-chart--snooze g.is-hit .habit-chart__bar { filter: drop-shadow(0 0 calc(4px * var(--glow)) var(--c-alarm)); }
+.habit-chart__bar--todo { fill: var(--c-todo); }
+.habit-chart--done .habit-chart__key > i.is-done { background: var(--c-todo); }
+.habit-chart--done g.is-hit .habit-chart__bar { filter: drop-shadow(0 0 calc(4px * var(--glow)) var(--c-todo)); }

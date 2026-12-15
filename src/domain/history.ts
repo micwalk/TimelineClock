@@ -14,6 +14,7 @@ import type { AlarmAnswer, InstantRecord, SpanRecord } from './entities.ts'
 import type { GroupRecord } from './series.ts'
 import type { CollectionRecord } from './collections.ts'
 import type { TodoRecord } from './todos.ts'
+import type { TagRecord } from './habits.ts'
 
 /** The saved data undo works on. */
 export interface EntityLists {
@@ -22,9 +23,10 @@ export interface EntityLists {
   groups: GroupRecord[]
   collections: CollectionRecord[]
   todos: TodoRecord[]
+  tags: TagRecord[]
 }
 
-export const ENTITY_KINDS = ['instants', 'spans', 'groups', 'collections', 'todos'] as const
+export const ENTITY_KINDS = ['instants', 'spans', 'groups', 'collections', 'todos', 'tags'] as const
 export type EntityKind = (typeof ENTITY_KINDS)[number]
 
 interface Keyed { id: string }
@@ -91,6 +93,8 @@ export function diffEntities(before: EntityLists, after: EntityLists): Delta {
   if (collections.length) d.collections = collections
   const todos = diffList(before.todos, after.todos)
   if (todos.length) d.todos = todos
+  const tags = diffList(before.tags, after.tags)
+  if (tags.length) d.tags = tags
   return d
 }
 
@@ -202,6 +206,7 @@ export function applyDelta(state: EntityLists, delta: Delta, dir: Direction, opt
     groups: applyChanges(state.groups, delta.groups ?? [], dir),
     collections: applyChanges(state.collections, delta.collections ?? [], dir),
     todos: applyChanges(state.todos, delta.todos ?? [], dir),
+    tags: applyChanges(state.tags, delta.tags ?? [], dir),
   }
 }
 

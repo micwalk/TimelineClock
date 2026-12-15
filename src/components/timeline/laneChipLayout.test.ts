@@ -9,7 +9,7 @@ const frame = (): Frame => ({
   pos: (t: number) => t + 600,
 } as unknown as Frame)
 
-const savedLayout: SavedLayout = { visibleIds: [], rows: {}, crossOffsets: {}, shifts: {}, folded: {}, foldCount: {}, clusters: [], bellIds: [], bellFolded: {}, doneFolded: {}, planFolded: {}, marks: {}, markFade: {}, rowsUsed: 1 }
+const savedLayout: SavedLayout = { visibleIds: [], rows: {}, crossOffsets: {}, shifts: {}, folded: {}, foldCount: {}, clusters: [], bellIds: [], bellFolded: {}, doneFolded: {}, planFolded: {}, spanFolded: {}, marks: {}, markFade: {}, emojis: {}, rowsUsed: 1 }
 
 // A todo's plan (domain/blocks) from its `at`, x 600–900 unless moved.
 const plan = (start = 0, end = 300): BottomLane => ({

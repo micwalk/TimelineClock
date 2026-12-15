@@ -9,6 +9,7 @@ import { isSound } from './sounds.ts'
 import { sanitizeNote } from './notes.ts'
 import type { LaneZoom } from './laneZoom.ts'
 import { sanitizeLaneZoom } from './laneZoom.ts'
+import { sanitizeTag } from './habits.ts'
 
 export interface InstantRecord {
   id: string
@@ -44,6 +45,11 @@ export interface InstantRecord {
   todo?: TodoLink
   /** Free text (#36, domain/notes): what you did last time, links, details. Absent = none; never empty. */
   note?: string
+  /**
+   * Its emoji tag (domain/habits, docs/prd_habits.md): the habit it is a time of. An actual: it
+   * counts. Never on a todo's `at`/`was`, which show their todo's tag as the plan.
+   */
+  tag?: string
   /**
    * A virtual instant: computed, never stored. A repeat's occurrence past the horizon (domain/series
    * virtualOccurrences) or a sunrise or sunset (domain/sunEvents). Selected or focused, it is held
@@ -113,7 +119,7 @@ export interface SpanRecord {
   /** What its reading says (#27): absent = its length (time left while it contains Now); 'percent' = how much is left ("62% left"). */
   reading?: 'length' | 'percent'
   /**
-   * A favorite's span to Now: the zoom range its lane shows in (domain/laneZoom); absent = any zoom.
+   * A favorite's span to Now: the zoom range its lane shows in (domain/laneZoom); absent = Auto (domain/laneZoom autoLaneShown: while its start is within a few screens of Now, or it runs); ANY_ZOOM = any zoom.
    * `visible: false` keeps it off the timeline altogether (in the Favorites list only).
    */
   zoom?: LaneZoom
@@ -158,14 +164,16 @@ export function sanitizeInstants(data: unknown): InstantRecord[] {
   return data
     .filter((x): x is InstantRecord => !!x && typeof x.id === 'string' && typeof x.tsEpochMs === 'number' && Number.isFinite(x.tsEpochMs))
     .map(x => {
-      const { alarm, alarms, sun, createdAt, visibility, collectionId, todo, note, ...rest } = x as InstantRecord & { alarm?: unknown }
+      const { alarm, alarms, sun, createdAt, visibility, collectionId, todo, note, tag, ...rest } = x as InstantRecord & { alarm?: unknown }
       const list = alarms !== undefined ? sanitizeAlarms(alarms) : alarm === true ? [{ id: legacyAlarmId(x.id), offsetMs: 0 }] : []
       const anchor = sanitizeSunAnchor(sun)
       const link = sanitizeTodoLink(todo)
       const text = sanitizeNote(note)
+      const emoji = sanitizeTag(tag)
       return { ...rest, label: typeof x.label === 'string' ? x.label : '', ...(list.length > 0 ? { alarms: list } : {}), ...(anchor ? { sun: anchor } : {}),
         ...(link ? { todo: link } : {}),
         ...(text ? { note: text } : {}),
+        ...(emoji ? { tag: emoji } : {}),
         ...(typeof createdAt === 'number' && Number.isFinite(createdAt) ? { createdAt } : {}),
         ...(typeof collectionId === 'string' && collectionId && collectionId !== 'default' ? { collectionId } : {}),
         ...(sanitizeVisibility(visibility) ? { visibility: sanitizeVisibility(visibility)! } : {}) }

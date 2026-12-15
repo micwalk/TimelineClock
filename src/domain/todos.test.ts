@@ -3,6 +3,7 @@ import type { InstantRecord, SpanRecord } from './entities.ts'
 import { NOW_SENTINEL, sanitizeInstants } from './entities.ts'
 import type { TodoRecord, TodoRole } from './todos.ts'
 import {
+  doneLabel, isDoneNameOf, stripDoneMark,
   addExtra, MAX_EXTRA_MS, parsePlaceTime, countingInstant, doneFolds, instantsByTodo, makeTodo, nextOrder, nextPassTime, nowCount, parseTodoInput, passedTodos, plannedBlocks, quickChoices,
   laterOccurrences, readWhen, sanitizeTodos, thisAndLater, todoActual, todoInputAt, todoOccurrences, todoReading, todoSections, todoSnoozed, todoState, todoStretches, typedSnoozeMoves,
 } from './todos.ts'
@@ -18,6 +19,18 @@ const todo = (id: string, p: Partial<TodoRecord> = {}): TodoRecord => ({ id, lab
 const inst = (id: string, ts: number, p: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: ts, label: '', ...p })
 const nowSpan = (start: string): SpanRecord => ({ id: `s_${start}`, startInstantId: start, endInstantId: NOW_SENTINEL, label: '', visible: true, endIsNow: true })
 const span = (a: string, b: string): SpanRecord => ({ id: `s_${a}_${b}`, startInstantId: a, endInstantId: b, label: '', visible: true })
+
+describe('done names', () => {
+  it('a ✓ ending a stretch reads ✅; one with nothing worked keeps the name; either mark comes off', () => {
+    expect(doneLabel('Laundry', true)).toBe('✅ Laundry')
+    expect(doneLabel('Laundry', false)).toBe('Laundry')
+    expect(stripDoneMark('✅ Laundry')).toBe('Laundry')
+    expect(stripDoneMark('✓ Laundry')).toBe('Laundry')
+    expect(stripDoneMark('Laundry')).toBe('Laundry')
+    expect(isDoneNameOf('✓ Laundry', 'Laundry')).toBe(true)
+    expect(isDoneNameOf('Laundry', 'Laundry')).toBe(false)
+  })
+})
 
 describe('records', () => {
   it('keeps well-formed records and drops junk', () => {

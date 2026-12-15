@@ -12,7 +12,7 @@ import { parseBackup } from '../domain/backup.ts'
 import * as act from './actions.ts'
 import { engine } from '../engine/viewportEngine.ts'
 import { DAY, HOUR, MINUTE } from '../domain/time.ts'
-import { dateKey } from '../domain/series.ts'
+import { dateKey, virtualOccurrences } from '../domain/series.ts'
 import { nextSeasonEvent, seasonVirtualId } from '../domain/seasons.ts'
 
 beforeEach(() => {
@@ -235,7 +235,7 @@ describe('when its alarm rings', () => {
     const spanId = entities.nowSpanOf(atId)!.id
     act.stopNowSpan(atId)
     const done = instantsOf(id).find(i => i.todo?.role === 'done')!
-    expect(done.label).toBe('✓ Feed cats')
+    expect(done.label).toBe('✅ Feed cats')
     expect(entities.getSpan(spanId)).toMatchObject({ startInstantId: atId, endInstantId: done.id, endIsNow: false, label: 'Feed cats' })
     expect(entities.getInstant(atId)!.favorite).toBe(false)
     expect(entities.getTodo(id)).toMatchObject({ status: 'done' })
@@ -280,8 +280,44 @@ describe('when its alarm rings', () => {
     expect(useAlarms.getState().ringing).toEqual([])
     expect(entities.getInstant(atId)!.favorite).toBeFalsy()
     expect(useEntities.getState().spans).toEqual([])
-    expect(instantsOf(id).map(i => i.todo!.role).sort()).toEqual(['at', 'done'])
     expect(entities.getTodo(id)!.status).toBe('done')
+  })
+
+  it('with no length, its ✓ takes its plan’s place: one instant, at Now, what rang still where it rang (owner 2026-12-14)', () => {
+    const { id, atId } = ringingTodo('Take pills')
+    const planned = entities.getInstant(atId)!.tsEpochMs
+    act.doneTodo(id)
+    expect(instantsOf(id).map(i => [i.id, i.todo!.role])).toEqual([[atId, 'done']])
+    const done = entities.getInstant(atId)!
+    expect(done.tsEpochMs).toBeGreaterThan(planned + 20 * MINUTE)
+    expect(done.label).toBe('Take pills')
+    expect(done.alarms!.map(a => done.tsEpochMs - a.offsetMs)).toEqual([planned])
+    expect(entities.getTodo(id)!.plannedTs).toBe(planned)
+    // Recorded late: the toast puts it where it was planned.
+    expect(useUi.getState().toast?.action?.label).toMatch(/^It was at /)
+    useUi.getState().toast!.action!.run()
+    expect(entities.getInstant(atId)!.tsEpochMs).toBe(planned)
+    expect(entities.getInstant(atId)!.alarms!.map(a => planned - a.offsetMs)).toEqual([planned])
+    // Opened again, it is the plan again, where it was planned.
+    act.reopenTodo(id)
+    expect(entities.getInstant(atId)).toMatchObject({ tsEpochMs: planned, label: 'Take pills', todo: { id, role: 'at' } })
+    expect(entities.getTodo(id)!.plannedTs).toBeUndefined()
+  })
+
+  it('done straight off the list is one instant with its own name: its chip is the checked box (owner 2026-12-14)', () => {
+    const id = act.addTodo('Call mom')!
+    act.doneTodo(id)
+    const [done] = instantsOf(id)
+    expect(done).toMatchObject({ label: 'Call mom', todo: { id, role: 'done' } })
+    expect(useEntities.getState().spans).toEqual([])
+  })
+
+  it('with a length, its plan stays beside the ✓', () => {
+    const { id } = ringingTodo('Laundry')
+    act.setTodoLength(id, 20 * MINUTE)
+    act.doneTodo(id)
+    expect(instantsOf(id).map(i => i.todo!.role).sort()).toEqual(['at', 'done'])
+    expect(entities.getTodo(id)!.plannedTs).toBeUndefined()
   })
 
   it('Later moves its at and re-arms its alarm; nothing counts', () => {
@@ -651,6 +687,33 @@ describe('a repeating todo’s next one: on schedule or after done (owner 2026-1
     expect(nextAt.occurrence).toBe(dateKey(Date.now() + 3 * DAY))
     expect(nextAt.tsEpochMs).toBe(new Date(nextAt.tsEpochMs).setHours(23, 59, 0, 0))
     expect(openOnes(series.id)).toHaveLength(1)
+  })
+
+  it('its ✓ moved (done at 9, recorded later), the next one counts from where it is now', () => {
+    const { id, series } = filter()
+    act.setTodoRepeatAfter(series.id, 'done')
+    const done = act.doneTodo(id)!
+    const nextOf = () => atOf(openOnes(series.id)[0].id)!
+    expect(nextOf().occurrence).toBe(dateKey(Date.now() + 3 * DAY))
+    act.setInstantAt(done, Date.now() - 2 * DAY)
+    expect(openOnes(series.id)).toHaveLength(1)
+    expect(nextOf().occurrence).toBe(dateKey(Date.now() + DAY))
+    expect(entities.getInstant(done)!.seriesEdited).toBeFalsy()
+  })
+
+  it('a forecast (past the next one) has no tools, only a way to the next one due', () => {
+    const { id, series } = filter()
+    act.setTodoRepeatAfter(series.id, 'done')
+    const head = atOf(id)!
+    const g = useEntities.getState().groups.find(x => x.id === series.id)!
+    const [fc] = virtualOccurrences([g], useEntities.getState().instants, Date.now(), head.tsEpochMs + 1, head.tsEpochMs + 10 * DAY)
+    expect(fc).toBeDefined()
+    expect(act.isProjection(fc)).toBe(true)
+    expect(act.forecastHead(fc)?.id).toBe(head.id)
+    expect(act.forecastHead(head)).toBeNull()
+    act.holdVirtual(fc)
+    act.goToForecastHead(fc.id)
+    expect(useView.getState().focusedInstantId).toBe(head.id)
   })
 
   it('won’t do starts the next one too; opened again, the next one goes', () => {

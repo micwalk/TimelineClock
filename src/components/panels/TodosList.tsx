@@ -12,12 +12,16 @@
 // goes to its instant on the timeline, or, unscheduled, opens its panel (the drawer stays). Copy states facts, never
 // judgements (config/labels TODO_COPY): "since 7:00a", "passed", "31m · planned 20m"; no red for
 // open todos.
+import { TagPickRow } from '../common/TagPicker.tsx'
+import { HabitEmoji } from '../common/HabitEmoji.tsx'
+import { useTagName } from '../../hooks/useTags.ts'
+import { DoneAtBox } from '../common/DoneAtBox.tsx'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { ArrowPathIcon, Bars2Icon, CalendarDaysIcon, ClockIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
-import { MARKS, TODO_COPY, TODO_UI } from '../../config/labels.ts'
+import { HABIT_UI, MARKS, TODO_COPY, TODO_UI } from '../../config/labels.ts'
 import type { TodoRow } from '../../domain/todos.ts'
 import type { InstantRecord } from '../../domain/entities.ts'
 import { doneOrigin } from '../common/doneOrigin.ts'
@@ -230,6 +234,11 @@ function LengthPick({ todoId, current, repeats, onClose }: { todoId: string; cur
   )
 }
 
+/** Its habit (docs/prd_habits.md §2.5); a repeating todo's goes on its whole series, past and ahead (owner 2026-12-14: never one per occurrence). */
+function TagPick({ todoId, current }: { todoId: string; current?: string }) {
+  return <TagPickRow id={`tag-${todoId}`} current={current} onSet={tag => act.setTodoTag(todoId, tag)} />
+}
+
 /** Sucks `el` into `target` (domain/genie): a counting todo's Done going into its checkbox. It stays gone (the row changes as the todo is done). */
 function genieInto(el: HTMLElement, target: Element) {
   if (reducedMotion() || typeof el.animate !== 'function') return
@@ -427,7 +436,10 @@ function TodoPanel({ row, verb, onClose }: { row: TodoRow; verb: 'schedule' | 'r
   return (
     <div className="todo-when" onClick={e => e.stopPropagation()}>
       {verb && <WhenPick todoId={id} verb={verb} onClose={onClose} />}
+      {/* Done at a past time (docs/prd_habits.md §2.7): taken earlier, never tapped. */}
+      {open && <DoneAtBox todoId={id} plannedTs={row.at?.tsEpochMs} onDone={onClose} />}
       {open && <LengthPick todoId={id} current={row.todo.durationMs ?? null} repeats={!!row.todo.seriesId} onClose={onClose} />}
+      <TagPick todoId={id} current={row.todo.tag} />
       {at && <RepeatPick at={at} />}
       <WorkedPick todoId={id} extraMs={row.todo.extraMs ?? 0} />
       <StretchList todoId={id} startedId={row.todo.startedId} done={row.todo.status === 'done'} />
@@ -481,6 +493,7 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
     if (box) genieInto(el, box)
     act.completeTodo(todo.id, box ? doneOrigin(box) : undefined)
   }
+  const tagName = useTagName(todo.tag)
   // Made from an unnamed instant: it reads as its time, as the instant does.
   const name = todo.label || (at ? clock(at.tsEpochMs) : '')
   const dur = todo.durationMs ? <Duration ms={todo.durationMs} /> : null
@@ -513,7 +526,7 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
             <span className="todo-row__rename" onClick={e => e.stopPropagation()}>
               <InlineInput initial={todo.label} ariaLabel="Todo name" multiline className="todo-row__input chip-input glow-box" onCommit={v => { act.renameTodo(todo.id, v); setRenaming(false) }} onCancel={() => setRenaming(false)} />
             </span>
-          ) : <span className="todo-row__name" title={name}>{name}</span>}
+          ) : <span className="todo-row__name" title={name}>{todo.tag && <HabitEmoji tag={todo.tag} className="todo-row__tag" aria-label={`${todo.tag} ${tagName ?? ''}`.trim()} title={HABIT_UI.holdForHabit} onTap={() => tap()} />}{name || tagName}</span>}
           {state === 'counting' ? (
             <LiveText className="todo-row__sub mono" watch={bySecond}
               compute={f => [length(todoActual(mine, spans, f.now, todo.startedId, todo.extraMs).ms), todo.durationMs ? TODO_COPY.planned(length(todo.durationMs)) : ''].filter(Boolean).join(' · ')} />

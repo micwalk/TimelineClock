@@ -225,6 +225,9 @@
 /* Moving a span: the clock right of its start's and end's chips (type that end's time); backed, so pulled over a chip's end it still reads. */
 .chip__move-time { position: relative; z-index: 1; display: grid; border-radius: 50%; background: var(--box-bg-strong); }
 .chip__plan-icon { width: 13px; height: 13px; flex: none; filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-planned)); }
+/* A saved span too short on screen for its own label, its length folded into its start's chip (savedLayout spanFolded): in the span colour. */
+.chip__plan--span { color: var(--c-span); }
+.chip__plan--span .chip__plan-icon { filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-span)); }
 /* A focused chip: its time, and under it how far it is from Now. */
 .chip__when { display: inline-grid; justify-items: start; gap: 3px; }
 /* Tools hang off the chip's right edge, so a selected chip stays centered on its line and the layout measures the chip alone. */
@@ -239,8 +242,9 @@
   gap: 3px;
 }
 
-/* Under the chip: the time while renaming, and the tools. Horizontal: centered under the chip,
-   on an opaque box so the marker line doesn't run through them. */
+/* Under the chip: the time while renaming, and the tools. Horizontal: centered under the chip.
+   Settings › Timeline "Tools on a dark backing" (`toolsBacked`, :root[data-tools-backed]) puts
+   them on an opaque box in both orientations, so lines and chips under them don't show through. */
 .tl-col__below {
   position: absolute;
   top: 100%;
@@ -252,7 +256,7 @@
   align-items: center;
   gap: 6px;
 }
-.timeline:not([data-orientation='vertical']) .tl-col__below .tl-col__tools {
+:root[data-tools-backed] .tl-col__below .tl-col__tools {
   padding: 0 2px;
   border-radius: var(--radius-chip);
   background: var(--box-bg-strong);
@@ -525,6 +529,8 @@
 /* Computed sunrises and sunsets: their marks in the sun's colour. A mark fades out (opacity
    written per frame) before its zoom hides it (domain/displayGroups). */
 .tl-col--line.is-sun { --rh-color: var(--c-sun); }
+/* A todo's plan with no emoji: its mark in the todo's colour, alarm or not (owner 2026-12-14). */
+.tl-col--line.is-mark.is-todo-plan { --accent: var(--c-todo); --halo: var(--c-todo); --rh-color: var(--c-todo); }
 .tl-col--line.is-mark .tl-col__line {
   --rh-solid: calc(var(--tl-axis) + (100% - var(--tl-axis)) * 0.35 / 3);
   --rh-end: calc(var(--tl-axis) + (100% - var(--tl-axis)) / 3);
@@ -1821,6 +1827,10 @@
   white-space: nowrap;
 }
 .toast__action.is-danger { --accent: var(--c-danger); background: color-mix(in srgb, var(--c-danger) 45%, transparent); }
+/* Several choices (a late dose: Move it, Always count from done): they wrap under the text, the later ones quieter. */
+.toast:has(.toast__action--more) { flex-wrap: wrap; border-radius: 14px; padding: 8px 8px 8px 14px; }
+.toast:has(.toast__action--more) > .toast__text { flex: 1 1 100%; }
+.toast__action--more { background: transparent; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); }
 @keyframes toast-in { from { opacity: 0; translate: 0 10px; } }
 /* In the Agenda drawer (a delete from its rows offers Undo): at its bottom. */
 .agenda-drawer .toast { bottom: 20px; width: max-content; }

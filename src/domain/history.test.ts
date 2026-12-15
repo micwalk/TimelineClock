@@ -6,7 +6,7 @@ import { HOUR, MINUTE } from './time.ts'
 
 const NOW = 100 * HOUR
 const inst = (id: string, extra: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: NOW + HOUR, label: '', favorite: false, ...extra })
-const lists = (p: Partial<EntityLists> = {}): EntityLists => ({ instants: [], spans: [], groups: [], collections: [], todos: [], ...p })
+const lists = (p: Partial<EntityLists> = {}): EntityLists => ({ instants: [], spans: [], groups: [], collections: [], todos: [], tags: [], ...p })
 const opts = { now: NOW }
 
 describe('same', () => {

@@ -237,6 +237,8 @@ export function rightSideLayout(f: Frame): RightSidePlacement {
       continue
     }
     if (lane.kind !== 'saved') continue
+    // Too short to show: its start's chip says its length (savedLayout spanFolded), its bar draws alone.
+    if (!containsNow && saved.spanFolded[lane.span.start.id] !== undefined && Math.abs(pb - pa) < getTunables().spanFoldPx) { bare[lane.key] = true; continue }
     // Compact or whole, a box wants the same spot (its span's middle, or Now).
     const full = { key: lane.key, lo: g.left, hi: g.right, prefer: containsNow ? undefined : g.mid, xlo: laneX - (flagBoxes.width(lane.key, false) || FLAG_WIDTH_GUESS), xhi: laneX }
     const item = { ...full, short: { ...full, xlo: laneX - (flagBoxes.width(lane.key, true) || COMPACT_FLAG_WIDTH_GUESS) } }

@@ -18,7 +18,9 @@ const LAST = ZOOM_STOPS.length - 1
 const pct = (p: number) => `${(p / LAST) * 100}%`
 const HANDLES = { from: 'Shows from', to: 'Shows up to' } as const
 
-export function LaneZoomStrip({ value, onChange }: { value: LaneZoom; onChange: (z: LaneZoom) => void }) {
+/** `stored` absent is Auto: the handles stand at Any zoom, dimmed, and moving one picks a range. */
+export function LaneZoomStrip({ value: stored, onChange }: { value: LaneZoom | undefined; onChange: (z: LaneZoom) => void }) {
+  const value = stored ?? ANY_ZOOM
   const snap = useSettings(s => s.stripSnap)
   const here = useFrameValue(f => Math.round(zoomPosition(f.end - f.start) * 20) / 20)
   const trackRef = useRef<HTMLDivElement>(null)
@@ -55,7 +57,7 @@ export function LaneZoomStrip({ value, onChange }: { value: LaneZoom; onChange: 
     },
   })
   return (
-    <div className="zoom-strip zoom-strip--lane" data-no-pan>
+    <div className={`zoom-strip zoom-strip--lane${stored ? '' : ' is-auto'}`} data-no-pan>
       <div ref={trackRef} className="zoom-strip__track" onClick={e => tapAt(e.clientX)}>
         <div className="zoom-strip__seg is-hidden" style={{ left: 0, width: pct(fp) }} />
         <div className="zoom-strip__seg is-lane" style={{ left: pct(fp), width: pct(Math.max(0, tp - fp)) }} />
@@ -68,7 +70,7 @@ export function LaneZoomStrip({ value, onChange }: { value: LaneZoom; onChange: 
         {ZOOM_STOPS.map((z, i) => <span key={z.stop} style={{ left: pct(i) }}>{z.label}</span>)}
       </div>
       <div className="zoom-strip__foot">
-        <p className="zoom-strip__says">{describeLaneZoom(value)}</p>
+        <p className="zoom-strip__says">{describeLaneZoom(stored)}</p>
         <label className="zoom-strip__snap">
           <input type="checkbox" checked={snap} onChange={e => settings.setStripSnap(e.target.checked)} /> Snap
         </label>
@@ -79,7 +81,8 @@ export function LaneZoomStrip({ value, onChange }: { value: LaneZoom; onChange: 
 
 /**
  * Where a favorite shows besides the Favorites list: its lane (the span to Now) on the timeline at
- * the zooms picked, or nowhere (List only). Any zoom is the default.
+ * the zooms picked, or nowhere (List only). Auto (no range) is the default: while it starts within a
+ * few screens of Now, or runs; Any zoom is a range of its own.
  */
 export function FavoriteLaneEditor({ instantId }: { instantId: string }) {
   const sp = useEntities(s => s.spans.find(x => x.startInstantId === instantId && x.endIsNow))
@@ -98,8 +101,11 @@ export function FavoriteLaneEditor({ instantId }: { instantId: string }) {
       </div>
       {shown && (
         <>
-          <LaneZoomStrip value={sp.zoom ?? ANY_ZOOM} onChange={z => act.setFavoriteLaneZoom(instantId, isAnyZoom(z) ? undefined : z)} />
-          {sp.zoom && <button type="button" className="alarm-link glow-box lane-editor__any" onClick={() => act.setFavoriteLaneZoom(instantId, undefined)}>{FAVORITE_UI.anyZoom}</button>}
+          <LaneZoomStrip value={sp.zoom} onChange={z => act.setFavoriteLaneZoom(instantId, z)} />
+          <div className="lane-editor__picks">
+            {sp.zoom && <button type="button" className="alarm-link glow-box lane-editor__any" onClick={() => act.setFavoriteLaneZoom(instantId, undefined)}>{FAVORITE_UI.auto}</button>}
+            {!isAnyZoom(sp.zoom) && <button type="button" className="alarm-link glow-box lane-editor__any" onClick={() => act.setFavoriteLaneZoom(instantId, ANY_ZOOM)}>{FAVORITE_UI.anyZoom}</button>}
+          </div>
         </>
       )}
       {!shown && <p className="lane-editor__note">{FAVORITE_UI.listOnlyNote}</p>}

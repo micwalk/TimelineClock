@@ -28,6 +28,7 @@ import { isAtSun, sanitizeSunAnchor } from './sunEvents.ts'
 import { sunEventOnDay } from './sun.ts'
 import { DAY, HOUR, MINUTE } from './time.ts'
 import { displayZone, isValidZone, wallParts, wallToEpoch } from './zones.ts'
+import { sanitizeTag } from './habits.ts'
 
 /**
  * Which days a series runs on:
@@ -121,6 +122,12 @@ export interface SeriesRecord {
   collectionId?: string
   /** A repeating todo (domain/todos): each occurrence made gets a todo record of its own, with this length. */
   todo?: SeriesTodo
+  /**
+   * Its habit (docs/prd_habits.md): one emoji for every occurrence, past and ahead (owner
+   * 2026-12-14: a series never has different emoji per occurrence). A repeating todo keeps it in
+   * `todo.tag` instead (its ✓s count, not its plans).
+   */
+  tag?: string
 }
 
 /**
@@ -129,7 +136,7 @@ export interface SeriesRecord {
  * step after the last was done or dropped (an air filter every 3 months): only one at a time,
  * made when the last closes (`restartAfterDone`), none planned ahead.
  */
-export interface SeriesTodo { durationMs?: number; after?: 'done' }
+export interface SeriesTodo { durationMs?: number; after?: 'done'; /** Each one made gets this tag (domain/habits). */ tag?: string }
 
 /** A repeating todo whose next one is counted from when the last was done (none planned ahead). */
 export const nextAfterDone = (s: Pick<SeriesRecord, 'todo'>): boolean => s.todo?.after === 'done'
@@ -505,11 +512,15 @@ export function virtualOccurrences(groups: readonly GroupRecord[], instants: rea
   const ids = new Set(instants.map(i => i.id))
   const out: InstantRecord[] = []
   for (const s of groups) {
-    // After done: when its next one comes isn't known until the last is done.
-    if (s.kind !== 'series' || s.paused || nextAfterDone(s)) continue
+    if (s.kind !== 'series' || s.paused) continue
+    const proj = nextAfterDone(s) ? projectedFrom(s, instants) : null
+    // After done with nothing made yet (or none left to make): nothing to count from.
+    if (nextAfterDone(s) && !proj) continue
+    const rule = proj?.rule ?? s
     const start = out.length
-    // Ahead of now, and from `from` on (inclusive).
-    for (const { key: date, ts } of occurrencesBetween(s, Math.max(now, from - 1), to)) {
+    // Ahead of now, and from `from` on (inclusive); after done, past the one to do.
+    for (const { key: date, ts } of occurrencesBetween(rule, Math.max(now, from - 1, proj?.after ?? -Infinity), to)) {
+      if (proj && out.length - start >= proj.left) break
       if (out.length - start >= MAX_VIRTUAL_OCCURRENCES) break
       if (have.has(`${s.id}@${date}`)) continue
       const id = virtualId(s.id, date)
@@ -523,12 +534,40 @@ export function virtualOccurrences(groups: readonly GroupRecord[], instants: rea
         seriesId: s.id,
         occurrence: date,
         ...(s.sun ? { sun: s.sun } : {}),
+        ...tagPart(s),
         virtual: true,
       })
     }
   }
   return out
 }
+
+/**
+ * After done (owner 2026-12-14: meds every 6 hours, to see whether the dose after next falls in
+ * the night), the timeline still shows the ones after the next: as if each is done on time, the
+ * repeat counted again from the latest one made (restartAfterDone). Never stored and never in the
+ * Todos tab; they move once one is done. `left`: how many its count of Occurrences still allows.
+ */
+function projectedFrom(s: SeriesRecord, instants: readonly InstantRecord[]): { rule: SeriesRecord; after: number; left: number } | null {
+  let latest: InstantRecord | undefined
+  const made = new Set<string>()
+  for (const i of instants) {
+    if (i.seriesId !== s.id || !i.occurrence || i.virtual) continue
+    if (i.todo) made.add(i.occurrence)
+    if (!latest || i.tsEpochMs > latest.tsEpochMs) latest = i
+  }
+  if (!latest) return null
+  const left = s.endsBy?.count !== undefined ? s.endsBy.count - made.size : Infinity
+  if (left <= 0) return null
+  return { rule: restartAfterDone(s, latest.tsEpochMs), after: latest.tsEpochMs, left }
+}
+
+/** A series' habit emoji: a plain one's, or a repeating todo's (its template's). */
+export const seriesTag = (g: GroupRecord | undefined): string | undefined =>
+  g?.kind === 'series' ? g.tag ?? g.todo?.tag : undefined
+
+/** The tag an occurrence gets from its series (a repeating todo's is on its todos instead). */
+const tagPart = (s: SeriesRecord): { tag?: string } => (s.tag && !s.todo ? { tag: s.tag } : {})
 
 /** The `sound` an occurrence's alarms get from their series (none: the default tone). */
 const soundPart = (s: SeriesRecord): { sound?: AlarmSound } => (s.sound ? { sound: s.sound } : {})
@@ -544,6 +583,7 @@ export function newOccurrence(s: SeriesRecord, date: string, ids: { instant: () 
     seriesId: s.id,
     occurrence: date,
     ...(s.sun ? { sun: s.sun } : {}),
+    ...tagPart(s),
   }
 }
 
@@ -743,7 +783,7 @@ export function splitSeries(s: SeriesRecord, date: string, rule: Partial<Pick<Se
 export function seriesFromInstant(inst: InstantRecord, repeat: Repeat, id = newGroupId(), zone: string = displayZone()): SeriesRecord {
   const z = seriesZone({ zone })
   const { sun, sound, ...rule } = ruleFromOccurrence(inst, z)
-  return { id, kind: 'series', ...rule, zone, ...(sun ? { sun } : {}), ...(sound ? { sound } : {}), repeat, from: dateKey(inst.tsEpochMs, z), ...(inst.collectionId ? { collectionId: inst.collectionId } : {}) }
+  return { id, kind: 'series', ...rule, zone, ...(sun ? { sun } : {}), ...(sound ? { sound } : {}), repeat, from: dateKey(inst.tsEpochMs, z), ...(inst.collectionId ? { collectionId: inst.collectionId } : {}), ...(inst.tag ? { tag: inst.tag } : {}) }
 }
 
 // ---------------------------------------------------------------------------
@@ -1070,6 +1110,7 @@ export function sanitizeRepeat(raw: unknown): Repeat | null {
 const sanitizeSeriesTodo = (t: Record<string, unknown>): SeriesTodo => ({
   ...(typeof t.durationMs === 'number' && Number.isFinite(t.durationMs) && t.durationMs > 0 ? { durationMs: t.durationMs } : {}),
   ...(t.after === 'done' ? { after: 'done' as const } : {}),
+  ...(sanitizeTag(t.tag) ? { tag: sanitizeTag(t.tag)! } : {}),
 })
 
 /**
@@ -1130,6 +1171,7 @@ export function sanitizeGroups(data: unknown, defaultZone: string = displayZone(
       ...(isSound(r.sound) ? { sound: r.sound } : {}),
       ...(typeof r.collectionId === 'string' && r.collectionId && r.collectionId !== 'default' ? { collectionId: r.collectionId } : {}),
       ...(r.todo && typeof r.todo === 'object' ? { todo: sanitizeSeriesTodo(r.todo as Record<string, unknown>) } : {}),
+      ...(sanitizeTag(r.tag) ? { tag: sanitizeTag(r.tag) } : {}),
     }]
   })
 }
