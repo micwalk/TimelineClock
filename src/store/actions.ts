@@ -63,7 +63,7 @@ import { findAlarm, hasArmedAlarm, isArmed, openAlarms as liveAlarms, parseRingK
 import { quick, useQuick } from './quick.ts'
 import { history, undoable, untracked } from './history.ts'
 import type { TagReviewRow } from '../domain/habits.ts'
-import { matchDueTodo, splitLeadingTag, syncTags, tagFilterHidden } from '../domain/habits.ts'
+import { matchDueTodo, periodView, splitLeadingTag, syncTags, tagFilterHidden } from '../domain/habits.ts'
 import {
   closedSpanLabel, formatTimerLength, lapLabel, stopwatchPhase, stopwatchStartLabel, stopwatchStopLabel,
 } from '../domain/quickCreate.ts'
@@ -3152,6 +3152,22 @@ export function openHabitPage(tag: string) {
   ui.setTagReviewOpen(false)
   ui.openHabit(tag)
   if (useLayout.getState().agendaPlacement === 'drawer') ui.openAgenda()
+}
+
+/**
+ * A double tap on a habit chart's column: the timeline shows that day, week or month whole (a
+ * little room either side), the free cursor at its middle; the drawer closes to show it.
+ */
+export function showPeriod(start: number, end: number) {
+  const { center, width } = periodView(start, end)
+  engine.stopMomentum()
+  engine.beginTransition()
+  endNaming()
+  view.setFocus('cursor')
+  view.setTimeCenter(center)
+  view.setTimeWidth(width)
+  refreshLock()
+  if (useLayout.getState().agendaPlacement === 'drawer') ui.closeAgenda()
 }
 
 export const archiveTag = undoable('Archive habit', function archiveTag(tag: string, archived: boolean) {

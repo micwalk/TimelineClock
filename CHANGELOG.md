@@ -15,6 +15,9 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   Settings, Help, a habit's page (back to the Habits tab), an open Agenda row, the Agenda drawer,
   then the timeline's own menus, naming, a move and the selection. With nothing open it puts the
   app in the background (it used to close it).
+- A habit's page: drag its chart sideways (a finger or the mouse; a trackpad's sideways swipe,
+  Shift+wheel, or ← → too) to go back through earlier days, weeks or months; **Latest ›** comes back.
+  Double-tap a day, week or month to see that stretch on the timeline.
 - TC Preview: *Which preview?* lists the open pull requests, the most recently updated marked
   "(latest)", the one showing "· now"; a tap opens one.
 

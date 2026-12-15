@@ -5,6 +5,7 @@ import type { TodoRecord } from './todos.ts'
 import {
   buckets, canonicalTag, emojiInNames, emojisInName, frequencyStats, habitEntries, isTagEmoji, matchDueTodo, numberStats, periodStart,
   doneByBucket, durationStats, numberText, spentByBucket, readNumber, recentTags, reviewGroups, sanitizeTag, sanitizeTagRecords, snoozeStats, snoozesByBucket, timesByBucket, splitLeadingTag, syncTags, tagShown, todoStats, touchTag, trend, usualTimes,
+  maxChartBack, periodView, periodsBetween, resistChartShift, settleChartShift,
 } from './habits.ts'
 import { durationText, habitLines } from './habitLines.ts'
 
@@ -258,5 +259,40 @@ describe('how long it lasts: the span each entry starts', () => {
     expect(d).toMatchObject({ count: 1, typical: false })
     expect(habitLines({ actuals: acts, now, gapH: 3, durations: d }).line2).toBe('')
     expect(durationStats(acts.map(a => ({ ...a, durationMs: undefined })))).toBeUndefined()
+  })
+})
+
+describe('scrolling the page chart', () => {
+  it('counts whole periods between two times', () => {
+    expect(periodsBetween(at(2026, 12, 1, 23), at(2026, 12, 15, 1), 'day')).toBe(14)
+    expect(periodsBetween(at(2026, 3, 7, 12), at(2026, 3, 9, 12), 'day')).toBe(2)
+    expect(periodsBetween(at(2026, 12, 15), at(2026, 12, 15, 23), 'day')).toBe(0)
+    expect(periodsBetween(at(2026, 11, 29), at(2026, 12, 15), 'week')).toBe(2)
+    expect(periodsBetween(at(2025, 11, 30), at(2026, 2, 1), 'month')).toBe(3)
+    expect(periodsBetween(at(2026, 2, 1), at(2025, 11, 30), 'month')).toBe(-3)
+  })
+  it('scrolls back until the earliest entry is in the first column', () => {
+    const now = at(2026, 12, 15, 12)
+    expect(maxChartBack(undefined, now, 'day', 14)).toBe(0)
+    expect(maxChartBack(at(2026, 12, 10), now, 'day', 14)).toBe(0)
+    expect(maxChartBack(at(2026, 11, 1), now, 'day', 14)).toBe(44 - 13)
+    expect(maxChartBack(at(2024, 12, 1), now, 'month', 12)).toBe(24 - 11)
+  })
+  it('comes to rest on a whole column, never past the ends', () => {
+    expect(settleChartShift(2.4, 0, 10)).toBe(2)
+    expect(settleChartShift(2.6, 0, 10)).toBe(3)
+    expect(settleChartShift(-1.7, 0, 10)).toBe(0)
+    expect(settleChartShift(-1.7, 5, 10)).toBe(-2)
+    expect(settleChartShift(9, 5, 10)).toBe(5)
+  })
+  it('gives way less past the ends', () => {
+    expect(resistChartShift(2, 0, 10)).toBe(2)
+    expect(resistChartShift(-3, 0, 10)).toBe(-1)
+    expect(resistChartShift(8, 5, 10)).toBe(6)
+  })
+  it('a period on the timeline: centered, shown whole with a little room', () => {
+    const v = periodView(at(2026, 12, 14), at(2026, 12, 15))
+    expect(v.center).toBe(at(2026, 12, 14, 12))
+    expect(v.width).toBeCloseTo(1.15 * DAY)
   })
 })

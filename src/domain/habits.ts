@@ -359,6 +359,56 @@ export function buckets(actuals: readonly HabitEntry[], plans: readonly HabitPla
   return out
 }
 
+/** Whole periods from the one holding `from` to the one holding `to` (0 for the same one; negative when `to` is earlier). */
+export function periodsBetween(from: number, to: number, period: HabitPeriod, weekStartsOn = 0): number {
+  const a = periodStart(from, period, weekStartsOn)
+  const b = periodStart(to, period, weekStartsOn)
+  if (period === 'month') {
+    const pa = dispParts(a)
+    const pb = dispParts(b)
+    return (pb.year - pa.year) * 12 + (pb.month - pa.month)
+  }
+  // Rounded: a day across a clock change is 23 or 25 hours.
+  return Math.round((b - a) / ((period === 'week' ? 7 : 1) * 86_400_000))
+}
+
+/**
+ * How far back a habit page's chart scrolls (periods behind the latest): until its earliest entry
+ * is in the first column shown, and never into the future. `count` columns show at once.
+ */
+export function maxChartBack(earliest: number | undefined, now: number, period: HabitPeriod, count: number): number {
+  if (earliest === undefined || earliest >= now) return 0
+  return Math.max(0, periodsBetween(earliest, now, period) - (count - 1))
+}
+
+/**
+ * Where a scrolled chart comes to rest: `shift` is how far its columns were dragged (in columns, right
+ * = older), from `back` periods behind the latest; it settles on the nearest whole column within 0…`maxBack`.
+ */
+export function settleChartShift(shift: number, back: number, maxBack: number): number {
+  return Math.min(maxBack, Math.max(0, back + Math.round(shift))) - back
+}
+
+/**
+ * Dragged past either end (the latest, the earliest entry) the chart gives way less, so it reads as
+ * an edge: what is past the end moves at a third of the finger's pace.
+ */
+export function resistChartShift(shift: number, back: number, maxBack: number): number {
+  const lo = -back
+  const hi = maxBack - back
+  if (shift > hi) return hi + (shift - hi) / 3
+  if (shift < lo) return lo + (shift - lo) / 3
+  return shift
+}
+
+/**
+ * The timeline's view for a chart's period (a double tap on its column): centered on it, wide
+ * enough to show it whole with a little room either side, its edges in view.
+ */
+export function periodView(start: number, end: number): { center: number; width: number } {
+  return { center: (start + end) / 2, width: (end - start) * 1.15 }
+}
+
 // --- Stats ----------------------------------------------------------------------------------
 
 export interface FrequencyStats {

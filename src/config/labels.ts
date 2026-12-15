@@ -457,6 +457,12 @@ export const HABIT_UI = {
   archived: (n: number) => `Archived (${n})`,
   log: (name: string) => `Log ${name} now`,
   back: 'Back to habits',
+  /** The chart, scrolled back: back to the latest periods. */
+  latest: 'Latest ›',
+  /** The chart's label for a screen reader: how it scrolls. */
+  chartScroll: 'Chart: drag sideways or use the arrow keys for earlier periods; double-tap a period to see it on the timeline',
+  /** A chart column's hint (its title). */
+  showPeriod: (period: string) => `${period}: double-tap to see it on the timeline`,
   showOnly: 'Show only this on the timeline',
   shownOnly: 'Showing only this on the timeline',
   archive: 'Archive',

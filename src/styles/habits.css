@@ -175,6 +175,19 @@
 .habit-seg > button.is-on { background: color-mix(in srgb, var(--c-selected) 40%, transparent); color: var(--ink); }
 
 /* Charts: thin marks, rounded tops, a recessive grid; text in text inks. */
+/* The chart scrolls sideways through the periods (hooks/useChartPan): a vertical swipe still scrolls the page. */
+.habit-chart-pan { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; border-radius: 12px; }
+.habit-chart-pan:active { cursor: grabbing; }
+.habit-chart-pan:focus-visible { outline: 2px solid var(--c-selected); outline-offset: 2px; }
+.habit-chart-pan .habit-chart__hit { cursor: inherit; }
+.habit-page__period { display: flex; align-items: center; gap: 8px; }
+.habit-chart__latest {
+  margin-left: auto; height: 28px; padding: 0 12px; border-radius: 14px;
+  background: var(--box-bg-strong); color: var(--ink); font-size: 12px;
+  border: 1px solid color-mix(in srgb, var(--c-selected) 50%, transparent);
+  animation: habit-unfold 0.18s ease;
+}
+@media (prefers-reduced-motion: reduce) { .habit-chart__latest { animation: none; } }
 .habit-chart { margin: 0; padding: 8px 8px 4px; border-radius: 12px; background: var(--box-bg); }
 .habit-chart__read { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 18px; font-size: 13px; color: var(--ink-dim); }
 .habit-chart__read > b { color: var(--ink); }

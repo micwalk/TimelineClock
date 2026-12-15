@@ -2,12 +2,13 @@
 // the tiles under it, how often, when in the day, time spent (the spans its entries start), its numbers, as a todo, snoozes; the tile picked
 // (owner 2026-12-14: a light box, lit when picked; Frequency first) is what the chart shows. Then
 // its entries. Nothing to set up: all from its instants and todos.
-import { useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { ArrowLeftIcon, ChevronDownIcon, EyeIcon, FunnelIcon, PlusIcon } from '@heroicons/react/20/solid'
 import { HABIT_UI } from '../../config/labels.ts'
 import type { HabitBucket, HabitPeriod } from '../../domain/habits.ts'
 import type { DoneBucket, SnoozeBucket, SpentBucket } from '../../domain/habits.ts'
-import { HABIT_RANGES, buckets, doneByBucket, spentByBucket, frequencyStats, gapText, snoozesByBucket, timesByBucket, trend, usualTimes } from '../../domain/habits.ts'
+import { HABIT_RANGES, buckets, maxChartBack, doneByBucket, spentByBucket, frequencyStats, gapText, snoozesByBucket, timesByBucket, trend, usualTimes } from '../../domain/habits.ts'
 import { minuteClock, usualText } from '../../domain/habitLines.ts'
 import { formatClockCompact, formatDurationShort, formatRelativeShort } from '../../domain/format.ts'
 import { zoneFmt } from '../../domain/zones.ts'
@@ -23,6 +24,8 @@ import * as act from '../../store/actions.ts'
 import type { Habit } from '../../hooks/useHabits.ts'
 import { useMinuteNow } from '../../hooks/useHabits.ts'
 import { InlineInput } from '../common/InlineInput.tsx'
+import { useChartPan } from '../../hooks/useChartPan.ts'
+import { reducedMotion } from '../../engine/viewportEngine.ts'
 
 const PERIODS: HabitPeriod[] = ['day', 'week', 'month']
 
@@ -51,9 +54,18 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
   const hasTodo = !!h.todo && h.todo.scheduled > 0
   // A tile that went (no numbers any more) falls back to Frequency.
   const view: ChartView = (picked === 'numbers' && !h.numbers) || (picked === 'spent' && !h.durations) || (picked === 'todo' && !hasTodo) || (picked === 'snoozes' && !h.snoozes) ? 'frequency' : picked
-  const dayTimes = useMemo(() => timesByBucket(h.actuals, bs), [h.actuals, bs])
-  const done = useMemo(() => doneByBucket(h.plans, bs, now), [h.plans, bs, now])
-  const snoozed = useMemo(() => snoozesByBucket(h.instants, bs, now), [h.instants, bs, now])
+  // The chart scrolls back through the periods (useChartPan): `back` periods behind the latest,
+  // with a screen's worth of periods either side of those shown for a drag to bring in.
+  const n = HABIT_RANGES[period]
+  const [back, setBack] = useState(0)
+  const earliest = useMemo(() => Math.min(...h.actuals.map(a => a.ts), ...h.plans.map(p => p.plannedTs ?? p.ts ?? Infinity)), [h.actuals, h.plans])
+  const maxBack = maxChartBack(Number.isFinite(earliest) ? earliest : undefined, now, period, n)
+  const ext = useMemo(() => buckets(h.actuals, h.plans, period, now, 3 * n, { back: back - n }), [h.actuals, h.plans, period, now, n, back])
+  const pan = useChartPan({ back, maxBack, columns: n, plotShare: PLOT_SHARE, onBack: setBack })
+  const win: Win = { first: n, n, shift: pan.shift, back }
+  const dayTimes = useMemo(() => timesByBucket(h.actuals, ext), [h.actuals, ext])
+  const done = useMemo(() => doneByBucket(h.plans, ext, now), [h.plans, ext, now])
+  const snoozed = useMemo(() => snoozesByBucket(h.instants, ext, now), [h.instants, ext, now])
   const spent = useMemo(() => spentByBucket(bs), [bs])
   // Whole periods only, as Frequency's trend: the time spent, the last 4 against the 4 before.
   const spentTrend = h.durations ? trend(spent.slice(0, -1).map(x => x.totalMs), 4) : undefined
@@ -79,17 +91,23 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
         <FunnelIcon aria-hidden /> {only ? HABIT_UI.shownOnly : HABIT_UI.showOnly}
       </button>
 
-      <div className="habit-seg" role="radiogroup" aria-label="Period">
-        {PERIODS.map(p => (
-          <button key={p} type="button" role="radio" aria-checked={period === p} className={period === p ? 'is-on' : ''} onClick={() => setPeriod(p)}>{HABIT_UI.periods[p]}</button>
-        ))}
+      <div className="habit-page__period">
+        <div className="habit-seg" role="radiogroup" aria-label="Period">
+          {PERIODS.map(p => (
+            <button key={p} type="button" role="radio" aria-checked={period === p} className={period === p ? 'is-on' : ''} onClick={() => { setPeriod(p); setBack(0) }}>{HABIT_UI.periods[p]}</button>
+          ))}
+        </div>
+        {back > 0 && <button type="button" className="habit-chart__latest" onClick={() => pan.goTo(0)}>{HABIT_UI.latest}</button>}
       </div>
-      {view === 'frequency' && <CountChart buckets={bs} period={period} />}
-      {view === 'time' && <TimeChart buckets={bs} times={dayTimes} period={period} />}
-      {view === 'spent' && <SpentChart buckets={bs} period={period} />}
-      {view === 'numbers' && <NumbersChart buckets={bs} period={period} />}
-      {view === 'todo' && <DoneChart buckets={bs} done={done} period={period} />}
-      {view === 'snoozes' && <SnoozeChart buckets={bs} snoozed={snoozed} period={period} />}
+      {/* Drag sideways (or swipe, Shift+wheel, ←/→) for earlier periods; a double tap on one shows it on the timeline. */}
+      <div className="habit-chart-pan" {...pan.bind} tabIndex={0} aria-label={HABIT_UI.chartScroll}>
+        {view === 'frequency' && <CountChart buckets={ext} win={win} period={period} />}
+        {view === 'time' && <TimeChart buckets={ext} win={win} times={dayTimes} period={period} />}
+        {view === 'spent' && <SpentChart buckets={ext} win={win} period={period} />}
+        {view === 'numbers' && <NumbersChart buckets={ext} win={win} period={period} />}
+        {view === 'todo' && <DoneChart buckets={ext} win={win} done={done} period={period} />}
+        {view === 'snoozes' && <SnoozeChart buckets={ext} win={win} snoozed={snoozed} period={period} />}
+      </div>
 
       <div className="habit-tiles" role="radiogroup" aria-label={HABIT_UI.chartShows}>
         <Tile {...tile('frequency')} title={HABIT_UI.frequency} rows={[
@@ -177,49 +195,117 @@ function bucketLabel(b: HabitBucket, period: HabitPeriod): string {
 const W = 320
 const H = 120
 const PAD = { l: 22, r: 4, t: 10, b: 18 }
+/** The share of a chart's width its columns take, about (the rest is its axis): a drag's columns per pixel. */
+const PLOT_SHARE = (W - PAD.l - 10 - PAD.r) / W
+
+/**
+ * Which columns a chart shows: `bs` holds a screen's worth either side of them (so a drag has
+ * columns to bring in), `first` is the first shown, `n` how many, `shift` how far they are dragged
+ * (in columns, right = older) and `back` how many periods behind the latest the last one shown is.
+ */
+/** Over how far (SVG units) a riding period label fades out as it reaches the axis or leaves the right edge. */
+const LABEL_FADE = 14
+
+interface Win { first: number; n: number; shift: number; back: number }
+
+/** The visible part of a chart's buckets (for its scale and its readout). */
+const shownRange = (win: Win) => Array.from({ length: win.n }, (_, k) => win.first + k)
+
+/** The column read out: the one tapped while it is in view, else `fallback`. */
+function readIndex(bs: HabitBucket[], win: Win, hit: number | null, fallback: number): number {
+  const i = hit === null ? -1 : bs.findIndex(b => b.start === hit)
+  return i >= win.first && i < win.first + win.n ? i : fallback
+}
+
+/** A scale's top eased to its new value as other periods scroll in, rather than jumping. */
+function useEased(target: number): number {
+  const [value, setValue] = useState(target)
+  const shown = useRef(target)
+  useEffect(() => {
+    const from = shown.current
+    if (from === target) return
+    if (reducedMotion()) { shown.current = target; setValue(target); return }
+    const t0 = performance.now()
+    let raf = requestAnimationFrame(function tick(t) {
+      const k = Math.min(1, (t - t0) / 250)
+      shown.current = from + (target - from) * (1 - (1 - k) ** 3)
+      setValue(shown.current)
+      if (k < 1) raf = requestAnimationFrame(tick)
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [target])
+  return value
+}
+
+/**
+ * The scrolling part of a chart: what `children` draws, clipped to its columns,
+ * a hit target per column (a tap reads it out, a double tap shows it on the timeline) and the period
+ * labels, which ride with their columns: every few periods, counted back from the latest.
+ */
+function Columns({ bs, win, period, left, onHit, children }: { bs: HabitBucket[]; win: Win; period: HabitPeriod; left: number; onHit: (start: number) => void; children: ReactNode }) {
+  const clip = useId()
+  const { step, x0, cx } = columns(win, left)
+  const plotH = H - PAD.t - PAD.b
+  const every = Math.ceil(win.n / 3)
+  // Periods behind the latest, so labels stay on the same periods as they scroll.
+  const behind = (i: number) => win.first + win.n - 1 + win.back - i
+  const near = (i: number) => x0(i) > left - 2 * step && x0(i) < W
+  return (
+    <>
+      <clipPath id={clip}><rect x={left} y={0} width={W - left - PAD.r} height={H} /></clipPath>
+      <g clipPath={`url(#${clip})`}>
+        {children}
+        {bs.map((b, i) => near(i) && (
+          <rect key={b.start} x={x0(i)} y={PAD.t} width={step} height={plotH} className="habit-chart__hit"
+            onClick={() => onHit(b.start)} onMouseEnter={() => onHit(b.start)} onDoubleClick={() => act.showPeriod(b.start, b.end)}>
+            <title>{HABIT_UI.showPeriod(bucketLabel(b, period))}</title>
+          </rect>
+        ))}
+      </g>
+      {/* Not clipped (half a label reads as nothing): one riding off either edge fades out instead. */}
+      {bs.map((b, i) => near(i) && behind(i) >= 0 && behind(i) % every === 0 && (
+        <text key={`t${b.start}`} x={cx(i)} y={H - 4} className="habit-chart__tick" textAnchor="middle"
+          opacity={Math.max(0, Math.min(1, (cx(i) - left) / LABEL_FADE, (W - PAD.r + step / 2 - cx(i)) / LABEL_FADE))}>{bucketLabel(b, period)}</text>
+      ))}
+    </>
+  )
+}
 
 /**
  * Counts per period: one bar each (rounded at its top, from the baseline), the planned count as a
  * dashed outline behind it; a tap reads a bar out. One series and its plan: a key says which is which.
  */
-function CountChart({ buckets: bs, period }: { buckets: HabitBucket[]; period: HabitPeriod }) {
+function CountChart({ buckets: bs, win, period }: { buckets: HabitBucket[]; win: Win; period: HabitPeriod }) {
   const [hit, setHit] = useState<number | null>(null)
-  const max = Math.max(1, ...bs.map(b => Math.max(b.count, b.planned)))
-  const plotW = W - PAD.l - PAD.r
+  const vis = shownRange(win)
+  const max = useEased(Math.max(1, ...vis.map(i => Math.max(bs[i].count, bs[i].planned))))
+  const { step, cx } = columns(win)
   const plotH = H - PAD.t - PAD.b
-  const step = plotW / bs.length
   const bw = Math.max(3, Math.min(18, step - 2))
   const y = (n: number) => PAD.t + plotH - (n / max) * plotH
-  const anyPlan = bs.some(b => b.planned > 0)
-  const shown = hit ?? bs.length - 1
+  const anyPlan = vis.some(i => bs[i].planned > 0)
+  const shown = readIndex(bs, win, hit, win.first + win.n - 1)
   const b = bs[shown]
+  const top = Math.round(max)
   return (
     <figure className="habit-chart">
       <figcaption className="habit-chart__read">
         <b>{bucketLabel(b, period)}</b> {b.count}{b.planned > 0 ? ` · planned ${b.planned}, ${b.plannedDone} done` : ''}
         {anyPlan && <span className="habit-chart__key"><i className="is-done" /> done <i className="is-plan" /> planned</span>}
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} className="habit-chart__svg" role="img" aria-label={`${bs.map(x => `${bucketLabel(x, period)}: ${x.count}`).join(', ')}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="habit-chart__svg" role="img" aria-label={`${vis.map(i => `${bucketLabel(bs[i], period)}: ${bs[i].count}`).join(', ')}`}>
         <line x1={PAD.l} x2={W - PAD.r} y1={y(0)} y2={y(0)} className="habit-chart__base" />
-        <line x1={PAD.l} x2={W - PAD.r} y1={y(max)} y2={y(max)} className="habit-chart__grid" />
-        <text x={PAD.l - 4} y={y(max) + 4} className="habit-chart__tick" textAnchor="end">{max}</text>
+        <line x1={PAD.l} x2={W - PAD.r} y1={y(top)} y2={y(top)} className="habit-chart__grid" />
+        <text x={PAD.l - 4} y={y(top) + 4} className="habit-chart__tick" textAnchor="end">{top}</text>
         <text x={PAD.l - 4} y={y(0) + 4} className="habit-chart__tick" textAnchor="end">0</text>
-        {bs.map((x, i) => {
-          const cx = PAD.l + step * i + step / 2
-          return (
+        <Columns bs={bs} win={win} period={period} left={PAD.l} onHit={setHit}>
+          {bs.map((x, i) => (
             <g key={x.start} className={i === shown ? 'is-hit' : undefined}>
-              {x.planned > 0 && <rect x={cx - bw / 2 - 1.5} y={y(x.planned) - 1.5} width={bw + 3} height={y(0) - y(x.planned) + 1.5} rx={4} className="habit-chart__plan" />}
-              {x.count > 0 && <path d={barPath(cx - bw / 2, y(x.count), bw, y(0) - y(x.count))} className="habit-chart__bar" />}
-              {/* Bigger than the bar: the whole column is its hit target. */}
-              <rect x={cx - step / 2} y={PAD.t} width={step} height={plotH} className="habit-chart__hit" onClick={() => setHit(i)} onMouseEnter={() => setHit(i)}>
-                <title>{`${bucketLabel(x, period)}: ${x.count}`}</title>
-              </rect>
+              {x.planned > 0 && <rect x={cx(i) - bw / 2 - 1.5} y={y(x.planned) - 1.5} width={bw + 3} height={y(0) - y(x.planned) + 1.5} rx={4} className="habit-chart__plan" />}
+              {x.count > 0 && <path d={barPath(cx(i) - bw / 2, y(x.count), bw, y(0) - y(x.count))} className="habit-chart__bar" />}
             </g>
-          )
-        })}
-        {[0, Math.floor(bs.length / 2), bs.length - 1].map(i => (
-          <text key={i} x={PAD.l + step * i + step / 2} y={H - 4} className="habit-chart__tick" textAnchor="middle">{bucketLabel(bs[i], period)}</text>
-        ))}
+          ))}
+        </Columns>
       </svg>
     </figure>
   )
@@ -227,82 +313,81 @@ function CountChart({ buckets: bs, period }: { buckets: HabitBucket[]; period: H
 
 /** A bar with its top corners rounded (4px), anchored square on the baseline. */
 function barPath(x: number, top: number, w: number, h: number): string {
-  const r = Math.min(4, w / 2, h)
+  const r = Math.max(0, Math.min(4, w / 2, h))
   return `M${x},${top + h}V${top + r}Q${x},${top} ${x + r},${top}H${x + w - r}Q${x + w},${top} ${x + w},${top + r}V${top + h}Z`
 }
 
 /** Numbers found in names: the average per period as a line, its low–high as a whisker. On its own scale, its own chart. */
-function NumbersChart({ buckets: bs, period }: { buckets: HabitBucket[]; period: HabitPeriod }) {
+function NumbersChart({ buckets: bs, win, period }: { buckets: HabitBucket[]; win: Win; period: HabitPeriod }) {
   const [hit, setHit] = useState<number | null>(null)
-  const all = bs.flatMap(b => b.values)
-  if (all.length === 0) return null
-  const lo = Math.min(...all)
-  const hi = Math.max(...all)
+  const left = PAD.l + 14
+  const vis = shownRange(win)
+  // The scale from the periods in view; none in view, from those either side, so it never vanishes mid-scroll.
+  const inView = vis.flatMap(i => bs[i].values)
+  const scaleFrom = inView.length ? inView : bs.flatMap(b => b.values)
+  const lo = useEased(scaleFrom.length ? Math.min(...scaleFrom) : 0)
+  const hi = useEased(scaleFrom.length ? Math.max(...scaleFrom) : 1)
   const span = hi - lo || 1
-  const plotW = W - PAD.l - PAD.r - 14
+  const { cx } = columns(win, left)
   const plotH = H - PAD.t - PAD.b
-  const step = plotW / bs.length
   const y = (v: number) => PAD.t + plotH - ((v - lo) / span) * plotH
-  const pts = bs.map((b, i) => (b.values.length ? { i, x: PAD.l + 14 + step * i + step / 2, avg: b.values.reduce((a, c) => a + c, 0) / b.values.length, min: Math.min(...b.values), max: Math.max(...b.values) } : null))
+  const pts = bs.map((b, i) => (b.values.length ? { i, x: cx(i), avg: b.values.reduce((a, c) => a + c, 0) / b.values.length, min: Math.min(...b.values), max: Math.max(...b.values) } : null))
   const line = pts.filter((p): p is NonNullable<typeof p> => !!p)
-  const shown = hit !== null && pts[hit] ? pts[hit]! : line[line.length - 1]
+  const lastShown = [...vis].reverse().find(i => pts[i]) ?? win.first + win.n - 1
+  const si = readIndex(bs, win, hit, lastShown)
+  const shown = pts[si]
   return (
     <figure className="habit-chart habit-chart--numbers">
-      <figcaption className="habit-chart__read"><b>{bucketLabel(bs[shown.i], period)}</b> avg {fmt(shown.avg)}{shown.min !== shown.max ? ` (${fmt(shown.min)}–${fmt(shown.max)})` : ''}</figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} className="habit-chart__svg" role="img" aria-label={line.map(p => `${bucketLabel(bs[p.i], period)}: ${fmt(p.avg)}`).join(', ')}>
-        <line x1={PAD.l + 14} x2={W - PAD.r} y1={y(lo)} y2={y(lo)} className="habit-chart__grid" />
-        <line x1={PAD.l + 14} x2={W - PAD.r} y1={y(hi)} y2={y(hi)} className="habit-chart__grid" />
+      <figcaption className="habit-chart__read"><b>{bucketLabel(bs[si], period)}</b> {shown ? `avg ${fmt(shown.avg)}${shown.min !== shown.max ? ` (${fmt(shown.min)}–${fmt(shown.max)})` : ''}` : '—'}</figcaption>
+      <svg viewBox={`0 0 ${W} ${H}`} className="habit-chart__svg" role="img" aria-label={line.filter(p => vis.includes(p.i)).map(p => `${bucketLabel(bs[p.i], period)}: ${fmt(p.avg)}`).join(', ')}>
+        <line x1={left} x2={W - PAD.r} y1={y(lo)} y2={y(lo)} className="habit-chart__grid" />
+        <line x1={left} x2={W - PAD.r} y1={y(hi)} y2={y(hi)} className="habit-chart__grid" />
         <text x={PAD.l + 10} y={y(hi) + 4} className="habit-chart__tick" textAnchor="end">{fmt(hi)}</text>
         <text x={PAD.l + 10} y={y(lo) + 4} className="habit-chart__tick" textAnchor="end">{fmt(lo)}</text>
-        {line.map(p => p.min !== p.max && <line key={`w${p.i}`} x1={p.x} x2={p.x} y1={y(p.min)} y2={y(p.max)} className="habit-chart__whisker" />)}
-        <polyline points={line.map(p => `${p.x},${y(p.avg)}`).join(' ')} className="habit-chart__line" />
-        {line.map(p => <circle key={p.i} cx={p.x} cy={y(p.avg)} r={p === shown ? 5 : 4} className="habit-chart__dot" />)}
-        {bs.map((b, i) => <rect key={b.start} x={PAD.l + 14 + step * i} y={PAD.t} width={step} height={plotH} className="habit-chart__hit" onClick={() => setHit(i)} onMouseEnter={() => setHit(i)} />)}
+        <Columns bs={bs} win={win} period={period} left={left} onHit={setHit}>
+          {line.map(p => p.min !== p.max && <line key={`w${p.i}`} x1={p.x} x2={p.x} y1={y(p.min)} y2={y(p.max)} className="habit-chart__whisker" />)}
+          <polyline points={line.map(p => `${p.x},${y(p.avg)}`).join(' ')} className="habit-chart__line" />
+          {line.map(p => <circle key={p.i} cx={p.x} cy={y(p.avg)} r={p === shown ? 5 : 4} className="habit-chart__dot" />)}
+        </Columns>
       </svg>
     </figure>
   )
 }
 
-/** The x of a period's column, and its hit target, shared by the charts. */
-function columns(n: number, left = PAD.l) {
-  const plotW = W - left - PAD.r
-  const step = plotW / n
-  return { step, cx: (i: number) => left + step * i + step / 2, x0: (i: number) => left + step * i }
-}
-
-/** Period labels under a chart: the first, the middle, the last. */
-function PeriodTicks({ bs, period, cx }: { bs: HabitBucket[]; period: HabitPeriod; cx: (i: number) => number }) {
-  return <>{[0, Math.floor(bs.length / 2), bs.length - 1].map(i => (
-    <text key={i} x={cx(i)} y={H - 4} className="habit-chart__tick" textAnchor="middle">{bucketLabel(bs[i], period)}</text>
-  ))}</>
+/** The x of a period's column, shared by the charts: `win.first` at the left edge, moved by its drag. */
+function columns(win: Win, left = PAD.l) {
+  const step = (W - left - PAD.r) / win.n
+  const x0 = (i: number) => left + step * (i - win.first + win.shift)
+  return { step, x0, cx: (i: number) => x0(i) + step / 2 }
 }
 
 const DAY_MIN = 1440
 const CLOCK_TICKS: [number, string][] = [[0, '12a'], [360, '6a'], [720, '12p'], [1080, '6p'], [1440, '12a']]
 
 /** When in the day, period by period: a dot per time it happened (midnight at the top), so drift and a second dose show. */
-function TimeChart({ buckets: bs, times, period }: { buckets: HabitBucket[]; times: number[][]; period: HabitPeriod }) {
+function TimeChart({ buckets: bs, win, times, period }: { buckets: HabitBucket[]; win: Win; times: number[][]; period: HabitPeriod }) {
   const [hit, setHit] = useState<number | null>(null)
   const left = PAD.l + 8
-  const { step, cx, x0 } = columns(bs.length, left)
+  const { cx } = columns(win, left)
   const plotH = H - PAD.t - PAD.b
   const y = (min: number) => PAD.t + (min / DAY_MIN) * plotH
-  const lastWith = times.map((t, i) => (t.length ? i : -1)).filter(i => i >= 0).pop() ?? bs.length - 1
-  const shown = hit ?? lastWith
+  const vis = shownRange(win)
+  const lastWith = [...vis].reverse().find(i => times[i].length) ?? win.first + win.n - 1
+  const shown = readIndex(bs, win, hit, lastWith)
   const list = times[shown] ?? []
   return (
     <figure className="habit-chart habit-chart--time">
       <figcaption className="habit-chart__read"><b>{bucketLabel(bs[shown], period)}</b> {list.length ? [...list].sort((a, b) => a - b).map(minuteClock).join(', ') : '—'}</figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} className="habit-chart__svg" role="img" aria-label={bs.map((b, i) => `${bucketLabel(b, period)}: ${times[i].map(minuteClock).join(', ') || 'none'}`).join('; ')}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="habit-chart__svg" role="img" aria-label={vis.map(i => `${bucketLabel(bs[i], period)}: ${times[i].map(minuteClock).join(', ') || 'none'}`).join('; ')}>
         {CLOCK_TICKS.map(([m, label]) => (
           <g key={`${m}${label}`}>
             <line x1={left} x2={W - PAD.r} y1={y(m)} y2={y(m)} className="habit-chart__grid" />
             <text x={left - 4} y={y(m) + 3} className="habit-chart__tick" textAnchor="end">{label}</text>
           </g>
         ))}
-        {times.map((list, i) => list.map((m, k) => <circle key={`${i}:${k}`} cx={cx(i)} cy={y(m)} r={i === shown ? 4.5 : 3.5} className="habit-chart__dot" />))}
-        {bs.map((b, i) => <rect key={b.start} x={x0(i)} y={PAD.t} width={step} height={plotH} className="habit-chart__hit" onClick={() => setHit(i)} onMouseEnter={() => setHit(i)} />)}
-        <PeriodTicks bs={bs} period={period} cx={cx} />
+        <Columns bs={bs} win={win} period={period} left={left} onHit={setHit}>
+          {times.map((list, i) => list.map((m, k) => <circle key={`${bs[i].start}:${k}`} cx={cx(i)} cy={y(m)} r={i === shown ? 4.5 : 3.5} className="habit-chart__dot" />))}
+        </Columns>
       </svg>
     </figure>
   )
@@ -312,18 +397,20 @@ function TimeChart({ buckets: bs, times, period }: { buckets: HabitBucket[]; tim
  * Duration: per period, the time spent in all (bars) and the average session (dots), on one time
  * scale; the average a period as a dashed line. A tap reads a period out.
  */
-function SpentChart({ buckets: bs, period }: { buckets: HabitBucket[]; period: HabitPeriod }) {
+function SpentChart({ buckets: bs, win, period }: { buckets: HabitBucket[]; win: Win; period: HabitPeriod }) {
   const [hit, setHit] = useState<number | null>(null)
   const left = PAD.l + 14
-  const { step, cx, x0 } = columns(bs.length, left)
+  const { step, cx } = columns(win, left)
   const plotH = H - PAD.t - PAD.b
-  const spent = spentByBucket(bs)
-  const max = Math.max(60_000, ...spent.map(x => x.totalMs))
+  const spent = useMemo(() => spentByBucket(bs), [bs])
+  const vis = shownRange(win)
+  const max = useEased(Math.max(60_000, ...vis.map(i => spent[i].totalMs)))
   const y = (ms: number) => PAD.t + plotH - (ms / max) * plotH
   const bw = Math.max(3, Math.min(18, step - 2))
-  const shown = hit ?? bs.length - 1
+  const shown = readIndex(bs, win, hit, win.first + win.n - 1)
   const sh = spent[shown]
-  const perPeriod = avgPerPeriod(spent)
+  // Over the periods in view; scrolled to the latest, not the one still going (as the tile's).
+  const perPeriod = avgPerPeriod(vis.map(i => spent[i]), win.back === 0)
   return (
     <figure className="habit-chart habit-chart--spent">
       <figcaption className="habit-chart__read">
@@ -331,20 +418,20 @@ function SpentChart({ buckets: bs, period }: { buckets: HabitBucket[]; period: H
         <span className="habit-chart__key"><i className="is-spent" /> {HABIT_UI.spentTotal} <i className="is-avg" /> {HABIT_UI.spentAvg}</span>
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} className="habit-chart__svg" role="img"
-        aria-label={bs.map((b, i) => `${bucketLabel(b, period)}: ${formatDurationShort(spent[i].totalMs)}${spent[i].sessions ? `, ${spent[i].sessions} sessions` : ''}`).join(', ')}>
+        aria-label={vis.map(i => `${bucketLabel(bs[i], period)}: ${formatDurationShort(spent[i].totalMs)}${spent[i].sessions ? `, ${spent[i].sessions} sessions` : ''}`).join(', ')}>
         <line x1={left} x2={W - PAD.r} y1={y(0)} y2={y(0)} className="habit-chart__base" />
         <line x1={left} x2={W - PAD.r} y1={y(max)} y2={y(max)} className="habit-chart__grid" />
         <text x={left - 4} y={y(max) + 4} className="habit-chart__tick" textAnchor="end">{formatDurationShort(max)}</text>
         <text x={left - 4} y={y(0) + 4} className="habit-chart__tick" textAnchor="end">0</text>
         {perPeriod > 0 && <line x1={left} x2={W - PAD.r} y1={y(perPeriod)} y2={y(perPeriod)} className="habit-chart__avg"><title>{`Avg a ${period}: ${formatDurationShort(perPeriod)}`}</title></line>}
-        {spent.map((x, i) => x.totalMs > 0 && (
-          <g key={bs[i].start} className={i === shown ? 'is-hit' : undefined}>
-            <path d={barPath(cx(i) - bw / 2, y(x.totalMs), bw, y(0) - y(x.totalMs))} className="habit-chart__bar" />
-            {x.sessions > 1 && <circle cx={cx(i)} cy={y(x.avgMs!)} r={i === shown ? 4.5 : 3.5} className="habit-chart__dot" />}
-          </g>
-        ))}
-        {bs.map((b, i) => <rect key={b.start} x={x0(i)} y={PAD.t} width={step} height={plotH} className="habit-chart__hit" onClick={() => setHit(i)} onMouseEnter={() => setHit(i)} />)}
-        <PeriodTicks bs={bs} period={period} cx={cx} />
+        <Columns bs={bs} win={win} period={period} left={left} onHit={setHit}>
+          {spent.map((x, i) => x.totalMs > 0 && (
+            <g key={bs[i].start} className={i === shown ? 'is-hit' : undefined}>
+              <path d={barPath(cx(i) - bw / 2, y(x.totalMs), bw, y(0) - y(x.totalMs))} className="habit-chart__bar" />
+              {x.sessions > 1 && <circle cx={cx(i)} cy={y(x.avgMs!)} r={i === shown ? 4.5 : 3.5} className="habit-chart__dot" />}
+            </g>
+          ))}
+        </Columns>
       </svg>
     </figure>
   )
@@ -353,9 +440,9 @@ function SpentChart({ buckets: bs, period }: { buckets: HabitBucket[]; period: H
 /** A length in the Duration tile; none reads "—", not "0s". */
 const spentText = (ms: number) => (ms > 0 ? formatDurationShort(ms) : '—')
 
-/** The time spent a period, averaged over the periods shown before the one still going. */
-function avgPerPeriod(spent: readonly SpentBucket[]): number {
-  const done = spent.slice(0, -1)
+/** The time spent a period, averaged over the periods shown (from the first with any), the last left out while it is still going. */
+function avgPerPeriod(spent: readonly SpentBucket[], lastGoing = true): number {
+  const done = lastGoing ? spent.slice(0, -1) : spent
   const first = done.findIndex(x => x.sessions > 0)
   if (first < 0) return 0
   const since = done.slice(first)
@@ -363,14 +450,16 @@ function avgPerPeriod(spent: readonly SpentBucket[]): number {
 }
 
 /** As a todo: per period, those whose time came as the outline, the done ones filled (never how late: a ✓ is often only recorded late). */
-function DoneChart({ buckets: bs, done, period }: { buckets: HabitBucket[]; done: DoneBucket[]; period: HabitPeriod }) {
+function DoneChart({ buckets: bs, win, done, period }: { buckets: HabitBucket[]; win: Win; done: DoneBucket[]; period: HabitPeriod }) {
   const [hit, setHit] = useState<number | null>(null)
-  const { step, cx, x0 } = columns(bs.length)
+  const { step, cx } = columns(win)
   const plotH = H - PAD.t - PAD.b
-  const max = Math.max(1, ...done.map(d => Math.max(d.planned, d.done)))
+  const vis = shownRange(win)
+  const max = useEased(Math.max(1, ...vis.map(i => Math.max(done[i].planned, done[i].done))))
+  const top = Math.round(max)
   const y = (n: number) => PAD.t + plotH - (n / max) * plotH
   const bw = Math.max(3, Math.min(18, step - 2))
-  const shown = hit ?? bs.length - 1
+  const shown = readIndex(bs, win, hit, win.first + win.n - 1)
   const d = done[shown]
   return (
     <figure className="habit-chart habit-chart--done">
@@ -378,33 +467,35 @@ function DoneChart({ buckets: bs, done, period }: { buckets: HabitBucket[]; done
         <b>{bucketLabel(bs[shown], period)}</b> {d.planned ? `${d.done} of ${d.planned} done` : '—'}{d.missed ? ` · ${d.missed} not done` : ''}
         <span className="habit-chart__key"><i className="is-done is-todo" /> done <i className="is-plan" /> planned</span>
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} className="habit-chart__svg" role="img" aria-label={bs.map((b, i) => `${bucketLabel(b, period)}: ${done[i].done} of ${done[i].planned} done`).join('; ')}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="habit-chart__svg" role="img" aria-label={vis.map(i => `${bucketLabel(bs[i], period)}: ${done[i].done} of ${done[i].planned} done`).join('; ')}>
         <line x1={PAD.l} x2={W - PAD.r} y1={y(0)} y2={y(0)} className="habit-chart__base" />
-        <line x1={PAD.l} x2={W - PAD.r} y1={y(max)} y2={y(max)} className="habit-chart__grid" />
-        <text x={PAD.l - 4} y={y(max) + 4} className="habit-chart__tick" textAnchor="end">{max}</text>
+        <line x1={PAD.l} x2={W - PAD.r} y1={y(top)} y2={y(top)} className="habit-chart__grid" />
+        <text x={PAD.l - 4} y={y(top) + 4} className="habit-chart__tick" textAnchor="end">{top}</text>
         <text x={PAD.l - 4} y={y(0) + 4} className="habit-chart__tick" textAnchor="end">0</text>
-        {done.map((x, i) => (
-          <g key={i} className={i === shown ? 'is-hit' : undefined}>
-            {x.planned > 0 && <rect x={cx(i) - bw / 2 - 1.5} y={y(x.planned) - 1.5} width={bw + 3} height={y(0) - y(x.planned) + 1.5} rx={4} className="habit-chart__plan" />}
-            {x.done > 0 && <path d={barPath(cx(i) - bw / 2, y(x.done), bw, y(0) - y(x.done))} className="habit-chart__bar habit-chart__bar--todo" />}
-          </g>
-        ))}
-        {bs.map((b, i) => <rect key={b.start} x={x0(i)} y={PAD.t} width={step} height={plotH} className="habit-chart__hit" onClick={() => setHit(i)} onMouseEnter={() => setHit(i)} />)}
-        <PeriodTicks bs={bs} period={period} cx={cx} />
+        <Columns bs={bs} win={win} period={period} left={PAD.l} onHit={setHit}>
+          {done.map((x, i) => (
+            <g key={bs[i].start} className={i === shown ? 'is-hit' : undefined}>
+              {x.planned > 0 && <rect x={cx(i) - bw / 2 - 1.5} y={y(x.planned) - 1.5} width={bw + 3} height={y(0) - y(x.planned) + 1.5} rx={4} className="habit-chart__plan" />}
+              {x.done > 0 && <path d={barPath(cx(i) - bw / 2, y(x.done), bw, y(0) - y(x.done))} className="habit-chart__bar habit-chart__bar--todo" />}
+            </g>
+          ))}
+        </Columns>
       </svg>
     </figure>
   )
 }
 
 /** Snoozes per period as bars, how many times it rang as the outline behind. */
-function SnoozeChart({ buckets: bs, snoozed, period }: { buckets: HabitBucket[]; snoozed: SnoozeBucket[]; period: HabitPeriod }) {
+function SnoozeChart({ buckets: bs, win, snoozed, period }: { buckets: HabitBucket[]; win: Win; snoozed: SnoozeBucket[]; period: HabitPeriod }) {
   const [hit, setHit] = useState<number | null>(null)
-  const { step, cx, x0 } = columns(bs.length)
+  const { step, cx } = columns(win)
   const plotH = H - PAD.t - PAD.b
-  const max = Math.max(1, ...snoozed.map(s => Math.max(s.snoozes, s.rang)))
+  const vis = shownRange(win)
+  const max = useEased(Math.max(1, ...vis.map(i => Math.max(snoozed[i].snoozes, snoozed[i].rang))))
+  const top = Math.round(max)
   const y = (n: number) => PAD.t + plotH - (n / max) * plotH
   const bw = Math.max(3, Math.min(18, step - 2))
-  const shown = hit ?? bs.length - 1
+  const shown = readIndex(bs, win, hit, win.first + win.n - 1)
   const s = snoozed[shown]
   return (
     <figure className="habit-chart habit-chart--snooze">
@@ -412,19 +503,19 @@ function SnoozeChart({ buckets: bs, snoozed, period }: { buckets: HabitBucket[];
         <b>{bucketLabel(bs[shown], period)}</b> {s.rang ? `rang ${s.rang} · snoozed ${s.snoozes}` : '—'}
         <span className="habit-chart__key"><i className="is-done" /> snoozes <i className="is-plan" /> rang</span>
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} className="habit-chart__svg" role="img" aria-label={bs.map((b, i) => `${bucketLabel(b, period)}: rang ${snoozed[i].rang}, snoozed ${snoozed[i].snoozes}`).join('; ')}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="habit-chart__svg" role="img" aria-label={vis.map(i => `${bucketLabel(bs[i], period)}: rang ${snoozed[i].rang}, snoozed ${snoozed[i].snoozes}`).join('; ')}>
         <line x1={PAD.l} x2={W - PAD.r} y1={y(0)} y2={y(0)} className="habit-chart__base" />
-        <line x1={PAD.l} x2={W - PAD.r} y1={y(max)} y2={y(max)} className="habit-chart__grid" />
-        <text x={PAD.l - 4} y={y(max) + 4} className="habit-chart__tick" textAnchor="end">{max}</text>
+        <line x1={PAD.l} x2={W - PAD.r} y1={y(top)} y2={y(top)} className="habit-chart__grid" />
+        <text x={PAD.l - 4} y={y(top) + 4} className="habit-chart__tick" textAnchor="end">{top}</text>
         <text x={PAD.l - 4} y={y(0) + 4} className="habit-chart__tick" textAnchor="end">0</text>
-        {snoozed.map((x, i) => (
-          <g key={i} className={i === shown ? 'is-hit' : undefined}>
-            {x.rang > 0 && <rect x={cx(i) - bw / 2 - 1.5} y={y(x.rang) - 1.5} width={bw + 3} height={y(0) - y(x.rang) + 1.5} rx={4} className="habit-chart__plan" />}
-            {x.snoozes > 0 && <path d={barPath(cx(i) - bw / 2, y(x.snoozes), bw, y(0) - y(x.snoozes))} className="habit-chart__bar habit-chart__bar--snooze" />}
-          </g>
-        ))}
-        {bs.map((b, i) => <rect key={b.start} x={x0(i)} y={PAD.t} width={step} height={plotH} className="habit-chart__hit" onClick={() => setHit(i)} onMouseEnter={() => setHit(i)} />)}
-        <PeriodTicks bs={bs} period={period} cx={cx} />
+        <Columns bs={bs} win={win} period={period} left={PAD.l} onHit={setHit}>
+          {snoozed.map((x, i) => (
+            <g key={bs[i].start} className={i === shown ? 'is-hit' : undefined}>
+              {x.rang > 0 && <rect x={cx(i) - bw / 2 - 1.5} y={y(x.rang) - 1.5} width={bw + 3} height={y(0) - y(x.rang) + 1.5} rx={4} className="habit-chart__plan" />}
+              {x.snoozes > 0 && <path d={barPath(cx(i) - bw / 2, y(x.snoozes), bw, y(0) - y(x.snoozes))} className="habit-chart__bar habit-chart__bar--snooze" />}
+            </g>
+          ))}
+        </Columns>
       </svg>
     </figure>
   )
