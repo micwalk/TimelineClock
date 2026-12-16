@@ -514,7 +514,7 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
   return (
     // Open, its panel joins it: one purple box around the row and its options, the row tinted.
     <div className={`todo-item${panel ? ' is-open glow-box' : ''}`}>
-      <div className={`todo-row glow-box is-${state}${flare ? ' is-celebrating' : ''}${found ? ' is-found' : ''}${renaming ? ' is-renaming' : ''}`} role="button" tabIndex={0} data-todo={todo.id}
+      <div className={`todo-row glow-box is-${state}${flare ? ' is-celebrating' : ''}${found ? ' is-found' : ''}${renaming ? ' is-renaming' : ''}${drag ? ' has-grip' : ''}`} role="button" tabIndex={0} data-todo={todo.id}
         onClick={tap} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) tap() }}>
         {/* Its box: Done (a closed one's opens it again). */}
         <button ref={checkRef} type="button" className={`todo-check is-${open ? 'open' : todo.status}${popping ? ' is-popping' : ''}`}
@@ -561,8 +561,9 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
           <button type="button" className={`todo-btn todo-btn--menu glow-box${panel ? ' is-on' : ''}`} aria-expanded={panel}
             aria-label={verb ? TODO_UI.menu(TODO_UI[verb]) : TODO_UI.more} title={verb ? TODO_UI.menuTitle(TODO_UI[verb]) : TODO_UI.more}
             onClick={() => setPanel(p => !p)}><ScheduleIcon aria-hidden /></button>
-          {drag && <span className="todo-row__grip" aria-label="Drag to reorder" onPointerDown={drag} data-no-pan><Bars2Icon aria-hidden /></span>}
         </span>
+        {/* Its grip: the row's right edge, its whole height (out of the flow, so tools wrapping under a long name never move it). */}
+        {drag && <span className="todo-row__grip" aria-label="Drag to reorder" onPointerDown={drag} onClick={e => e.stopPropagation()} data-no-pan><Bars2Icon aria-hidden /></span>}
       </div>
       {panel && <TodoPanel row={row} verb={verb} onClose={() => setPanel(false)} />}
     </div>

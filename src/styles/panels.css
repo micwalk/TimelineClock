@@ -1335,7 +1335,9 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .todo-row:hover { background: var(--box-bg-raised); }
 .todo-row.is-counting { --accent: var(--c-ok); --halo: var(--c-ok); }
 .todo-row.is-done, .todo-row.is-passed, .todo-row.is-dropped { --accent: color-mix(in srgb, var(--ink-faint) 40%, transparent); --halo: transparent; }
-.todo-row__grip { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; display: grid; place-items: center; width: 22px; height: 32px; margin-right: -4px; color: var(--ink-faint); cursor: grab; touch-action: none; }
+/* The grip takes the row's right edge, its whole height, so a finger finds it. */
+.todo-row.has-grip { position: relative; padding-right: 40px; }
+.todo-row__grip { position: absolute; top: 0; right: 0; bottom: 0; width: 38px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; display: grid; place-items: center; color: var(--ink-faint); cursor: grab; touch-action: none; }
 .todo-row__grip svg { width: 16px; height: 16px; }
 .todo-row__main {
   display: flex;
