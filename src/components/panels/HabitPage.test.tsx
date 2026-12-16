@@ -80,5 +80,28 @@ describe('the Habits tab', () => {
     render(<HabitsList />)
     fireEvent.click(screen.getByRole('button', { name: new RegExp(HABIT_UI.timeAll) }))
     expect(screen.getByRole('row', { name: /Gym/ }).textContent).toContain('1h')
+    expect(screen.queryByRole('row', { name: /Meds/ })).toBeNull()
+  })
+
+  it('its Count view stacks every habit, timed or not', () => {
+    const now = Date.now()
+    useEntities.setState({
+      instants: [
+        { id: 'a', tsEpochMs: now - 60_000, label: '', createdAt: now, tag: '💊' },
+        { id: 'b', tsEpochMs: now - 120_000, label: '', createdAt: now, tag: '💊' },
+        { id: 'c', tsEpochMs: now - 180_000, label: '', createdAt: now, tag: '🚶' },
+      ],
+      spans: [],
+      tags: [{ id: '💊', name: 'Meds', usedAt: now, createdAt: now }, { id: '🚶', name: 'Walk', usedAt: now, createdAt: now }],
+    })
+    ui.openHabit(null)
+    render(<HabitsList />)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(HABIT_UI.timeAll) }))
+    // No timed spans: it opens on Count.
+    expect(screen.getByRole('radio', { name: HABIT_UI.measures.count }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('row', { name: /Meds/ }).textContent).toContain('2')
+    expect(screen.getByRole('row', { name: /Meds/ }).textContent).toContain('67%')
+    fireEvent.click(screen.getByRole('radio', { name: HABIT_UI.measures.time }))
+    expect(screen.getByText(HABIT_UI.timeNone)).toBeTruthy()
   })
 })

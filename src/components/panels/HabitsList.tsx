@@ -106,7 +106,8 @@ function NewHabit({ onMade }: { onMade: (tag: string) => void }) {
 
 /** The Time overview's row: this week's time spent across every habit; a tap opens it. Only once a habit has time. */
 function TimeCard({ habits }: { habits: Habit[] }) {
-  const timed = habits.filter(h => h.durations)
+  // Shown once any habit has an entry: its Count view takes every habit, its Time view the timed ones.
+  const timed = habits.filter(h => h.actuals.length > 0)
   if (timed.length === 0) return null
   return (
     <button type="button" className="habit-time-card" onClick={() => ui.openHabit(HABITS_TIME)}>

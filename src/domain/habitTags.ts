@@ -87,42 +87,49 @@ export const STACK_SLOTS = 8
  * Each habit's colour slot (0…STACK_SLOTS-1), or 'other': by when it was made, so a colour follows
  * its habit, never its rank or the list's order, and a habit coming or going leaves the others theirs.
  */
-export function stackSlots(tags: readonly Pick<TagRecord, 'id' | 'createdAt'>[]): Map<string, number | 'other'> {
-  const sorted = [...tags].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+export function stackSlots(tags: readonly Pick<TagRecord, 'id' | 'createdAt'>[], first?: ReadonlySet<string>): Map<string, number | 'other'> {
+  // `first` (the timed habits) take their slots before the rest, so each keeps its colour in both views.
+  const rank = (t: Pick<TagRecord, 'id'>) => (first && !first.has(t.id) ? 1 : 0)
+  const sorted = [...tags].sort((a, b) => rank(a) - rank(b) || a.createdAt - b.createdAt || a.id.localeCompare(b.id))
   return new Map(sorted.map((t, k) => [t.id, k < STACK_SLOTS ? k : 'other']))
 }
 
-/** One period of the Time overview: its time spent in all, and each habit's (in the order given; none left out). */
+/** What the overview stacks: time spent (entries with a length) or how often (every entry). */
+export type StackMeasure = 'time' | 'count'
+
+/** One period of the overview: its total, and each habit's (in the order given; none left out). `value` is ms or a count. */
 export interface StackBucket {
   start: number
   end: number
-  totalMs: number
-  parts: { tag: string; ms: number; sessions: number }[]
+  total: number
+  parts: { tag: string; value: number; sessions: number }[]
 }
 
 /**
  * The last `count` periods up to the one holding `now` (`back` periods earlier when scrolled), each
- * holding every habit's time spent: its entries with a length, counted in the period they start
- * (as a habit's own Duration chart counts them).
+ * holding every habit's time spent (its entries with a length) or, `measure: 'count'`, how many
+ * entries it had: counted in the period they start (as a habit's own charts count them).
  */
-export function spentStacks(habits: readonly { tag: string; actuals: readonly HabitEntry[] }[], period: HabitPeriod, now: number, count: number, opts: { weekStartsOn?: number; back?: number } = {}): StackBucket[] {
+export function spentStacks(habits: readonly { tag: string; actuals: readonly HabitEntry[] }[], period: HabitPeriod, now: number, count: number, opts: { weekStartsOn?: number; back?: number; measure?: StackMeasure } = {}): StackBucket[] {
+  const byCount = opts.measure === 'count'
   const last = addPeriods(periodStart(now, period, opts.weekStartsOn), period, -(opts.back ?? 0))
   const out: StackBucket[] = []
   for (let k = count - 1; k >= 0; k--) {
     const start = addPeriods(last, period, -k)
-    out.push({ start, end: addPeriods(start, period, 1), totalMs: 0, parts: habits.map(h => ({ tag: h.tag, ms: 0, sessions: 0 })) })
+    out.push({ start, end: addPeriods(start, period, 1), total: 0, parts: habits.map(h => ({ tag: h.tag, value: 0, sessions: 0 })) })
   }
   if (out.length === 0) return out
   const first = out[0].start
   const end = out[out.length - 1].end
   habits.forEach((h, j) => {
     for (const a of h.actuals) {
-      if (a.durationMs === undefined || a.ts < first || a.ts >= end) continue
+      if ((!byCount && a.durationMs === undefined) || a.ts < first || a.ts >= end) continue
       const b = out.find(x => a.ts >= x.start && a.ts < x.end)
       if (!b) continue
-      b.parts[j].ms += a.durationMs
+      const v = byCount ? 1 : (a.durationMs ?? 0)
+      b.parts[j].value += v
       b.parts[j].sessions++
-      b.totalMs += a.durationMs
+      b.total += v
     }
   })
   return out

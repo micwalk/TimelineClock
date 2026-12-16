@@ -213,7 +213,7 @@
 .habit-chart-pan:active { cursor: grabbing; }
 .habit-chart-pan:focus-visible { outline: 2px solid var(--c-selected); outline-offset: 2px; }
 .habit-chart-pan .habit-chart__hit { cursor: inherit; }
-.habit-page__period { display: flex; align-items: center; gap: 8px; }
+.habit-page__period { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .habit-chart__latest {
   margin-left: auto; height: 28px; padding: 0 12px; border-radius: 14px;
   background: var(--box-bg-strong); color: var(--ink); font-size: 12px;

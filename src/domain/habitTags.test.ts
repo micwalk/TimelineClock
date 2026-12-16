@@ -75,11 +75,15 @@ describe('the Time overview', () => {
     const read = [{ id: 'r1', ts: at(2026, 12, 15, 23, 30), label: '', durationMs: 90 * MIN }, { id: 'r2', ts: at(2026, 12, 1), label: '', durationMs: 5 * MIN }]
     const s = spentStacks([{ tag: '🏋️', actuals: gym }, { tag: '📖', actuals: read }], 'day', now, 3)
     expect(s.map(b => b.start)).toEqual([at(2026, 12, 14), at(2026, 12, 15), at(2026, 12, 16)])
-    expect(s.map(b => b.totalMs)).toEqual([0, 150 * MIN, 30 * MIN])
-    expect(s[1].parts).toEqual([{ tag: '🏋️', ms: 60 * MIN, sessions: 1 }, { tag: '📖', ms: 90 * MIN, sessions: 1 }])
-    expect(s[2].parts[1]).toEqual({ tag: '📖', ms: 0, sessions: 0 })
+    expect(s.map(b => b.total)).toEqual([0, 150 * MIN, 30 * MIN])
+    expect(s[1].parts).toEqual([{ tag: '🏋️', value: 60 * MIN, sessions: 1 }, { tag: '📖', value: 90 * MIN, sessions: 1 }])
+    expect(s[2].parts[1]).toEqual({ tag: '📖', value: 0, sessions: 0 })
     const weeks = spentStacks([{ tag: '📖', actuals: read }], 'week', now, 3, { back: 0 })
-    expect(weeks[0].totalMs).toBe(5 * MIN)
+    expect(weeks[0].total).toBe(5 * MIN)
+    // Counted: every entry, a length or not.
+    const n = spentStacks([{ tag: '🏋️', actuals: gym }, { tag: '📖', actuals: read }], 'day', now, 3, { measure: 'count' })
+    expect(n.map(b => b.total)).toEqual([0, 2, 2])
+    expect(n[2].parts).toEqual([{ tag: '🏋️', value: 2, sessions: 2 }, { tag: '📖', value: 0, sessions: 0 }])
   })
   it('a colour follows its habit: by when it was made, the ninth on sharing Other', () => {
     const tags = Array.from({ length: STACK_SLOTS + 1 }, (_, k) => tag(String.fromCodePoint(0x1f600 + k), { createdAt: 100 - k }))
@@ -87,5 +91,9 @@ describe('the Time overview', () => {
     expect(slots.get(tags[STACK_SLOTS].id)).toBe(0)
     expect(slots.get(tags[0].id)).toBe('other')
     expect(stackSlots(tags.slice(1)).get(tags[1].id)).toBe(slots.get(tags[1].id))
+    // The timed ones first: the oldest untimed habit waits behind them.
+    const timedFirst = stackSlots(tags, new Set([tags[0].id]))
+    expect(timedFirst.get(tags[0].id)).toBe(0)
+    expect(timedFirst.get(tags[STACK_SLOTS].id)).toBe(1)
   })
 })

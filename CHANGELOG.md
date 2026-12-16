@@ -11,11 +11,11 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 
 **Android app:** web only.
 
-- Habits: **Time spent · all habits** at the top of the Habits tab (once a habit has timed spans)
-  stacks every habit's time in one bar a day, week or month, scrolling back like a habit's own
-  chart. Tap a period: the key under it gives each habit's time, sessions and share of it; tap a
-  habit there for its page. Each habit keeps its colour (by when it was made; past eight they share
-  Other).
+- Habits: **All habits** at the top of the Habits tab stacks every habit in one bar a day, week or
+  month, scrolling back like a habit's own chart: **Time** (the time spent, for habits with timed
+  spans) or **Count** (how many times, any habit, spans or not). Tap a period: the key under it gives
+  each habit's time or count and share of it; tap a habit there for its page. Each habit keeps its
+  colour in both (by when it was made, timed habits first; past eight they share Other).
 - **＋ New habit** at the end of the Habits tab: pick an emoji (or type one, "🧘 Yoga" names it too),
   then its name box is open.
 - Tap the emoji on a habit's page to change it: everything with it (its instants, todos, repeats,
