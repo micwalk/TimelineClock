@@ -426,3 +426,5 @@ button.habit-row__name { padding: 0; background: none; text-align: left; font: i
 .habit-chart__bar--todo { fill: var(--c-todo); }
 .habit-chart--done .habit-chart__key > i.is-done { background: var(--c-todo); }
 .habit-chart--done g.is-hit .habit-chart__bar { filter: drop-shadow(0 0 calc(4px * var(--glow)) var(--c-todo)); }
+.habit-page__merge.habit-page__delete { --accent: var(--c-danger); border-color: var(--c-danger); }
+.habit-page__delete > button.is-merge { background: color-mix(in srgb, var(--c-danger) 32%, transparent); }

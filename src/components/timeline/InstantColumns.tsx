@@ -40,7 +40,7 @@ import { useLongPress } from '../../hooks/useLongPress.ts'
 import { GEOMETRY, GEOMETRY_VERTICAL } from './geometry.ts'
 import { usePopoverDismiss } from '../../hooks/usePopoverDismiss.ts'
 import { useKeepOnScreen } from '../../hooks/useKeepOnScreen.ts'
-import { bellDragAt, consumeBellDragClick, startBellDrag } from './bellDrag.ts'
+import { bellDragAt, consumeBellDragClick, startBellDrag, useBellDraggable } from './bellDrag.ts'
 import * as act from '../../store/actions.ts'
 import { IconButton } from '../common/IconButton.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
@@ -174,6 +174,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   if (typingEnd && !spanMoveEnd) setTypingEnd(false)
   const groupRef = useRef<HTMLDivElement>(null)
   const chipRef = useRef<HTMLDivElement>(null)
+  // A bell is dragged only while its instant is selected; otherwise a drag on it pans (bellDrag).
+  const bellDraggable = useBellDraggable(inst.id, selectedBell && inst.alarms?.some(a => a.id === selectedBell) ? selectedBell : undefined)
   // The layout measures the chip with its bell (the group); the ＋ flows into the chip itself.
   useChipWidth(groupRef, inst.id, !leaving)
   useMorphChip(chipRef, inst.id)
@@ -416,7 +418,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
     <div ref={groupRef} className={`tl-col__chip${foldCount > 0 ? ' has-fold' : ''}${card && !cardFolded ? ' has-card' : ''}${inst.note ? (selected || focused ? ' has-note' : ' has-mark') : ''}${lines2 ? ' is-two-line' : ''}${compactBells ? ' has-bell-counts' : ''}`} style={vertical ? ({ left: GEOMETRY_VERTICAL.chipStart } as CSSProperties) : undefined}>
       {foldedBells(folded.filter(a => a.offsetMs > 0), compactBells)}
       {showBell && (
-        <button type="button" data-no-pan
+        <button type="button" data-no-pan={bellDraggable || undefined}
           className={`chip-bell glow-box${ringingHere ? ' is-ringing' : ''}${toolAlarm === bellAlarm ? ' is-selected' : ''}`}
           aria-label={ringingHere ? 'Dismiss alarm (drag later to snooze)' : 'Alarm: drag earlier to ring before, tap for its tools'}
           title={ringingHere ? 'Tap to dismiss; drag later to snooze until there' : 'Drag earlier to ring before the instant; tap for its tools'}
@@ -732,6 +734,8 @@ function DeleteOccurrenceTool({ inst }: { inst: InstantRecord }) {
  * a lone one is selected (its tools) and drags out along time like any bell; more zoom in on them.
  */
 function FoldedBells({ inst, alarms, compact, selected, ringing }: { inst: InstantRecord; alarms: AlarmRecord[]; compact: boolean; selected: boolean; ringing: AlarmRecord | undefined }) {
+  // A bell is dragged only while its instant is selected; otherwise a drag on it pans (bellDrag).
+  const bellDraggable = useBellDraggable(inst.id, alarms.length === 1 ? alarms[0].id : undefined)
   const nearest = [...alarms].sort((a, b) => Math.abs(a.offsetMs) - Math.abs(b.offsetMs))
   const offsets = nearest.map(a => formatDuration(Math.abs(a.offsetMs), { exact: true })).join(', ')
   const lone = alarms.length === 1 ? alarms[0] : null
@@ -744,7 +748,7 @@ function FoldedBells({ inst, alarms, compact, selected, ringing }: { inst: Insta
   }
   const label = ringing ? `Alarm ${when}, ringing: tap to dismiss` : lone ? `Alarm ${when}: drag to move, tap for its tools` : `Alarms ${when}: tap to show them`
   return (
-    <button type="button" data-no-pan data-count={alarms.length} className={`chip-bell${compact ? '' : ' chip-bell--offset'} glow-box${ringing ? ' is-ringing' : ''}${selected ? ' is-selected' : ''}${lone ? '' : ' is-zoom'}`}
+    <button type="button" data-no-pan={(lone && bellDraggable) || undefined} data-count={alarms.length} className={`chip-bell${compact ? '' : ' chip-bell--offset'} glow-box${ringing ? ' is-ringing' : ''}${selected ? ' is-selected' : ''}${lone ? '' : ' is-zoom'}`}
       aria-label={label} title={label}
       onPointerDown={lone ? e => startBellDrag(e, inst.id, lone.id) : undefined}
       onClick={onTap}>
@@ -828,6 +832,8 @@ const BellMarker = memo(function BellMarker({ inst, alarm, siblings, past, selec
   const ref = useRef<HTMLDivElement>(null)
   const stubRef = useRef<HTMLDivElement>(null)
   const linkRef = useRef<HTMLDivElement>(null)
+  // A bell is dragged only while its instant is selected; otherwise a drag on it pans (bellDrag).
+  const bellDraggable = useBellDraggable(inst.id, alarm.id)
   const vertical = useLayout(s => s.orientation === 'vertical')
   // Its tools close on a press anywhere else.
   usePopoverDismiss(ref, () => ui.selectBell(null), selected)
@@ -901,7 +907,7 @@ const BellMarker = memo(function BellMarker({ inst, alarm, siblings, past, selec
       <div ref={ref} className={`tl-col tl-col--label tl-bell${selected ? ' is-selected' : ''}${past ? ' is-past' : ''}${dragging ? ' is-dragging' : ''}${inst.virtual ? ' is-virtual' : ''}`} role="group" aria-label={label}>
         <div className="tl-col__chip" style={vertical ? ({ left: GEOMETRY_VERTICAL.chipStart } as CSSProperties) : undefined}>
           <div ref={stubRef} className="tl-bell__stub" aria-hidden />
-          <button type="button" data-no-pan className={`chip-bell glow-box${ringing ? ' is-ringing' : ''}${selected ? ' is-selected' : ''}`}
+          <button type="button" data-no-pan={(!past && bellDraggable) || undefined} className={`chip-bell glow-box${ringing ? ' is-ringing' : ''}${selected ? ' is-selected' : ''}`}
             aria-label={label} title={label}
             onPointerDown={past ? undefined : e => startBellDrag(e, inst.id, alarm.id)}
             onClick={onTap}>

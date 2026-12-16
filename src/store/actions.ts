@@ -3281,7 +3281,7 @@ export const archiveTag = undoable('Archive habit', function archiveTag(tag: str
 })
 
 /** Takes a tag off every instant and todo (and series template); its record goes. */
-export const removeTagEverywhere = undoable('Take tag off', function removeTagEverywhere(tag: string) {
+export const removeTagEverywhere = undoable('Delete habit', function removeTagEverywhere(tag: string) {
   useEntities.setState(s => ({
     instants: s.instants.map(i => (i.tag === tag ? (({ tag: _t, ...r }) => { void _t; return r })(i) : i)),
     todos: (s.todos ?? []).map(t => (t.tag === tag ? (({ tag: _t, ...r }) => { void _t; return r })(t) : t)),

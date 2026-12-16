@@ -190,12 +190,18 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
 
       <div className="habit-page__foot">
         <button type="button" onClick={() => act.archiveTag(tag, !h.tag.archived)}>{h.tag.archived ? HABIT_UI.unarchive : HABIT_UI.archive}</button>
-        <button type="button" className="is-danger" onClick={() => {
-          if (!sure) { setSure(true); return }
-          act.removeTagEverywhere(tag)
-          ui.openHabit(null)
-        }}>{sure ? HABIT_UI.takeOffSure(h.instants.length) : HABIT_UI.takeOff(tag)}</button>
+        <button type="button" className="is-danger" aria-expanded={sure} onClick={() => setSure(v => !v)}>{HABIT_UI.deleteHabit}</button>
       </div>
+      {sure && (
+        <div className="habit-page__merge habit-page__delete" role="alertdialog" aria-label={HABIT_UI.deleteAsk(tag, h.tag.name ?? '')}>
+          <span><b>{HABIT_UI.deleteAsk(tag, h.tag.name ?? '')}</b> {HABIT_UI.deleteExplain(tag, h.instants.length)}</span>
+          <button type="button" className="is-merge" onClick={() => {
+            act.removeTagEverywhere(tag)
+            ui.openHabit(null)
+          }}>{HABIT_UI.deleteHabit}</button>
+          <button type="button" onClick={() => setSure(false)}>{HABIT_UI.cancel}</button>
+        </div>
+      )}
     </div>
   )
 }

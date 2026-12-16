@@ -42,6 +42,21 @@ describe('the habit page chart scrolls', () => {
   })
 })
 
+describe('Delete habit', () => {
+  it('asks first, says the instants stay, then takes the emoji off them', () => {
+    render(<HabitsList />)
+    fireEvent.click(screen.getByRole('button', { name: HABIT_UI.deleteHabit }))
+    const box = screen.getByRole('alertdialog')
+    expect(box.textContent).toContain('Your 40 instants stay on the timeline')
+    expect(useEntities.getState().instants[0].tag).toBe('💊')
+    fireEvent.click(box.querySelector('.is-merge')!)
+    const s = useEntities.getState()
+    expect(s.instants).toHaveLength(40)
+    expect(s.instants.some(i => i.tag)).toBe(false)
+    expect(s.tags).toHaveLength(0)
+  })
+})
+
 describe('the Habits tab', () => {
   it('＋ New habit: an emoji, then straight to its name', () => {
     ui.openHabit(null)

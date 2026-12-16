@@ -523,8 +523,11 @@ export const HABIT_UI = {
   shownOnly: 'Showing only this on the timeline',
   archive: 'Archive',
   unarchive: 'Bring back',
-  takeOff: (emoji: string) => `Take ${emoji} off everything`,
-  takeOffSure: (n: number) => `Take it off ${n}? (Undo puts it back)`,
+  /** Its page's foot: deletes the habit; what it tagged stays, without the emoji. */
+  deleteHabit: 'Delete habit',
+  deleteAsk: (emoji: string, name: string) => `Delete ${emoji}${name ? ` ${name}` : ''}?`,
+  deleteExplain: (emoji: string, n: number) =>
+    `${n ? `Your ${n} instant${n === 1 ? '' : 's'} stay${n === 1 ? 's' : ''} on the timeline, with ${emoji} taken off` : `Nothing on the timeline has ${emoji}`}; todos and repeats lose it too. Undo puts it back.`,
   /** The review of names with emoji (§2.3). */
   reviewCard: (n: number, sample: string) => `${n} name${n === 1 ? ' has' : 's have'} an emoji (${sample})`,
   review: 'Review…',
