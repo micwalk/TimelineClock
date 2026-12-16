@@ -49,6 +49,7 @@ import { isList, readTodoText } from '../../domain/todoImport.ts'
 import { TimeEntry } from '../timeline/TimeEntryPopover.tsx'
 import { reducedMotion } from '../../engine/viewportEngine.ts'
 import { dispParts, dispTime, sameDispDay } from '../../domain/zones.ts'
+import { useDragReorder } from '../../hooks/useDragReorder.ts'
 
 const byMinute = (f: { now: number }) => Math.floor(f.now / 60_000)
 /** When, plainly: the clock time today, else with its date ("Nov 22 9:00a"). */
@@ -574,55 +575,14 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
  */
 function UnscheduledRows({ rows }: { rows: TodoRow[] }) {
   const listRef = useRef<HTMLDivElement>(null)
-  const [drag, setDrag] = useState<{ id: string; dy: number; to: number; from: number; heights: number[] } | null>(null)
-  useEffect(() => {
-    if (!drag) return
-    const startY = { y: NaN }
-    const move = (e: PointerEvent) => {
-      if (Number.isNaN(startY.y)) startY.y = e.clientY - drag.dy
-      const dy = e.clientY - startY.y
-      // Which place it is over: past half of each neighbour's height.
-      let to = drag.from
-      let acc = 0
-      if (dy > 0) for (let k = drag.from + 1; k < drag.heights.length && dy > acc + drag.heights[k] / 2; k++) { acc += drag.heights[k]; to = k }
-      else for (let k = drag.from - 1; k >= 0 && -dy > acc + drag.heights[k] / 2; k--) { acc += drag.heights[k]; to = k }
-      setDrag(d => (d ? { ...d, dy, to } : d))
-    }
-    const up = () => {
-      setDrag(d => {
-        if (d && d.to !== d.from) {
-          const others = rows.filter(r => r.todo.id !== d.id)
-          act.reorderTodo(d.id, d.to >= others.length ? null : others[d.to].todo.id)
-        }
-        return null
-      })
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up, { once: true })
-    window.addEventListener('pointercancel', up, { once: true })
-    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up) }
-    // Only a new drag (its id) restarts the listeners.
-  }, [drag?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const start = (id: string, from: number) => (e: ReactPointerEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    // Measured once, as the drag starts (not per move).
-    const heights = [...(listRef.current?.querySelectorAll<HTMLElement>(':scope > .todo-drag') ?? [])].map(el => el.offsetHeight + 6)
-    setDrag({ id, dy: 0, to: from, from, heights })
-  }
-  const offsetOf = (k: number) => {
-    if (!drag) return 0
-    if (k === drag.from) return drag.dy
-    const h = drag.heights[drag.from] ?? 0
-    if (drag.to > drag.from && k > drag.from && k <= drag.to) return -h
-    if (drag.to < drag.from && k < drag.from && k >= drag.to) return h
-    return 0
-  }
+  const { dragging, start, offsetOf } = useDragReorder(listRef, '.todo-drag', (id, to) => {
+    const others = rows.filter(r => r.todo.id !== id)
+    act.reorderTodo(id, to >= others.length ? null : others[to].todo.id)
+  }, 6)
   return (
     <div ref={listRef} className="todo-list">
       {rows.map((r, k) => (
-        <div key={r.todo.id} className={`todo-drag${drag?.id === r.todo.id ? ' is-dragging' : ''}`} style={drag ? { transform: `translateY(${offsetOf(k)}px)` } : undefined}>
+        <div key={r.todo.id} className={`todo-drag${dragging === r.todo.id ? ' is-dragging' : ''}`} style={dragging ? { transform: `translateY(${offsetOf(k)}px)` } : undefined}>
           <TodoRowView row={r} drag={rows.length > 1 ? start(r.todo.id, k) : undefined} />
         </div>
       ))}

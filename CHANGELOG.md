@@ -7,6 +7,27 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.14.1 — 2026-12-16
+
+**Android app:** web only.
+
+- Habits: **Time spent · all habits** at the top of the Habits tab (once a habit has timed spans)
+  stacks every habit's time in one bar a day, week or month, scrolling back like a habit's own
+  chart. Tap a period: the key under it gives each habit's time, sessions and share of it; tap a
+  habit there for its page. Each habit keeps its colour (by when it was made; past eight they share
+  Other).
+- **＋ New habit** at the end of the Habits tab: pick an emoji (or type one, "🧘 Yoga" names it too),
+  then its name box is open.
+- Tap the emoji on a habit's page to change it: everything with it (its instants, todos, repeats,
+  its zoom setting) takes the new one. Picking another habit's emoji asks first, then merges them.
+- Drag a habit by its grip (≡) to put the Habits tab in your own order (the Time overview stacks in
+  it too); **Sort by last used** goes back. New habits start at the top.
+- A habit's ＋ (log it now) closes the drawer and opens the new instant's name box at Now on the
+  timeline, as the Now tag's ＋ does (it used to say "logged" with a Name it button).
+- On phones the emoji picker (a chip's ⋯, a todo's or Agenda row's Habit) is a sheet at the top of
+  the screen, clear of the keyboard. It used to open inside the chip, which moved, or went away, as
+  the keyboard resized the screen, closing the keyboard while you typed an emoji in its search box.
+
 ## 0.14.0 — 2026-12-14
 
 **Android app:** web only. **TC Preview:** install again for the list of open pull requests.

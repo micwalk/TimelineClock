@@ -478,8 +478,6 @@ export const HABIT_UI = {
   doneLate: (name: string, at: string, next: string) => `✓ ${name} at ${at}. Next at ${next}.`,
   moveNext: (to: string) => `Move it to ${to}`,
   fromDone: 'Always count from done',
-  logged: (emoji: string, name: string) => `${emoji} ${name} logged`,
-  nameIt: 'Name it',
   /** ‹ › on a selected chip. */
   /** A forecast's one button (a repeat after done, past its next): to the next one, which has the tools. */
   toForecastHead: 'Next due',
@@ -489,6 +487,29 @@ export const HABIT_UI = {
   /** The Habits tab. */
   empty: 'No habits yet. Tag an instant with an emoji (tap a selected chip’s dotted ＋, or start its name with one) and it shows here.',
   lastUsed: 'Last used first',
+  /** Ordered by hand (a row dragged by its grip); the link back to last used first. */
+  ownOrder: 'Your order',
+  byLastUsed: 'Sort by last used',
+  dragToReorder: 'Drag to reorder',
+  /** ＋ New habit: an emoji first, then its name. */
+  newHabit: 'New habit',
+  newHabitTitle: 'New habit: pick its emoji',
+  /** A habit's emoji, tapped on its page. */
+  changeEmoji: 'Change emoji',
+  changeEmojiTitle: (emoji: string) => `Change ${emoji} to…`,
+  /** Picking a habit's emoji that is another habit's. */
+  mergeAsk: (from: string, into: string) => `${into} is a habit already. Make ${from} part of it?`,
+  merge: 'Merge',
+  cancel: 'Cancel',
+  /** The picker in the new-habit mode: an emoji that is a habit already opens it. */
+  openExisting: (emoji: string) => `${emoji} is a habit: open it`,
+  /** The Time overview (every habit's time spent, stacked). */
+  timeAll: 'Time spent · all habits',
+  timeAllTitle: 'Time spent',
+  timeAllSub: 'All habits with timed spans, stacked',
+  timeNone: 'No time tracked yet. A habit counts time when its instant starts a span (a stopwatch tagged 🏋️), or its todo is worked on.',
+  timeOther: 'Other',
+  timeTotal: 'Total',
   archived: (n: number) => `Archived (${n})`,
   log: (name: string) => `Log ${name} now`,
   back: 'Back to habits',

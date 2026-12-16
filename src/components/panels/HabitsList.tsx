@@ -1,10 +1,13 @@
-// The Agenda's Habits tab (docs/prd_habits.md §4): one row per emoji tag, last used first, with a
-// week strip, how often and when, and its todo, numbers or snoozes; ＋ logs it now. A tap opens its
-// page. Names with emoji not yet tags are offered for review on top (§2.3).
-import { useMemo, useState } from 'react'
-import { PlusIcon } from '@heroicons/react/20/solid'
+// The Agenda's Habits tab (docs/prd_habits.md §4): one row per emoji tag, last used first (or in
+// your order, once a row is dragged by its grip), with a week strip, how often and when, and its todo,
+// numbers or snoozes; ＋ logs it now (and names it on the timeline). A tap opens its page. On top: the
+// Time overview (every habit's time spent, stacked) and names with emoji not yet tags (§2.3); at
+// the end, ＋ New habit (an emoji, then its name).
+import { useMemo, useRef, useState } from 'react'
+import { Bars2Icon, ChevronRightIcon, ClockIcon, PlusIcon } from '@heroicons/react/20/solid'
 import { HABIT_UI } from '../../config/labels.ts'
 import { emojiInNames, reviewGroups } from '../../domain/habits.ts'
+import { HABITS_TIME, hasOwnOrder } from '../../domain/habitTags.ts'
 import { storedInstants } from '../../domain/entities.ts'
 import { dispParts } from '../../domain/zones.ts'
 import { useEntities } from '../../store/entities.ts'
@@ -13,8 +16,11 @@ import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
 import type { Habit } from '../../hooks/useHabits.ts'
 import { useHabits } from '../../hooks/useHabits.ts'
+import { useDragReorder } from '../../hooks/useDragReorder.ts'
 import { HabitPage } from './HabitPage.tsx'
+import { HabitsTime } from './HabitsTime.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
+import { TagPicker } from '../common/TagPicker.tsx'
 import { TagReview } from './TagReview.tsx'
 
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
@@ -24,23 +30,41 @@ export function HabitsList() {
   const open = useUi(s => s.habitOpen)
   const reviewOpen = useUi(s => s.tagReviewOpen)
   const [showArchived, setShowArchived] = useState(false)
-  const page = open ? habits.find(h => h.tag.id === open) : undefined
-  if (reviewOpen) return <TagReview />
-  if (page) return <HabitPage habit={page} />
+  /** The habit just made with ＋ New habit: its row's name box opens. */
+  const [naming, setNaming] = useState<string | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const live = habits.filter(h => !h.tag.archived)
+  const ids = live.map(h => h.tag.id)
+  const { dragging, start, offsetOf } = useDragReorder(listRef, '.habit-drag', (id, to) => act.moveHabit(ids, id, to))
+  const page = open && open !== HABITS_TIME ? habits.find(h => h.tag.id === open) : undefined
+  if (reviewOpen) return <TagReview />
+  if (open === HABITS_TIME) return <HabitsTime habits={live} />
+  if (page) return <HabitPage habit={page} />
   const archived = habits.filter(h => h.tag.archived)
+  const own = hasOwnOrder(live.map(h => h.tag))
   return (
     <div className="habits" role="tabpanel">
       <ReviewCard />
+      <TimeCard habits={live} />
       {live.length === 0 ? <p className="list-empty">{HABIT_UI.empty}</p> : (
         <>
-          <div className="habit-head" aria-hidden>
-            <span>{HABIT_UI.lastUsed}</span>
-            <span className="habit-week">{live[0].week.map(c => <span key={c.start}>{DAY_LETTERS[dispParts(c.start).weekday]}</span>)}</span>
+          <div className="habit-head">
+            {own
+              ? <span className="habit-head__order">{HABIT_UI.ownOrder} · <button type="button" className="habit-head__sort" onClick={() => act.clearHabitOrder()}>{HABIT_UI.byLastUsed}</button></span>
+              : <span>{HABIT_UI.lastUsed}</span>}
+            <span className="habit-week" aria-hidden>{live[0].week.map(c => <span key={c.start}>{DAY_LETTERS[dispParts(c.start).weekday]}</span>)}</span>
           </div>
-          {live.map(h => <HabitRow key={h.tag.id} habit={h} />)}
+          <div ref={listRef} className="habit-list">
+            {live.map((h, k) => (
+              <div key={h.tag.id} className={`habit-drag${dragging === h.tag.id ? ' is-dragging' : ''}`} style={dragging ? { transform: `translateY(${offsetOf(k)}px)` } : undefined}>
+                <HabitRow habit={h} drag={live.length > 1 ? start(h.tag.id, k) : undefined}
+                  naming={naming === h.tag.id} onNamed={() => setNaming(null)} />
+              </div>
+            ))}
+          </div>
         </>
       )}
+      <NewHabit onMade={tag => setNaming(tag)} />
       {archived.length > 0 && (
         <>
           <button type="button" className="habit-archived" aria-expanded={showArchived} onClick={() => setShowArchived(o => !o)}>
@@ -53,21 +77,67 @@ export function HabitsList() {
   )
 }
 
-function HabitRow({ habit: h }: { habit: Habit }) {
+/**
+ * ＋ New habit: the emoji picker for a habit not there yet (a sheet over the tab, which would clip a
+ * popover); picked, it closes and the new row's name box opens.
+ */
+function NewHabit({ onMade }: { onMade: (tag: string) => void }) {
+  const [picking, setPicking] = useState(false)
+  const tags = useEntities(s => s.tags)
+  return (
+    <div className="habit-new">
+      <button type="button" className="habit-new__btn" aria-expanded={picking} onClick={() => setPicking(o => !o)}>
+        <PlusIcon aria-hidden /> {HABIT_UI.newHabit}
+      </button>
+      {picking && (
+        <TagPicker mode="new" sheet className="tag-picker--panel tag-picker--new"
+          onPick={(tag, name) => {
+            if (!tag) return
+            // One there already (typed): its page, rather than a second.
+            if (tags.some(t => t.id === tag && !t.archived)) { ui.openHabit(tag); return }
+            act.addHabit(tag, name)
+            if (!name) onMade(tag)
+          }}
+          onClose={() => setPicking(false)} />
+      )}
+    </div>
+  )
+}
+
+/** The Time overview's row: this week's time spent across every habit; a tap opens it. Only once a habit has time. */
+function TimeCard({ habits }: { habits: Habit[] }) {
+  const timed = habits.filter(h => h.durations)
+  if (timed.length === 0) return null
+  return (
+    <button type="button" className="habit-time-card" onClick={() => ui.openHabit(HABITS_TIME)}>
+      <ClockIcon className="habit-time-card__icon" aria-hidden />
+      <span className="habit-time-card__text">
+        <b>{HABIT_UI.timeAll}</b>
+        <span className="habit-time-card__emoji" aria-hidden>{timed.slice(0, 8).map(h => h.tag.id).join(' ')}</span>
+      </span>
+      <ChevronRightIcon className="habit-time-card__chev" aria-hidden />
+    </button>
+  )
+}
+
+function HabitRow({ habit: h, drag, naming: namingNew = false, onNamed }: { habit: Habit; drag?: (e: React.PointerEvent) => void; naming?: boolean; onNamed?: () => void }) {
   const name = h.tag.name
   // Unnamed: a tap on "Name this…" names it right there (it never opens the page first). A
   // name left blank on purpose (a space typed) shows nothing.
-  const [naming, setNaming] = useState(false)
+  const [namingHere, setNaming] = useState(false)
+  const naming = namingHere || namingNew
+  const stop = () => { setNaming(false); onNamed?.() }
   const open = () => { if (!naming) ui.openHabit(h.tag.id) }
   return (
     <div className={`habit-row${h.tag.archived ? ' is-archived' : ''}`}>
+      {drag && <span className="habit-row__grip" aria-label={HABIT_UI.dragToReorder} title={HABIT_UI.dragToReorder} onPointerDown={drag} data-no-pan><Bars2Icon aria-hidden /></span>}
       <div className="habit-row__open" role="button" tabIndex={0} onClick={open} aria-label={`${h.tag.id} ${name ?? ''}: open`}
         onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); open() } }}>
         <span className="habit-row__emoji" aria-hidden>{h.tag.id}</span>
         {naming ? (
           <span className="habit-row__name" onClick={e => e.stopPropagation()}>
-            <InlineInput initial="" ariaLabel={HABIT_UI.nameTag(h.tag.id)} placeholder={HABIT_UI.namePlaceholder} className="habit-row__name-input chip-input glow-box"
-              onCommit={v => { act.renameTag(h.tag.id, v); setNaming(false) }} onCancel={() => setNaming(false)} />
+            <InlineInput initial={name ?? ''} ariaLabel={HABIT_UI.nameTag(h.tag.id)} placeholder={HABIT_UI.namePlaceholder} className="habit-row__name-input chip-input glow-box"
+              onCommit={v => { act.renameTag(h.tag.id, v); stop() }} onCancel={stop} />
           </span>
         ) : name === undefined ? (
           <button type="button" className="habit-row__name is-unnamed" onClick={e => { e.stopPropagation(); setNaming(true) }}>{HABIT_UI.nameThis}</button>

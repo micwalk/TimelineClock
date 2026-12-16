@@ -41,3 +41,29 @@ describe('the habit page chart scrolls', () => {
     expect(v.timeWidth).toBeLessThan(1.5 * DAY)
   })
 })
+
+describe('the Habits tab', () => {
+  it('＋ New habit: an emoji, then straight to its name', () => {
+    ui.openHabit(null)
+    render(<HabitsList />)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(HABIT_UI.newHabit) }))
+    fireEvent.click(screen.getByRole('button', { name: '🎸' }))
+    const box = screen.getByLabelText(HABIT_UI.nameTag('🎸'))
+    fireEvent.change(box, { target: { value: 'Guitar' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(useEntities.getState().tags.find(t => t.id === '🎸')?.name).toBe('Guitar')
+  })
+
+  it('the Time overview shows once a habit has time, its key reading out a period', () => {
+    const now = Date.now()
+    useEntities.setState({
+      instants: [{ id: 'a', tsEpochMs: now - 7_200_000, label: '', createdAt: now, tag: '🏋️' }, { id: 'b', tsEpochMs: now - 3_600_000, label: '', createdAt: now }],
+      spans: [{ id: 's', startInstantId: 'a', endInstantId: 'b', label: '' }],
+      tags: [{ id: '🏋️', name: 'Gym', usedAt: now, createdAt: now }],
+    })
+    ui.openHabit(null)
+    render(<HabitsList />)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(HABIT_UI.timeAll) }))
+    expect(screen.getByRole('row', { name: /Gym/ }).textContent).toContain('1h')
+  })
+})

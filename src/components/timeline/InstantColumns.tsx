@@ -52,7 +52,7 @@ import { TimeEntry } from './TimeEntryPopover.tsx'
 import { measureChipSizes } from './chipFit.ts'
 import { FamilySteps, TagSlot, TagStrip } from './TagSlot.tsx'
 import { useStripOpen, useTagName, useTagShown } from '../../hooks/useTags.ts'
-import { TagPicker } from '../common/TagPicker.tsx'
+import { ChipTagPicker } from './TagSlot.tsx'
 import { HabitEmoji } from '../common/HabitEmoji.tsx'
 import { ONE_LINE, chipFit } from '../../domain/chipFit.ts'
 import type { ChipFitWay, ChipSizes } from '../../domain/chipFit.ts'
@@ -518,11 +518,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       {seriesHint && !editing && !(toolsBelow || noteShown) && applyHint}
       {/* The quick tag strip over the chip (§2.1); it folds away once a name is being typed (CSS). */}
       {stripOpen && !pickerOpen && <TagStrip inst={inst} />}
-      {pickerOpen && (
-        <TagPicker current={tagShown?.tag} className="popover--chip tag-picker--chip"
-          onPick={(tag, name) => { act.setTag(inst.id, tag); if (tag && name) act.renameTag(tag, name); ui.setTagStrip(inst.id, false) }}
-          onClose={() => ui.openTagPicker(null)} />
-      )}
+      {/* On phones it is a sheet (TagPickerSheet, mounted with the app) instead: here it would move with the chip as the keyboard resizes the screen. */}
+      {pickerOpen && <ChipTagPicker inst={inst} current={tagShown?.tag} />}
       {foldCount > 0 && (
         <button type="button" className="tl-col__fold glow-box glow-text" aria-label={`${foldCount} snooze${foldCount > 1 ? 's' : ''}, zoom to fit`} onClick={zoomToFold}>
           {SNOOZE_MARK}{foldCount}

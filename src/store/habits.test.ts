@@ -95,10 +95,13 @@ describe('a dropped instant and a due todo (§2.6)', () => {
     expect(entities.getInstant(logged)?.todo).toEqual({ id, role: 'done' })
   })
 
-  it('with no due todo it only says it was logged', () => {
-    act.logHabit('🏋️')
-    expect(useUi.getState().toast?.text).toContain('🏋️')
+  it('with no due todo it goes straight to naming it at Now', () => {
+    const id = act.logHabit('🏋️')
+    expect(useUi.getState().toast).toBeNull()
     expect(instants().filter(i => i.tag === '🏋️')).toHaveLength(1)
+    expect(useView.getState().editingInstantId).toBe(id)
+    expect(useView.getState().currentSelectedInstantId).toBe(id)
+    expect(useView.getState().viewFocusMode).toBe('now')
   })
 })
 
@@ -291,5 +294,41 @@ describe('naming a habit', () => {
   it('a long-press opens its page in the Habits tab', () => {
     act.openHabitPage('🧘')
     expect(useUi.getState()).toMatchObject({ listTab: 'habits', habitOpen: '🧘', tagReviewOpen: false })
+  })
+})
+
+describe('the Habits tab: new habits, their emoji and their order', () => {
+  it('a new habit is a record with nothing tagged, named if a name came with it', () => {
+    act.addHabit('🧘', 'Yoga')
+    expect(tagRec('🧘')).toMatchObject({ id: '🧘', name: 'Yoga' })
+    act.addHabit('🎸')
+    expect(tagRec('🎸')?.name).toBeUndefined()
+  })
+
+  it('changing the emoji moves its instants, todos, zoom setting and filter along', () => {
+    const id = act.addTodo('🏃 Run')!
+    act.logHabit('🏃')
+    act.renameTag('🏃', 'Run')
+    useSettings.setState({ timelineFilter: ['🏃'], groupVisibility: { 'tag:🏃': { label: 1, mark: 2 } } })
+    useUi.setState({ habitOpen: '🏃' })
+    act.changeHabitEmoji('🏃', '🚴')
+    expect(instants().filter(i => i.tag === '🚴')).toHaveLength(1)
+    expect(entities.getTodo(id)?.tag).toBe('🚴')
+    expect(tagRec('🚴')?.name).toBe('Run')
+    expect(tagRec('🏃')).toBeUndefined()
+    expect(useSettings.getState().timelineFilter).toEqual(['🚴'])
+    expect(useSettings.getState().groupVisibility['tag:🚴']).toEqual({ label: 1, mark: 2 })
+    expect(useUi.getState().habitOpen).toBe('🚴')
+    act.undo()
+    expect(entities.getTodo(id)?.tag).toBe('🏃')
+    expect(tagRec('🏃')?.name).toBe('Run')
+  })
+
+  it('a dragged habit gives every habit a place; Sort by last used takes them away', () => {
+    act.addHabit('💊'); act.addHabit('🏋️'); act.addHabit('⚖️')
+    act.moveHabit(['💊', '🏋️', '⚖️'], '⚖️', 0)
+    expect(['⚖️', '💊', '🏋️'].map(t => tagRec(t)?.order)).toEqual([0, 1, 2])
+    act.clearHabitOrder()
+    expect(useEntities.getState().tags.some(t => t.order !== undefined)).toBe(false)
   })
 })

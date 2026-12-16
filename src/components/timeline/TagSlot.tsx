@@ -10,6 +10,9 @@ import { HABIT_UI, MARKS } from '../../config/labels.ts'
 import { useEntities } from '../../store/entities.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
+import { useView } from '../../store/view.ts'
+import { TagPicker } from '../common/TagPicker.tsx'
+import { useSheet } from '../../hooks/useSheet.ts'
 
 /** Keeps a name box's focus while a strip or slot is pressed (the strip doesn't end naming). */
 const keepFocus = (e: React.MouseEvent) => e.preventDefault()
@@ -93,4 +96,38 @@ export function FamilySteps({ inst }: { inst: InstantRecord }) {
       </button>
     </span>
   )
+}
+
+/** The emoji picker opened from a selected chip's strip (its ⋯), picked for that instant. */
+function InstantTagPicker({ inst, current, sheet }: { inst: InstantRecord; current?: string; sheet: boolean }) {
+  return (
+    <TagPicker current={current} sheet={sheet} className="popover--chip tag-picker--chip"
+      onPick={(tag, name) => { act.setTag(inst.id, tag); if (tag && name) act.renameTag(tag, name); ui.setTagStrip(inst.id, false) }}
+      onClose={() => ui.openTagPicker(null)} />
+  )
+}
+
+/** The picker beside its chip, on wide screens; on phones TagPickerSheet shows it. */
+export function ChipTagPicker({ inst, current }: { inst: InstantRecord; current?: string }) {
+  const sheet = useSheet()
+  return sheet ? null : <InstantTagPicker inst={inst} current={current} sheet={false} />
+}
+
+/**
+ * On phones the chip's picker is a sheet at the top of what is visible, mounted here, with the app,
+ * not in the chip: the keyboard resizing the screen moves and can unmount the chip, which took the
+ * search box's focus (and the keyboard) with it while an emoji was being typed.
+ */
+export function TagPickerSheet() {
+  const sheet = useSheet()
+  const id = useUi(s => s.tagPicker)
+  const selected = useView(s => s.currentSelectedInstantId)
+  const inst = useEntities(s => (sheet && id ? s.instants.find(i => i.id === id) : undefined))
+  if (!sheet || !inst || id !== selected) return null
+  return <SheetFor inst={inst} />
+}
+
+function SheetFor({ inst }: { inst: InstantRecord }) {
+  const shown = useTagShown(inst)
+  return <InstantTagPicker inst={inst} current={shown?.tag} sheet />
 }
