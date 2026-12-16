@@ -1679,10 +1679,12 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .agenda-row__tag { flex: none; padding: 0; margin-right: 6px; background: none; border: 0; font: 400 1.1em/1 var(--font-ui); cursor: pointer; }
 .agenda-row__tag.is-planned { opacity: 0.55; }
 /* An open row's habit tool (after the star, as on its chip): its emoji, or a faint face to add one. */
-.row-edit__tag { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 8px; background: none; font: 400 19px/1 var(--font-ui); color: var(--c-tag); cursor: pointer; }
-.row-edit__tag > svg { width: 20px; height: 20px; opacity: 0.7; }
-.row-edit__tag.is-planned { opacity: 0.6; }
-.row-edit__tag.is-on { background: color-mix(in srgb, var(--c-tag) 20%, transparent); }
+.agenda-row__tag.is-open { border-radius: 6px; background: color-mix(in srgb, var(--c-tag) 30%, transparent); }
+/* A first habit: the chip slot's dotted ＋, in a tool's room. */
+.row-edit__tag-add { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+.row-edit__tag-add > span { display: grid; place-items: center; width: 22px; height: 22px; border: 1.5px dotted color-mix(in srgb, var(--c-tag) 70%, var(--ink-faint)); border-radius: 50%; color: color-mix(in srgb, var(--c-tag) 80%, var(--ink)); }
+.row-edit__tag-add > span > svg { width: 14px; height: 14px; }
+.row-edit__tag-add.is-on > span { background: color-mix(in srgb, var(--c-tag) 30%, transparent); }
 .agenda-row__name.is-note { font-style: italic; color: var(--c-note); }
 .agenda-row__name.is-none { font-style: italic; font-weight: 500; color: var(--ink-faint); }
 .agenda-row__badges { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: -2px; }

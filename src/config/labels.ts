@@ -538,6 +538,8 @@ export const HABIT_UI = {
   /** A habit left without a name on purpose, on its page (a tap names it). */
   blankName: '✎',
   holdForHabit: 'Hold for its habit',
+  /** An open Agenda row's emoji. */
+  tapToChange: 'Tap to change its habit, hold for the habit',
   reviewSettings: 'Review emoji in names…',
   reviewTitle: 'Emoji in names',
   reviewHelp: 'Ticked names get the emoji as their tag. A leading one is ticked for you; one in the middle or at the end waits for you.',

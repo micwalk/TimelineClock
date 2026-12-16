@@ -27,6 +27,8 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 - On phones the emoji picker (a chip's ⋯, a todo's or Agenda row's Habit) is a sheet at the top of
   the screen, clear of the keyboard. It used to open inside the chip, which moved, or went away, as
   the keyboard resized the screen, closing the keyboard while you typed an emoji in its search box.
+- In an Agenda row, a habit is set as on the timeline: tap the open row's emoji to change it, or, with
+  none, the dotted ＋ second in its tools (there is no separate habit button any more).
 - A habit's page ends in **Delete habit** (was "Take 🏋 off everything"); it asks first and says what
   happens: the instants you logged stay on the timeline, with the emoji taken off. Undo puts it back.
 - Dragging an alarm's bell moves it only while its instant (or the bell itself) is selected; on a
