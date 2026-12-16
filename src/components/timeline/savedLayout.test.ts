@@ -178,6 +178,14 @@ describe('createSavedLayoutCache', () => {
     expect(keys(r.marks)).toEqual(ids)
     expect(r.emojis).toEqual({})
     expect(createSavedLayoutCache()(at(25), inputs(suns)).visibleIds).toEqual([])
+    // Close to Now keeps no Label for the sun's (nor a repeat's occurrences): they step down all alike.
+    useSettings.setState({ tunables: {} })
+    r = createSavedLayoutCache()(at(5), inputs(suns))
+    expect(keys(r.emojis)).toEqual(ids)
+    const wake = { ...inst('wake', 3600_000), seriesId: 's1', occurrence: '2026-12-16' }
+    // Daily by default: Label up to 3 days, so at 5 days a Mark, right by Now too.
+    r = createSavedLayoutCache()(at(5), inputs([wake], { seriesRepeats: new Map([['s1', { kind: 'interval' as const, every: 1 }]]) }))
+    expect(keys(r.marks)).toEqual(['wake'])
   })
 
   it('leaves hidden instants out unless selected or ending the selected span', () => {

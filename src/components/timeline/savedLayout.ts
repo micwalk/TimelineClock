@@ -453,12 +453,13 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
       return r
     }
     const visibilityOf = (i: InstantRecord): Visibility => resolve(i).v
-    // Close to Now for this zoom, what shows by itself keeps its Label (owner 2026-12-14).
+    // Close to Now for this zoom, what shows by itself keeps its Label (owner 2026-12-14); not a
+    // repeat's occurrences or the sun's, which step down all alike (owner 2026-12-16).
     const stageOf = (i: InstantRecord): Stage => {
       if (ringingInstants.has(i.id)) return 'label'
       const r = resolve(i)
       const stage = stageAt(r.v, visibleMs)
-      return stage !== 'label' && r.auto && nearNow(tsOf(i), f.now, visibleMs, tun.nearNowAhead, tun.nearNowBehind) ? 'label' : stage
+      return stage !== 'label' && r.auto && !i.seriesId && !sunOf(i) && nearNow(tsOf(i), f.now, visibleMs, tun.nearNowAhead, tun.nearNowBehind) ? 'label' : stage
     }
     const zoomHidden = (i: InstantRecord) => stageOf(i) === 'hidden'
     const isVisible = (i: InstantRecord) =>
