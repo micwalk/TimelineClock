@@ -6,7 +6,7 @@ import type { CSSProperties } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { StarIcon as StarOutline, BellIcon as BellOutline } from '@heroicons/react/24/outline'
 import { StarIcon as StarSolid } from '@heroicons/react/24/solid'
-import { ArrowPathIcon, ArrowUturnLeftIcon, ArrowsRightLeftIcon, SunIcon, BellIcon as BellSolid, BellSlashIcon, CheckIcon, ClockIcon, EyeIcon, EyeSlashIcon, MapPinIcon, MusicalNoteIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
+import { ArrowPathIcon, ArrowUturnLeftIcon, ArrowsRightLeftIcon, BellIcon as BellSolid, BellSlashIcon, CheckIcon, ClockIcon, EyeIcon, EyeSlashIcon, MapPinIcon, MusicalNoteIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import { useFrameValue, useFrameValueWhile } from '../../engine/hooks.ts'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { formatChipTime } from '../../domain/format.ts'
@@ -51,7 +51,7 @@ import { ClusterChip } from './ClusterChip.tsx'
 import { TimeEntry } from './TimeEntryPopover.tsx'
 import { measureChipSizes } from './chipFit.ts'
 import { FamilySteps, TagSlot, TagStrip } from './TagSlot.tsx'
-import { useStripOpen, useTagName, useTagShown } from '../../hooks/useTags.ts'
+import { useIconShown, useStripOpen, useTagName, useTagShown } from '../../hooks/useTags.ts'
 import { ChipTagPicker } from './TagSlot.tsx'
 import { HabitEmoji } from '../common/HabitEmoji.tsx'
 import { ONE_LINE, chipFit } from '../../domain/chipFit.ts'
@@ -451,7 +451,6 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
           })}
           className="chip__main"
         >
-            {atSun && <SunIcon className="chip__sun" aria-label={`at ${sunEventName(inst.sun!.event).toLowerCase()}`} />}
             {todoStatus && !(selected && openTodo && !moving) && <TodoBoxIcon className="chip__todo" state={doneFolded && todoStatus === 'done' ? 'done' : todoStatus} role="img" aria-label={TODO_STATUS_TEXT[todoStatus]} />}
             {editing ? (
               <InlineInput
@@ -1039,8 +1038,9 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
  */
 const EmojiMarker = memo(function EmojiMarker({ inst, leaving }: { inst: InstantRecord; leaving: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
-  const shown = useTagShown(inst)
-  const name = useTagName(shown?.tag)
+  // Its habit's emoji, or a sunrise's or sunset's icon (fixed: no habit page behind it).
+  const shown = useIconShown(inst)
+  const name = useTagName(shown?.fixed ? undefined : shown?.tag)
   const px = useSettings(st => st.tunables.emojiStepPx)
   const ts = inst.tsEpochMs
   const size = typeof px === 'number' ? px : 28
@@ -1064,18 +1064,31 @@ const EmojiMarker = memo(function EmojiMarker({ inst, leaving }: { inst: Instant
   // Its number ("⚖️ 182.4"), and what it is besides: a todo's plan (☐) and an alarm still to ring (🔔), so they read zoomed out too.
   const num = numberText(inst.label)
   const bell = inst.alarms?.some(a => !a.answered)
+  const face = (
+    <>
+      <span className="chip-emoji__shape" aria-hidden />
+      <span className="chip-emoji__face">{shown.tag}</span>
+      {num && <span className="chip-emoji__num">{num}</span>}
+      {shown.planned && <TodoBoxIcon className="chip-emoji__todo" aria-hidden />}
+      {bell && <BellSolid className="chip-emoji__bell" aria-hidden />}
+    </>
+  )
   return (
     <div ref={ref} className={`tl-col tl-col--label tl-col--emoji${leaving ? ' is-leaving' : ''}`} data-instant={inst.id} aria-hidden={leaving || undefined}>
       <div className="tl-col__chip">
-        <HabitEmoji tag={shown.tag} className={`chip-emoji${shown.planned ? ' is-planned is-todo' : ''}${num ? ' has-num' : ''}`} data-no-pan aria-label={label} title={`${label}: hold for its habit`}
-          style={{ '--emoji-px': `${size}px`, '--emoji-num-px': `${emojiNumberPx(size)}px` } as React.CSSProperties}
-          onTap={() => act.tapInstant(inst)} onDoubleClick={() => act.activateInstant(inst.id)}>
-          <span className="chip-emoji__shape" aria-hidden />
-          <span className="chip-emoji__face">{shown.tag}</span>
-          {num && <span className="chip-emoji__num">{num}</span>}
-          {shown.planned && <TodoBoxIcon className="chip-emoji__todo" aria-hidden />}
-          {bell && <BellSolid className="chip-emoji__bell" aria-hidden />}
-        </HabitEmoji>
+        {shown.fixed ? (
+          <button type="button" className={`chip-emoji is-sun${num ? ' has-num' : ''}`} data-no-pan aria-label={label} title={label}
+            style={{ '--emoji-px': `${size}px`, '--emoji-num-px': `${emojiNumberPx(size)}px` } as React.CSSProperties}
+            onClick={e => { e.stopPropagation(); act.tapInstant(inst) }} onDoubleClick={() => act.activateInstant(inst.id)}>
+            {face}
+          </button>
+        ) : (
+          <HabitEmoji tag={shown.tag} className={`chip-emoji${shown.planned ? ' is-planned is-todo' : ''}${num ? ' has-num' : ''}`} data-no-pan aria-label={label} title={`${label}: hold for its habit`}
+            style={{ '--emoji-px': `${size}px`, '--emoji-num-px': `${emojiNumberPx(size)}px` } as React.CSSProperties}
+            onTap={() => act.tapInstant(inst)} onDoubleClick={() => act.activateInstant(inst.id)}>
+            {face}
+          </HabitEmoji>
+        )}
       </div>
     </div>
   )

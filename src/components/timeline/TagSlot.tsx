@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, EllipsisHorizontalIcon, PlusIcon } from '@heroicons/react/20/solid'
 import type { InstantRecord } from '../../domain/entities.ts'
 import type { TagRecord } from '../../domain/habits.ts'
-import { useRecentTags, useTagName, useTagShown } from '../../hooks/useTags.ts'
+import { useIconShown, useRecentTags, useTagName, useTagShown } from '../../hooks/useTags.ts'
 import { HabitEmoji } from '../common/HabitEmoji.tsx'
 import { HABIT_UI, MARKS } from '../../config/labels.ts'
 import { useEntities } from '../../store/entities.ts'
@@ -22,9 +22,11 @@ const keepFocus = (e: React.MouseEvent) => e.preventDefault()
  * faint dotted ＋. A tap on it (selected) opens or folds the strip.
  */
 export function TagSlot({ inst, selected, stripOpen }: { inst: InstantRecord; selected: boolean; stripOpen: boolean }) {
-  const shown = useTagShown(inst)
-  const name = useTagName(shown?.tag)
+  const shown = useIconShown(inst)
+  const name = useTagName(shown?.fixed ? undefined : shown?.tag)
   if (!shown && !selected) return null
+  // A sunrise's or sunset's icon: drawn as a habit's emoji is, but never a habit (no picker, no page).
+  if (shown?.fixed) return <span className="chip__tag is-fixed" aria-hidden>{shown.tag}</span>
   const toggle = (e: React.MouseEvent) => {
     e.stopPropagation()
     if (!selected) { act.selectInstant(inst.id); return }

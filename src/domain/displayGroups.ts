@@ -116,6 +116,16 @@ export function stageAt(v: Visibility, visibleMs: number): Stage {
   return 'hidden'
 }
 
+/**
+ * A time with an icon of its own (a sunrise or sunset, `sunIcon`): Label → Icon → Mark → Hidden.
+ * Its visibility's Mark band is its icon (as a habit's emoji is), then it is a Mark out to
+ * `markReach` times as far before it is Hidden. `iconUpTo`: the most time on screen its icon shows at.
+ */
+export function iconTiers(v: Visibility, markReach: number): { v: Visibility; iconUpTo: number } {
+  const icon = msOf(v.mark)
+  return { v: Number.isFinite(icon) ? { label: v.label, mark: icon * Math.max(1, markReach) } : v, iconUpTo: icon }
+}
+
 /** A mark fades out over the last stretch before it is hidden: its opacity (1 when never hidden). */
 export function markFade(v: Visibility, visibleMs: number): number {
   const hide = msOf(v.mark)

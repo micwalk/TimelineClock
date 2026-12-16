@@ -7,6 +7,7 @@ import type { TagRecord } from '../domain/habits.ts'
 import { useEntities } from '../store/entities.ts'
 import { useUi } from '../store/ui.ts'
 import { useSettings } from '../store/settings.ts'
+import { sunIcon } from '../domain/sunEvents.ts'
 
 /** What an instant's slot shows: its own tag, or its todo's (hollow) on a plan. */
 export function useTagShown(inst: Pick<InstantRecord, 'tag' | 'todo' | 'virtual' | 'seriesId'>): { tag: string; planned: boolean } | null {
@@ -15,6 +16,16 @@ export function useTagShown(inst: Pick<InstantRecord, 'tag' | 'todo' | 'virtual'
   const ahead = useEntities(s => (inst.virtual && !inst.todo && inst.seriesId ? s.groups?.find(g => g.id === inst.seriesId) : undefined))
   const plannedTag = ahead?.kind === 'series' && ahead.todo ? ahead.todo.tag : undefined
   return useMemo(() => tagShown(inst, () => todoTag) ?? (plannedTag ? { tag: plannedTag, planned: true } : null), [inst, todoTag, plannedTag])
+}
+
+/**
+ * The emoji a chip leads with and stands in for it zoomed out: its tag (a habit's, as useTagShown),
+ * else a sunrise's or sunset's icon, `fixed`: drawn the same way, but never a habit, never changed.
+ */
+export function useIconShown(inst: Pick<InstantRecord, 'tag' | 'todo' | 'virtual' | 'seriesId' | 'tsEpochMs' | 'sun'>): { tag: string; planned: boolean; fixed?: true } | null {
+  const shown = useTagShown(inst)
+  const sun = useMemo(() => sunIcon(inst), [inst])
+  return useMemo(() => shown ?? (sun ? { tag: sun, planned: false, fixed: true as const } : null), [shown, sun])
 }
 
 /** A tag's name ("Gym"), or undefined while unnamed. */

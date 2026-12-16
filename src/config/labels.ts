@@ -269,6 +269,9 @@ export const SPAN_NAMES = {
   percentLeft: (p: string) => `${p}% left`,
 } as const
 
+/** A sunrise's and a sunset's icon, leading its chip and standing in for it zoomed out (owner 2026-12-16; never a habit). */
+export const SUN_ICONS = { sunrise: '🌄', sunset: '🌅' } as const
+
 /** Names of instants the app computes. */
 export const LABELS = {
   sunrise: 'Sunrise',

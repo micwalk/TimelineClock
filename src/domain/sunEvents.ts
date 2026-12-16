@@ -8,6 +8,7 @@ import type { InstantRecord } from './entities.ts'
 import type { GeoPoint, SunEvent } from './sun.ts'
 import { SUN_EVENTS, sunEventName, sunEventNear, sunEventsBetween } from './sun.ts'
 import { HOUR, MINUTE } from './time.ts'
+import { SUN_ICONS } from '../config/labels.ts'
 
 /** Where a time follows the sun: that day's sunrise or sunset at a place. */
 export interface SunAnchor extends GeoPoint {
@@ -32,6 +33,11 @@ export function isAtSun(inst: Pick<InstantRecord, 'tsEpochMs' | 'sun'>): boolean
   if (!inst.sun) return false
   const t = sunEventNear(inst.tsEpochMs, inst.sun, inst.sun.event)
   return t !== null && Math.abs(t - inst.tsEpochMs) < MINUTE
+}
+
+/** The icon a sunrise or sunset is drawn with (config/labels `SUN_ICONS`), while it is still at its sun time; else undefined. */
+export function sunIcon(inst: Pick<InstantRecord, 'tsEpochMs' | 'sun'>): string | undefined {
+  return inst.sun && isAtSun(inst) ? SUN_ICONS[inst.sun.event] : undefined
 }
 
 /** A computed sun event's id: "sun:<event>@<epoch ms>". */

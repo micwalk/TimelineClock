@@ -428,3 +428,6 @@ button.habit-row__name { padding: 0; background: none; text-align: left; font: i
 .habit-chart--done g.is-hit .habit-chart__bar { filter: drop-shadow(0 0 calc(4px * var(--glow)) var(--c-todo)); }
 .habit-page__merge.habit-page__delete { --accent: var(--c-danger); border-color: var(--c-danger); }
 .habit-page__delete > button.is-merge { background: color-mix(in srgb, var(--c-danger) 32%, transparent); }
+/* A sunrise's or sunset's icon (owner 2026-12-16): drawn as a habit's emoji, in the sun's colour; never a habit, so no picker behind it. */
+.chip__tag.is-fixed { cursor: inherit; pointer-events: none; }
+.chip-emoji.is-sun { --accent: var(--c-sun); --halo: var(--c-sun); }

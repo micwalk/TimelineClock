@@ -4,6 +4,7 @@ import type { Frame } from '../../engine/viewportEngine.ts'
 import type { LayoutContext, SavedLayoutInputs } from './savedLayout.ts'
 import { ZOOM_REUSE, createSavedLayoutCache, estimateChipWidth, layoutItems, layoutStats, spanFolds, useChipWidths } from './savedLayout.ts'
 import { useSettings } from '../../store/settings.ts'
+import { sunEventNear } from '../../domain/sun.ts'
 import type { InstantOpts } from '../../test/fixtures.ts'
 import { instantFields } from '../../test/fixtures.ts'
 
@@ -150,6 +151,33 @@ describe('createSavedLayoutCache', () => {
     // The tunable: unnamed ones keep their Labels out to 3 days.
     useSettings.setState({ tunables: { unnamedReachHours: 72 } })
     expect(createSavedLayoutCache()(at(2), inputs(unnamed)).marks).toEqual({})
+  })
+
+  it('a sunrise or sunset at its sun time: Label, then its icon, then a Mark, then Hidden', () => {
+    useSettings.setState({ tunables: { nearNowAhead: 0, nearNowBehind: 0 } })
+    const DAYMS = 24 * 3600_000
+    const at = (days: number): FrameLike => {
+      const px = 800 / (days * DAYMS)
+      return { now: 0, pxPerMs: px, mainSize: 800, crossSize: 900, start: -days * DAYMS / 2, end: days * DAYMS / 2, pos: ts => ts * px + 400 }
+    }
+    const place = { lat: 34, lon: -118 }
+    const suns = [0, 1].map(k => {
+      const ts = sunEventNear(k * DAYMS, place, 'sunset')!
+      return { ...inst(`sun:sunset@${ts}`, ts), label: 'Sunset', sun: { event: 'sunset' as const, ...place }, virtual: true as const }
+    })
+    const ids = suns.map(i => i.id).sort()
+    const keys = (m: Record<string, true>) => Object.keys(m).sort()
+    // The sun group: Label to 3 days, Mark to a week; its icon takes the Mark's band, a Mark 3× further (sunMarkReach).
+    let r = createSavedLayoutCache()(at(2), inputs(suns))
+    expect(r.marks).toEqual({})
+    expect(r.emojis).toEqual({})
+    r = createSavedLayoutCache()(at(5), inputs(suns))
+    expect(keys(r.emojis)).toEqual(ids)
+    expect(r.marks).toEqual({})
+    r = createSavedLayoutCache()(at(12), inputs(suns))
+    expect(keys(r.marks)).toEqual(ids)
+    expect(r.emojis).toEqual({})
+    expect(createSavedLayoutCache()(at(25), inputs(suns)).visibleIds).toEqual([])
   })
 
   it('leaves hidden instants out unless selected or ending the selected span', () => {

@@ -60,6 +60,7 @@ const SPECS = {
   sparkMs: { label: 'How long the confetti lasts (ms)', default: 1500, min: 300, max: 5000, step: 50, group: 'Todos' },
   notTodoTool: { label: 'Not a todo among a selected todo chip’s tools (it is always in the todo’s panel)', default: 0, min: 0, max: 1, step: 1, group: 'Todos', switch: true },
   recentTagCount: { label: 'Recent tags on the quick strip', default: 5, min: 1, max: 10, step: 1, group: 'Habits' },
+  sunMarkReach: { label: 'A sunrise or sunset zoomed out past its icon is a Mark this many times further (×)', default: 3, min: 1, max: 20, step: 0.5, group: 'Labels' },
   emojiStepPx: { label: 'A tagged instant zoomed out shows its emoji alone, this big (px)', default: 28, min: 12, max: 40, step: 1, group: 'Habits' },
   tagMatchBeforeH: { label: 'A tag offers Done for its todo due up to this long before (h)', default: 4, min: 0, max: 24, step: 0.5, group: 'Habits' },
   tagMatchAfterH: { label: '…or up to this long after (h)', default: 1, min: 0, max: 24, step: 0.5, group: 'Habits' },
