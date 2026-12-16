@@ -6,6 +6,7 @@ import { RingingAlarms } from './components/panels/RingingAlarms.tsx'
 import { HelpDialog } from './components/panels/Help.tsx'
 import { TodoCapture } from './components/panels/TodosList.tsx'
 import { Celebration } from './components/timeline/Celebration.tsx'
+import { TagPickerSheet } from './components/timeline/TagSlot.tsx'
 import { useHotkeys } from './hooks/useHotkeys.ts'
 
 export default function App() {
@@ -23,6 +24,7 @@ export default function App() {
       <RingingAlarms />
       <TodoCapture />
       <Celebration />
+      <TagPickerSheet />
       <HelpDialog />
     </div>
   )

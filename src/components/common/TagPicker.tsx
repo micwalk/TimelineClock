@@ -1,18 +1,24 @@
 // The tag picker (docs/prd_habits.md §2.2): the strip's ⋯. One box (search your habits by name, or
 // type an emoji to add one, "🧘 Yoga" naming it as it goes), Recent, Your habits, Suggestions while
-// there are few, and Remove tag.
-import { useMemo, useRef, useState } from 'react'
+// there are few, and Remove tag. The Habits tab uses it too: ＋ New habit (`mode: 'new'`: an emoji
+// for a habit not there yet) and a habit's emoji changed (`mode: 'change'`: any other, yours to merge
+// into). On phones (`sheet`) it is a sheet at the top of what is visible, clear of the keyboard,
+// mounted where nothing moves it while you type (the keyboard resizing the screen used to move or
+// remount the chip it opened from, taking the box's focus and the keyboard with it).
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { EllipsisHorizontalIcon } from '@heroicons/react/20/solid'
 import { HabitEmoji } from './HabitEmoji.tsx'
 import { useRecentTags } from '../../hooks/useTags.ts'
 import * as act from '../../store/actions.ts'
 import { HABIT_UI } from '../../config/labels.ts'
 import type { TagRecord } from '../../domain/habits.ts'
-import { TAG_SUGGESTIONS, recentTags, splitLeadingTag } from '../../domain/habits.ts'
+import { TAG_SUGGESTIONS, canonicalTag, recentTags, splitLeadingTag } from '../../domain/habits.ts'
 import { useEntities } from '../../store/entities.ts'
 import { useSettings } from '../../store/settings.ts'
 import { usePopoverDismiss } from '../../hooks/usePopoverDismiss.ts'
 import { useKeepOnScreen } from '../../hooks/useKeepOnScreen.ts'
+import { useSheet, useVisibleArea } from '../../hooks/useSheet.ts'
 
 export interface TagPickerProps {
   current?: string
@@ -20,38 +26,51 @@ export interface TagPickerProps {
   onPick: (tag: string | undefined, name?: string) => void
   onClose: () => void
   className?: string
+  /** 'tag' (default): tag something. 'new': a new habit's emoji. 'change': `current`'s emoji changed. */
+  mode?: 'tag' | 'new' | 'change'
+  /** A sheet at the top of what is visible (phones), over a scrim, instead of a popover where it opens. */
+  sheet?: boolean
 }
 
-export function TagPicker({ current, onPick, onClose, className = '' }: TagPickerProps) {
+export function TagPicker({ current, onPick, onClose, className = '', mode = 'tag', sheet = false }: TagPickerProps) {
   const ref = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLInputElement>(null)
   usePopoverDismiss(ref, onClose)
-  useKeepOnScreen(ref, true)
+  useKeepOnScreen(ref, !sheet)
+  const area = useVisibleArea(sheet)
+  // The box takes the keyboard as it opens, without scrolling anything to show it (autoFocus would).
+  useLayoutEffect(() => { box.current?.focus({ preventScroll: true }) }, [])
   const tags = useEntities(s => s.tags)
   const n = useSettings(s => s.tunables.recentTagCount ?? 5)
   const [q, setQ] = useState('')
   const typed = splitLeadingTag(q)
   const words = (typed.tag ? '' : q).trim().toLowerCase()
-  const live = useMemo(() => (tags ?? []).filter(t => !t.archived), [tags])
-  const recents = useMemo(() => recentTags(live, n), [live, n])
-  const yours = useMemo(() => [...live].sort((a, b) => (a.name && b.name ? a.name.localeCompare(b.name) : a.name ? -1 : b.name ? 1 : b.usedAt - a.usedAt)), [live])
+  const live = useMemo(() => (tags ?? []).filter(t => !t.archived && !(mode === 'change' && t.id === current)), [tags, mode, current])
+  const recents = useMemo(() => (mode === 'tag' ? recentTags(live, n) : []), [live, n, mode])
+  const yours = useMemo(() => (mode === 'new' ? [] : [...live].sort((a, b) => (a.name && b.name ? a.name.localeCompare(b.name) : a.name ? -1 : b.name ? 1 : b.usedAt - a.usedAt))), [live, mode])
   const matches = (t: TagRecord) => !words || (t.name ?? '').toLowerCase().includes(words)
   const pick = (tag: string | undefined, name?: string) => { onPick(tag, name); onClose() }
-  const suggestions = live.length < 8 ? TAG_SUGGESTIONS.filter(e => !live.some(t => t.id === e)) : []
+  const have = (e: string) => (tags ?? []).some(t => !t.archived && t.id === canonicalTag(e))
+  const suggestions = mode !== 'tag' || live.length < 8 ? TAG_SUGGESTIONS.filter(e => !have(e) && canonicalTag(e) !== current) : []
+  const typedLabel = typed.tag && mode === 'new' && have(typed.tag) ? HABIT_UI.openExisting(typed.tag) : typed.tag ? HABIT_UI.pickTyped(typed.tag) : ''
+  const title = mode === 'new' ? HABIT_UI.newHabitTitle : mode === 'change' && current ? HABIT_UI.changeEmojiTitle(current) : HABIT_UI.pickerTitle
   const button = (t: TagRecord) => (
     <button key={t.id} type="button" className={`tag-picker__row${t.id === current ? ' is-on' : ''}`} aria-pressed={t.id === current} onClick={() => pick(t.id)}>
       <span className="tag-picker__emoji">{t.id}</span>
       <span className="tag-picker__name">{t.name}</span>
     </button>
   )
-  return (
-    <div ref={ref} className={`popover tag-picker glow-box ${className}`} role="dialog" aria-label={HABIT_UI.pickerTitle} data-no-pan
+  const picker = (
+    <div ref={ref} className={`popover tag-picker glow-box ${sheet ? 'tag-picker--sheet' : className}`} role="dialog" aria-label={title} data-no-pan
+      style={sheet && area ? { top: area.top + 10, maxHeight: area.height - 20 } : undefined}
       onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') onClose() }}>
-      <input className="tag-picker__box" autoFocus value={q} placeholder={HABIT_UI.search} aria-label={HABIT_UI.search}
+      {mode !== 'tag' && <h3 className="tag-picker__title">{title}</h3>}
+      <input ref={box} className="tag-picker__box" value={q} placeholder={HABIT_UI.search} aria-label={HABIT_UI.search}
         onChange={e => setQ(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter' && typed.tag) pick(typed.tag, typed.name || undefined) }} />
       {typed.tag && (
         <button type="button" className="tag-picker__use" onClick={() => pick(typed.tag, typed.name || undefined)}>
-          <span className="tag-picker__emoji">{typed.tag}</span>{HABIT_UI.pickTyped(typed.tag)}{typed.name ? `: ${typed.name}` : ''}
+          <span className="tag-picker__emoji">{typed.tag}</span>{typedLabel}{typed.name ? `: ${typed.name}` : ''}
         </button>
       )}
       {!words && recents.length > 0 && (
@@ -78,9 +97,12 @@ export function TagPicker({ current, onPick, onClose, className = '' }: TagPicke
           </div>
         </section>
       )}
-      {current && <button type="button" className="tag-picker__remove" onClick={() => pick(undefined)}>{HABIT_UI.removeTag}</button>}
+      {current && mode === 'tag' && <button type="button" className="tag-picker__remove" onClick={() => pick(undefined)}>{HABIT_UI.removeTag}</button>}
     </div>
   )
+  if (!sheet) return picker
+  // The scrim is outside the picker: a press on it is a press outside, which closes it (usePopoverDismiss).
+  return createPortal(<div className="tag-picker__scrim">{picker}</div>, document.body)
 }
 
 /**
@@ -89,6 +111,7 @@ export function TagPicker({ current, onPick, onClose, className = '' }: TagPicke
  */
 export function TagPickRow({ id, current, onSet }: { id: string; current?: string; onSet: (tag: string | undefined) => void }) {
   const [picker, setPicker] = useState(false)
+  const sheet = useSheet()
   const recents = useRecentTags()
   const list = current && !recents.some(t => t.id === current) ? [{ id: current, usedAt: 0, createdAt: 0 } as TagRecord, ...recents.slice(0, -1)] : recents
   return (
@@ -106,7 +129,7 @@ export function TagPickRow({ id, current, onSet }: { id: string; current?: strin
             <EllipsisHorizontalIcon aria-hidden />
           </button>
           {picker && (
-            <TagPicker current={current} className="tag-picker--panel"
+            <TagPicker current={current} className="tag-picker--panel" sheet={sheet}
               onPick={(tag, name) => { onSet(tag); if (tag && name) act.renameTag(tag, name); setPicker(false) }}
               onClose={() => setPicker(false)} />
           )}

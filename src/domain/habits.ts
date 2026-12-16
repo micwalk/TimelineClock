@@ -23,6 +23,8 @@ export interface TagRecord {
   createdAt: number
   /** Out of recents, the strip and the picker; everything keeps it. */
   archived?: true
+  /** Its place in the Habits tab once you order them by hand (domain/habitTags); absent = by last used. */
+  order?: number
 }
 
 /** Starter emoji offered while there are few tags (the picker's Suggestions). */
@@ -87,7 +89,8 @@ export function sanitizeTagRecords(data: unknown): TagRecord[] {
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
     // A name of "" is a name on purpose (left blank): the habit is its emoji alone, never "unnamed".
     const name = typeof r.name === 'string' ? r.name.trim().slice(0, 80) : undefined
-    byId.set(id, { id, ...(name !== undefined ? { name } : {}), usedAt: num(r.usedAt), createdAt: num(r.createdAt), ...(r.archived === true ? { archived: true as const } : {}) })
+    byId.set(id, { id, ...(name !== undefined ? { name } : {}), usedAt: num(r.usedAt), createdAt: num(r.createdAt), ...(r.archived === true ? { archived: true as const } : {}),
+      ...(typeof r.order === 'number' && Number.isFinite(r.order) ? { order: r.order } : {}) })
   }
   return [...byId.values()]
 }

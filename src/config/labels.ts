@@ -269,6 +269,9 @@ export const SPAN_NAMES = {
   percentLeft: (p: string) => `${p}% left`,
 } as const
 
+/** A sunrise's and a sunset's icon, leading its chip and standing in for it zoomed out (owner 2026-12-16; never a habit). */
+export const SUN_ICONS = { sunrise: '🌄', sunset: '🌅' } as const
+
 /** Names of instants the app computes. */
 export const LABELS = {
   sunrise: 'Sunrise',
@@ -478,8 +481,6 @@ export const HABIT_UI = {
   doneLate: (name: string, at: string, next: string) => `✓ ${name} at ${at}. Next at ${next}.`,
   moveNext: (to: string) => `Move it to ${to}`,
   fromDone: 'Always count from done',
-  logged: (emoji: string, name: string) => `${emoji} ${name} logged`,
-  nameIt: 'Name it',
   /** ‹ › on a selected chip. */
   /** A forecast's one button (a repeat after done, past its next): to the next one, which has the tools. */
   toForecastHead: 'Next due',
@@ -489,6 +490,31 @@ export const HABIT_UI = {
   /** The Habits tab. */
   empty: 'No habits yet. Tag an instant with an emoji (tap a selected chip’s dotted ＋, or start its name with one) and it shows here.',
   lastUsed: 'Last used first',
+  /** Ordered by hand (a row dragged by its grip); the link back to last used first. */
+  ownOrder: 'Your order',
+  byLastUsed: 'Sort by last used',
+  dragToReorder: 'Drag to reorder',
+  /** ＋ New habit: an emoji first, then its name. */
+  newHabit: 'New habit',
+  newHabitTitle: 'New habit: pick its emoji',
+  /** A habit's emoji, tapped on its page. */
+  changeEmoji: 'Change emoji',
+  changeEmojiTitle: (emoji: string) => `Change ${emoji} to…`,
+  /** Picking a habit's emoji that is another habit's. */
+  mergeAsk: (from: string, into: string) => `${into} is a habit already. Make ${from} part of it?`,
+  merge: 'Merge',
+  cancel: 'Cancel',
+  /** The picker in the new-habit mode: an emoji that is a habit already opens it. */
+  openExisting: (emoji: string) => `${emoji} is a habit: open it`,
+  /** The Time overview (every habit's time spent, stacked). */
+  timeAll: 'All habits · time spent and how often',
+  timeAllTitle: 'All habits',
+  /** The overview's two views: time spent (timed spans) or how often (every entry). */
+  measures: { time: 'Time', count: 'Count' },
+  timeAllSub: { time: 'Time spent, habits with timed spans, stacked', count: 'How often, every habit, stacked' },
+  timeNone: 'No time tracked yet. A habit counts time when its instant starts a span (a stopwatch tagged 🏋️), or its todo is worked on.',
+  timeOther: 'Other',
+  timeTotal: 'Total',
   archived: (n: number) => `Archived (${n})`,
   log: (name: string) => `Log ${name} now`,
   back: 'Back to habits',
@@ -502,8 +528,11 @@ export const HABIT_UI = {
   shownOnly: 'Showing only this on the timeline',
   archive: 'Archive',
   unarchive: 'Bring back',
-  takeOff: (emoji: string) => `Take ${emoji} off everything`,
-  takeOffSure: (n: number) => `Take it off ${n}? (Undo puts it back)`,
+  /** Its page's foot: deletes the habit; what it tagged stays, without the emoji. */
+  deleteHabit: 'Delete habit',
+  deleteAsk: (emoji: string, name: string) => `Delete ${emoji}${name ? ` ${name}` : ''}?`,
+  deleteExplain: (emoji: string, n: number) =>
+    `${n ? `Your ${n} instant${n === 1 ? '' : 's'} stay${n === 1 ? 's' : ''} on the timeline, with ${emoji} taken off` : `Nothing on the timeline has ${emoji}`}; todos and repeats lose it too. Undo puts it back.`,
   /** The review of names with emoji (§2.3). */
   reviewCard: (n: number, sample: string) => `${n} name${n === 1 ? ' has' : 's have'} an emoji (${sample})`,
   review: 'Review…',
@@ -512,6 +541,8 @@ export const HABIT_UI = {
   /** A habit left without a name on purpose, on its page (a tap names it). */
   blankName: '✎',
   holdForHabit: 'Hold for its habit',
+  /** An open Agenda row's emoji. */
+  tapToChange: 'Tap to change its habit, hold for the habit',
   reviewSettings: 'Review emoji in names…',
   reviewTitle: 'Emoji in names',
   reviewHelp: 'Ticked names get the emoji as their tag. A leading one is ticked for you; one in the middle or at the end waits for you.',

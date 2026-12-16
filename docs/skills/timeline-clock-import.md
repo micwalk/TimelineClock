@@ -289,7 +289,8 @@ charts them by day, week or month, and reads numbers in their names ("⚖️" na
   `id` being the emoji, `usedAt` the latest tagged time, `createdAt` when you write the file.
   Optional: a tag with no record still counts, unnamed. `"name": ""` means no name on purpose
   (the emoji alone); leave `name` out when you don't know one. A record for an emoji the user already has
-  keeps their name unless yours is given.
+  keeps their name unless yours is given. `order` (optional, a number) is its place in the Habits tab
+  once the user orders them by hand; leave it out and theirs stay as they are.
 
 ```json
 {
@@ -473,7 +474,7 @@ The times, in the example's zone (EST, UTC−5):
 ignore it.*
 
 This file describes what the app's import accepts: backup format version 1, checked against app
-version 0.14.0. Update it in the same change as anything that alters a backup:
+version 0.14.1. Update it in the same change as anything that alters a backup:
 
 - the envelope (src/domain/backup.ts);
 - the sanitizers that read each record (src/domain/entities.ts for instants, alarms and spans;

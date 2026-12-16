@@ -21,6 +21,7 @@ import type { SettingsState } from './settings.ts'
 import { getTodoTimes, getTunables, sanitizeSettings, settings, useSettings } from './settings.ts'
 import type { LaneZoom } from '../domain/laneZoom.ts'
 import type { Visibility } from '../domain/displayGroups.ts'
+import { habitKey } from '../domain/displayGroups.ts'
 import { labelSpacingPx, nearestFinestTick } from '../domain/ticks.ts'
 import { nearestOffsetTick } from '../domain/offsetTicks.ts'
 import { readsRelative } from '../domain/places.ts'
@@ -65,6 +66,7 @@ import { quick, useQuick } from './quick.ts'
 import { history, undoable, untracked } from './history.ts'
 import type { TagReviewRow } from '../domain/habits.ts'
 import { matchDueTodo, periodView, splitLeadingTag, syncTags, tagFilterHidden } from '../domain/habits.ts'
+import { movedOrder, retag } from '../domain/habitTags.ts'
 import {
   closedSpanLabel, formatTimerLength, lapLabel, stopwatchPhase, stopwatchStartLabel, stopwatchStopLabel,
 } from '../domain/quickCreate.ts'
@@ -3175,25 +3177,64 @@ function offerLateShift(todoId: string, plannedTs: number | undefined, doneTs: n
 }
 
 /** A habit's ＋ (the Habits tab): logs it at Now, tagged, and offers to name it ("182.4"). */
+/**
+ * Logs a habit now (the Habits tab's ＋): an instant at Now with its emoji, selected with its name
+ * box open on the timeline, as the Now tag's ＋ drops one; the drawer closes to show it. Near a due
+ * todo of it, a toast offers to make it the todo's Done.
+ */
 export const logHabit = undoable('Log habit', function logHabit(tag: string): string {
+  endNaming()
   const now = nowTime()
   const id = entities.createInstant(now, '')
   entities.setInstantTag(id, tag, now)
-  ui.markDropped(id)
-  const before = useUi.getState().toast?.n
+  engine.stopMomentum()
+  engine.beginTransition()
+  view.setFocus('now')
+  view.selectInstant(id)
+  view.editInstant(id)
+  if (useLayout.getState().agendaPlacement === 'drawer') ui.closeAgenda()
   offerDoneMatch(id)
-  if (useUi.getState().toast?.n === before) {
-    const name = useEntities.getState().tags.find(t => t.id === tag)?.name ?? ''
-    ui.showToast(HABIT_UI.logged(tag, name), { label: HABIT_UI.nameIt, run: () => { showInAgendaRow(id) } })
-  }
   return id
 })
 
-/** Opens an instant's row in the All Instants list, its name box open. */
-function showInAgendaRow(id: string) {
-  view.selectInstant(id)
-  view.editInstant(id)
-}
+/**
+ * A habit made from the Habits tab (＋ New habit): its record, with nothing tagged yet, unnamed
+ * unless a name came with it ("🧘 Yoga" typed in the picker). One archived comes back.
+ */
+export const addHabit = undoable('New habit', function addHabit(tag: string, name?: string) {
+  const now = nowTime()
+  const had = useEntities.getState().tags.find(t => t.id === tag)
+  const { archived: _a, ...rest } = had ?? { id: tag, usedAt: now, createdAt: now }
+  void _a
+  const n = name?.trim().slice(0, 80)
+  entities.putTag({ ...rest, ...(n ? { name: n } : {}) })
+})
+
+/**
+ * A habit's emoji changed: everything holding it takes the new one (domain/habitTags retag). Onto a
+ * habit already there, the two become one. Its zoom setting goes along (copied: Undo finds it
+ * still there), as does a timeline filter on it; its page stays open on the new emoji.
+ */
+export const changeHabitEmoji = undoable('Change emoji', function changeHabitEmoji(from: string, to: string) {
+  if (from === to) return
+  useEntities.setState(s => retag({ instants: s.instants, todos: s.todos ?? [], groups: s.groups ?? [], tags: s.tags ?? [] }, from, to))
+  const st = useSettings.getState()
+  const vis = st.groupVisibility[habitKey(from)]
+  if (vis && !st.groupVisibility[habitKey(to)]) settings.setGroupVisibility(habitKey(to), vis)
+  if (st.timelineFilter.includes(from)) settings.setTimelineFilter(st.timelineFilter.map(t => (t === from ? to : t)))
+  if (useUi.getState().habitOpen === from) ui.openHabit(to)
+})
+
+/** A habit dragged to index `to` of the tab's order (`ids`, as shown): every habit not archived takes a place. */
+export const moveHabit = undoable('Reorder habits', function moveHabit(ids: readonly string[], id: string, to: number) {
+  const places = movedOrder(ids, id, to)
+  useEntities.setState(s => ({ tags: s.tags.map(t => (places.has(t.id) ? { ...t, order: places.get(t.id)! } : t)) }))
+})
+
+/** Back to last used first: the places go. */
+export const clearHabitOrder = undoable('Sort habits by last used', function clearHabitOrder() {
+  useEntities.setState(s => ({ tags: s.tags.map(t => (t.order === undefined ? t : (({ order: _o, ...r }) => { void _o; return r })(t))) }))
+})
 
 /**
  * Names a habit. Empty: unnamed again (it shows "Name this…" where a name goes); only spaces: blank
@@ -3240,7 +3281,7 @@ export const archiveTag = undoable('Archive habit', function archiveTag(tag: str
 })
 
 /** Takes a tag off every instant and todo (and series template); its record goes. */
-export const removeTagEverywhere = undoable('Take tag off', function removeTagEverywhere(tag: string) {
+export const removeTagEverywhere = undoable('Delete habit', function removeTagEverywhere(tag: string) {
   useEntities.setState(s => ({
     instants: s.instants.map(i => (i.tag === tag ? (({ tag: _t, ...r }) => { void _t; return r })(i) : i)),
     todos: (s.todos ?? []).map(t => (t.tag === tag ? (({ tag: _t, ...r }) => { void _t; return r })(t) : t)),

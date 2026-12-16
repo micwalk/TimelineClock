@@ -7,6 +7,43 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.14.1 — 2026-12-16
+
+**Android app:** web only.
+
+- Habits: **All habits** at the top of the Habits tab stacks every habit in one bar a day, week or
+  month, scrolling back like a habit's own chart: **Time** (the time spent, for habits with timed
+  spans) or **Count** (how many times, any habit, spans or not). Tap a period: the key under it gives
+  each habit's time or count and share of it; tap a habit there for its page. Each habit keeps its
+  colour in both (by when it was made, timed habits first; past eight they share Other).
+- **＋ New habit** at the end of the Habits tab: pick an emoji (or type one, "🧘 Yoga" names it too),
+  then its name box is open.
+- Tap the emoji on a habit's page to change it: everything with it (its instants, todos, repeats,
+  its zoom setting) takes the new one. Picking another habit's emoji asks first, then merges them.
+- Drag a habit by its grip (≡) to put the Habits tab in your own order (the Time overview stacks in
+  it too); **Sort by last used** goes back. New habits start at the top.
+- A habit's grip takes the row's whole height and its left edge, and an unscheduled todo's its
+  right edge, so they are easy to catch with a finger. Dragging by a grip (Habits, unscheduled Todos) also survives a press held before moving
+  (on Android it started a text selection, which cancelled the drag).
+- A habit's ＋ (log it now) closes the drawer and opens the new instant's name box at Now on the
+  timeline, as the Now tag's ＋ does (it used to say "logged" with a Name it button).
+- On phones the emoji picker (a chip's ⋯, a todo's or Agenda row's Habit) is a sheet at the top of
+  the screen, clear of the keyboard. It used to open inside the chip, which moved, or went away, as
+  the keyboard resized the screen, closing the keyboard while you typed an emoji in its search box.
+- Sunrise and sunset chips lead with 🌄 and 🌅, as a habit's chip leads with its emoji (they aren't
+  habits: no picker, nothing in the Habits tab). Zoomed out they step down in three tiers: the chip,
+  then the icon alone as a pin on its line (past 3 days on screen), then a short mark (past a week),
+  gone past about 3 weeks (Settings › Advanced › Labels, "…a Mark this many times further").
+- Zoomed out, sunrises, sunsets and a repeat's occurrences step down all alike: the ones close to
+  Now no longer keep their chips while the rest are icons or marks (that stays for instants you
+  drop yourself).
+- In an Agenda row, a habit is set as on the timeline: tap the open row's emoji to change it, or, with
+  none, the dotted ＋ second in its tools (there is no separate habit button any more).
+- A habit's page ends in **Delete habit** (was "Take 🏋 off everything"); it asks first and says what
+  happens: the instants you logged stay on the timeline, with the emoji taken off. Undo puts it back.
+- Dragging an alarm's bell moves it only while its instant (or the bell itself) is selected; on a
+  chip you haven't selected, a drag over its bell pans the timeline as anywhere else.
+
 ## 0.14.0 — 2026-12-14
 
 **Android app:** web only. **TC Preview:** install again for the list of open pull requests.

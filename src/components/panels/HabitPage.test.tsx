@@ -41,3 +41,67 @@ describe('the habit page chart scrolls', () => {
     expect(v.timeWidth).toBeLessThan(1.5 * DAY)
   })
 })
+
+describe('Delete habit', () => {
+  it('asks first, says the instants stay, then takes the emoji off them', () => {
+    render(<HabitsList />)
+    fireEvent.click(screen.getByRole('button', { name: HABIT_UI.deleteHabit }))
+    const box = screen.getByRole('alertdialog')
+    expect(box.textContent).toContain('Your 40 instants stay on the timeline')
+    expect(useEntities.getState().instants[0].tag).toBe('💊')
+    fireEvent.click(box.querySelector('.is-merge')!)
+    const s = useEntities.getState()
+    expect(s.instants).toHaveLength(40)
+    expect(s.instants.some(i => i.tag)).toBe(false)
+    expect(s.tags).toHaveLength(0)
+  })
+})
+
+describe('the Habits tab', () => {
+  it('＋ New habit: an emoji, then straight to its name', () => {
+    ui.openHabit(null)
+    render(<HabitsList />)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(HABIT_UI.newHabit) }))
+    fireEvent.click(screen.getByRole('button', { name: '🎸' }))
+    const box = screen.getByLabelText(HABIT_UI.nameTag('🎸'))
+    fireEvent.change(box, { target: { value: 'Guitar' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(useEntities.getState().tags.find(t => t.id === '🎸')?.name).toBe('Guitar')
+  })
+
+  it('the Time overview shows once a habit has time, its key reading out a period', () => {
+    const now = Date.now()
+    useEntities.setState({
+      instants: [{ id: 'a', tsEpochMs: now - 7_200_000, label: '', createdAt: now, tag: '🏋️' }, { id: 'b', tsEpochMs: now - 3_600_000, label: '', createdAt: now }],
+      spans: [{ id: 's', startInstantId: 'a', endInstantId: 'b', label: '' }],
+      tags: [{ id: '🏋️', name: 'Gym', usedAt: now, createdAt: now }],
+    })
+    ui.openHabit(null)
+    render(<HabitsList />)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(HABIT_UI.timeAll) }))
+    expect(screen.getByRole('row', { name: /Gym/ }).textContent).toContain('1h')
+    expect(screen.queryByRole('row', { name: /Meds/ })).toBeNull()
+  })
+
+  it('its Count view stacks every habit, timed or not', () => {
+    const now = Date.now()
+    useEntities.setState({
+      instants: [
+        { id: 'a', tsEpochMs: now - 60_000, label: '', createdAt: now, tag: '💊' },
+        { id: 'b', tsEpochMs: now - 120_000, label: '', createdAt: now, tag: '💊' },
+        { id: 'c', tsEpochMs: now - 180_000, label: '', createdAt: now, tag: '🚶' },
+      ],
+      spans: [],
+      tags: [{ id: '💊', name: 'Meds', usedAt: now, createdAt: now }, { id: '🚶', name: 'Walk', usedAt: now, createdAt: now }],
+    })
+    ui.openHabit(null)
+    render(<HabitsList />)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(HABIT_UI.timeAll) }))
+    // No timed spans: it opens on Count.
+    expect(screen.getByRole('radio', { name: HABIT_UI.measures.count }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('row', { name: /Meds/ }).textContent).toContain('2')
+    expect(screen.getByRole('row', { name: /Meds/ }).textContent).toContain('67%')
+    fireEvent.click(screen.getByRole('radio', { name: HABIT_UI.measures.time }))
+    expect(screen.getByText(HABIT_UI.timeNone)).toBeTruthy()
+  })
+})

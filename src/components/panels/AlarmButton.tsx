@@ -37,13 +37,13 @@ import type { GeoPoint, SunEvent } from '../../domain/sun.ts'
 import { SUN_EVENTS, nextSunEvent, sunEventName, sunEventOnDay } from '../../domain/sun.ts'
 import { formatClockCompact, formatDuration, formatRelativeShort } from '../../domain/format.ts'
 import { parseTimerInput } from '../../domain/quickCreate.ts'
-import { useLayout } from '../../store/layout.ts'
 import { useQuick } from '../../store/quick.ts'
 import { useSettings } from '../../store/settings.ts'
 import { useEntities } from '../../store/entities.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
 import { useAnchoredMenu } from '../../hooks/useAnchoredMenu.ts'
+import { useSheet, useVisibleArea } from '../../hooks/useSheet.ts'
 import { RepeatPicker } from '../common/RepeatPicker.tsx'
 import { ZoneTimeChoice } from '../common/ZoneTimeChoice.tsx'
 import { SoundChips, SoundSettingsButton } from '../common/SoundPicker.tsx'
@@ -88,38 +88,6 @@ const recentText = (r: RecentAlarm) => {
   return `${r.label ? `${r.label} ` : ''}${when ? `${when} · ` : ''}${r.repeat ? describeRepeat(r.repeat, undefined, r.time) : 'Once'}${ends}`
 }
 
-
-/** A narrow screen (or the vertical layout, a phone's): the picker is a sheet. */
-const useSheet = () => {
-  const vertical = useLayout(s => s.orientation === 'vertical')
-  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 640)
-  useEffect(() => {
-    const onResize = () => setNarrow(window.innerWidth < 640)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-  return vertical || narrow
-}
-
-/** What is visible (the keyboard shrinks it on phones): the sheet sits inside it. */
-function useVisibleArea(active: boolean): { top: number; height: number } | null {
-  const [area, setArea] = useState<{ top: number; height: number } | null>(null)
-  useEffect(() => {
-    if (!active) return
-    const vv = window.visualViewport
-    const update = () => setArea({ top: vv?.offsetTop ?? 0, height: vv?.height ?? window.innerHeight })
-    update()
-    vv?.addEventListener('resize', update)
-    vv?.addEventListener('scroll', update)
-    window.addEventListener('resize', update)
-    return () => {
-      vv?.removeEventListener('resize', update)
-      vv?.removeEventListener('scroll', update)
-      window.removeEventListener('resize', update)
-    }
-  }, [active])
-  return active ? area : null
-}
 
 export function AlarmButton({ style }: { style?: CSSProperties }) {
   const open = useUi(s => s.alarmMenuOpen)

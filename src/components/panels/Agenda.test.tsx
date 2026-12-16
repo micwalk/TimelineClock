@@ -8,6 +8,7 @@ import { useUi } from '../../store/ui.ts'
 import { entities, useEntities } from '../../store/entities.ts'
 import { useView } from '../../store/view.ts'
 import * as act_ from '../../store/actions.ts'
+import { HABIT_UI } from '../../config/labels.ts'
 
 function setLayout(agendaPlacement: 'bottom' | 'side' | 'drawer', agendaCanDock = true) {
   act(() => useLayout.setState({ agendaPlacement, agendaCanDock, agendaOverride: null }))
@@ -175,6 +176,26 @@ describe('a row\'s eye', () => {
     expect(screen.getByText(/^Auto: Label up to 3 days/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Hide everywhere' }))
     expect(entities.getInstant(id)?.hidden).toBe(true)
+    act(() => useUi.setState({ rowOpen: null, rowPart: null }))
+  })
+})
+
+describe('an open row\'s habit', () => {
+  it('untagged: a dotted ＋ second in its tools; tagged: its emoji opens the picker, no tool', () => {
+    useEntities.setState({ instants: [], spans: [], groups: [], tags: [] })
+    const id = entities.createInstant(Date.now() - 60_000, 'Tea')
+    useUi.setState({ listTab: 'instants', rowOpen: id, rowPart: null })
+    const { container } = render(<Agenda />)
+    const tools = [...container.querySelectorAll('.row-edit__tools > button')]
+    expect(tools[1].getAttribute('aria-label')).toBe(HABIT_UI.addTag)
+    fireEvent.click(tools[1])
+    expect(useUi.getState().rowPart).toBe('tag')
+    act(() => { act_.setTag(id, '🍵'); useUi.setState({ rowPart: null }) })
+    expect(screen.queryByRole('button', { name: HABIT_UI.addTag })).toBeNull()
+    const emoji = container.querySelector('.agenda-row__tag') as HTMLElement
+    fireEvent.pointerDown(emoji); fireEvent.pointerUp(emoji); fireEvent.click(emoji)
+    expect(useUi.getState().rowPart).toBe('tag')
+    expect(useUi.getState().rowOpen).toBe(id)
     act(() => useUi.setState({ rowOpen: null, rowPart: null }))
   })
 })

@@ -11,6 +11,7 @@ import { habitLines, weekCells } from '../domain/habitLines.ts'
 import { occurrenceTs } from '../domain/series.ts'
 import type { SeriesRecord } from '../domain/series.ts'
 import type { TodoRecord } from '../domain/todos.ts'
+import { sortHabits } from '../domain/habitTags.ts'
 import { useEntities } from '../store/entities.ts'
 import { useSettings } from '../store/settings.ts'
 
@@ -70,7 +71,7 @@ export function habitOf(tag: TagRecord, instants: readonly InstantRecord[], todo
   }
 }
 
-/** Every habit (archived too), last used first. */
+/** Every habit (archived too), in the tab's order: by hand once ordered (domain/habitTags), else last used first. */
 export function useHabits(): Habit[] {
   const instants = useEntities(s => s.instants)
   const todos = useEntities(s => s.todos)
@@ -81,6 +82,6 @@ export function useHabits(): Habit[] {
   const now = useMinuteNow()
   return useMemo(() => {
     const stored = storedInstants(instants)
-    return (tags ?? []).map(t => habitOf(t, stored, todos ?? [], groups ?? [], now, gapH, spans)).sort((a, b) => b.lastTs - a.lastTs)
+    return sortHabits((tags ?? []).map(t => habitOf(t, stored, todos ?? [], groups ?? [], now, gapH, spans)))
   }, [instants, todos, groups, tags, spans, now, gapH])
 }

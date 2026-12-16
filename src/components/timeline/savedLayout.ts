@@ -21,7 +21,8 @@ import { pushClear } from '../../domain/pushClear.ts'
 import { hasArmedAlarm, parseRingKey, ringKey } from '../../domain/alarms.ts'
 import { bellItemId, bellsToShow } from '../../domain/bells.ts'
 import type { Stage, Visibility } from '../../domain/displayGroups.ts'
-import { defaultVisibility, groupVisibility, habitKey, markFade, nearNow, recurringGroupOf, stageAt } from '../../domain/displayGroups.ts'
+import { defaultVisibility, groupVisibility, habitKey, iconTiers, markFade, nearNow, recurringGroupOf, stageAt } from '../../domain/displayGroups.ts'
+import { sunIcon } from '../../domain/sunEvents.ts'
 import { HOUR } from '../../domain/time.ts'
 import { longestSpans, resolveVisibility } from '../../domain/reach.ts'
 import { doneFolds, instantsByTodo, plannedBlocks } from '../../domain/todos.ts'
@@ -422,6 +423,14 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
     const tagOf = (i: InstantRecord) => i.tag ?? (i.todo && (i.todo.role === 'at' || i.todo.role === 'was') ? c.todoTags?.get(i.todo.id)
       : i.virtual && !i.todo && i.seriesId ? c.seriesTodoTags?.get(i.seriesId) : undefined)
     const tun = getTunables()
+    // A sunrise's or sunset's icon (never a habit): Label → Icon → Mark → Hidden (owner 2026-12-16).
+    const suns = new Map<string, string | undefined>()
+    const sunOf = (i: InstantRecord) => {
+      if (!i.sun) return undefined
+      if (!suns.has(i.id)) suns.set(i.id, sunIcon(i))
+      return suns.get(i.id)
+    }
+    const iconUpTo = new Map<string, number>()
     const resolved = new Map<string, { v: Visibility; auto: boolean }>()
     const resolve = (i: InstantRecord) => {
       let r = resolved.get(i.id)
@@ -435,16 +444,22 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
         // A tagged one is its habit's (owner 2026-12-14), a tagged series' occurrences too.
         tagged: !!tag, habit: tag ? c.groupVisibility[habitKey(tag)] ?? null : null, groupDefault: g ? defaultVisibility(g, repeat) : null,
       })
+      if (!tag && sunOf(i)) {
+        const tiers = iconTiers(r.v, tun.sunMarkReach)
+        iconUpTo.set(i.id, tiers.iconUpTo)
+        r = { ...r, v: tiers.v }
+      }
       resolved.set(i.id, r)
       return r
     }
     const visibilityOf = (i: InstantRecord): Visibility => resolve(i).v
-    // Close to Now for this zoom, what shows by itself keeps its Label (owner 2026-12-14).
+    // Close to Now for this zoom, what shows by itself keeps its Label (owner 2026-12-14); not a
+    // repeat's occurrences or the sun's, which step down all alike (owner 2026-12-16).
     const stageOf = (i: InstantRecord): Stage => {
       if (ringingInstants.has(i.id)) return 'label'
       const r = resolve(i)
       const stage = stageAt(r.v, visibleMs)
-      return stage !== 'label' && r.auto && nearNow(tsOf(i), f.now, visibleMs, tun.nearNowAhead, tun.nearNowBehind) ? 'label' : stage
+      return stage !== 'label' && r.auto && !i.seriesId && !sunOf(i) && nearNow(tsOf(i), f.now, visibleMs, tun.nearNowAhead, tun.nearNowBehind) ? 'label' : stage
     }
     const zoomHidden = (i: InstantRecord) => stageOf(i) === 'hidden'
     const isVisible = (i: InstantRecord) =>
@@ -497,6 +512,8 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
       const v = visibilityOf(i)
       if (stageOf(i) !== 'mark') continue
       if (tagOf(i)) { emojiIds.add(i.id); continue }
+      // A sun: its icon while within its visibility's Mark band, then a Mark.
+      if (visibleMs <= (iconUpTo.get(i.id) ?? -1)) { emojiIds.add(i.id); continue }
       marks[i.id] = true
       const fade = markFade(v, visibleMs)
       if (fade < 1) fades[i.id] = Math.round(fade * 50) / 50

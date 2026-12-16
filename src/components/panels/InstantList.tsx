@@ -15,7 +15,7 @@ import { StarIcon as StarOutline, BellIcon as BellOutline } from '@heroicons/rea
 import { StarIcon as StarSolid } from '@heroicons/react/24/solid'
 import {
   AdjustmentsHorizontalIcon, ArrowPathIcon, ArrowsRightLeftIcon, BellAlertIcon, DocumentTextIcon, EyeIcon, EyeSlashIcon,
-  MagnifyingGlassIcon, TrashIcon, ViewfinderCircleIcon, XMarkIcon,
+  MagnifyingGlassIcon, PlusIcon, TrashIcon, ViewfinderCircleIcon, XMarkIcon,
 } from '@heroicons/react/20/solid'
 import { AlarmBellIcon } from '../common/BellIcons.tsx'
 import { NoteText } from '../common/NoteText.tsx'
@@ -61,7 +61,6 @@ import { useLongPress } from '../../hooks/useLongPress.ts'
 import { useTagName, useTagShown } from '../../hooks/useTags.ts'
 import { HabitEmoji } from '../common/HabitEmoji.tsx'
 import { TagPickRow } from '../common/TagPicker.tsx'
-import { FaceSmileIcon } from '@heroicons/react/24/outline'
 import { doneOrigin } from '../common/doneOrigin.ts'
 
 /** A row's relative text changes only with the clock's second, never with a pan or zoom. */
@@ -97,15 +96,16 @@ function useRowName(names: SpanNames, inst: InstantRecord) {
   return shown && name.kind === 'none' ? { shown, text: habit ?? '', kind: 'own' as const } : { shown, ...name }
 }
 
-/** The row's habit tool: its emoji (a todo plan's hollow), or a faint face while it has none. */
-function RowTagTool({ inst, pressed, onClick }: { inst: InstantRecord; pressed: boolean; onClick: () => void }) {
+/**
+ * The row's way to a first habit, second in its tools as on the timeline's chip: a faint dotted ＋
+ * while it has none. Tagged, the emoji leading the row is what changes it (RowTag).
+ */
+function RowTagAdd({ inst, pressed, onClick }: { inst: InstantRecord; pressed: boolean; onClick: () => void }) {
   const shown = useTagShown(inst)
-  const name = useTagName(shown?.tag)
-  const label = shown ? `${HABIT_UI.habit}: ${shown.tag} ${name ?? ''}`.trim() : HABIT_UI.addTag
+  if (shown || isFixedTime(inst)) return null
   return (
-    <button type="button" className={`row-edit__tag${shown ? '' : ' is-empty'}${shown?.planned ? ' is-planned' : ''}${pressed ? ' is-on' : ''}`}
-      aria-pressed={pressed} aria-label={label} title={label} onClick={onClick}>
-      {shown ? shown.tag : <FaceSmileIcon aria-hidden />}
+    <button type="button" className={`row-edit__tag-add${pressed ? ' is-on' : ''}`} aria-pressed={pressed} aria-label={HABIT_UI.addTag} title={HABIT_UI.addTag} onClick={onClick}>
+      <span><PlusIcon aria-hidden /></span>
     </button>
   )
 }
@@ -113,9 +113,16 @@ function RowTagTool({ inst, pressed, onClick }: { inst: InstantRecord; pressed: 
 /** The tag a row's picker starts from: its own, or its todo's on a plan. */
 const tagOf = (inst: InstantRecord): string | undefined => inst.tag ?? (inst.todo ? entities.getTodo(inst.todo.id)?.tag : undefined)
 
+/** The emoji leading a row: a tap opens the row; on an open row it opens the habit picker, as the chip's slot does; a hold opens its habit. */
 function RowTag({ inst, open, shown }: { inst: InstantRecord; open: boolean; shown: { tag: string; planned: boolean } | null }) {
+  const picking = useUi(s => open && s.rowPart === 'tag')
   if (!shown) return null
-  return <HabitEmoji tag={shown.tag} className={`agenda-row__tag${shown.planned ? ' is-planned' : ''}`} title={HABIT_UI.holdForHabit} onTap={() => tapRow(inst, open)} />
+  const editable = open && !isFixedTime(inst)
+  return (
+    <HabitEmoji tag={shown.tag} className={`agenda-row__tag${shown.planned ? ' is-planned' : ''}${picking ? ' is-open' : ''}`}
+      title={editable ? HABIT_UI.tapToChange : HABIT_UI.holdForHabit} aria-expanded={editable ? picking : undefined}
+      onTap={() => (editable ? ui.setRowPart(picking ? null : 'tag') : tapRow(inst, open))} />
+  )
 }
 
 /** What the search reads for a row: its name (or the span's it borrows), and its habit, emoji and name ("💊 Meds"). */
@@ -257,11 +264,11 @@ function RowEditor({ inst, name }: { inst: InstantRecord; name: string }) {
       {/* The chip's tools (InstantColumns), in the same order, and one place for what each opens. */}
       <div className="row-edit__tools">
         <IconButton icon={ViewfinderCircleIcon} label={AGENDA_UI.show} color="var(--c-cursor)" bare onClick={showOnTimeline} />
+        {/* A first habit (tagged, the row's emoji changes it). */}
+        <RowTagAdd inst={inst} pressed={panel('tag')} onClick={() => toggle('tag')} />
         {!fixed && <IconButton icon={ArrowsRightLeftIcon} label={`${AGENDA_UI.move}…`} color="var(--c-cursor)" bare pressed={panel('move')} onClick={() => toggle('move')} />}
         <IconButton icon={inst.favorite ? StarSolid : StarOutline} label={inst.favorite ? AGENDA_UI.unfavorite : AGENDA_UI.favorite}
           color="var(--c-favorite)" bare pressed={!!inst.favorite} onClick={() => act.toggleFavorite(inst.id)} />
-        {/* Its habit, after the star as on its chip: its emoji, or a faint face to add one. */}
-        {!isFixedTime(inst) && <RowTagTool inst={inst} pressed={panel('tag')} onClick={() => toggle('tag')} />}
         {inst.favorite && (
           <IconButton icon={AdjustmentsHorizontalIcon} label={FAVORITE_UI.laneTitle} color="var(--c-favorite)" bare pressed={panel('lane')} onClick={() => toggle('lane')} />
         )}

@@ -16,7 +16,8 @@ import { DAY } from '../../domain/time.ts'
 import { useEntities } from '../../store/entities.ts'
 import { useSettings } from '../../store/settings.ts'
 import { useView } from '../../store/view.ts'
-import { SUN_GROUP, groupVisibility, stageAt } from '../../domain/displayGroups.ts'
+import { SUN_GROUP, groupVisibility, iconTiers, stageAt } from '../../domain/displayGroups.ts'
+import { DEFAULT_TUNABLES } from '../../domain/tunables.ts'
 import { groupHiddenTest } from '../../domain/collections.ts'
 import { tagFilterHidden } from '../../domain/habits.ts'
 
@@ -36,10 +37,14 @@ export function useTimelineInstants(): InstantRecord[] {
   const range = useFrameValue(dayRange)
   const loc = useSettings(s => (s.sunEvents.length > 0 ? s.skyLocation : null))
   const sunEvents = useSettings(s => s.sunEvents)
-  // Zoomed out, sun chips gather into a rhythm and fade (savedLayout, domain/displayGroups); past
-  // the sun group's zoom they are gone: the sky shows it.
+  // Zoomed out, sun chips become their icons, then marks that fade (savedLayout, domain/displayGroups
+  // iconTiers); past that they are gone: the sky shows it.
   const visibilities = useSettings(s => s.groupVisibility)
-  const wide = useFrameValue(f => f.end - f.start <= COMPUTED_MAX_MS && stageAt(groupVisibility(SUN_GROUP, visibilities), f.end - f.start) !== 'hidden')
+  const markReach = useSettings(s => s.tunables.sunMarkReach)
+  const wide = useFrameValue(f => {
+    const tiers = iconTiers(groupVisibility(SUN_GROUP, visibilities), typeof markReach === 'number' ? markReach : DEFAULT_TUNABLES.sunMarkReach)
+    return f.end - f.start <= COMPUTED_MAX_MS && stageAt(tiers.v, f.end - f.start) !== 'hidden'
+  })
   // Clock changes, solstices and equinoxes: a few a year, shown while no more than 2 years are on screen.
   const dstNear = useFrameValue(f => f.end - f.start <= COMPUTED_MAX_MS)
   const dst = useSettings(s => s.dstShifts)

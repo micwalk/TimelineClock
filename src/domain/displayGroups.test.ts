@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  SUN_GROUP, defaultVisibility, describeVisibility, markFade, recurringGroupOf, sanitizeGroupVisibility,
+  SUN_GROUP, defaultVisibility, describeVisibility, iconTiers, markFade, recurringGroupOf, sanitizeGroupVisibility,
   sanitizeVisibility, setThreshold, stageAt, valueAtPosition, valuePosition, zoomPosition,
 } from './displayGroups.ts'
 import { DAY, HOUR } from './time.ts'
@@ -83,4 +83,11 @@ it('sanitizing drops junk, puts label before mark, and reads the old { full, min
     .toEqual({ a: { label: 'day', mark: 'week' }, c: { label: 'day', mark: 'day' } })
   expect(sanitizeVisibility({ full: 'day', mini: 'always' })).toEqual({ label: 'day', mark: 'always' })
   expect(sanitizeVisibility({ label: 5000, mark: 'day' })).toEqual({ label: 5000, mark: 'day' })
+})
+
+describe('iconTiers', () => {
+  it('its icon takes the Mark band; the Mark runs markReach times further', () => {
+    expect(iconTiers({ label: '3d', mark: 'week' }, 3)).toEqual({ v: { label: '3d', mark: 21 * DAY }, iconUpTo: 7 * DAY })
+    expect(iconTiers({ label: '3d', mark: 'always' }, 3).iconUpTo).toBe(Infinity)
+  })
 })

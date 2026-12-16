@@ -70,6 +70,17 @@
   --c-planned: var(--c-todo);
   /* Notes on instants (#36): the note tool when there is one, and the note's box. */
   --c-note: #5eead4;
+  /* Chart series (the Habits tab's Time overview: one per habit, by when it was made, the ninth on
+     sharing Other): a fixed order, validated for colour-blind separation on the dark surface. */
+  --c-series-1: #338ced;
+  --c-series-2: #e76624;
+  --c-series-3: #00a888;
+  --c-series-4: #d28e05;
+  --c-series-5: #e24d8b;
+  --c-series-6: #0aac23;
+  --c-series-7: #9887ef;
+  --c-series-8: #eb6263;
+  --c-series-other: #6b7280;
   --c-past: #fca5a5;
   --c-future: #93c5fd;
 

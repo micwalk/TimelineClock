@@ -1,9 +1,9 @@
 // A habit's page in the Habits tab (docs/prd_habits.md §4.2): one chart by Day | Week | Month and
 // the tiles under it, how often, when in the day, time spent (the spans its entries start), its numbers, as a todo, snoozes; the tile picked
 // (owner 2026-12-14: a light box, lit when picked; Frequency first) is what the chart shows. Then
-// its entries. Nothing to set up: all from its instants and todos.
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+// its entries. Nothing to set up: all from its instants and todos. A tap on its emoji changes it (onto
+// another habit's, the two merge, asked first).
+import { useMemo, useState } from 'react'
 import { ArrowLeftIcon, ChevronDownIcon, EyeIcon, FunnelIcon, PlusIcon } from '@heroicons/react/20/solid'
 import { HABIT_UI } from '../../config/labels.ts'
 import type { HabitBucket, HabitPeriod } from '../../domain/habits.ts'
@@ -24,8 +24,12 @@ import * as act from '../../store/actions.ts'
 import type { Habit } from '../../hooks/useHabits.ts'
 import { useMinuteNow } from '../../hooks/useHabits.ts'
 import { InlineInput } from '../common/InlineInput.tsx'
+import { TagPicker } from '../common/TagPicker.tsx'
 import { useChartPan } from '../../hooks/useChartPan.ts'
-import { reducedMotion } from '../../engine/viewportEngine.ts'
+import { useEased } from '../../hooks/useEased.ts'
+import { ChartColumns } from './ChartColumns.tsx'
+import type { Win } from './habitChart.ts'
+import { H, PAD, PLOT_SHARE, W, barPath, bucketLabel, columns, readIndex, shownRange } from './habitChart.ts'
 
 const PERIODS: HabitPeriod[] = ['day', 'week', 'month']
 
@@ -39,6 +43,9 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
   const [sure, setSure] = useState(false)
   const [picked, setPicked] = useState<ChartView>('frequency')
   const [showVis, setShowVis] = useState(false)
+  /** The emoji picker (its emoji tapped), and an emoji picked that is another habit's (Merge asks first). */
+  const [changing, setChanging] = useState(false)
+  const [mergeInto, setMergeInto] = useState<string | null>(null)
   const filter = useSettings(s => s.timelineFilter)
   const gapH = useSettings(s => s.tunables.timeClusterGapH ?? 3)
   const only = filter.length === 1 && filter[0] === h.tag.id
@@ -77,7 +84,20 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
     <div className="habit-page" role="tabpanel">
       <div className="habit-page__head">
         <button type="button" className="habit-page__back" aria-label={HABIT_UI.back} onClick={() => ui.openHabit(null)}><ArrowLeftIcon aria-hidden /></button>
-        <span className="habit-page__emoji" aria-hidden>{tag}</span>
+        <span className="habit-page__emoji-anchor">
+          <button type="button" className="habit-page__emoji" aria-label={HABIT_UI.changeEmoji} title={HABIT_UI.changeEmoji} aria-expanded={changing}
+            onClick={() => { setMergeInto(null); setChanging(o => !o) }}>{tag}</button>
+          {changing && (
+            <TagPicker mode="change" current={tag} sheet className="tag-picker--panel tag-picker--emoji"
+              onPick={to => {
+                if (!to || to === tag) return
+                // Another habit's emoji: the two would become one, so ask first.
+                if (useEntities.getState().tags.some(t => t.id === to)) setMergeInto(to)
+                else act.changeHabitEmoji(tag, to)
+              }}
+              onClose={() => setChanging(false)} />
+          )}
+        </span>
         {naming ? (
           <InlineInput initial={name ?? ''} ariaLabel={HABIT_UI.nameTag(tag)} placeholder={HABIT_UI.namePlaceholder} className="habit-page__name-input"
             onCommit={v => { act.renameTag(tag, v); setNaming(false) }} onCancel={() => setNaming(false)} />
@@ -86,6 +106,13 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
         )}
         <button type="button" className="habit-row__log" aria-label={HABIT_UI.log(name || tag)} onClick={() => act.logHabit(tag)}><PlusIcon aria-hidden /></button>
       </div>
+      {mergeInto && (
+        <div className="habit-page__merge" role="alertdialog" aria-label={HABIT_UI.mergeAsk(tag, mergeInto)}>
+          <span>{HABIT_UI.mergeAsk(tag, mergeInto)}</span>
+          <button type="button" className="is-merge" onClick={() => { act.changeHabitEmoji(tag, mergeInto); setMergeInto(null) }}>{HABIT_UI.merge}</button>
+          <button type="button" onClick={() => setMergeInto(null)}>{HABIT_UI.cancel}</button>
+        </div>
+      )}
       <button type="button" className={`habit-page__only${only ? ' is-on' : ''}`} aria-pressed={only}
         onClick={() => settings.setTimelineFilter(only ? [] : [tag])}>
         <FunnelIcon aria-hidden /> {only ? HABIT_UI.shownOnly : HABIT_UI.showOnly}
@@ -163,12 +190,18 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
 
       <div className="habit-page__foot">
         <button type="button" onClick={() => act.archiveTag(tag, !h.tag.archived)}>{h.tag.archived ? HABIT_UI.unarchive : HABIT_UI.archive}</button>
-        <button type="button" className="is-danger" onClick={() => {
-          if (!sure) { setSure(true); return }
-          act.removeTagEverywhere(tag)
-          ui.openHabit(null)
-        }}>{sure ? HABIT_UI.takeOffSure(h.instants.length) : HABIT_UI.takeOff(tag)}</button>
+        <button type="button" className="is-danger" aria-expanded={sure} onClick={() => setSure(v => !v)}>{HABIT_UI.deleteHabit}</button>
       </div>
+      {sure && (
+        <div className="habit-page__merge habit-page__delete" role="alertdialog" aria-label={HABIT_UI.deleteAsk(tag, h.tag.name ?? '')}>
+          <span><b>{HABIT_UI.deleteAsk(tag, h.tag.name ?? '')}</b> {HABIT_UI.deleteExplain(tag, h.instants.length)}</span>
+          <button type="button" className="is-merge" onClick={() => {
+            act.removeTagEverywhere(tag)
+            ui.openHabit(null)
+          }}>{HABIT_UI.deleteHabit}</button>
+          <button type="button" onClick={() => setSure(false)}>{HABIT_UI.cancel}</button>
+        </div>
+      )}
     </div>
   )
 }
@@ -182,92 +215,6 @@ function Tile({ title, rows, todo = false, wide = false, on, pick }: { title: st
       <h4>{title}</h4>
       <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     </button>
-  )
-}
-
-/** A bucket's label: "Mon 14", "Dec 8", "Dec". */
-function bucketLabel(b: HabitBucket, period: HabitPeriod): string {
-  if (period === 'month') return zoneFmt('habit-month', { month: 'short' }).format(b.start)
-  if (period === 'week') return zoneFmt('habit-week', { month: 'short', day: 'numeric' }).format(b.start)
-  return zoneFmt('habit-day', { weekday: 'short', day: 'numeric' }).format(b.start)
-}
-
-const W = 320
-const H = 120
-const PAD = { l: 22, r: 4, t: 10, b: 18 }
-/** The share of a chart's width its columns take, about (the rest is its axis): a drag's columns per pixel. */
-const PLOT_SHARE = (W - PAD.l - 10 - PAD.r) / W
-
-/**
- * Which columns a chart shows: `bs` holds a screen's worth either side of them (so a drag has
- * columns to bring in), `first` is the first shown, `n` how many, `shift` how far they are dragged
- * (in columns, right = older) and `back` how many periods behind the latest the last one shown is.
- */
-/** Over how far (SVG units) a riding period label fades out as it reaches the axis or leaves the right edge. */
-const LABEL_FADE = 14
-
-interface Win { first: number; n: number; shift: number; back: number }
-
-/** The visible part of a chart's buckets (for its scale and its readout). */
-const shownRange = (win: Win) => Array.from({ length: win.n }, (_, k) => win.first + k)
-
-/** The column read out: the one tapped while it is in view, else `fallback`. */
-function readIndex(bs: HabitBucket[], win: Win, hit: number | null, fallback: number): number {
-  const i = hit === null ? -1 : bs.findIndex(b => b.start === hit)
-  return i >= win.first && i < win.first + win.n ? i : fallback
-}
-
-/** A scale's top eased to its new value as other periods scroll in, rather than jumping. */
-function useEased(target: number): number {
-  const [value, setValue] = useState(target)
-  const shown = useRef(target)
-  useEffect(() => {
-    const from = shown.current
-    if (from === target) return
-    if (reducedMotion()) { shown.current = target; setValue(target); return }
-    const t0 = performance.now()
-    let raf = requestAnimationFrame(function tick(t) {
-      const k = Math.min(1, (t - t0) / 250)
-      shown.current = from + (target - from) * (1 - (1 - k) ** 3)
-      setValue(shown.current)
-      if (k < 1) raf = requestAnimationFrame(tick)
-    })
-    return () => cancelAnimationFrame(raf)
-  }, [target])
-  return value
-}
-
-/**
- * The scrolling part of a chart: what `children` draws, clipped to its columns,
- * a hit target per column (a tap reads it out, a double tap shows it on the timeline) and the period
- * labels, which ride with their columns: every few periods, counted back from the latest.
- */
-function Columns({ bs, win, period, left, onHit, children }: { bs: HabitBucket[]; win: Win; period: HabitPeriod; left: number; onHit: (start: number) => void; children: ReactNode }) {
-  const clip = useId()
-  const { step, x0, cx } = columns(win, left)
-  const plotH = H - PAD.t - PAD.b
-  const every = Math.ceil(win.n / 3)
-  // Periods behind the latest, so labels stay on the same periods as they scroll.
-  const behind = (i: number) => win.first + win.n - 1 + win.back - i
-  const near = (i: number) => x0(i) > left - 2 * step && x0(i) < W
-  return (
-    <>
-      <clipPath id={clip}><rect x={left} y={0} width={W - left - PAD.r} height={H} /></clipPath>
-      <g clipPath={`url(#${clip})`}>
-        {children}
-        {bs.map((b, i) => near(i) && (
-          <rect key={b.start} x={x0(i)} y={PAD.t} width={step} height={plotH} className="habit-chart__hit"
-            onClick={() => onHit(b.start)} onMouseEnter={() => onHit(b.start)} onDoubleClick={() => act.showPeriod(b.start, b.end)}>
-            <title>{HABIT_UI.showPeriod(bucketLabel(b, period))}</title>
-          </rect>
-        ))}
-      </g>
-      {/* Not clipped (half a label reads as nothing): one riding off either edge fades out instead. */}
-      {bs.map((b, i) => near(i) && behind(i) >= 0 && behind(i) % every === 0 && (
-        <text key={`t${b.start}`} x={cx(i)} y={H - 4} className="habit-chart__tick" textAnchor="middle"
-          opacity={Math.max(0, Math.min(1, (cx(i) - left) / LABEL_FADE, (W - PAD.r + step / 2 - cx(i)) / LABEL_FADE))}>{bucketLabel(b, period)}</text>
-      ))}
-    </>
   )
 }
 
@@ -298,23 +245,17 @@ function CountChart({ buckets: bs, win, period }: { buckets: HabitBucket[]; win:
         <line x1={PAD.l} x2={W - PAD.r} y1={y(top)} y2={y(top)} className="habit-chart__grid" />
         <text x={PAD.l - 4} y={y(top) + 4} className="habit-chart__tick" textAnchor="end">{top}</text>
         <text x={PAD.l - 4} y={y(0) + 4} className="habit-chart__tick" textAnchor="end">0</text>
-        <Columns bs={bs} win={win} period={period} left={PAD.l} onHit={setHit}>
+        <ChartColumns bs={bs} win={win} period={period} left={PAD.l} onHit={setHit}>
           {bs.map((x, i) => (
             <g key={x.start} className={i === shown ? 'is-hit' : undefined}>
               {x.planned > 0 && <rect x={cx(i) - bw / 2 - 1.5} y={y(x.planned) - 1.5} width={bw + 3} height={y(0) - y(x.planned) + 1.5} rx={4} className="habit-chart__plan" />}
               {x.count > 0 && <path d={barPath(cx(i) - bw / 2, y(x.count), bw, y(0) - y(x.count))} className="habit-chart__bar" />}
             </g>
           ))}
-        </Columns>
+        </ChartColumns>
       </svg>
     </figure>
   )
-}
-
-/** A bar with its top corners rounded (4px), anchored square on the baseline. */
-function barPath(x: number, top: number, w: number, h: number): string {
-  const r = Math.max(0, Math.min(4, w / 2, h))
-  return `M${x},${top + h}V${top + r}Q${x},${top} ${x + r},${top}H${x + w - r}Q${x + w},${top} ${x + w},${top + r}V${top + h}Z`
 }
 
 /** Numbers found in names: the average per period as a line, its low–high as a whisker. On its own scale, its own chart. */
@@ -344,21 +285,14 @@ function NumbersChart({ buckets: bs, win, period }: { buckets: HabitBucket[]; wi
         <line x1={left} x2={W - PAD.r} y1={y(hi)} y2={y(hi)} className="habit-chart__grid" />
         <text x={PAD.l + 10} y={y(hi) + 4} className="habit-chart__tick" textAnchor="end">{fmt(hi)}</text>
         <text x={PAD.l + 10} y={y(lo) + 4} className="habit-chart__tick" textAnchor="end">{fmt(lo)}</text>
-        <Columns bs={bs} win={win} period={period} left={left} onHit={setHit}>
+        <ChartColumns bs={bs} win={win} period={period} left={left} onHit={setHit}>
           {line.map(p => p.min !== p.max && <line key={`w${p.i}`} x1={p.x} x2={p.x} y1={y(p.min)} y2={y(p.max)} className="habit-chart__whisker" />)}
           <polyline points={line.map(p => `${p.x},${y(p.avg)}`).join(' ')} className="habit-chart__line" />
           {line.map(p => <circle key={p.i} cx={p.x} cy={y(p.avg)} r={p === shown ? 5 : 4} className="habit-chart__dot" />)}
-        </Columns>
+        </ChartColumns>
       </svg>
     </figure>
   )
-}
-
-/** The x of a period's column, shared by the charts: `win.first` at the left edge, moved by its drag. */
-function columns(win: Win, left = PAD.l) {
-  const step = (W - left - PAD.r) / win.n
-  const x0 = (i: number) => left + step * (i - win.first + win.shift)
-  return { step, x0, cx: (i: number) => x0(i) + step / 2 }
 }
 
 const DAY_MIN = 1440
@@ -385,9 +319,9 @@ function TimeChart({ buckets: bs, win, times, period }: { buckets: HabitBucket[]
             <text x={left - 4} y={y(m) + 3} className="habit-chart__tick" textAnchor="end">{label}</text>
           </g>
         ))}
-        <Columns bs={bs} win={win} period={period} left={left} onHit={setHit}>
+        <ChartColumns bs={bs} win={win} period={period} left={left} onHit={setHit}>
           {times.map((list, i) => list.map((m, k) => <circle key={`${bs[i].start}:${k}`} cx={cx(i)} cy={y(m)} r={i === shown ? 4.5 : 3.5} className="habit-chart__dot" />))}
-        </Columns>
+        </ChartColumns>
       </svg>
     </figure>
   )
@@ -424,14 +358,14 @@ function SpentChart({ buckets: bs, win, period }: { buckets: HabitBucket[]; win:
         <text x={left - 4} y={y(max) + 4} className="habit-chart__tick" textAnchor="end">{formatDurationShort(max)}</text>
         <text x={left - 4} y={y(0) + 4} className="habit-chart__tick" textAnchor="end">0</text>
         {perPeriod > 0 && <line x1={left} x2={W - PAD.r} y1={y(perPeriod)} y2={y(perPeriod)} className="habit-chart__avg"><title>{`Avg a ${period}: ${formatDurationShort(perPeriod)}`}</title></line>}
-        <Columns bs={bs} win={win} period={period} left={left} onHit={setHit}>
+        <ChartColumns bs={bs} win={win} period={period} left={left} onHit={setHit}>
           {spent.map((x, i) => x.totalMs > 0 && (
             <g key={bs[i].start} className={i === shown ? 'is-hit' : undefined}>
               <path d={barPath(cx(i) - bw / 2, y(x.totalMs), bw, y(0) - y(x.totalMs))} className="habit-chart__bar" />
               {x.sessions > 1 && <circle cx={cx(i)} cy={y(x.avgMs!)} r={i === shown ? 4.5 : 3.5} className="habit-chart__dot" />}
             </g>
           ))}
-        </Columns>
+        </ChartColumns>
       </svg>
     </figure>
   )
@@ -472,14 +406,14 @@ function DoneChart({ buckets: bs, win, done, period }: { buckets: HabitBucket[];
         <line x1={PAD.l} x2={W - PAD.r} y1={y(top)} y2={y(top)} className="habit-chart__grid" />
         <text x={PAD.l - 4} y={y(top) + 4} className="habit-chart__tick" textAnchor="end">{top}</text>
         <text x={PAD.l - 4} y={y(0) + 4} className="habit-chart__tick" textAnchor="end">0</text>
-        <Columns bs={bs} win={win} period={period} left={PAD.l} onHit={setHit}>
+        <ChartColumns bs={bs} win={win} period={period} left={PAD.l} onHit={setHit}>
           {done.map((x, i) => (
             <g key={bs[i].start} className={i === shown ? 'is-hit' : undefined}>
               {x.planned > 0 && <rect x={cx(i) - bw / 2 - 1.5} y={y(x.planned) - 1.5} width={bw + 3} height={y(0) - y(x.planned) + 1.5} rx={4} className="habit-chart__plan" />}
               {x.done > 0 && <path d={barPath(cx(i) - bw / 2, y(x.done), bw, y(0) - y(x.done))} className="habit-chart__bar habit-chart__bar--todo" />}
             </g>
           ))}
-        </Columns>
+        </ChartColumns>
       </svg>
     </figure>
   )
@@ -508,14 +442,14 @@ function SnoozeChart({ buckets: bs, win, snoozed, period }: { buckets: HabitBuck
         <line x1={PAD.l} x2={W - PAD.r} y1={y(top)} y2={y(top)} className="habit-chart__grid" />
         <text x={PAD.l - 4} y={y(top) + 4} className="habit-chart__tick" textAnchor="end">{top}</text>
         <text x={PAD.l - 4} y={y(0) + 4} className="habit-chart__tick" textAnchor="end">0</text>
-        <Columns bs={bs} win={win} period={period} left={PAD.l} onHit={setHit}>
+        <ChartColumns bs={bs} win={win} period={period} left={PAD.l} onHit={setHit}>
           {snoozed.map((x, i) => (
             <g key={bs[i].start} className={i === shown ? 'is-hit' : undefined}>
               {x.rang > 0 && <rect x={cx(i) - bw / 2 - 1.5} y={y(x.rang) - 1.5} width={bw + 3} height={y(0) - y(x.rang) + 1.5} rx={4} className="habit-chart__plan" />}
               {x.snoozes > 0 && <path d={barPath(cx(i) - bw / 2, y(x.snoozes), bw, y(0) - y(x.snoozes))} className="habit-chart__bar habit-chart__bar--snooze" />}
             </g>
           ))}
-        </Columns>
+        </ChartColumns>
       </svg>
     </figure>
   )
