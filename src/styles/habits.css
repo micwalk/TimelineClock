@@ -156,9 +156,9 @@
 .habit-head__sort { background: none; padding: 0; color: var(--c-cursor); font: inherit; text-decoration: underline; text-underline-offset: 2px; }
 /* Rows dragged by their grip (hooks/useDragReorder): the row follows the pointer, the others make room. */
 .habit-drag { position: relative; transition: transform 160ms ease; }
-.habit-drag.is-dragging { z-index: 2; transition: none; }
+.habit-drag.is-dragging { z-index: 2; transition: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .habit-drag.is-dragging .habit-row { background: var(--box-bg-raised); border-radius: 10px; }
-.habit-row__grip { flex: none; display: grid; place-items: center; width: 20px; height: 40px; margin: 0 -4px 0 -4px; color: var(--ink-faint); cursor: grab; touch-action: none; }
+.habit-row__grip { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; flex: none; display: grid; place-items: center; width: 20px; height: 40px; margin: 0 -4px 0 -4px; color: var(--ink-faint); cursor: grab; touch-action: none; }
 .habit-row__grip > svg { width: 16px; height: 16px; }
 @media (prefers-reduced-motion: reduce) { .habit-drag { transition: none; } }
 /* ＋ New habit: an emoji first (its picker), then the new row's name box. */

@@ -22,6 +22,8 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   its zoom setting) takes the new one. Picking another habit's emoji asks first, then merges them.
 - Drag a habit by its grip (≡) to put the Habits tab in your own order (the Time overview stacks in
   it too); **Sort by last used** goes back. New habits start at the top.
+- Dragging by a grip (Habits, unscheduled Todos) works on Android when you press and hold before
+  moving: the long press used to start a text selection, which cancelled the drag.
 - A habit's ＋ (log it now) closes the drawer and opens the new instant's name box at Now on the
   timeline, as the Now tag's ＋ does (it used to say "logged" with a Name it button).
 - On phones the emoji picker (a chip's ⋯, a todo's or Agenda row's Habit) is a sheet at the top of

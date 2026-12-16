@@ -1,6 +1,8 @@
 // A list reordered by dragging a row's grip (Todos' unscheduled rows, the Habits tab): the row
 // follows the pointer and the others make room; let go and it takes that place. Heights are measured
-// once as a drag starts (not per move).
+// once as a drag starts (not per move). Held before it moves (how a grip is grabbed on a phone),
+// Android takes the press for a long press: it starts a selection or opens the callout and cancels
+// the pointer, ending the drag where it began. So while a drag is on, both are refused.
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 
@@ -35,10 +37,16 @@ export function useDragReorder(listRef: RefObject<HTMLElement | null>, rowSelect
       setDrag(null)
       if (d && d.to !== d.from) drop.current(d.id, d.to)
     }
+    const refuse = (e: Event) => e.preventDefault()
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end, { once: true })
     window.addEventListener('pointercancel', end, { once: true })
-    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end) }
+    document.addEventListener('contextmenu', refuse, true)
+    document.addEventListener('selectstart', refuse, true)
+    return () => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end)
+      document.removeEventListener('contextmenu', refuse, true); document.removeEventListener('selectstart', refuse, true)
+    }
     // Only a new drag (its id) restarts the listeners.
   }, [drag?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -46,6 +54,7 @@ export function useDragReorder(listRef: RefObject<HTMLElement | null>, rowSelect
   const start = (id: string, from: number) => (e: ReactPointerEvent) => {
     e.preventDefault()
     e.stopPropagation()
+    window.getSelection()?.removeAllRanges()
     const heights = [...(listRef.current?.querySelectorAll<HTMLElement>(`:scope > ${rowSelector}`) ?? [])].map(el => el.offsetHeight + gap)
     setDrag({ id, dy: 0, to: from, from, heights })
   }
