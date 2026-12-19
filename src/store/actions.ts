@@ -1454,7 +1454,7 @@ export function snoozeLandingFor(key: string, at: number, exact = false): Snooze
   const { instantId, alarmId } = parseRingKey(key)
   const inst = entities.getInstant(instantId)
   const alarm = findAlarm(inst, alarmId)
-  return inst && alarm ? snoozeLanding(inst, alarm, at, nowTime(), getTunables().snoozeJoinSec * SECOND, exact) : null
+  return inst && alarm ? snoozeLanding(inst, alarm, at, getTunables().snoozeJoinSec * SECOND, exact) : null
 }
 
 /**

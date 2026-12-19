@@ -7,6 +7,14 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.14.2 — 2026-12-19
+
+**Android app:** web only.
+
+- Fix: a warning snoozed after its instant's time had passed (its card still ringing, or a Snooze
+  from the Android notification handled late) added a second alarm at the instant, so the same
+  alarm rang twice with two cards. It now joins the alarm already at the instant.
+
 ## 0.14.1 — 2026-12-16
 
 **Android app:** web only.

@@ -11,7 +11,7 @@ import { instantsByTodo, todoSections, todoState } from '../domain/todos.ts'
 import { parseBackup } from '../domain/backup.ts'
 import * as act from './actions.ts'
 import { engine } from '../engine/viewportEngine.ts'
-import { DAY, HOUR, MINUTE } from '../domain/time.ts'
+import { DAY, HOUR, MINUTE, SECOND } from '../domain/time.ts'
 import { dateKey, virtualOccurrences } from '../domain/series.ts'
 import { nextSeasonEvent, seasonVirtualId } from '../domain/seasons.ts'
 
@@ -162,6 +162,15 @@ describe('when its alarm rings', () => {
     expect(at.alarms!.length).toBe(before)
     expect(useAlarms.getState().ringing).toEqual([])
     expect(stateOf(id)).toBe('scheduled')
+  })
+
+  it('a warning snoozed once its time passed joins the alarm at its time: never a second card', () => {
+    const { atId } = ringingTodo('Cook sausage', 20 * SECOND)
+    const warnId = entities.addAlarm(atId, { offsetMs: MINUTE })
+    act.snoozeAlarmUntil(ringKey(atId, warnId), entities.getInstant(atId)!.tsEpochMs)
+    const alarms = entities.getInstant(atId)!.alarms!
+    expect(alarms.filter(a => !a.answered)).toHaveLength(1)
+    expect(alarms.find(a => a.id === warnId)?.answered).toBe('snoozed')
   })
 
   it('done answers whatever rings or chimed for it: its alarm, a snooze, a chime card', () => {

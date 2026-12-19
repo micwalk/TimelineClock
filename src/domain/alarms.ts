@@ -79,10 +79,13 @@ export type SnoozeLanding = { offsetMs: number; ringTs: number } | { joins: stri
 /** How close before its instant a snoozed warning joins the instant (a tunable overrides it: Settings > Advanced). */
 export const SNOOZE_JOIN_MS = 60 * SECOND
 
-export function snoozeLanding(inst: InstantRecord, alarm: AlarmRecord, at: number, now: number, joinMs = SNOOZE_JOIN_MS, exact = false): SnoozeLanding {
+export function snoozeLanding(inst: InstantRecord, alarm: AlarmRecord, at: number, joinMs = SNOOZE_JOIN_MS, exact = false): SnoozeLanding {
   const ts = inst.tsEpochMs
   let offsetMs = Math.round((ts - at) / SECOND) * SECOND
-  const atInstant = () => inst.alarms?.find(a => a.id !== alarm.id && a.offsetMs === 0 && !a.answered && ts >= now)
+  // Any unanswered alarm at the instant covers it: still to ring, ringing, or due (the instant
+  // passed while the warning rang, or a snooze from the Android notification replayed late).
+  // Never a second alarm at 0: both would ring, a card each.
+  const atInstant = () => inst.alarms?.find(a => a.id !== alarm.id && a.offsetMs === 0 && !a.answered)
   if (exact) {
     const there = offsetMs === 0 ? atInstant() : undefined
     return there ? { joins: there.id, ringTs: ts } : { offsetMs, ringTs: ts - offsetMs }
@@ -134,7 +137,7 @@ export interface RingingChoices {
 }
 
 export function ringingChoices(inst: InstantRecord, alarm: AlarmRecord, now: number, snoozeMs: number, joinMs = SNOOZE_JOIN_MS): RingingChoices {
-  const five = snoozeLanding(inst, alarm, now + snoozeMs, now, joinMs)
+  const five = snoozeLanding(inst, alarm, now + snoozeMs, joinMs)
   const warning = isWarning(alarm)
   const lands = !warning || ('offsetMs' in five && five.offsetMs > 0)
   return {
