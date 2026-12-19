@@ -227,4 +227,11 @@ describe('rearmAfterMove', () => {
     expect(rearmAfterMove(moved, now)).toEqual([{ id: 'at', offsetMs: 0 }, { id: 'w', offsetMs: 2 * HOUR_MS, answered: 'dismissed' }])
     expect(rearmAfterMove(withAlarms('p', -HOUR_MS, [{ id: 'at', offsetMs: 0, answered: 'dismissed' }]), now)).toBeNull()
   })
+  it('never makes two live alarms at one offset: one already live there keeps it, else the latest answered', () => {
+    // Rang and went unanswered, then the chip's bell added another at its time: a move keeps one.
+    const readded = withAlarms('m', HOUR_MS, [{ id: 'old', offsetMs: 0, answered: 'dismissed' }, { id: 'new', offsetMs: 0 }])
+    expect(rearmAfterMove(readded, now)).toBeNull()
+    const both = withAlarms('m', HOUR_MS, [{ id: 'old', offsetMs: 0, answered: 'dismissed' }, { id: 'new', offsetMs: 0, answered: 'dismissed' }])
+    expect(rearmAfterMove(both, now)).toEqual([{ id: 'old', offsetMs: 0, answered: 'dismissed' }, { id: 'new', offsetMs: 0 }])
+  })
 })

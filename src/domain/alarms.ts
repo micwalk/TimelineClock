@@ -101,11 +101,20 @@ export function snoozeLanding(inst: InstantRecord, alarm: AlarmRecord, at: numbe
 /**
  * An instant's alarms after it moved: an answered alarm (not a snooze) whose ring time is ahead
  * again rings again, and the snoozes that answered it go (it rang too early to count). Others
- * stay as they were. Null when nothing changes.
+ * stay as they were. Never two live alarms at one offset: one answered where a live one already
+ * is (an alarm added again after it rang, the chip's bell) stays history, and of several answered
+ * at one offset only the latest rings again; else both would ring, a card each. Null when nothing
+ * changes.
  */
 export function rearmAfterMove(inst: InstantRecord, now: number): AlarmRecord[] | null {
   const alarms = inst.alarms ?? []
-  const rearmed = new Set(alarms.filter(a => a.answered && !a.snoozeOf && ringTime(inst, a) > now).map(a => a.id))
+  const held = new Set(alarms.filter(a => !a.answered && !a.snoozeOf).map(a => a.offsetMs))
+  const rearmed = new Set<string>()
+  for (const a of [...alarms].reverse()) {
+    if (!a.answered || a.snoozeOf || ringTime(inst, a) <= now || held.has(a.offsetMs)) continue
+    held.add(a.offsetMs)
+    rearmed.add(a.id)
+  }
   if (rearmed.size === 0) return null
   const byId = new Map(alarms.map(a => [a.id, a]))
   /** The alarm a snooze chain started from. */

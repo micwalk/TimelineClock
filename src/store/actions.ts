@@ -2132,13 +2132,15 @@ export const rescheduleTodo = undoable('Move todo', function rescheduleTodo(todo
   const at = todoAt(todoInstants(todoId))
   if (!todo || todo.status !== 'open') return
   if (!at) { createTodoAt(todo, ts); return }
-  const now = nowTime()
   stopCounting(todoId)
   quietTodoAlarms(at.id)
   for (const a of entities.getInstant(at.id)?.alarms ?? []) if (a.snoozeOf && !a.answered) entities.removeAlarm(at.id, a.id)
   setInstantTime(at.id, ts)
+  // One at its time unless one is left there, ahead or due: moved to a time already gone (a Snooze
+  // from the Android notification replayed after it came due), its own unanswered alarm is due,
+  // and another would ring beside it, a card each.
   const moved = entities.getInstant(at.id)
-  if (moved && !(moved.alarms ?? []).some(a => a.offsetMs === 0 && isArmed(moved, a, now))) entities.addAlarm(at.id)
+  if (moved && !(moved.alarms ?? []).some(a => a.offsetMs === 0 && !a.answered)) entities.addAlarm(at.id)
   // An occurrence moved on its own: the series' rule changes leave it alone.
   if (moved?.seriesId && !moved.seriesEdited) entities.patchInstant(at.id, () => ({ seriesEdited: true }))
   if (v().moveMode?.instantId === at.id) view.setMoveMode(null)
@@ -2494,7 +2496,7 @@ function snoozeElsewhereNow(key: string, at = Date.now() + SNOOZE_MINUTES * MINU
   if (!todoId) return snoozeUntil(key, at)
   rescheduleTodo(todoId, Math.round(at / SECOND) * SECOND)
   const moved = todoAt(todoInstants(todoId))
-  const next = moved && (moved.alarms ?? []).find(a => a.offsetMs === 0 && isArmed(moved, a, Date.now()))
+  const next = moved && (moved.alarms ?? []).find(a => a.offsetMs === 0 && !a.answered)
   return moved && next ? ringKey(moved.id, next.id) : undefined
 }
 

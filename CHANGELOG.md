@@ -11,9 +11,13 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 
 **Android app:** web only.
 
+- Fix: a todo's alarm could ring twice, with two cards, after a snooze. A Snooze from the Android
+  notification that the app replayed after its time had passed added a second alarm beside the one
+  still due, and every snooze or move after that carried both along. A snooze now keeps the alarm
+  that is there, and a move never re-arms a second alarm at the same time.
 - Fix: a warning snoozed after its instant's time had passed (its card still ringing, or a Snooze
-  from the Android notification handled late) added a second alarm at the instant, so the same
-  alarm rang twice with two cards. It now joins the alarm already at the instant.
+  from the Android notification handled late) added a second alarm at the instant. It now joins the
+  alarm already there.
 
 ## 0.14.1 — 2026-12-16
 
