@@ -778,7 +778,7 @@ function BellTools({ inst, alarm, canAdd }: { inst: InstantRecord; alarm: AlarmR
       {alarm.offsetMs !== 0 && <PinBellTool inst={inst} alarm={alarm} />}
       {canTodo && <IconButton icon={TodoBoxIcon} label={makeTodo} color="var(--c-todo)" bare onClick={() => act.makeInstantTodo(inst.id, { name: true })} />}
       {/* Another alarm on its instant (selected, its tools one tap away): here, not among the chip's tools (owner 2026-12-12). */}
-      {canAdd && <IconButton icon={BellPlusIcon} label="Add another alarm" color={bellColor} bare onClick={() => act.addAlarm(inst.id)} />}
+      {canAdd && <IconButton icon={BellPlusIcon} label="Add another alarm" color={bellColor} bare onClick={() => act.addAnotherAlarm(inst.id)} />}
       <IconButton icon={TrashIcon} label="Delete alarm" color="var(--c-danger)" bare onClick={() => act.removeAlarm(inst.id, alarm.id)} />
       {typing && (
         <TimeEntry

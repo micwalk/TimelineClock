@@ -61,7 +61,7 @@ import { sunEventName } from '../domain/sun.ts'
 import { computedSunFor, isAtSun, parseSunVirtualId } from '../domain/sunEvents.ts'
 import { parseSeasonVirtualId, seasonName } from '../domain/seasons.ts'
 import { addCalendarDays, addCalendarMonths, describeShift, dstShifts, isFixedTime, parseDstVirtualId } from '../domain/dst.ts'
-import { findAlarm, hasArmedAlarm, isArmed, openAlarms as liveAlarms, parseRingKey, rearmAfterMove, ringKey, ringingChoices, snoozeLanding, syncAlarmVisibility } from '../domain/alarms.ts'
+import { findAlarm, hasArmedAlarm, isArmed, nextFreeOffset, openAlarms as liveAlarms, parseRingKey, rearmAfterMove, ringKey, ringingChoices, snoozeLanding, syncAlarmVisibility } from '../domain/alarms.ts'
 import { quick, useQuick } from './quick.ts'
 import { history, undoable, untracked } from './history.ts'
 import type { TagReviewRow } from '../domain/habits.ts'
@@ -783,6 +783,21 @@ export const addAlarm = undoable('Add alarm', function addAlarm(id: string): str
   const alarmId = entities.addAlarm(id)
   touchOccurrence(id)
   void primeNotifications() // the first bell asks for notification permission
+  ui.selectBell(alarmId)
+  return alarmId
+})
+
+/**
+ * A bell's "Add another alarm": a new alarm on the instant at the first free 5-minute step
+ * (domain/alarms nextFreeOffset: at it, else 5m, 10m… before while that is ahead, else after), never
+ * on top of one already set, and selects its bell to drag or type it elsewhere; returns its id.
+ */
+export const addAnotherAlarm = undoable('Add alarm', function addAnotherAlarm(id: string): string | undefined {
+  const inst = entities.getInstant(id)
+  if (!inst) return
+  const alarmId = entities.addAlarm(id, { offsetMs: nextFreeOffset(inst, nowTime()) })
+  touchOccurrence(id)
+  void primeNotifications()
   ui.selectBell(alarmId)
   return alarmId
 })

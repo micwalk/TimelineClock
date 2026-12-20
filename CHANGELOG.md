@@ -7,10 +7,13 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
-## 0.14.2 — 2026-12-19
+## 0.14.2 — 2026-12-20
 
 **Android app:** web only.
 
+- **Add another alarm** (the bell with a plus in a bell's tools) puts the new alarm at the first
+  free 5 minutes before the instant (5m, then 10m…), or after it once none before is still ahead,
+  never on top of one already set. Drag it or type its time from there as before.
 - Fix: a todo's alarm could ring twice, with two cards, after a snooze. A Snooze from the Android
   notification that the app replayed after its time had passed added a second alarm beside the one
   still due, and every snooze or move after that carried both along. A snooze now keeps the alarm

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  alarmLabel, alarmsToCancel, rearmAfterMove, findDueAlarms, hasArmedAlarm, nextAlarmTime, parseRingKey, parseSnoozeLabel, ringKey, ringingChoices, snoozeBaseLabel, snoozeLabel,
+  alarmLabel, alarmsToCancel, nextFreeOffset, rearmAfterMove, findDueAlarms, hasArmedAlarm, nextAlarmTime, parseRingKey, parseSnoozeLabel, ringKey, ringingChoices, snoozeBaseLabel, snoozeLabel,
   snoozeLanding, syncAlarmVisibility,
 } from './alarms.ts'
 import { findAdjacent, pushFocusHistory, stepFocusHistory } from './navigation.ts'
@@ -233,5 +233,20 @@ describe('rearmAfterMove', () => {
     expect(rearmAfterMove(readded, now)).toBeNull()
     const both = withAlarms('m', HOUR_MS, [{ id: 'old', offsetMs: 0, answered: 'dismissed' }, { id: 'new', offsetMs: 0, answered: 'dismissed' }])
     expect(rearmAfterMove(both, now)).toEqual([{ id: 'old', offsetMs: 0, answered: 'dismissed' }, { id: 'new', offsetMs: 0 }])
+  })
+})
+
+describe('nextFreeOffset', () => {
+  it('takes the first free 5-minute step: at the instant, then before it', () => {
+    expect(nextFreeOffset(withAlarms('m', HOUR_MS, []), now)).toBe(0)
+    expect(nextFreeOffset(withAlarms('m', HOUR_MS, [{ id: 'a', offsetMs: 0 }]), now)).toBe(5 * MINUTE)
+    expect(nextFreeOffset(withAlarms('m', HOUR_MS, [{ id: 'a', offsetMs: 0 }, { id: 'b', offsetMs: 5 * MINUTE }]), now)).toBe(10 * MINUTE)
+  })
+  it('an answered alarm holds no step', () => {
+    expect(nextFreeOffset(withAlarms('m', HOUR_MS, [{ id: 'a', offsetMs: 0, answered: 'dismissed' }]), now)).toBe(0)
+  })
+  it('after the instant once no step before it is ahead', () => {
+    expect(nextFreeOffset(withAlarms('m', 7 * MINUTE, [{ id: 'a', offsetMs: 0 }, { id: 'b', offsetMs: 5 * MINUTE }]), now)).toBe(-5 * MINUTE)
+    expect(nextFreeOffset(withAlarms('m', 3 * MINUTE, [{ id: 'a', offsetMs: 0 }, { id: 'c', offsetMs: -5 * MINUTE }]), now)).toBe(-10 * MINUTE)
   })
 })

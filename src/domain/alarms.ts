@@ -6,7 +6,7 @@
 import type { AlarmRecord, InstantRecord } from './entities.ts'
 import { displayName, legacyAlarmId } from './entities.ts'
 import { formatClockCompact, formatDuration } from './format.ts'
-import { SECOND } from './time.ts'
+import { MINUTE, SECOND } from './time.ts'
 
 export interface RingingAlarm {
   instantId: string
@@ -127,6 +127,22 @@ export function rearmAfterMove(inst: InstantRecord, now: number): AlarmRecord[] 
     if (rearmed.has(a.id)) { const { answered: _a, ...rest } = a; void _a; return [rest] }
     return a.snoozeOf && rearmed.has(root(a).id) ? [] : [a]
   })
+}
+
+/** How far apart "Add another alarm" places a new alarm from those already set (owner 2026-12-20). */
+export const ANOTHER_ALARM_STEP_MS = 5 * MINUTE
+
+/**
+ * Where "Add another alarm" (a bell's tools) puts the new one, so no two live alarms ever share a
+ * time: the first free step before the instant (at it, then 5m, 10m… before) that still rings
+ * ahead, else the first free step after it (5m, 10m… after). A live alarm (not answered) holds its step.
+ */
+export function nextFreeOffset(inst: InstantRecord, now: number, stepMs = ANOTHER_ALARM_STEP_MS): number {
+  const taken = new Set((inst.alarms ?? []).filter(a => !a.answered).map(a => a.offsetMs))
+  for (let off = 0; inst.tsEpochMs - off > now; off += stepMs) if (!taken.has(off)) return off
+  let off = -stepMs
+  while (taken.has(off)) off -= stepMs
+  return off
 }
 
 /** A warning: an alarm before its instant. */
