@@ -5,8 +5,7 @@ import type { TodoRecord } from './todos.ts'
 import {
   buckets, canonicalTag, emojiInNames, emojisInName, frequencyStats, habitEntries, isTagEmoji, matchDueTodo, numberStats, periodStart,
   doneByBucket, durationStats, numberText, spentByBucket, readNumber, recentTags, reviewGroups, sanitizeTag, sanitizeTagRecords, snoozeStats, snoozesByBucket, timesByBucket, splitLeadingTag, syncTags, tagShown, todoStats, touchTag, trend, usualTimes,
-  maxChartBack, periodView, periodsBetween, resistChartShift, settleChartShift,
-} from './habits.ts'
+  maxChartBack, periodView, periodsBetween, resistChartShift, settleChartShift, sanitizeHabitCharts } from './habits.ts'
 import { durationText, habitLines } from './habitLines.ts'
 
 const MIN = 60_000
@@ -294,5 +293,13 @@ describe('scrolling the page chart', () => {
     const v = periodView(at(2026, 12, 14), at(2026, 12, 15))
     expect(v.center).toBe(at(2026, 12, 14, 12))
     expect(v.width).toBeCloseTo(1.15 * DAY)
+  })
+})
+
+describe('sanitizeHabitCharts', () => {
+  it('keeps a known chart per habit emoji and drops junk', () => {
+    expect(sanitizeHabitCharts({ '💊': 'time', '🚶': 'pie', '': 'spent', x: 3 })).toEqual({ '💊': 'time' })
+    expect(sanitizeHabitCharts(null)).toEqual({})
+    expect(sanitizeHabitCharts(['time'])).toEqual({})
   })
 })

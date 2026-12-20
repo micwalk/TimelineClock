@@ -1,21 +1,28 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { HabitsList } from './HabitsList.tsx'
 import { useEntities } from '../../store/entities.ts'
 import { ui } from '../../store/ui.ts'
 import { initialViewState, useView } from '../../store/view.ts'
 import { HABIT_UI } from '../../config/labels.ts'
+import { useSettings } from '../../store/settings.ts'
 
 const DAY = 86_400_000
 
 beforeEach(() => {
+  // A fixed clock, midweek at noon (local): entries an hour or two back stay in today and this
+  // week whenever the suite runs (at 1am on a Sunday they fell in last week's bar).
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-16T12:00:00') })
   const now = Date.now()
   // One a day for 40 days: more than the 14 days a chart shows.
   const instants = Array.from({ length: 40 }, (_, k) => ({ id: `p${k}`, tsEpochMs: now - k * DAY - 3_600_000, label: '', tag: '💊' }))
   useEntities.setState({ instants, spans: [], groups: [], todos: [], tags: [{ id: '💊', name: 'Meds', usedAt: now, createdAt: now - 40 * DAY }] })
   useView.setState(initialViewState())
+  useSettings.setState({ habitCharts: {} })
   ui.openHabit('💊')
 })
+
+afterEach(() => { vi.useRealTimers() })
 
 describe('the habit page chart scrolls', () => {
   it('the arrow keys go to earlier periods and back; Latest returns', () => {
@@ -103,5 +110,27 @@ describe('the Habits tab', () => {
     expect(screen.getByRole('row', { name: /Meds/ }).textContent).toContain('67%')
     fireEvent.click(screen.getByRole('radio', { name: HABIT_UI.measures.time }))
     expect(screen.getByText(HABIT_UI.timeNone)).toBeTruthy()
+  })
+})
+
+describe('the habit page remembers its chart', () => {
+  it('the tile last picked is shown again on that habit, and only that habit', () => {
+    const now = Date.now()
+    useEntities.setState(s => ({ instants: [...s.instants, { id: 'w', tsEpochMs: now - 3_600_000, label: '', tag: '🚶' }], tags: [...s.tags, { id: '🚶', name: 'Walk', usedAt: now, createdAt: now }] }))
+    const timeTile = () => screen.getByRole('radio', { name: new RegExp(HABIT_UI.timeOfDay) })
+    const { unmount } = render(<HabitsList />)
+    expect(timeTile().getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(timeTile())
+    expect(timeTile().getAttribute('aria-checked')).toBe('true')
+    unmount()
+    // Another habit opens on Frequency; back on the first, Time of day again.
+    ui.openHabit('🚶')
+    const other = render(<HabitsList />)
+    expect(timeTile().getAttribute('aria-checked')).toBe('false')
+    other.unmount()
+    ui.openHabit('💊')
+    render(<HabitsList />)
+    expect(timeTile().getAttribute('aria-checked')).toBe('true')
+    expect(useSettings.getState().habitCharts).toEqual({ '💊': 'time' })
   })
 })

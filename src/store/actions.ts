@@ -3229,8 +3229,8 @@ export const addHabit = undoable('New habit', function addHabit(tag: string, nam
 
 /**
  * A habit's emoji changed: everything holding it takes the new one (domain/habitTags retag). Onto a
- * habit already there, the two become one. Its zoom setting goes along (copied: Undo finds it
- * still there), as does a timeline filter on it; its page stays open on the new emoji.
+ * habit already there, the two become one. Its zoom setting and its page's chart go along (copied:
+ * Undo finds them still there), as does a timeline filter on it; its page stays open on the new emoji.
  */
 export const changeHabitEmoji = undoable('Change emoji', function changeHabitEmoji(from: string, to: string) {
   if (from === to) return
@@ -3239,6 +3239,9 @@ export const changeHabitEmoji = undoable('Change emoji', function changeHabitEmo
   const vis = st.groupVisibility[habitKey(from)]
   if (vis && !st.groupVisibility[habitKey(to)]) settings.setGroupVisibility(habitKey(to), vis)
   if (st.timelineFilter.includes(from)) settings.setTimelineFilter(st.timelineFilter.map(t => (t === from ? to : t)))
+  // Its page's chart too (copied, as its zoom setting is).
+  const chart = st.habitCharts[from]
+  if (chart && !st.habitCharts[to]) settings.setHabitChart(to, chart)
   if (useUi.getState().habitOpen === from) ui.openHabit(to)
 })
 

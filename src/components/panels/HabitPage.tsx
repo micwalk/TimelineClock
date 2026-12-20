@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react'
 import { ArrowLeftIcon, ChevronDownIcon, EyeIcon, FunnelIcon, PlusIcon } from '@heroicons/react/20/solid'
 import { HABIT_UI } from '../../config/labels.ts'
-import type { HabitBucket, HabitPeriod } from '../../domain/habits.ts'
+import type { HabitBucket, HabitChart, HabitPeriod } from '../../domain/habits.ts'
 import type { DoneBucket, SnoozeBucket, SpentBucket } from '../../domain/habits.ts'
 import { HABIT_RANGES, buckets, maxChartBack, doneByBucket, spentByBucket, frequencyStats, gapText, snoozesByBucket, timesByBucket, trend, usualTimes } from '../../domain/habits.ts'
 import { minuteClock, usualText } from '../../domain/habitLines.ts'
@@ -33,15 +33,14 @@ import { H, PAD, PLOT_SHARE, W, barPath, bucketLabel, columns, readIndex, shownR
 
 const PERIODS: HabitPeriod[] = ['day', 'week', 'month']
 
-/** What the chart shows: the tile picked. */
-type ChartView = 'frequency' | 'time' | 'spent' | 'numbers' | 'todo' | 'snoozes'
+/** What the chart shows: the tile picked, remembered per habit (settings `habitCharts`). */
+type ChartView = HabitChart
 
 export function HabitPage({ habit: h }: { habit: Habit }) {
   const now = useMinuteNow()
   const [period, setPeriod] = useState<HabitPeriod>('day')
   const [naming, setNaming] = useState(false)
   const [sure, setSure] = useState(false)
-  const [picked, setPicked] = useState<ChartView>('frequency')
   const [showVis, setShowVis] = useState(false)
   /** The emoji picker (its emoji tapped), and an emoji picked that is another habit's (Merge asks first). */
   const [changing, setChanging] = useState(false)
@@ -50,6 +49,7 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
   const gapH = useSettings(s => s.tunables.timeClusterGapH ?? 3)
   const only = filter.length === 1 && filter[0] === h.tag.id
   const tag = h.tag.id
+  const picked: ChartView = useSettings(s => s.habitCharts[tag]) ?? 'frequency'
   const bs = useMemo(() => buckets(h.actuals, h.plans, period, now, HABIT_RANGES[period]), [h.actuals, h.plans, period, now])
   const freq = frequencyStats(h.actuals, now)
   const times = useMemo(() => usualTimes(h.actuals.map(a => a.ts), gapH), [h.actuals, gapH])
@@ -76,7 +76,7 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
   const spent = useMemo(() => spentByBucket(bs), [bs])
   // Whole periods only, as Frequency's trend: the time spent, the last 4 against the 4 before.
   const spentTrend = h.durations ? trend(spent.slice(0, -1).map(x => x.totalMs), 4) : undefined
-  const tile = (v: ChartView) => ({ on: view === v, pick: () => setPicked(v) })
+  const tile = (v: ChartView) => ({ on: view === v, pick: () => settings.setHabitChart(tag, v === 'frequency' ? null : v) })
   // Unset, a tagged repeat's default (by how often it comes), else a named instant's by itself.
   const repeatOf = useEntities(st => st.groups?.find(g => seriesTag(g) === tag))
   const habitAuto = repeatOf ? defaultVisibility(repeatOf.id, repeatOf.kind === 'series' ? repeatOf.repeat : undefined) : reachVisibility(MIN_REACH_MS)

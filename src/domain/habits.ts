@@ -302,6 +302,21 @@ export function habitEntries(instants: readonly InstantRecord[], todos: readonly
 
 export type HabitPeriod = 'day' | 'week' | 'month'
 
+/** A habit page's charts (its tiles): the one last picked is remembered per habit (settings `habitCharts`). */
+export const HABIT_CHARTS = ['frequency', 'time', 'spent', 'numbers', 'todo', 'snoozes'] as const
+export type HabitChart = typeof HABIT_CHARTS[number]
+
+/** The chart picked per habit, in untrusted JSON (storage or an imported file): junk dropped. */
+export function sanitizeHabitCharts(raw: unknown): Record<string, HabitChart> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out: Record<string, HabitChart> = {}
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>).slice(0, 500)) {
+    const tag = sanitizeTag(k)
+    if (tag && (HABIT_CHARTS as readonly unknown[]).includes(v)) out[tag] = v as HabitChart
+  }
+  return out
+}
+
 /** How many periods the chart shows (owner: 14 days, 12 weeks, 12 months). */
 export const HABIT_RANGES: Record<HabitPeriod, number> = { day: 14, week: 12, month: 12 }
 
