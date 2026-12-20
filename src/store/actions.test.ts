@@ -732,6 +732,18 @@ describe('saving spans', () => {
     act.saveSpanBetween(t + 26 * MINUTE, t)
     expect(useEntities.getState().spans).toMatchObject([{ startInstantId: start, endInstantId: end }])
   })
+
+  it('an end moved past the other end swaps them (a span runs forward); undo swaps them back', () => {
+    const t = Date.now() - 3 * HOUR
+    const start = entities.createInstant(t, 'Shower')
+    const end = entities.createInstant(t + 26 * MINUTE, '')
+    const span = entities.createSpan(start, end, '', { visible: true })
+    act.setInstantAt(end, t - 10 * MINUTE)
+    expect(entities.getSpan(span)).toMatchObject({ startInstantId: end, endInstantId: start })
+    act.undo()
+    expect(entities.getSpan(span)).toMatchObject({ startInstantId: start, endInstantId: end })
+    expect(instant(end).tsEpochMs).toBe(t + 26 * MINUTE)
+  })
 })
 
 describe('move mode', () => {

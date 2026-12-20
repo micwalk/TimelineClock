@@ -33,7 +33,7 @@ import type { Backup, ImportMode } from '../domain/backup.ts'
 import { BACKUP_FORMAT, BACKUP_VERSION, importedData } from '../domain/backup.ts'
 import type { ImportGroupRow } from '../domain/collections.ts'
 import { DEFAULT_COLLECTION, collectionOf, dataForCollections, mapImport, newCollectionId, sanitizeCollections, seriesGroupLookup } from '../domain/collections.ts'
-import { syncFavorites } from '../domain/entities.ts'
+import { orderSpans, syncFavorites } from '../domain/entities.ts'
 import { NOW_TARGET, findCapture } from '../domain/capture.ts'
 import type { NotificationKind } from '../domain/nativeNotifications.ts'
 import { liveTapTarget } from '../domain/nativeNotifications.ts'
@@ -2956,7 +2956,7 @@ export function importBackup(backup: Backup, choice: ImportChoice) {
     // Combining maps the file's groups as chosen (new, into yours, or left out); replacing takes the file's.
     const mapped = choice.mode === 'combine' && choice.groups ? mapImport(backup.data, choice.groups) : null
     const merged = importedData(before, mapped ? mapped.data : backup.data, choice.mode)
-    const synced = syncFavorites(merged.instants, merged.spans)
+    const synced = syncFavorites(merged.instants, orderSpans(merged.instants, merged.spans))
     const collections = choice.mode === 'replace'
       ? sanitizeCollections(backup.data.collections ?? [])
       : [...before.collections, ...(mapped?.added ?? [])]

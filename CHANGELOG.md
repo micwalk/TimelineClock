@@ -18,6 +18,12 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   (running from the later instant to the earlier), so a habit on its start didn't count its time.
   Spans now always run from the earlier instant, and habits count one already saved backwards (or
   turned round by a move) from its earlier end.
+- Fix: a span whose end was moved past its start (or its start past its end) stayed backwards.
+  Spans now swap their ends whenever that happens (a move, a typed time, a repeat's rule change,
+  undo, an import), and spans saved backwards are put right on load. So everything that reads "the
+  span an instant starts" works for them too: the length folding into its start's chip ("Tea 4:46p
+  ⌛2m" showed on the end), an unnamed start borrowing its name, typing a moving span's end time
+  (it read as 0), a typed span length moving the later end.
 - Habits: a habit's page opens on the chart you last picked for that habit (Frequency, Time of day,
   Time spent…), each habit its own, kept across visits and app restarts.
 - Fix: a todo's alarm could ring twice, with two cards, after a snooze. A Snooze from the Android

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InstantRecord, SpanRecord } from './entities.ts'
-import { NOW_SENTINEL, sanitizeInstants, sanitizeSpans, syncFavorites } from './entities.ts'
+import { NOW_SENTINEL, orderSpans, sanitizeInstants, sanitizeSpans, syncFavorites } from './entities.ts'
 import type { InstantOpts } from '../test/fixtures.ts'
 import { instantFields } from '../test/fixtures.ts'
 
@@ -8,6 +8,30 @@ const inst = (id: string, extra: InstantOpts = {}): InstantRecord => ({ id, tsEp
 const toNow = (id: string, startInstantId: string, visible = true): SpanRecord =>
   ({ id, startInstantId, endInstantId: NOW_SENTINEL, label: '', visible, endIsNow: true })
 const between = (id: string, a: string, b: string): SpanRecord => ({ id, startInstantId: a, endInstantId: b, label: '', visible: true })
+
+describe('orderSpans', () => {
+  const at = (id: string, ts: number): InstantRecord => ({ ...inst(id), tsEpochMs: ts })
+  it('swaps a span whose ends crossed, so its start is its earlier end', () => {
+    const instants = [at('a', 2000), at('b', 1000), at('c', 3000)]
+    const spans = [between('ab', 'a', 'b'), between('ac', 'a', 'c')]
+    const out = orderSpans(instants, spans)
+    expect(out[0]).toMatchObject({ id: 'ab', startInstantId: 'b', endInstantId: 'a' })
+    expect(out[1]).toBe(spans[1])
+  })
+
+  it('returns the list itself when every span runs forward; leaves spans to Now and ties alone', () => {
+    const instants = [at('a', 5000), at('b', 5000)]
+    const spans = [between('ab', 'a', 'b'), toNow('n', 'a')]
+    expect(orderSpans(instants, spans)).toBe(spans)
+  })
+
+  it('checks only the spans touching the instants given', () => {
+    const instants = [at('a', 2000), at('b', 1000), at('c', 4000), at('d', 3000)]
+    const spans = [between('ab', 'a', 'b'), between('cd', 'c', 'd')]
+    const out = orderSpans(instants, spans, new Set(['c']))
+    expect(out.map(sp => sp.startInstantId)).toEqual(['a', 'd'])
+  })
+})
 
 describe('syncFavorites', () => {
   it('leaves data that follows the rule alone', () => {

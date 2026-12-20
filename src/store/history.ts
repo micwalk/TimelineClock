@@ -6,7 +6,7 @@
 // HISTORY_LIMIT commands are kept for this session (not saved across reloads).
 import { create } from 'zustand'
 import type { AlarmAnswer } from '../domain/entities.ts'
-import { syncFavorites } from '../domain/entities.ts'
+import { orderSpans, syncFavorites } from '../domain/entities.ts'
 import { syncAlarmVisibility } from '../domain/alarms.ts'
 import type { Delta, Direction, EntityLists } from '../domain/history.ts'
 import { applyDelta, composeDeltas, diffEntities, dropDanglingSpans, isEmptyDelta } from '../domain/history.ts'
@@ -54,7 +54,7 @@ function applyData(delta: Delta, dir: Direction, stopwatch: StopwatchState | und
   const now = Date.now()
   const s = snapshot().lists
   const next = applyDelta(s, delta, dir, { now, answered: (i, a) => answers.get(answerKey(i, a)) })
-  const synced = syncFavorites(next.instants, dropDanglingSpans(next.instants, next.spans))
+  const synced = syncFavorites(next.instants, orderSpans(next.instants, dropDanglingSpans(next.instants, next.spans)))
   useEntities.setState({
     instants: syncAlarmVisibility(synced.instants, now), spans: synced.spans, groups: next.groups, collections: next.collections, todos: next.todos, tags: next.tags,
   })
