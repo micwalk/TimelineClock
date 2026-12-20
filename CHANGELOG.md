@@ -24,6 +24,8 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   span an instant starts" works for them too: the length folding into its start's chip ("Tea 4:46p
   ⌛2m" showed on the end), an unnamed start borrowing its name, typing a moving span's end time
   (it read as 0), a typed span length moving the later end.
+- Fix: a todo's ✓ moved before where its time worked started drew the checked box of a todo done
+  with nothing worked. A ✓ now counts as ending its stretch at either end of the span.
 - Habits: a habit's page opens on the chart you last picked for that habit (Frequency, Time of day,
   Time spent…), each habit its own, kept across visits and app restarts.
 - Fix: a todo's alarm could ring twice, with two cards, after a snooze. A Snooze from the Android

@@ -34,7 +34,7 @@ import { NotTodoIcon, TodoBoxIcon } from '../common/TodoIcons.tsx'
 import { HourglassIcon } from '../common/HourglassIcon.tsx'
 import { OffsetIcon } from '../common/OffsetIcon.tsx'
 import { doneOrigin } from '../common/doneOrigin.ts'
-import { hasStretches, stripDoneMark } from '../../domain/todos.ts'
+import { doneEndsStretch, hasStretches, stripDoneMark } from '../../domain/todos.ts'
 import { emojiNumberPx, numberText } from '../../domain/habits.ts'
 import { useLongPress } from '../../hooks/useLongPress.ts'
 import { GEOMETRY, GEOMETRY_VERTICAL } from './geometry.ts'
@@ -141,7 +141,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   // A repeating todo's computed one (past what is stored, or after done past its next) has no record yet: an open box, only drawn.
   // A ✓ that ends no stretch (done with nothing worked) is its checked box, as its plan was; one ending a stretch reads "✅ Laundry".
   const todoStatus = useEntities(s => (inst.todo?.role === 'at' ? s.todos?.find(t => t.id === inst.todo!.id)?.status
-    : inst.todo?.role === 'done' ? (s.spans.some(sp => sp.endInstantId === inst.id) ? undefined : 'done' as const)
+    : inst.todo?.role === 'done' ? (doneEndsStretch(inst, s.instants, s.spans) ? undefined : 'done' as const)
     : inst.virtual && !inst.todo && inst.seriesId && s.groups?.some(g => g.id === inst.seriesId && g.kind === 'series' && !!g.todo) ? 'open' as const : undefined))
   const openTodo = todoStatus === 'open' && inst.todo ? inst.todo.id : null
   // Counting already (its `at`, or a ▶ start, a favorite): no ▶ Start.

@@ -3,6 +3,7 @@ import type { InstantRecord, SpanRecord } from './entities.ts'
 import { NOW_SENTINEL, sanitizeInstants } from './entities.ts'
 import type { TodoRecord, TodoRole } from './todos.ts'
 import {
+  doneEndsStretch,
   doneLabel, isDoneNameOf, stripDoneMark,
   addExtra, MAX_EXTRA_MS, parsePlaceTime, countingInstant, doneFolds, instantsByTodo, makeTodo, nextOrder, nextPassTime, nowCount, parseTodoInput, passedTodos, plannedBlocks, quickChoices,
   laterOccurrences, readWhen, sanitizeTodos, thisAndLater, todoActual, todoInputAt, todoOccurrences, todoReading, todoSections, todoSnoozed, todoState, todoStretches, typedSnoozeMoves,
@@ -333,5 +334,23 @@ describe('extra time (worked, not on the timeline)', () => {
     expect(parsePlaceTime('until 11:30', 30 * MINUTE, NOW)).toEqual({ start: at(11), end: at(11, 30) })
     expect(parsePlaceTime('soon', 30 * MINUTE, NOW)).toBeNull()
     expect(parsePlaceTime('10a', 0, NOW)).toBeNull()
+  })
+})
+
+describe('doneEndsStretch', () => {
+  const link = (id: string, role: TodoRole) => ({ todo: { id, role } })
+  const instants = [
+    inst('go', at(9), link('t', 'start')),
+    inst('ok', at(10), link('t', 'done')),
+    inst('other', at(8)),
+  ]
+  it('a ✓ ending a stretch of its todo, either way round (moved before where it started)', () => {
+    expect(doneEndsStretch(instants[1], instants, [span('go', 'ok')])).toBe(true)
+    expect(doneEndsStretch(instants[1], instants, [span('ok', 'go')])).toBe(true)
+  })
+  it('not with no stretch, a span to another instant, or a span to Now', () => {
+    expect(doneEndsStretch(instants[1], instants, [])).toBe(false)
+    expect(doneEndsStretch(instants[1], instants, [span('other', 'ok')])).toBe(false)
+    expect(doneEndsStretch(instants[1], instants, [nowSpan('ok')])).toBe(false)
   })
 })
