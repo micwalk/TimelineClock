@@ -1270,14 +1270,16 @@ export function cancelMove() {
 
 /**
  * Saves an implied span. Endpoints reuse an instant at exactly that time if one
- * exists; otherwise new instants are created. The new span is focused and its
- * label editor opened.
+ * exists; otherwise new instants are created. The earlier time is its start, whichever
+ * was picked first (the selection lane runs from the previous selection, which may be
+ * later): a span runs forward, and a habit counts the span its entry starts. The new span is
+ * focused and its label editor opened.
  */
 export const saveSpanBetween = undoable('Save span', function saveSpanBetween(aTs: number, bTs: number) {
   const ensure = (ts: number) =>
     useEntities.getState().instants.find(i => i.tsEpochMs === ts)?.id ?? entities.createInstant(ts, '')
-  const aId = ensure(aTs)
-  const bId = ensure(bTs)
+  const aId = ensure(Math.min(aTs, bTs))
+  const bId = ensure(Math.max(aTs, bTs))
   const spanId = entities.createSpan(aId, bId, '', { visible: true })
   focusSpan(spanId, false)
   view.editSpan(spanId)

@@ -240,11 +240,14 @@ export function entryDurations(ids: readonly string[], instants: readonly Instan
   const tsOf = new Map(instants.map(i => [i.id, i.tsEpochMs]))
   const out = new Map<string, number>()
   for (const sp of spans) {
-    if (sp.endIsNow || !want.has(sp.startInstantId)) continue
-    const a = tsOf.get(sp.startInstantId)
-    const b = tsOf.get(sp.endInstantId)
-    if (a === undefined || b === undefined || b <= a) continue
-    out.set(sp.startInstantId, Math.max(out.get(sp.startInstantId) ?? 0, b - a))
+    if (sp.endIsNow) continue
+    const x = tsOf.get(sp.startInstantId)
+    const y = tsOf.get(sp.endInstantId)
+    if (x === undefined || y === undefined || x === y) continue
+    // It starts at its earlier end: a span saved backwards (from a later selection to an earlier
+    // one) or turned round by a move still counts for the entry it runs from.
+    const from = x < y ? sp.startInstantId : sp.endInstantId
+    if (want.has(from)) out.set(from, Math.max(out.get(from) ?? 0, Math.abs(y - x)))
   }
   const todoOf = new Map(todos.map(t => [t.id, t]))
   for (const i of instants) {

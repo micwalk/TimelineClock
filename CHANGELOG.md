@@ -14,6 +14,10 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 - **Add another alarm** (the bell with a plus in a bell's tools) puts the new alarm at the first
   free 5 minutes before the instant (5m, then 10m…), or after it once none before is still ahead,
   never on top of one already set. Drag it or type its time from there as before.
+- Fix: a span saved from the selection lane with its later end picked first was stored backwards
+  (running from the later instant to the earlier), so a habit on its start didn't count its time.
+  Spans now always run from the earlier instant, and habits count one already saved backwards (or
+  turned round by a move) from its earlier end.
 - Habits: a habit's page opens on the chart you last picked for that habit (Frequency, Time of day,
   Time spent…), each habit its own, kept across visits and app restarts.
 - Fix: a todo's alarm could ring twice, with two cards, after a snooze. A Snooze from the Android

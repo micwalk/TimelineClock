@@ -724,6 +724,14 @@ describe('saving spans', () => {
     expect(spans[0]).toMatchObject({ startInstantId: a, visible: true })
     expect(view()).toMatchObject({ viewFocusMode: 'span', focusedSpanId: spans[0].id, editingSpanId: spans[0].id })
   })
+
+  it('runs from the earlier instant, whichever was picked first (the later one selected before)', () => {
+    const t = Date.now() - HOUR
+    const start = entities.createInstant(t, 'Shower')
+    const end = entities.createInstant(t + 26 * MINUTE, '')
+    act.saveSpanBetween(t + 26 * MINUTE, t)
+    expect(useEntities.getState().spans).toMatchObject([{ startInstantId: start, endInstantId: end }])
+  })
 })
 
 describe('move mode', () => {
