@@ -26,6 +26,9 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   (it read as 0), a typed span length moving the later end.
 - Fix: a todo's ✓ moved before where its time worked started drew the checked box of a todo done
   with nothing worked. A ✓ now counts as ending its stretch at either end of the span.
+- Fix: NOW pressed while moving an instant showed it at Now, but saving the move put it back
+  where the move began. Saving now lands it where the view is (at Now when following Now), and a
+  moving span's typed end time counts from there too.
 - Habits: a habit's page opens on the chart you last picked for that habit (Frequency, Time of day,
   Time spent…), each habit its own, kept across visits and app restarts.
 - Fix: a todo's alarm could ring twice, with two cards, after a snooze. A Snooze from the Android

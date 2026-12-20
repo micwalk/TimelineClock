@@ -6,7 +6,7 @@ import type { Frame } from '../engine/viewportEngine.ts'
 import { noteLaneFlow } from '../engine/laneFlow.ts'
 import type { NavTarget } from '../domain/navigation.ts'
 import { findAdjacent, stepFocusHistory } from '../domain/navigation.ts'
-import { panCenterByPixels, widthToShow, zoomToFitRange } from '../domain/viewport.ts'
+import { panCenterByPixels, resolveViewTarget, widthToShow, zoomToFitRange } from '../domain/viewport.ts'
 import type { TimeRef } from '../domain/spans.ts'
 import { resolveTimeRef, spanChain } from '../domain/spans.ts'
 import { DAY, MINUTE, SECOND, TIME_INCREMENT_OPTIONS, incrementOption } from '../domain/time.ts'
@@ -1195,6 +1195,16 @@ export function canMoveSpan(spanId: string): boolean {
   })
 }
 
+/**
+ * Where the view is headed: the cursor's time once any transition (a tick snap easing there)
+ * ends. Not `timeCenter` alone: following Now (NOW pressed during a move) or a locked cursor, the
+ * view's center is worked out from the clock and `timeCenter` still holds where it was before.
+ */
+function viewTargetCenter(): number {
+  const e = useEntities.getState()
+  return resolveViewTarget(v(), e.instants, e.spans, nowTime()).center
+}
+
 /** Ends a move at `ts`: the moving instant goes there and its riders keep their distance. */
 function landMove(mm: MoveMode, ts: number) {
   const was = entities.getInstant(mm.instantId)?.tsEpochMs ?? ts
@@ -1220,8 +1230,8 @@ function landMove(mm: MoveMode, ts: number) {
 export const confirmMove = undoable('Move', function confirmMove() {
   const mm = v().moveMode
   if (!mm) return
-  // Where the view is headed (a tick snap may still be easing there), not where this frame is.
-  landMove(mm, v().timeCenter)
+  // Where the view is headed (a tick snap may still be easing there, or it follows Now), not where this frame is.
+  landMove(mm, viewTargetCenter())
   if (mm.spanId && entities.getSpan(mm.spanId)) focusSpan(mm.spanId, false)
   else focusInstant(mm.instantId, false)
 })
@@ -1383,7 +1393,7 @@ export function setMovingSpanEnd(which: 'start' | 'end', hours24: number, minute
     view.setTimeCenter(ts)
     return
   }
-  setMovingSpanLength(Math.max(0, ts - v().timeCenter))
+  setMovingSpanLength(Math.max(0, ts - viewTargetCenter()))
 }
 
 export function activateSpan(id: string) {

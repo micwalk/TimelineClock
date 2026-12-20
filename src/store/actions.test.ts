@@ -830,6 +830,18 @@ describe('move mode', () => {
     expect(view()).toMatchObject({ moveMode: null, viewFocusMode: 'instant', focusedInstantId: id })
   })
 
+  it('NOW pressed while moving (following Now), saving lands it at Now, not where the move began', () => {
+    const t = Date.now() - HOUR
+    const id = entities.createInstant(t, 'Move me')
+    act.enterMove(id)
+    engine.cancelTransition()
+    act.focusNow(false)
+    expect(view()).toMatchObject({ viewFocusMode: 'now', moveMode: { instantId: id } })
+    act.confirmMove()
+    expect(instant(id).tsEpochMs).toBeCloseTo(Date.now(), -3)
+    expect(view().moveMode).toBeNull()
+  })
+
   it('moved so a dismissed alarm is ahead again, it rings again (its snoozes go)', () => {
     const id = entities.createInstant(Date.now() - MINUTE, 'Rang', { alarm: true })
     const atId = instant(id).alarms![0].id
