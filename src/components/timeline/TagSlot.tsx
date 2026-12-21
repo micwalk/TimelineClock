@@ -12,6 +12,7 @@ import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
 import { useView } from '../../store/view.ts'
 import { TagPicker } from '../common/TagPicker.tsx'
+import { growPickerFrom } from '../common/growOrigin.ts'
 import { useSheet } from '../../hooks/useSheet.ts'
 
 /** Keeps a name box's focus while a strip or slot is pressed (the strip doesn't end naming). */
@@ -66,7 +67,7 @@ export function TagStrip({ inst }: { inst: InstantRecord }) {
           title={t.id === current ? `${HABIT_UI.removeTag}: ${t.id}` : `${t.id} ${t.name ?? ''}`.trim()} onTap={() => pick(t.id)} />
       ))}
       <button type="button" className="tag-strip__more" aria-label={HABIT_UI.more} title={HABIT_UI.more}
-        onClick={() => { if (useUi.getState().tagPicker !== inst.id) act.endNaming(); ui.openTagPicker(inst.id) }}>
+        onClick={e => { growPickerFrom(e.currentTarget.closest('.tag-strip')); if (useUi.getState().tagPicker !== inst.id) act.endNaming(); ui.openTagPicker(inst.id) }}>
         <EllipsisHorizontalIcon aria-hidden />
       </button>
     </div>

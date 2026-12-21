@@ -29,6 +29,11 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 - Fix: NOW pressed while moving an instant showed it at Now, but saving the move put it back
   where the move began. Saving now lands it where the view is (at Now when following Now), and a
   moving span's typed end time counts from there too.
+- Move mode: Cancel (✗) stands apart from Confirm (✓), a gap and a faint rule between them, so a
+  tap meant for ✓ doesn't throw the move away (the instant's tools and a moving span's bar).
+- The habit picker grows out of the strip of recent emoji when its ⋯ is tapped (the chip's strip
+  and a panel's habit row), instead of popping up. On a phone the search box takes the keyboard
+  once it has opened: the keyboard resizing the screen as it opened was what made it slow.
 - Habits: a habit's page opens on the chart you last picked for that habit (Frequency, Time of day,
   Time spent…), each habit its own, kept across visits and app restarts.
 - Fix: a todo's alarm could ring twice, with two cards, after a snooze. A Snooze from the Android

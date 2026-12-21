@@ -314,7 +314,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       )}
       <IconButton icon={ClockIcon} label="Type the time" color="var(--c-cursor)" bare pressed={typing} onClick={() => setTyping(true)} />
       <IconButton icon={CheckIcon} label="Confirm move" color="var(--c-ok)" bare onClick={act.confirmMove} />
-      <IconButton icon={XMarkIcon} label="Cancel move" color="var(--c-danger)" bare onClick={act.cancelMove} />
+      <IconButton icon={XMarkIcon} label="Cancel move" color="var(--c-danger)" bare className="move-cancel" onClick={act.cancelMove} />
     </>
   ) : null
   // Tools sit in a row under the chip (beside a moving chip in horizontal, whose badge is under it);

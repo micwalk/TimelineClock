@@ -2133,6 +2133,22 @@
 .chip-note__btn:hover { background: color-mix(in srgb, currentColor 22%, transparent); }
 @media (pointer: coarse) { .chip-note__hint { visibility: hidden; } }
 
+/* Cancel a move stands apart from Confirm (owner 2026-12-21: a tap meant for ✓ could land on ✗ and
+   throw the move away): a gap and a faint rule before it, in both the instant's and the span's move tools. */
+.icon-btn.move-cancel {
+  position: relative;
+  margin-inline-start: 18px;
+}
+.icon-btn.move-cancel::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -10px;
+  top: 20%;
+  bottom: 20%;
+  border-inline-start: 1px solid color-mix(in srgb, var(--ink) 30%, transparent);
+  pointer-events: none;
+}
+
 /* Move mode on a repeat's occurrence (owner 2026-12-12): lit, its later ones move too; off, it alone. */
 .move-series-toggle {
   border-radius: 6px;
