@@ -6,7 +6,7 @@ import type { Frame } from '../engine/viewportEngine.ts'
 import { noteLaneFlow } from '../engine/laneFlow.ts'
 import type { NavTarget } from '../domain/navigation.ts'
 import { findAdjacent, stepFocusHistory } from '../domain/navigation.ts'
-import { panCenterByPixels, widthToShow, zoomToFitRange } from '../domain/viewport.ts'
+import { panCenterByPixels, resolveViewTarget, widthToShow, zoomToFitRange } from '../domain/viewport.ts'
 import type { TimeRef } from '../domain/spans.ts'
 import { resolveTimeRef, spanChain } from '../domain/spans.ts'
 import { DAY, MINUTE, SECOND, TIME_INCREMENT_OPTIONS, incrementOption } from '../domain/time.ts'
@@ -17,6 +17,7 @@ import { initialViewState, useView, view } from './view.ts'
 import type { MoveMode } from './view.ts'
 import { agendaFromSettings, recomputeLayout, useLayout } from './layout.ts'
 import { resolveOrientation } from '../domain/layoutMode.ts'
+import type { AgendaChoice } from '../domain/layoutMode.ts'
 import type { SettingsState } from './settings.ts'
 import { getTodoTimes, getTunables, sanitizeSettings, settings, useSettings } from './settings.ts'
 import type { LaneZoom } from '../domain/laneZoom.ts'
@@ -33,7 +34,7 @@ import type { Backup, ImportMode } from '../domain/backup.ts'
 import { BACKUP_FORMAT, BACKUP_VERSION, importedData } from '../domain/backup.ts'
 import type { ImportGroupRow } from '../domain/collections.ts'
 import { DEFAULT_COLLECTION, collectionOf, dataForCollections, mapImport, newCollectionId, sanitizeCollections, seriesGroupLookup } from '../domain/collections.ts'
-import { syncFavorites } from '../domain/entities.ts'
+import { orderSpans, syncFavorites } from '../domain/entities.ts'
 import { NOW_TARGET, findCapture } from '../domain/capture.ts'
 import type { NotificationKind } from '../domain/nativeNotifications.ts'
 import { liveTapTarget } from '../domain/nativeNotifications.ts'
@@ -61,7 +62,7 @@ import { sunEventName } from '../domain/sun.ts'
 import { computedSunFor, isAtSun, parseSunVirtualId } from '../domain/sunEvents.ts'
 import { parseSeasonVirtualId, seasonName } from '../domain/seasons.ts'
 import { addCalendarDays, addCalendarMonths, describeShift, dstShifts, isFixedTime, parseDstVirtualId } from '../domain/dst.ts'
-import { findAlarm, hasArmedAlarm, isArmed, openAlarms as liveAlarms, parseRingKey, rearmAfterMove, ringKey, ringingChoices, snoozeLanding, syncAlarmVisibility } from '../domain/alarms.ts'
+import { findAlarm, hasArmedAlarm, isArmed, nextFreeOffset, openAlarms as liveAlarms, parseRingKey, rearmAfterMove, ringKey, ringingChoices, snoozeLanding, syncAlarmVisibility } from '../domain/alarms.ts'
 import { quick, useQuick } from './quick.ts'
 import { history, undoable, untracked } from './history.ts'
 import type { TagReviewRow } from '../domain/habits.ts'
@@ -430,18 +431,41 @@ export function rotate() {
   recomputeLayout()
 }
 
-/** Agenda dock/drawer button: switches this shape class between docked and drawer; back to what the settings give clears the override. */
-export function toggleAgendaDock() {
-  const { agendaPlacement, shape } = useLayout.getState()
-  const placement = agendaPlacement === 'drawer' ? 'docked' : 'drawer'
+/** Puts the Agenda where `placement` says for this shape class; back to what the settings give clears the override. */
+function placeAgenda(placement: AgendaChoice) {
+  const { shape } = useLayout.getState()
   useLayout.setState({ agendaOverride: { placement, shape } })
   recomputeLayout()
   // Compare against the settings alone, now that the layout is resolved.
-  if ((agendaFromSettings() === 'drawer') === (useLayout.getState().agendaPlacement === 'drawer')) {
+  if (agendaFromSettings() === useLayout.getState().agendaPlacement) {
     useLayout.setState({ agendaOverride: null })
     recomputeLayout()
   }
   ui.closeAgenda()
+}
+
+/**
+ * The Agenda's pin, shown while it is on the left: a slide-out drawer becomes a
+ * pinned side panel (when there is room), a pinned one a drawer again.
+ */
+export function toggleAgendaPin() {
+  const { agendaPlacement, agendaDocks: docks } = useLayout.getState()
+  if (agendaPlacement === 'side') placeAgenda('drawer')
+  else if (agendaPlacement === 'drawer' && docks.includes('side')) placeAgenda('side')
+}
+
+/**
+ * The layout button (horizontal): under the timeline, or on the left, pinned
+ * when there is room, else sliding out (opened, so it doesn't just vanish).
+ */
+export function moveAgenda(to: 'bottom' | 'left') {
+  const { agendaDocks: docks } = useLayout.getState()
+  if (to === 'bottom') {
+    if (docks.includes('bottom')) placeAgenda('bottom')
+    return
+  }
+  placeAgenda(docks.includes('side') ? 'side' : 'drawer')
+  if (useLayout.getState().agendaPlacement === 'drawer') ui.openAgenda()
 }
 
 /**
@@ -783,6 +807,21 @@ export const addAlarm = undoable('Add alarm', function addAlarm(id: string): str
   const alarmId = entities.addAlarm(id)
   touchOccurrence(id)
   void primeNotifications() // the first bell asks for notification permission
+  ui.selectBell(alarmId)
+  return alarmId
+})
+
+/**
+ * A bell's "Add another alarm": a new alarm on the instant at the first free 5-minute step
+ * (domain/alarms nextFreeOffset: at it, else 5m, 10m… before while that is ahead, else after), never
+ * on top of one already set, and selects its bell to drag or type it elsewhere; returns its id.
+ */
+export const addAnotherAlarm = undoable('Add alarm', function addAnotherAlarm(id: string): string | undefined {
+  const inst = entities.getInstant(id)
+  if (!inst) return
+  const alarmId = entities.addAlarm(id, { offsetMs: nextFreeOffset(inst, nowTime()) })
+  touchOccurrence(id)
+  void primeNotifications()
   ui.selectBell(alarmId)
   return alarmId
 })
@@ -1180,6 +1219,16 @@ export function canMoveSpan(spanId: string): boolean {
   })
 }
 
+/**
+ * Where the view is headed: the cursor's time once any transition (a tick snap easing there)
+ * ends. Not `timeCenter` alone: following Now (NOW pressed during a move) or a locked cursor, the
+ * view's center is worked out from the clock and `timeCenter` still holds where it was before.
+ */
+function viewTargetCenter(): number {
+  const e = useEntities.getState()
+  return resolveViewTarget(v(), e.instants, e.spans, nowTime()).center
+}
+
 /** Ends a move at `ts`: the moving instant goes there and its riders keep their distance. */
 function landMove(mm: MoveMode, ts: number) {
   const was = entities.getInstant(mm.instantId)?.tsEpochMs ?? ts
@@ -1205,8 +1254,8 @@ function landMove(mm: MoveMode, ts: number) {
 export const confirmMove = undoable('Move', function confirmMove() {
   const mm = v().moveMode
   if (!mm) return
-  // Where the view is headed (a tick snap may still be easing there), not where this frame is.
-  landMove(mm, v().timeCenter)
+  // Where the view is headed (a tick snap may still be easing there, or it follows Now), not where this frame is.
+  landMove(mm, viewTargetCenter())
   if (mm.spanId && entities.getSpan(mm.spanId)) focusSpan(mm.spanId, false)
   else focusInstant(mm.instantId, false)
 })
@@ -1255,14 +1304,16 @@ export function cancelMove() {
 
 /**
  * Saves an implied span. Endpoints reuse an instant at exactly that time if one
- * exists; otherwise new instants are created. The new span is focused and its
- * label editor opened.
+ * exists; otherwise new instants are created. The earlier time is its start, whichever
+ * was picked first (the selection lane runs from the previous selection, which may be
+ * later): a span runs forward, and a habit counts the span its entry starts. The new span is
+ * focused and its label editor opened.
  */
 export const saveSpanBetween = undoable('Save span', function saveSpanBetween(aTs: number, bTs: number) {
   const ensure = (ts: number) =>
     useEntities.getState().instants.find(i => i.tsEpochMs === ts)?.id ?? entities.createInstant(ts, '')
-  const aId = ensure(aTs)
-  const bId = ensure(bTs)
+  const aId = ensure(Math.min(aTs, bTs))
+  const bId = ensure(Math.max(aTs, bTs))
   const spanId = entities.createSpan(aId, bId, '', { visible: true })
   focusSpan(spanId, false)
   view.editSpan(spanId)
@@ -1366,7 +1417,7 @@ export function setMovingSpanEnd(which: 'start' | 'end', hours24: number, minute
     view.setTimeCenter(ts)
     return
   }
-  setMovingSpanLength(Math.max(0, ts - v().timeCenter))
+  setMovingSpanLength(Math.max(0, ts - viewTargetCenter()))
 }
 
 export function activateSpan(id: string) {
@@ -1454,7 +1505,7 @@ export function snoozeLandingFor(key: string, at: number, exact = false): Snooze
   const { instantId, alarmId } = parseRingKey(key)
   const inst = entities.getInstant(instantId)
   const alarm = findAlarm(inst, alarmId)
-  return inst && alarm ? snoozeLanding(inst, alarm, at, nowTime(), getTunables().snoozeJoinSec * SECOND, exact) : null
+  return inst && alarm ? snoozeLanding(inst, alarm, at, getTunables().snoozeJoinSec * SECOND, exact) : null
 }
 
 /**
@@ -2132,13 +2183,15 @@ export const rescheduleTodo = undoable('Move todo', function rescheduleTodo(todo
   const at = todoAt(todoInstants(todoId))
   if (!todo || todo.status !== 'open') return
   if (!at) { createTodoAt(todo, ts); return }
-  const now = nowTime()
   stopCounting(todoId)
   quietTodoAlarms(at.id)
   for (const a of entities.getInstant(at.id)?.alarms ?? []) if (a.snoozeOf && !a.answered) entities.removeAlarm(at.id, a.id)
   setInstantTime(at.id, ts)
+  // One at its time unless one is left there, ahead or due: moved to a time already gone (a Snooze
+  // from the Android notification replayed after it came due), its own unanswered alarm is due,
+  // and another would ring beside it, a card each.
   const moved = entities.getInstant(at.id)
-  if (moved && !(moved.alarms ?? []).some(a => a.offsetMs === 0 && isArmed(moved, a, now))) entities.addAlarm(at.id)
+  if (moved && !(moved.alarms ?? []).some(a => a.offsetMs === 0 && !a.answered)) entities.addAlarm(at.id)
   // An occurrence moved on its own: the series' rule changes leave it alone.
   if (moved?.seriesId && !moved.seriesEdited) entities.patchInstant(at.id, () => ({ seriesEdited: true }))
   if (v().moveMode?.instantId === at.id) view.setMoveMode(null)
@@ -2494,7 +2547,7 @@ function snoozeElsewhereNow(key: string, at = Date.now() + SNOOZE_MINUTES * MINU
   if (!todoId) return snoozeUntil(key, at)
   rescheduleTodo(todoId, Math.round(at / SECOND) * SECOND)
   const moved = todoAt(todoInstants(todoId))
-  const next = moved && (moved.alarms ?? []).find(a => a.offsetMs === 0 && isArmed(moved, a, Date.now()))
+  const next = moved && (moved.alarms ?? []).find(a => a.offsetMs === 0 && !a.answered)
   return moved && next ? ringKey(moved.id, next.id) : undefined
 }
 
@@ -2937,7 +2990,7 @@ export function importBackup(backup: Backup, choice: ImportChoice) {
     // Combining maps the file's groups as chosen (new, into yours, or left out); replacing takes the file's.
     const mapped = choice.mode === 'combine' && choice.groups ? mapImport(backup.data, choice.groups) : null
     const merged = importedData(before, mapped ? mapped.data : backup.data, choice.mode)
-    const synced = syncFavorites(merged.instants, merged.spans)
+    const synced = syncFavorites(merged.instants, orderSpans(merged.instants, merged.spans))
     const collections = choice.mode === 'replace'
       ? sanitizeCollections(backup.data.collections ?? [])
       : [...before.collections, ...(mapped?.added ?? [])]
@@ -3212,8 +3265,8 @@ export const addHabit = undoable('New habit', function addHabit(tag: string, nam
 
 /**
  * A habit's emoji changed: everything holding it takes the new one (domain/habitTags retag). Onto a
- * habit already there, the two become one. Its zoom setting goes along (copied: Undo finds it
- * still there), as does a timeline filter on it; its page stays open on the new emoji.
+ * habit already there, the two become one. Its zoom setting and its page's chart go along (copied:
+ * Undo finds them still there), as does a timeline filter on it; its page stays open on the new emoji.
  */
 export const changeHabitEmoji = undoable('Change emoji', function changeHabitEmoji(from: string, to: string) {
   if (from === to) return
@@ -3222,6 +3275,9 @@ export const changeHabitEmoji = undoable('Change emoji', function changeHabitEmo
   const vis = st.groupVisibility[habitKey(from)]
   if (vis && !st.groupVisibility[habitKey(to)]) settings.setGroupVisibility(habitKey(to), vis)
   if (st.timelineFilter.includes(from)) settings.setTimelineFilter(st.timelineFilter.map(t => (t === from ? to : t)))
+  // Its page's chart too (copied, as its zoom setting is).
+  const chart = st.habitCharts[from]
+  if (chart && !st.habitCharts[to]) settings.setHabitChart(to, chart)
   if (useUi.getState().habitOpen === from) ui.openHabit(to)
 })
 

@@ -246,7 +246,7 @@ function MoveSpanTools({ onType }: { onType?: () => void }) {
     <div className="span-move-bar glow-box" role="toolbar" aria-label={SPAN_NAMES.moving}>
       {onType && <IconButton icon={HourglassIcon} label="Type the length" color="var(--c-cursor)" bare onClick={onType} />}
       <IconButton icon={CheckIcon} label="Confirm move" color="var(--c-ok)" bare onClick={act.confirmMove} />
-      <IconButton icon={XMarkIcon} label="Cancel move" color="var(--c-danger)" bare onClick={act.cancelMove} />
+      <IconButton icon={XMarkIcon} label="Cancel move" color="var(--c-danger)" bare className="move-cancel" onClick={act.cancelMove} />
     </div>
   )
 }

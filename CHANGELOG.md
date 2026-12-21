@@ -7,6 +7,52 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.14.2 — 2026-12-20
+
+**Android app:** web only.
+
+- **Add another alarm** (the bell with a plus in a bell's tools) puts the new alarm at the first
+  free 5 minutes before the instant (5m, then 10m…), or after it once none before is still ahead,
+  never on top of one already set. Drag it or type its time from there as before.
+- Fix: a span saved from the selection lane with its later end picked first was stored backwards
+  (running from the later instant to the earlier), so a habit on its start didn't count its time.
+  Spans now always run from the earlier instant, and habits count one already saved backwards (or
+  turned round by a move) from its earlier end.
+- Fix: a span whose end was moved past its start (or its start past its end) stayed backwards.
+  Spans now swap their ends whenever that happens (a move, a typed time, a repeat's rule change,
+  undo, an import), and spans saved backwards are put right on load. So everything that reads "the
+  span an instant starts" works for them too: the length folding into its start's chip ("Tea 4:46p
+  ⌛2m" showed on the end), an unnamed start borrowing its name, typing a moving span's end time
+  (it read as 0), a typed span length moving the later end.
+- Fix: a todo's ✓ moved before where its time worked started drew the checked box of a todo done
+  with nothing worked. A ✓ now counts as ending its stretch at either end of the span.
+- Fix: NOW pressed while moving an instant showed it at Now, but saving the move put it back
+  where the move began. Saving now lands it where the view is (at Now when following Now), and a
+  moving span's typed end time counts from there too.
+- Move mode: Cancel (✗) stands apart from Confirm (✓), a gap and a faint rule between them, so a
+  tap meant for ✓ doesn't throw the move away (the instant's tools and a moving span's bar).
+- The habit picker grows out of the strip of recent emoji when its ⋯ is tapped (the chip's strip
+  and a panel's habit row), instead of popping up. On a phone the search box takes the keyboard
+  once it has opened: the keyboard resizing the screen as it opened was what made it slow.
+- **Where the Agenda sits**: at the bottom, or on the left, pinned open or sliding out. On the left
+  its header has a pin (lit while pinned; unpinned, it slides out with the ☰), in both layouts.
+  With the timeline across the screen, a layout button before it (a screen with the panel drawn
+  in) moves it under the timeline or onto the left, so horizontal can now pin it at the side too.
+  The header's buttons are all round, like Help and Settings. Settings › Agenda: Auto, Bottom,
+  Left pinned, Left sliding out (Docked before reads as Auto).
+- Agenda docked at the side: its header no longer shows left and right edges (its line's glow now
+  stays below the line), and the day headers ("Today", "Tomorrow"…) are see-through with a blur
+  instead of black bands over the dock's gradient; rows scrolling under them still blur away.
+- Habits: a habit's page opens on the chart you last picked for that habit (Frequency, Time of day,
+  Time spent…), each habit its own, kept across visits and app restarts.
+- Fix: a todo's alarm could ring twice, with two cards, after a snooze. A Snooze from the Android
+  notification that the app replayed after its time had passed added a second alarm beside the one
+  still due, and every snooze or move after that carried both along. A snooze now keeps the alarm
+  that is there, and a move never re-arms a second alarm at the same time.
+- Fix: a warning snoozed after its instant's time had passed (its card still ringing, or a Snooze
+  from the Android notification handled late) added a second alarm at the instant. It now joins the
+  alarm already there.
+
 ## 0.14.1 — 2026-12-16
 
 **Android app:** web only.

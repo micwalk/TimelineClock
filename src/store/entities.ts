@@ -5,7 +5,7 @@ import { useMemo } from 'react'
 import { create } from 'zustand'
 import type { AlarmAnswer, AlarmRecord, InstantRecord, SpanRecord } from '../domain/entities.ts'
 import type { AlarmSound } from '../domain/sounds.ts'
-import { NOW_SENTINEL, newAlarmId, newInstantId, newSpanId, sanitizeInstants, sanitizeSpans, storedInstants, syncFavorites } from '../domain/entities.ts'
+import { NOW_SENTINEL, newAlarmId, newInstantId, newSpanId, sanitizeInstants, sanitizeSpans, storedInstants, orderSpans, syncFavorites } from '../domain/entities.ts'
 import type { LaneZoom } from '../domain/laneZoom.ts'
 import { syncAlarmVisibility } from '../domain/alarms.ts'
 import type { GroupRecord } from '../domain/series.ts'
@@ -48,7 +48,8 @@ const loadTodos = () => sanitizeTodos(loadJson<unknown>(TODOS_KEY, []))
 const loadTags = () => sanitizeTagRecords(loadJson<unknown>(TAGS_KEY, []))
 
 export const useEntities = create<EntitiesState>(() => {
-  const { instants, spans } = syncFavorites(loadInstants(), loadSpans())
+  const loaded = loadInstants()
+  const { instants, spans } = syncFavorites(loaded, orderSpans(loaded, loadSpans()))
   const todos = loadTodos()
   return { instants: syncAlarmVisibility(instants, Date.now()), spans, groups: loadGroups(), collections: loadCollections(), todos, tags: syncTags(loadTags(), instants, todos) }
 })
@@ -111,8 +112,14 @@ const real = (i: InstantRecord): InstantRecord => {
   return rest
 }
 
+/** Changes an instant; a new time keeps its spans running forward (domain/entities orderSpans). */
 const patchInstant = (id: string, patch: (i: InstantRecord) => Partial<InstantRecord>) =>
-  set(s => ({ instants: s.instants.map(i => (i.id === id ? real({ ...i, ...patch(i) }) : i)) }))
+  set(s => {
+    const was = s.instants.find(i => i.id === id)?.tsEpochMs
+    const instants = s.instants.map(i => (i.id === id ? real({ ...i, ...patch(i) }) : i))
+    const moved = instants.find(i => i.id === id)?.tsEpochMs !== was
+    return moved ? { instants, spans: orderSpans(instants, s.spans, new Set([id])) } : { instants }
+  })
 
 /** Makes held virtual instants real (a span saved to one). */
 const realize = (ids: readonly string[]) => {

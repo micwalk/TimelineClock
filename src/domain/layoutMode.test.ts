@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveAgendaPlacement, resolveOrientation, shapeClass } from './layoutMode.ts'
+import { agendaDocks, resolveAgendaPlacement, resolveOrientation, sanitizeAgendaSetting, shapeClass } from './layoutMode.ts'
 
 const limits = { sideDockMinWidthPx: 900, bottomDockMinHeightPx: 600 }
 
@@ -70,12 +70,48 @@ describe('resolveAgendaPlacement', () => {
   })
 
   it('an override beats the setting and lapses on a shape change', () => {
-    expect(resolveAgendaPlacement('vertical', 'drawer', { placement: 'docked', shape: 'portrait' }, 'portrait', 1000, 844, limits)).toBe('side')
+    expect(resolveAgendaPlacement('vertical', 'drawer', { placement: 'side', shape: 'portrait' }, 'portrait', 1000, 844, limits)).toBe('side')
     expect(resolveAgendaPlacement('horizontal', 'auto', { placement: 'drawer', shape: 'portrait' }, 'landscape', 1400, 900, limits)).toBe('bottom')
   })
 
-  it('docked without room falls back to the drawer', () => {
-    expect(resolveAgendaPlacement('vertical', 'docked', null, 'portrait', 390, 844, limits)).toBe('drawer')
-    expect(resolveAgendaPlacement('vertical', 'docked', null, 'portrait', 1000, 844, limits)).toBe('side')
+  it('a dock picked without room falls back to the other dock, else the drawer', () => {
+    expect(resolveAgendaPlacement('vertical', 'side', null, 'portrait', 390, 844, limits)).toBe('drawer')
+    expect(resolveAgendaPlacement('vertical', 'side', null, 'portrait', 1000, 844, limits)).toBe('side')
+    // Vertical has no bottom dock: pinned, it goes to the side.
+    expect(resolveAgendaPlacement('vertical', 'bottom', null, 'portrait', 1000, 844, limits)).toBe('side')
+    // Horizontal side too narrow: the bottom.
+    expect(resolveAgendaPlacement('horizontal', 'side', null, 'landscape', 800, 700, limits)).toBe('bottom')
+    // Horizontal bottom too short: the side (a phone in landscape can pin it).
+    expect(resolveAgendaPlacement('horizontal', 'bottom', null, 'landscape', 1000, 412, limits)).toBe('side')
+    expect(resolveAgendaPlacement('horizontal', 'bottom', null, 'landscape', 844, 390, limits)).toBe('drawer')
+  })
+
+  it('horizontal can pin the Agenda at the side', () => {
+    expect(resolveAgendaPlacement('horizontal', 'side', null, 'landscape', 1400, 900, limits)).toBe('side')
+    expect(resolveAgendaPlacement('horizontal', 'auto', { placement: 'side', shape: 'landscape' }, 'landscape', 1400, 900, limits)).toBe('side')
+  })
+
+  it('Auto keeps the layout\'s own dock (no side dock in a short horizontal window)', () => {
+    expect(resolveAgendaPlacement('horizontal', 'auto', null, 'landscape', 1400, 500, limits)).toBe('drawer')
+  })
+})
+
+describe('agendaDocks', () => {
+  it('lists the docks with room, the layout\'s own first', () => {
+    expect(agendaDocks('horizontal', 1400, 900, limits)).toEqual(['bottom', 'side'])
+    expect(agendaDocks('horizontal', 800, 900, limits)).toEqual(['bottom'])
+    expect(agendaDocks('horizontal', 1400, 500, limits)).toEqual(['side'])
+    expect(agendaDocks('vertical', 1400, 900, limits)).toEqual(['side'])
+    expect(agendaDocks('vertical', 390, 844, limits)).toEqual([])
+  })
+})
+
+describe('sanitizeAgendaSetting', () => {
+  it('keeps known values; the old "docked" reads as Auto', () => {
+    expect(sanitizeAgendaSetting('side')).toBe('side')
+    expect(sanitizeAgendaSetting('bottom')).toBe('bottom')
+    expect(sanitizeAgendaSetting('drawer')).toBe('drawer')
+    expect(sanitizeAgendaSetting('docked')).toBe('auto')
+    expect(sanitizeAgendaSetting(undefined)).toBe('auto')
   })
 })

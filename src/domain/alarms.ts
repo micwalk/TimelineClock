@@ -6,7 +6,7 @@
 import type { AlarmRecord, InstantRecord } from './entities.ts'
 import { displayName, legacyAlarmId } from './entities.ts'
 import { formatClockCompact, formatDuration } from './format.ts'
-import { SECOND } from './time.ts'
+import { MINUTE, SECOND } from './time.ts'
 
 export interface RingingAlarm {
   instantId: string
@@ -79,10 +79,13 @@ export type SnoozeLanding = { offsetMs: number; ringTs: number } | { joins: stri
 /** How close before its instant a snoozed warning joins the instant (a tunable overrides it: Settings > Advanced). */
 export const SNOOZE_JOIN_MS = 60 * SECOND
 
-export function snoozeLanding(inst: InstantRecord, alarm: AlarmRecord, at: number, now: number, joinMs = SNOOZE_JOIN_MS, exact = false): SnoozeLanding {
+export function snoozeLanding(inst: InstantRecord, alarm: AlarmRecord, at: number, joinMs = SNOOZE_JOIN_MS, exact = false): SnoozeLanding {
   const ts = inst.tsEpochMs
   let offsetMs = Math.round((ts - at) / SECOND) * SECOND
-  const atInstant = () => inst.alarms?.find(a => a.id !== alarm.id && a.offsetMs === 0 && !a.answered && ts >= now)
+  // Any unanswered alarm at the instant covers it: still to ring, ringing, or due (the instant
+  // passed while the warning rang, or a snooze from the Android notification replayed late).
+  // Never a second alarm at 0: both would ring, a card each.
+  const atInstant = () => inst.alarms?.find(a => a.id !== alarm.id && a.offsetMs === 0 && !a.answered)
   if (exact) {
     const there = offsetMs === 0 ? atInstant() : undefined
     return there ? { joins: there.id, ringTs: ts } : { offsetMs, ringTs: ts - offsetMs }
@@ -98,11 +101,20 @@ export function snoozeLanding(inst: InstantRecord, alarm: AlarmRecord, at: numbe
 /**
  * An instant's alarms after it moved: an answered alarm (not a snooze) whose ring time is ahead
  * again rings again, and the snoozes that answered it go (it rang too early to count). Others
- * stay as they were. Null when nothing changes.
+ * stay as they were. Never two live alarms at one offset: one answered where a live one already
+ * is (an alarm added again after it rang, the chip's bell) stays history, and of several answered
+ * at one offset only the latest rings again; else both would ring, a card each. Null when nothing
+ * changes.
  */
 export function rearmAfterMove(inst: InstantRecord, now: number): AlarmRecord[] | null {
   const alarms = inst.alarms ?? []
-  const rearmed = new Set(alarms.filter(a => a.answered && !a.snoozeOf && ringTime(inst, a) > now).map(a => a.id))
+  const held = new Set(alarms.filter(a => !a.answered && !a.snoozeOf).map(a => a.offsetMs))
+  const rearmed = new Set<string>()
+  for (const a of [...alarms].reverse()) {
+    if (!a.answered || a.snoozeOf || ringTime(inst, a) <= now || held.has(a.offsetMs)) continue
+    held.add(a.offsetMs)
+    rearmed.add(a.id)
+  }
   if (rearmed.size === 0) return null
   const byId = new Map(alarms.map(a => [a.id, a]))
   /** The alarm a snooze chain started from. */
@@ -115,6 +127,22 @@ export function rearmAfterMove(inst: InstantRecord, now: number): AlarmRecord[] 
     if (rearmed.has(a.id)) { const { answered: _a, ...rest } = a; void _a; return [rest] }
     return a.snoozeOf && rearmed.has(root(a).id) ? [] : [a]
   })
+}
+
+/** How far apart "Add another alarm" places a new alarm from those already set (owner 2026-12-20). */
+export const ANOTHER_ALARM_STEP_MS = 5 * MINUTE
+
+/**
+ * Where "Add another alarm" (a bell's tools) puts the new one, so no two live alarms ever share a
+ * time: the first free step before the instant (at it, then 5m, 10m… before) that still rings
+ * ahead, else the first free step after it (5m, 10m… after). A live alarm (not answered) holds its step.
+ */
+export function nextFreeOffset(inst: InstantRecord, now: number, stepMs = ANOTHER_ALARM_STEP_MS): number {
+  const taken = new Set((inst.alarms ?? []).filter(a => !a.answered).map(a => a.offsetMs))
+  for (let off = 0; inst.tsEpochMs - off > now; off += stepMs) if (!taken.has(off)) return off
+  let off = -stepMs
+  while (taken.has(off)) off -= stepMs
+  return off
 }
 
 /** A warning: an alarm before its instant. */
@@ -134,7 +162,7 @@ export interface RingingChoices {
 }
 
 export function ringingChoices(inst: InstantRecord, alarm: AlarmRecord, now: number, snoozeMs: number, joinMs = SNOOZE_JOIN_MS): RingingChoices {
-  const five = snoozeLanding(inst, alarm, now + snoozeMs, now, joinMs)
+  const five = snoozeLanding(inst, alarm, now + snoozeMs, joinMs)
   const warning = isWarning(alarm)
   const lands = !warning || ('offsetMs' in five && five.offsetMs > 0)
   return {

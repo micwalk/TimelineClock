@@ -724,6 +724,26 @@ describe('saving spans', () => {
     expect(spans[0]).toMatchObject({ startInstantId: a, visible: true })
     expect(view()).toMatchObject({ viewFocusMode: 'span', focusedSpanId: spans[0].id, editingSpanId: spans[0].id })
   })
+
+  it('runs from the earlier instant, whichever was picked first (the later one selected before)', () => {
+    const t = Date.now() - HOUR
+    const start = entities.createInstant(t, 'Shower')
+    const end = entities.createInstant(t + 26 * MINUTE, '')
+    act.saveSpanBetween(t + 26 * MINUTE, t)
+    expect(useEntities.getState().spans).toMatchObject([{ startInstantId: start, endInstantId: end }])
+  })
+
+  it('an end moved past the other end swaps them (a span runs forward); undo swaps them back', () => {
+    const t = Date.now() - 3 * HOUR
+    const start = entities.createInstant(t, 'Shower')
+    const end = entities.createInstant(t + 26 * MINUTE, '')
+    const span = entities.createSpan(start, end, '', { visible: true })
+    act.setInstantAt(end, t - 10 * MINUTE)
+    expect(entities.getSpan(span)).toMatchObject({ startInstantId: end, endInstantId: start })
+    act.undo()
+    expect(entities.getSpan(span)).toMatchObject({ startInstantId: start, endInstantId: end })
+    expect(instant(end).tsEpochMs).toBe(t + 26 * MINUTE)
+  })
 })
 
 describe('move mode', () => {
@@ -808,6 +828,18 @@ describe('move mode', () => {
     act.confirmMove()
     expect(instant(id).tsEpochMs).toBeCloseTo(t + 10 * MINUTE, -2)
     expect(view()).toMatchObject({ moveMode: null, viewFocusMode: 'instant', focusedInstantId: id })
+  })
+
+  it('NOW pressed while moving (following Now), saving lands it at Now, not where the move began', () => {
+    const t = Date.now() - HOUR
+    const id = entities.createInstant(t, 'Move me')
+    act.enterMove(id)
+    engine.cancelTransition()
+    act.focusNow(false)
+    expect(view()).toMatchObject({ viewFocusMode: 'now', moveMode: { instantId: id } })
+    act.confirmMove()
+    expect(instant(id).tsEpochMs).toBeCloseTo(Date.now(), -3)
+    expect(view().moveMode).toBeNull()
   })
 
   it('moved so a dismissed alarm is ahead again, it rings again (its snoozes go)', () => {

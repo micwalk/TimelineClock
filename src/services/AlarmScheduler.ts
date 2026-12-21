@@ -215,7 +215,7 @@ export function snoozeUntil(key: string, at: number, exact = false): string | un
   const inst = entities.getInstant(instantId)
   const alarm = findAlarm(inst, alarmId)
   if (!inst || !alarm || alarm.answered) { stopRinging(instantId, [alarmId]); return }
-  const landing = snoozeLanding(inst, alarm, at, Date.now(), getTunables().snoozeJoinSec * SECOND, exact)
+  const landing = snoozeLanding(inst, alarm, at, getTunables().snoozeJoinSec * SECOND, exact)
   entities.answerAlarms(instantId, [alarmId], 'snoozed')
   const nextId = 'joins' in landing ? landing.joins : entities.addAlarm(instantId, { offsetMs: landing.offsetMs, snoozeOf: alarmId, ...(alarm.sound ? { sound: alarm.sound } : {}) })
   stopRinging(instantId, [alarmId])

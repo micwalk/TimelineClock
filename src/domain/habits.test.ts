@@ -5,8 +5,7 @@ import type { TodoRecord } from './todos.ts'
 import {
   buckets, canonicalTag, emojiInNames, emojisInName, frequencyStats, habitEntries, isTagEmoji, matchDueTodo, numberStats, periodStart,
   doneByBucket, durationStats, numberText, spentByBucket, readNumber, recentTags, reviewGroups, sanitizeTag, sanitizeTagRecords, snoozeStats, snoozesByBucket, timesByBucket, splitLeadingTag, syncTags, tagShown, todoStats, touchTag, trend, usualTimes,
-  maxChartBack, periodView, periodsBetween, resistChartShift, settleChartShift,
-} from './habits.ts'
+  maxChartBack, periodView, periodsBetween, resistChartShift, settleChartShift, sanitizeHabitCharts } from './habits.ts'
 import { durationText, habitLines } from './habitLines.ts'
 
 const MIN = 60_000
@@ -248,6 +247,12 @@ describe('how long it lasts: the span each entry starts', () => {
     expect(habitLines({ actuals, now, gapH: 3, durations: d }).line2).toBe('1h a time · last 50m')
     expect(buckets(actuals, [], 'day', now, 3).map(b => b.durations)).toEqual([[70 * MIN], [50 * MIN], []])
   })
+  it('a span saved backwards (end picked first) counts for the entry at its earlier end', () => {
+    // Shower 6:45p tagged, 7:11p made first: the span was stored 7:11p → 6:45p.
+    const all = [gym(1), ends(1, 26 * MIN)]
+    const { actuals } = habitEntries(all, [], '🏋️', now, undefined, [span('back', 'e1', 'g1')])
+    expect(actuals.map(a => a.durationMs)).toEqual([26 * MIN])
+  })
   it('a todo\'s ✓ lasted the time worked on its todo', () => {
     const t = todo('t1', { tag: '🏋️', status: 'done', extraMs: 25 * MIN })
     const done = inst('d', now - HOUR, { tag: '🏋️', todo: { id: 't1', role: 'done' } })
@@ -294,5 +299,13 @@ describe('scrolling the page chart', () => {
     const v = periodView(at(2026, 12, 14), at(2026, 12, 15))
     expect(v.center).toBe(at(2026, 12, 14, 12))
     expect(v.width).toBeCloseTo(1.15 * DAY)
+  })
+})
+
+describe('sanitizeHabitCharts', () => {
+  it('keeps a known chart per habit emoji and drops junk', () => {
+    expect(sanitizeHabitCharts({ '💊': 'time', '🚶': 'pie', '': 'spent', x: 3 })).toEqual({ '💊': 'time' })
+    expect(sanitizeHabitCharts(null)).toEqual({})
+    expect(sanitizeHabitCharts(['time'])).toEqual({})
   })
 })

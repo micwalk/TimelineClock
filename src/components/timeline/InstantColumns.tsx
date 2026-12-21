@@ -34,7 +34,7 @@ import { NotTodoIcon, TodoBoxIcon } from '../common/TodoIcons.tsx'
 import { HourglassIcon } from '../common/HourglassIcon.tsx'
 import { OffsetIcon } from '../common/OffsetIcon.tsx'
 import { doneOrigin } from '../common/doneOrigin.ts'
-import { hasStretches, stripDoneMark } from '../../domain/todos.ts'
+import { doneEndsStretch, hasStretches, stripDoneMark } from '../../domain/todos.ts'
 import { emojiNumberPx, numberText } from '../../domain/habits.ts'
 import { useLongPress } from '../../hooks/useLongPress.ts'
 import { GEOMETRY, GEOMETRY_VERTICAL } from './geometry.ts'
@@ -141,7 +141,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   // A repeating todo's computed one (past what is stored, or after done past its next) has no record yet: an open box, only drawn.
   // A ✓ that ends no stretch (done with nothing worked) is its checked box, as its plan was; one ending a stretch reads "✅ Laundry".
   const todoStatus = useEntities(s => (inst.todo?.role === 'at' ? s.todos?.find(t => t.id === inst.todo!.id)?.status
-    : inst.todo?.role === 'done' ? (s.spans.some(sp => sp.endInstantId === inst.id) ? undefined : 'done' as const)
+    : inst.todo?.role === 'done' ? (doneEndsStretch(inst, s.instants, s.spans) ? undefined : 'done' as const)
     : inst.virtual && !inst.todo && inst.seriesId && s.groups?.some(g => g.id === inst.seriesId && g.kind === 'series' && !!g.todo) ? 'open' as const : undefined))
   const openTodo = todoStatus === 'open' && inst.todo ? inst.todo.id : null
   // Counting already (its `at`, or a ▶ start, a favorite): no ▶ Start.
@@ -314,7 +314,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       )}
       <IconButton icon={ClockIcon} label="Type the time" color="var(--c-cursor)" bare pressed={typing} onClick={() => setTyping(true)} />
       <IconButton icon={CheckIcon} label="Confirm move" color="var(--c-ok)" bare onClick={act.confirmMove} />
-      <IconButton icon={XMarkIcon} label="Cancel move" color="var(--c-danger)" bare onClick={act.cancelMove} />
+      <IconButton icon={XMarkIcon} label="Cancel move" color="var(--c-danger)" bare className="move-cancel" onClick={act.cancelMove} />
     </>
   ) : null
   // Tools sit in a row under the chip (beside a moving chip in horizontal, whose badge is under it);
@@ -778,7 +778,7 @@ function BellTools({ inst, alarm, canAdd }: { inst: InstantRecord; alarm: AlarmR
       {alarm.offsetMs !== 0 && <PinBellTool inst={inst} alarm={alarm} />}
       {canTodo && <IconButton icon={TodoBoxIcon} label={makeTodo} color="var(--c-todo)" bare onClick={() => act.makeInstantTodo(inst.id, { name: true })} />}
       {/* Another alarm on its instant (selected, its tools one tap away): here, not among the chip's tools (owner 2026-12-12). */}
-      {canAdd && <IconButton icon={BellPlusIcon} label="Add another alarm" color={bellColor} bare onClick={() => act.addAlarm(inst.id)} />}
+      {canAdd && <IconButton icon={BellPlusIcon} label="Add another alarm" color={bellColor} bare onClick={() => act.addAnotherAlarm(inst.id)} />}
       <IconButton icon={TrashIcon} label="Delete alarm" color="var(--c-danger)" bare onClick={() => act.removeAlarm(inst.id, alarm.id)} />
       {typing && (
         <TimeEntry

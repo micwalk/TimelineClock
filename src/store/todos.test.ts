@@ -11,7 +11,7 @@ import { instantsByTodo, todoSections, todoState } from '../domain/todos.ts'
 import { parseBackup } from '../domain/backup.ts'
 import * as act from './actions.ts'
 import { engine } from '../engine/viewportEngine.ts'
-import { DAY, HOUR, MINUTE } from '../domain/time.ts'
+import { DAY, HOUR, MINUTE, SECOND } from '../domain/time.ts'
 import { dateKey, virtualOccurrences } from '../domain/series.ts'
 import { nextSeasonEvent, seasonVirtualId } from '../domain/seasons.ts'
 
@@ -162,6 +162,41 @@ describe('when its alarm rings', () => {
     expect(at.alarms!.length).toBe(before)
     expect(useAlarms.getState().ringing).toEqual([])
     expect(stateOf(id)).toBe('scheduled')
+  })
+
+  it('a warning snoozed once its time passed joins the alarm at its time: never a second card', () => {
+    const { atId } = ringingTodo('Cook sausage', 20 * SECOND)
+    const warnId = entities.addAlarm(atId, { offsetMs: MINUTE })
+    act.snoozeAlarmUntil(ringKey(atId, warnId), entities.getInstant(atId)!.tsEpochMs)
+    const alarms = entities.getInstant(atId)!.alarms!
+    expect(alarms.filter(a => !a.answered)).toHaveLength(1)
+    expect(alarms.find(a => a.id === warnId)?.answered).toBe('snoozed')
+  })
+
+  it('a Snooze from the Android notification replayed after its time leaves one alarm, also once snoozed again', () => {
+    // Snoozed on the notification at 1:18 to 1:23; the app opens at 1:23:05 and replays it before
+    // the page rang the alarm (not in its ringing list).
+    const { id, atId, key } = ringingTodo('Cook sausage', 5 * MINUTE)
+    useAlarms.setState({ ringing: [] })
+    act.snoozeElsewhere(key, Date.now() - 5 * SECOND)
+    const live = () => entities.getInstant(atId)!.alarms!.filter(a => a.offsetMs === 0 && !a.answered)
+    expect(live()).toHaveLength(1)
+    // It rings (one card); the card's box moves it 20 minutes on: still one.
+    const alarmId = live()[0].id
+    useAlarms.setState({ ringing: [{ instantId: atId, alarmId, label: 'Cook sausage', tsEpochMs: Date.now(), triggeredAt: Date.now() }] })
+    act.snoozeTodoTyped(ringKey(atId, alarmId), Date.now() + 20 * MINUTE)
+    expect(live()).toHaveLength(1)
+    expect(stateOf(id)).toBe('scheduled')
+  })
+
+  it('re-arming after a move never brings back a second alarm at its time', () => {
+    // Rang and went unanswered; it was moved into the past, so another was added there, which rang too.
+    const { atId, key } = ringingTodo('Cook sausage', 5 * MINUTE)
+    act.dismissAlarm(key)
+    const added = entities.addAlarm(atId)
+    useAlarms.setState({ ringing: [{ instantId: atId, alarmId: added, label: 'Cook sausage', tsEpochMs: Date.now(), triggeredAt: Date.now() }] })
+    act.snoozeTodo(ringKey(atId, added))
+    expect(entities.getInstant(atId)!.alarms!.filter(a => a.offsetMs === 0 && !a.answered)).toHaveLength(1)
   })
 
   it('done answers whatever rings or chimed for it: its alarm, a snooze, a chime card', () => {

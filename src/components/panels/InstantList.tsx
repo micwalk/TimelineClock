@@ -62,6 +62,7 @@ import { useTagName, useTagShown } from '../../hooks/useTags.ts'
 import { HabitEmoji } from '../common/HabitEmoji.tsx'
 import { TagPickRow } from '../common/TagPicker.tsx'
 import { doneOrigin } from '../common/doneOrigin.ts'
+import { doneEndsStretch } from '../../domain/todos.ts'
 
 /** A row's relative text changes only with the clock's second, never with a pan or zoom. */
 const bySecond = (f: { now: number }) => Math.floor(f.now / 1000)
@@ -333,7 +334,7 @@ function tapRow(inst: InstantRecord, open: boolean, part: 'lane' | null = null) 
  */
 function RowTodoBox({ inst }: { inst: InstantRecord }) {
   // A ✓ that ends no stretch (done with nothing worked) is its checked box, as on its chip.
-  const ended = useEntities(s => inst.todo?.role === 'done' && !s.spans.some(sp => sp.endInstantId === inst.id))
+  const ended = useEntities(s => inst.todo?.role === 'done' && !doneEndsStretch(inst, s.instants, s.spans))
   const todoId = inst.todo?.role === 'at' || ended ? inst.todo!.id : null
   const todo = useEntities(s => (todoId ? s.todos?.find(t => t.id === todoId) : undefined))
   const popping = useUi(s => !!todoId && s.celebrating?.todoId === todoId && !!s.celebrating.origin?.box)

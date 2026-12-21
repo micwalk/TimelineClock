@@ -18,7 +18,13 @@ import { useEntities } from '../../store/entities.ts'
 import { useSettings } from '../../store/settings.ts'
 import { usePopoverDismiss } from '../../hooks/usePopoverDismiss.ts'
 import { useKeepOnScreen } from '../../hooks/useKeepOnScreen.ts'
+import { reducedMotion } from '../../engine/viewportEngine.ts'
+import { growFrames } from '../../domain/growFrom.ts'
+import { growPickerFrom, takeGrowOrigin } from './growOrigin.ts'
 import { useSheet, useVisibleArea } from '../../hooks/useSheet.ts'
+
+/** How long the picker takes to grow out of its strip, ms. */
+const GROW_MS = 240
 
 export interface TagPickerProps {
   current?: string
@@ -38,8 +44,30 @@ export function TagPicker({ current, onPick, onClose, className = '', mode = 'ta
   usePopoverDismiss(ref, onClose)
   useKeepOnScreen(ref, !sheet)
   const area = useVisibleArea(sheet)
-  // The box takes the keyboard as it opens, without scrolling anything to show it (autoFocus would).
-  useLayoutEffect(() => { box.current?.focus({ preventScroll: true }) }, [])
+  // Opened from a strip, it grows out of it (after useKeepOnScreen has put it where it goes). The
+  // box takes the keyboard without scrolling anything to show it (autoFocus would); on a phone only
+  // once it has grown, so the keyboard resizing the screen doesn't fight the opening.
+  useLayoutEffect(() => {
+    const el = ref.current
+    const origin = takeGrowOrigin()
+    const focus = () => box.current?.focus({ preventScroll: true })
+    const r = el?.getBoundingClientRect()
+    const frames = el && r && origin && !reducedMotion() && typeof el.animate === 'function'
+      ? growFrames(origin.box, { left: r.left, top: r.top, width: r.width, height: r.height }, origin.radius)
+      : null
+    if (!el || !frames) { focus(); return }
+    if (!sheet) focus()
+    el.classList.add('is-growing')
+    const anim = el.animate(frames.map(f => ({ transform: f.transform, clipPath: f.clipPath })), { duration: GROW_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
+    let live = true
+    const done = () => {
+      if (!live) return
+      el.classList.remove('is-growing')
+      if (sheet) focus()
+    }
+    anim.finished.then(done, done)
+    return () => { live = false; anim.cancel(); el.classList.remove('is-growing') }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const tags = useEntities(s => s.tags)
   const n = useSettings(s => s.tunables.recentTagCount ?? 5)
   const [q, setQ] = useState('')
@@ -125,7 +153,8 @@ export function TagPickRow({ id, current, onSet }: { id: string; current?: strin
             title={t.id === current ? `${HABIT_UI.removeTag}: ${t.id}` : `${t.id} ${t.name ?? ''}`.trim()} onTap={() => onSet(t.id === current ? undefined : t.id)} />
         ))}
         <span className="todo-tag-pick__anchor">
-          <button type="button" className="tag-strip__more" aria-label={HABIT_UI.more} title={HABIT_UI.more} aria-expanded={picker} onClick={() => setPicker(o => !o)}>
+          <button type="button" className="tag-strip__more" aria-label={HABIT_UI.more} title={HABIT_UI.more} aria-expanded={picker}
+            onClick={e => { if (!picker) growPickerFrom(e.currentTarget.closest('.todo-tag-pick__row')); setPicker(o => !o) }}>
             <EllipsisHorizontalIcon aria-hidden />
           </button>
           {picker && (

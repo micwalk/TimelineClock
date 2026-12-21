@@ -173,6 +173,21 @@ export function todoSnoozed(inst: InstantRecord | undefined, alarmId: string, to
   return todos.some(t => t.id === id && t.status === 'open') ? id : undefined
 }
 
+/**
+ * Whether a todo's ✓ ends a stretch worked: a saved span between it and another of its todo's
+ * instants, at either end (a ✓ moved before where the stretch started is that span's start, since
+ * spans run forward). Without one it was done with nothing worked: its chip draws the checked box.
+ */
+export function doneEndsStretch(done: InstantRecord, instants: readonly InstantRecord[], spans: readonly SpanRecord[]): boolean {
+  const todoId = done.todo?.id
+  if (!todoId) return false
+  return spans.some(sp => {
+    if (sp.endIsNow) return false
+    const other = sp.endInstantId === done.id ? sp.startInstantId : sp.startInstantId === done.id ? sp.endInstantId : null
+    return !!other && instants.some(i => i.id === other && i.todo?.id === todoId)
+  })
+}
+
 /** Where it was done. */
 export const todoDoneInstant = (mine: readonly InstantRecord[]) => [...mine].reverse().find(i => i.todo?.role === 'done')
 

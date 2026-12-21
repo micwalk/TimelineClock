@@ -3,6 +3,7 @@
 import { create } from 'zustand'
 import { loadJson, saveJson } from './storage.ts'
 import type { AgendaSetting, OrientationSetting } from '../domain/layoutMode.ts'
+import { sanitizeAgendaSetting } from '../domain/layoutMode.ts'
 import type { TunableKey, Tunables } from '../domain/tunables.ts'
 import { clampTunable, resolveTunables, sanitizeTunableOverrides } from '../domain/tunables.ts'
 import type { AlarmRingDefaults } from '../domain/alarmPicker.ts'
@@ -16,7 +17,8 @@ import { DEFAULT_TODO_TIMES, parseClockSetting } from '../domain/todos.ts'
 import type { Place, SkyLocation, ZoneSettings } from '../domain/places.ts'
 import { arrive, chooseTimelineZone, removePlace, sanitizePlaces, sanitizeSkyLocation, sanitizeZones, swapZones, timelineZone, viewZoneOf, withZoneLocation, zoneSkyLocation } from '../domain/places.ts'
 import { phoneZone, setViewZone } from '../domain/zones.ts'
-import { sanitizeTag } from '../domain/habits.ts'
+import type { HabitChart } from '../domain/habits.ts'
+import { sanitizeHabitCharts, sanitizeTag } from '../domain/habits.ts'
 
 export type VerticalDir = 'down' | 'up'
 
@@ -83,6 +85,8 @@ export interface SettingsState {
   timelineFilter: string[]
   /** Instants and todos whose emoji-in-name the review has seen (§2.3): not offered again. */
   tagReviewed: string[]
+  /** Each habit page's chart, the tile last picked there (absent: Frequency). */
+  habitCharts: Record<string, HabitChart>
   /** Last layout version whose one-time migrations ran (see store/migrations.ts). */
   layoutVersion: number
 }
@@ -98,7 +102,7 @@ export function sanitizeSettings(raw: unknown): SettingsState {
     tickSnap: r.tickSnap !== false,
     stopwatchKeepStart: r.stopwatchKeepStart !== false,
     toolsBacked: r.toolsBacked !== false,
-    agendaPlacement: r.agendaPlacement === 'docked' || r.agendaPlacement === 'drawer' ? r.agendaPlacement : 'auto',
+    agendaPlacement: sanitizeAgendaSetting(r.agendaPlacement),
     alarmRings: sanitizeRingDefaults(r.alarmRings),
     sky: r.sky === 'fixed' || r.sky === 'off' ? r.sky : 'auto',
     skyStyle: r.skyStyle === 'rainbow' ? 'rainbow' : 'sky',
@@ -118,6 +122,7 @@ export function sanitizeSettings(raw: unknown): SettingsState {
     fanfareVolume: typeof r.fanfareVolume === 'number' && Number.isFinite(r.fanfareVolume) ? Math.min(1, Math.max(0, r.fanfareVolume)) : 0.7,
     timelineFilter: Array.isArray(r.timelineFilter) ? [...new Set(r.timelineFilter.map(sanitizeTag).filter((t): t is string => !!t))].slice(0, 50) : [],
     tagReviewed: Array.isArray(r.tagReviewed) ? r.tagReviewed.filter((x): x is string => typeof x === 'string').slice(-5000) : [],
+    habitCharts: sanitizeHabitCharts(r.habitCharts),
     layoutVersion: typeof r.layoutVersion === 'number' && Number.isFinite(r.layoutVersion) ? r.layoutVersion : 0,
   }
 }
@@ -153,7 +158,7 @@ const syncSky = () => {
 syncSky()
 useSettings.subscribe((s, prev) => { if (s.places !== prev.places || s.zones !== prev.zones) syncSky() })
 
-useSettings.subscribe(s => saveJson(SETTINGS_KEY, { glow: s.glow, tunables: s.tunables, orientation: s.orientation, verticalDir: s.verticalDir, tickSnap: s.tickSnap, stopwatchKeepStart: s.stopwatchKeepStart, toolsBacked: s.toolsBacked, agendaPlacement: s.agendaPlacement, alarmRings: s.alarmRings, sky: s.sky, skyStyle: s.skyStyle, skyLocation: s.skyLocation, places: s.places, zones: s.zones, tagsShowSecondary: s.tagsShowSecondary, placeAsked: s.placeAsked, sunEvents: s.sunEvents, dstShifts: s.dstShifts, seasons: s.seasons, groupVisibility: s.groupVisibility, stripSnap: s.stripSnap, todoTonight: s.todoTonight, todoTomorrow: s.todoTomorrow, doneFanfare: s.doneFanfare, fanfareVolume: s.fanfareVolume, timelineFilter: s.timelineFilter, tagReviewed: s.tagReviewed, layoutVersion: s.layoutVersion }))
+useSettings.subscribe(s => saveJson(SETTINGS_KEY, { glow: s.glow, tunables: s.tunables, orientation: s.orientation, verticalDir: s.verticalDir, tickSnap: s.tickSnap, stopwatchKeepStart: s.stopwatchKeepStart, toolsBacked: s.toolsBacked, agendaPlacement: s.agendaPlacement, alarmRings: s.alarmRings, sky: s.sky, skyStyle: s.skyStyle, skyLocation: s.skyLocation, places: s.places, zones: s.zones, tagsShowSecondary: s.tagsShowSecondary, placeAsked: s.placeAsked, sunEvents: s.sunEvents, dstShifts: s.dstShifts, seasons: s.seasons, groupVisibility: s.groupVisibility, stripSnap: s.stripSnap, todoTonight: s.todoTonight, todoTomorrow: s.todoTomorrow, doneFanfare: s.doneFanfare, fanfareVolume: s.fanfareVolume, timelineFilter: s.timelineFilter, tagReviewed: s.tagReviewed, habitCharts: s.habitCharts, layoutVersion: s.layoutVersion }))
 
 /** Mirrors appearance settings onto the document root. */
 export function applySettingsToDocument() {
@@ -239,6 +244,12 @@ export const settings = {
   setLayoutVersion: (layoutVersion: number) => useSettings.setState({ layoutVersion }),
   /** The timeline's tag filter (the Zoom dialog's Show): these tags only; empty shows everything. */
   setTimelineFilter: (tags: readonly string[]) => useSettings.setState({ timelineFilter: [...new Set(tags)] }),
+  /** The chart a habit's page shows (its tile picked), kept for next time; null forgets it. */
+  setHabitChart: (tag: string, chart: HabitChart | null) => useSettings.setState(s => {
+    const { [tag]: _old, ...rest } = s.habitCharts
+    void _old
+    return { habitCharts: chart ? { ...rest, [tag]: chart } : rest }
+  }),
   /** Names the emoji review has seen (they aren't offered again). */
   markTagReviewed: (ids: readonly string[]) => useSettings.setState(s => ({ tagReviewed: [...new Set([...s.tagReviewed, ...ids])].slice(-5000) })),
   setAlarmRings: (alarmRings: AlarmRingDefaults) => useSettings.setState({ alarmRings: sanitizeRingDefaults(alarmRings) }),

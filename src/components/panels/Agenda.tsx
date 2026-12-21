@@ -1,6 +1,7 @@
 // Tabbed list (the Agenda), docked or in the drawer: all instants, favorites, spans, alarms and groups (yours, the sun, repeats).
 // Instants in a group you switched off are left out of the lists (and spans that end at one).
 import { useMemo, useState } from 'react'
+import type { ComponentType, SVGProps } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { EyeIcon, EyeSlashIcon, PencilIcon, TrashIcon } from '@heroicons/react/20/solid'
 import { NoteText } from '../common/NoteText.tsx'
@@ -20,7 +21,8 @@ import { IconButton } from '../common/IconButton.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
 import { WindowedList } from '../common/WindowedList.tsx'
 import type { ListItem } from '../common/WindowedList.tsx'
-import { ArrowsPointingInIcon, ArrowsPointingOutIcon } from '@heroicons/react/24/outline'
+import { PushPinIcon, PushPinSolidIcon } from '../common/PushPinIcon.tsx'
+import { PanelBottomIcon, PanelLeftIcon } from '../common/PanelIcons.tsx'
 import { useLayout } from '../../store/layout.ts'
 import { HelpButton } from './Help.tsx'
 import { SettingsPanel } from './SettingsPanel.tsx'
@@ -166,13 +168,27 @@ function SpansList() {
 
 // ---------------------------------------------------------------------------
 
+/** A round button in the Agenda's header, as Help and Settings are. */
+function HeaderButton({ icon: Icon, label, pressed, onClick }: { icon: ComponentType<SVGProps<SVGSVGElement>>; label: string; pressed?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={`settings__gear help__btn list-head-btn glow-box${pressed ? ' is-pressed' : ''}`} aria-label={label} aria-pressed={pressed} title={label} onClick={onClick}>
+      <Icon aria-hidden />
+    </button>
+  )
+}
+
 export function Agenda() {
   const tab = useUi(s => s.listTab)
   // Todos that rang and aren't done: a badge on their tab (and on the ☰: AgendaButton).
   const todoCount = useTodoNowCount()
   const placement = useLayout(s => s.agendaPlacement)
-  const canDock = useLayout(s => s.agendaCanDock)
-  const inDrawer = placement === 'drawer'
+  const docks = useLayout(s => s.agendaDocks)
+  const horizontal = useLayout(s => s.orientation) === 'horizontal'
+  const atBottom = placement === 'bottom'
+  // Horizontal: the layout button moves it under the timeline or onto the left (pinned or not).
+  const move = !horizontal ? null : atBottom ? 'left' : docks.includes('bottom') ? 'bottom' : null
+  // On the left (always so in vertical) the pin keeps it open or lets it slide out.
+  const pin = !atBottom && docks.includes('side')
   return (
     <section className="list-panel" aria-label="Agenda">
       <div className="list-header">
@@ -196,12 +212,19 @@ export function Agenda() {
             </button>
           ))}
         </div>
-        {canDock && (
-          <IconButton
-            icon={inDrawer ? ArrowsPointingInIcon : ArrowsPointingOutIcon}
-            label={inDrawer ? 'Dock Agenda' : 'Undock Agenda'}
-            className="list-dock-btn"
-            onClick={act.toggleAgendaDock}
+        {move && (
+          <HeaderButton
+            icon={move === 'bottom' ? PanelBottomIcon : PanelLeftIcon}
+            label={move === 'bottom' ? 'Move Agenda under the timeline' : 'Move Agenda to the left'}
+            onClick={() => act.moveAgenda(move)}
+          />
+        )}
+        {pin && (
+          <HeaderButton
+            icon={placement === 'side' ? PushPinSolidIcon : PushPinIcon}
+            label={placement === 'side' ? 'Unpin Agenda (slide out)' : 'Pin Agenda open'}
+            pressed={placement === 'side'}
+            onClick={act.toggleAgendaPin}
           />
         )}
         <HelpButton />

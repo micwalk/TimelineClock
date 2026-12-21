@@ -199,6 +199,28 @@ export function sanitizeSpans(data: unknown): SpanRecord[] {
 }
 
 /**
+ * A saved span runs forward: its start is its earlier end. One whose ends crossed (an end moved
+ * past the other, data saved before spans were ordered) has them swapped, so every reader of "the
+ * span it starts" (habits, borrowed names, folds, typed lengths) needs no other rule. Spans to Now
+ * are left alone (their start is the instant, ahead or not). `only` limits it to the spans touching
+ * those instants. Returns the input itself when nothing is out of order.
+ */
+export function orderSpans(instants: readonly InstantRecord[], spans: SpanRecord[], only?: ReadonlySet<string>): SpanRecord[] {
+  let tsOf: Map<string, number> | null = null
+  let out: SpanRecord[] | null = null
+  spans.forEach((sp, k) => {
+    if (sp.endIsNow || (only && !only.has(sp.startInstantId) && !only.has(sp.endInstantId))) return
+    tsOf ??= new Map(instants.map(i => [i.id, i.tsEpochMs]))
+    const a = tsOf.get(sp.startInstantId)
+    const b = tsOf.get(sp.endInstantId)
+    if (a === undefined || b === undefined || a <= b) return
+    out ??= [...spans]
+    out[k] = { ...sp, startInstantId: sp.endInstantId, endInstantId: sp.startInstantId }
+  })
+  return out ?? spans
+}
+
+/**
  * A favorite is an instant whose span to Now is tracked: every favorite has one span to Now, and
  * nothing else has one. Whether its lane shows (and at which zooms) is the span's own (`visible`,
  * `zoom`): a favorite can be in the Favorites list only. Repairs data saved before that rule (an

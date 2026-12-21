@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  alarmLabel, alarmsToCancel, rearmAfterMove, findDueAlarms, hasArmedAlarm, nextAlarmTime, parseRingKey, parseSnoozeLabel, ringKey, ringingChoices, snoozeBaseLabel, snoozeLabel,
+  alarmLabel, alarmsToCancel, nextFreeOffset, rearmAfterMove, findDueAlarms, hasArmedAlarm, nextAlarmTime, parseRingKey, parseSnoozeLabel, ringKey, ringingChoices, snoozeBaseLabel, snoozeLabel,
   snoozeLanding, syncAlarmVisibility,
 } from './alarms.ts'
 import { findAdjacent, pushFocusHistory, stepFocusHistory } from './navigation.ts'
@@ -111,37 +111,42 @@ describe('snoozeLanding', () => {
   const wake = (alarms: AlarmRecord[]) => withAlarms('wake', 10 * MINUTE, alarms)
   it('lands a snooze at its time: before the instant, or after it for the alarm at the instant', () => {
     const w = wake([{ id: 'early', offsetMs: 9 * MINUTE }, { id: 'at', offsetMs: 0 }])
-    expect(snoozeLanding(w, w.alarms![0], now + 5 * MINUTE, now)).toEqual({ offsetMs: 5 * MINUTE, ringTs: now + 5 * MINUTE })
-    expect(snoozeLanding(w, w.alarms![1], ts + 5 * MINUTE, now)).toEqual({ offsetMs: -5 * MINUTE, ringTs: ts + 5 * MINUTE })
+    expect(snoozeLanding(w, w.alarms![0], now + 5 * MINUTE)).toEqual({ offsetMs: 5 * MINUTE, ringTs: now + 5 * MINUTE })
+    expect(snoozeLanding(w, w.alarms![1], ts + 5 * MINUTE)).toEqual({ offsetMs: -5 * MINUTE, ringTs: ts + 5 * MINUTE })
   })
   it('never lets a warning land past its instant: it joins the alarm there', () => {
     const w = wake([{ id: 'w3', offsetMs: 3 * MINUTE }, { id: 'at', offsetMs: 0 }])
-    expect(snoozeLanding(w, w.alarms![0], ts + 2 * MINUTE, now)).toEqual({ joins: 'at', ringTs: ts })
+    expect(snoozeLanding(w, w.alarms![0], ts + 2 * MINUTE)).toEqual({ joins: 'at', ringTs: ts })
+  })
+  it('joins the alarm at the instant once the instant has passed too, never a second alarm at 0', () => {
+    const w = withAlarms('late', -30 * SECOND, [{ id: 'w1', offsetMs: MINUTE }, { id: 'at', offsetMs: 0 }])
+    expect(snoozeLanding(w, w.alarms![0], w.tsEpochMs)).toEqual({ joins: 'at', ringTs: w.tsEpochMs })
+    expect(snoozeLanding(w, w.alarms![0], now + 5 * MINUTE)).toEqual({ joins: 'at', ringTs: w.tsEpochMs })
   })
   it('rounds to whole seconds before the instant rules, so rounding never makes a second alarm at the instant', () => {
     const w = wake([{ id: 'w3', offsetMs: 3 * MINUTE }, { id: 'at', offsetMs: 0 }])
     // 0.4s before the instant: rounds to 0, and joins rather than adding a second alarm at 0.
-    expect(snoozeLanding(w, w.alarms![0], ts - 400, now, 0)).toEqual({ joins: 'at', ringTs: ts })
-    expect(snoozeLanding(w, w.alarms![0], ts - 2 * MINUTE - 400, now, 0)).toEqual({ offsetMs: 2 * MINUTE, ringTs: ts - 2 * MINUTE })
+    expect(snoozeLanding(w, w.alarms![0], ts - 400, 0)).toEqual({ joins: 'at', ringTs: ts })
+    expect(snoozeLanding(w, w.alarms![0], ts - 2 * MINUTE - 400, 0)).toEqual({ offsetMs: 2 * MINUTE, ringTs: ts - 2 * MINUTE })
   })
   it('joins the instant when a warning would ring within the join distance before it', () => {
     const w = wake([{ id: 'w3', offsetMs: 3 * MINUTE }, { id: 'at', offsetMs: 0 }])
-    expect(snoozeLanding(w, w.alarms![0], ts - 30 * SECOND, now)).toEqual({ joins: 'at', ringTs: ts })
-    expect(snoozeLanding(w, w.alarms![0], ts - 90 * SECOND, now)).toEqual({ offsetMs: 90 * SECOND, ringTs: ts - 90 * SECOND })
+    expect(snoozeLanding(w, w.alarms![0], ts - 30 * SECOND)).toEqual({ joins: 'at', ringTs: ts })
+    expect(snoozeLanding(w, w.alarms![0], ts - 90 * SECOND)).toEqual({ offsetMs: 90 * SECOND, ringTs: ts - 90 * SECOND })
   })
   it('takes a typed length as said (exact): past the instant, joining only on the very same second', () => {
     const w = wake([{ id: 'w3', offsetMs: 3 * MINUTE }, { id: 'at', offsetMs: 0 }])
-    expect(snoozeLanding(w, w.alarms![0], ts + 2 * MINUTE, now, SNOOZE_JOIN, true)).toEqual({ offsetMs: -2 * MINUTE, ringTs: ts + 2 * MINUTE })
-    expect(snoozeLanding(w, w.alarms![0], ts - 20 * SECOND, now, SNOOZE_JOIN, true)).toEqual({ offsetMs: 20 * SECOND, ringTs: ts - 20 * SECOND })
-    expect(snoozeLanding(w, w.alarms![0], ts + 300, now, SNOOZE_JOIN, true)).toEqual({ joins: 'at', ringTs: ts })
+    expect(snoozeLanding(w, w.alarms![0], ts + 2 * MINUTE, SNOOZE_JOIN, true)).toEqual({ offsetMs: -2 * MINUTE, ringTs: ts + 2 * MINUTE })
+    expect(snoozeLanding(w, w.alarms![0], ts - 20 * SECOND, SNOOZE_JOIN, true)).toEqual({ offsetMs: 20 * SECOND, ringTs: ts - 20 * SECOND })
+    expect(snoozeLanding(w, w.alarms![0], ts + 300, SNOOZE_JOIN, true)).toEqual({ joins: 'at', ringTs: ts })
   })
   it('keeps a snooze of the alarm at the instant after it, by at least a second', () => {
     const w = wake([{ id: 'at', offsetMs: 0 }])
-    expect(snoozeLanding(w, w.alarms![0], ts + 300, now)).toEqual({ offsetMs: -SECOND, ringTs: ts + SECOND })
+    expect(snoozeLanding(w, w.alarms![0], ts + 300)).toEqual({ offsetMs: -SECOND, ringTs: ts + SECOND })
   })
   it('or becomes the alarm at the instant when there is none still to ring', () => {
     const w = wake([{ id: 'w3', offsetMs: 3 * MINUTE }, { id: 'at', offsetMs: 0, answered: 'dismissed' }])
-    expect(snoozeLanding(w, w.alarms![0], ts + 2 * MINUTE, now)).toEqual({ offsetMs: 0, ringTs: ts })
+    expect(snoozeLanding(w, w.alarms![0], ts + 2 * MINUTE)).toEqual({ offsetMs: 0, ringTs: ts })
   })
 })
 
@@ -221,5 +226,27 @@ describe('rearmAfterMove', () => {
     ])
     expect(rearmAfterMove(moved, now)).toEqual([{ id: 'at', offsetMs: 0 }, { id: 'w', offsetMs: 2 * HOUR_MS, answered: 'dismissed' }])
     expect(rearmAfterMove(withAlarms('p', -HOUR_MS, [{ id: 'at', offsetMs: 0, answered: 'dismissed' }]), now)).toBeNull()
+  })
+  it('never makes two live alarms at one offset: one already live there keeps it, else the latest answered', () => {
+    // Rang and went unanswered, then the chip's bell added another at its time: a move keeps one.
+    const readded = withAlarms('m', HOUR_MS, [{ id: 'old', offsetMs: 0, answered: 'dismissed' }, { id: 'new', offsetMs: 0 }])
+    expect(rearmAfterMove(readded, now)).toBeNull()
+    const both = withAlarms('m', HOUR_MS, [{ id: 'old', offsetMs: 0, answered: 'dismissed' }, { id: 'new', offsetMs: 0, answered: 'dismissed' }])
+    expect(rearmAfterMove(both, now)).toEqual([{ id: 'old', offsetMs: 0, answered: 'dismissed' }, { id: 'new', offsetMs: 0 }])
+  })
+})
+
+describe('nextFreeOffset', () => {
+  it('takes the first free 5-minute step: at the instant, then before it', () => {
+    expect(nextFreeOffset(withAlarms('m', HOUR_MS, []), now)).toBe(0)
+    expect(nextFreeOffset(withAlarms('m', HOUR_MS, [{ id: 'a', offsetMs: 0 }]), now)).toBe(5 * MINUTE)
+    expect(nextFreeOffset(withAlarms('m', HOUR_MS, [{ id: 'a', offsetMs: 0 }, { id: 'b', offsetMs: 5 * MINUTE }]), now)).toBe(10 * MINUTE)
+  })
+  it('an answered alarm holds no step', () => {
+    expect(nextFreeOffset(withAlarms('m', HOUR_MS, [{ id: 'a', offsetMs: 0, answered: 'dismissed' }]), now)).toBe(0)
+  })
+  it('after the instant once no step before it is ahead', () => {
+    expect(nextFreeOffset(withAlarms('m', 7 * MINUTE, [{ id: 'a', offsetMs: 0 }, { id: 'b', offsetMs: 5 * MINUTE }]), now)).toBe(-5 * MINUTE)
+    expect(nextFreeOffset(withAlarms('m', 3 * MINUTE, [{ id: 'a', offsetMs: 0 }, { id: 'c', offsetMs: -5 * MINUTE }]), now)).toBe(-10 * MINUTE)
   })
 })
