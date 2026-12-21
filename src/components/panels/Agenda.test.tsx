@@ -10,8 +10,8 @@ import { useView } from '../../store/view.ts'
 import * as act_ from '../../store/actions.ts'
 import { HABIT_UI } from '../../config/labels.ts'
 
-function setLayout(agendaPlacement: 'bottom' | 'side' | 'drawer', agendaCanDock = true) {
-  act(() => useLayout.setState({ agendaPlacement, agendaCanDock, agendaOverride: null }))
+function setLayout(agendaPlacement: 'bottom' | 'side' | 'drawer', agendaDocks: ('bottom' | 'side')[] = ['bottom', 'side']) {
+  act(() => useLayout.setState({ agendaPlacement, agendaDocks, agendaOverride: null }))
 }
 
 beforeEach(() => {
@@ -146,22 +146,37 @@ describe('Agenda drawer', () => {
   })
 })
 
-describe('dock toggle', () => {
-  it('switches placement, and hides when docking is impossible', () => {
-    act(() => useLayout.setState({ agendaPlacement: 'bottom', agendaCanDock: true, agendaOverride: null }))
+describe('pin and move', () => {
+  it('the pin unpins a docked Agenda into the drawer', () => {
+    setLayout('bottom')
     render(<Agenda />)
-    fireEvent.click(screen.getByRole('button', { name: 'Undock Agenda' }))
+    const pin = screen.getByRole('button', { name: 'Unpin Agenda (slide out)' })
+    expect(pin.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(pin)
     expect(useLayout.getState().agendaPlacement).toBe('drawer')
   })
-  it('is hidden when docking is not possible', () => {
-    setLayout('drawer', false)
+  it('is hidden when no dock fits', () => {
+    setLayout('drawer', [])
     render(<Agenda />)
-    expect(screen.queryByRole('button', { name: 'Dock Agenda' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Pin Agenda open' })).toBeNull()
   })
-  it('offers Dock in the drawer', () => {
-    setLayout('drawer', true)
+  it('offers Pin in the drawer, and no move', () => {
+    setLayout('drawer')
     render(<Agenda />)
-    expect(screen.getByRole('button', { name: 'Dock Agenda' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Pin Agenda open' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.queryByRole('button', { name: /^Move Agenda/ })).toBeNull()
+  })
+  it('a pinned Agenda moves between the bottom and the side when both fit', () => {
+    setLayout('bottom')
+    render(<Agenda />)
+    fireEvent.click(screen.getByRole('button', { name: 'Move Agenda to the side' }))
+    expect(useLayout.getState().agendaPlacement).toBe('side')
+  })
+  it('no move button with one dock (vertical)', () => {
+    setLayout('side', ['side'])
+    render(<Agenda />)
+    expect(screen.queryByRole('button', { name: /^Move Agenda/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Unpin Agenda (slide out)' })).toBeTruthy()
   })
 })
 

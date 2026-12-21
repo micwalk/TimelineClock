@@ -16,6 +16,7 @@ import { PreviewSwitch } from './PreviewSwitch.tsx'
 import { ShellDiagnostics } from './ShellDiagnostics.tsx'
 import { DataSettings } from './DataSettings.tsx'
 import { SkyHelp, SkySettings } from './SkySettings.tsx'
+import { sanitizeAgendaSetting } from '../../domain/layoutMode.ts'
 import { PlacesHelp, PlacesSettings } from './PlacesSettings.tsx'
 import { InfoTip } from '../common/InfoTip.tsx'
 import { panelPosition } from './panelPosition.ts'
@@ -148,9 +149,10 @@ export function SettingsPanel() {
             </label>
             <label className="settings__row">
               <span>Agenda</span>
-              <select value={agendaPlacement} onChange={e => settings.setAgendaPlacement(e.target.value === 'docked' || e.target.value === 'drawer' ? e.target.value : 'auto')}>
+              <select value={agendaPlacement} onChange={e => settings.setAgendaPlacement(sanitizeAgendaSetting(e.target.value))}>
                 <option value="auto">Auto</option>
-                <option value="docked">Docked</option>
+                <option value="side">Side</option>
+                <option value="bottom">Bottom (horizontal)</option>
                 <option value="drawer">Drawer</option>
               </select>
             </label>

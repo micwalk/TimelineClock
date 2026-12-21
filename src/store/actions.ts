@@ -17,6 +17,7 @@ import { initialViewState, useView, view } from './view.ts'
 import type { MoveMode } from './view.ts'
 import { agendaFromSettings, recomputeLayout, useLayout } from './layout.ts'
 import { resolveOrientation } from '../domain/layoutMode.ts'
+import type { AgendaChoice, AgendaDock } from '../domain/layoutMode.ts'
 import type { SettingsState } from './settings.ts'
 import { getTodoTimes, getTunables, sanitizeSettings, settings, useSettings } from './settings.ts'
 import type { LaneZoom } from '../domain/laneZoom.ts'
@@ -430,18 +431,34 @@ export function rotate() {
   recomputeLayout()
 }
 
-/** Agenda dock/drawer button: switches this shape class between docked and drawer; back to what the settings give clears the override. */
-export function toggleAgendaDock() {
-  const { agendaPlacement, shape } = useLayout.getState()
-  const placement = agendaPlacement === 'drawer' ? 'docked' : 'drawer'
+/** Puts the Agenda where `placement` says for this shape class; back to what the settings give clears the override. */
+function placeAgenda(placement: AgendaChoice) {
+  const { shape } = useLayout.getState()
   useLayout.setState({ agendaOverride: { placement, shape } })
   recomputeLayout()
   // Compare against the settings alone, now that the layout is resolved.
-  if ((agendaFromSettings() === 'drawer') === (useLayout.getState().agendaPlacement === 'drawer')) {
+  if (agendaFromSettings() === useLayout.getState().agendaPlacement) {
     useLayout.setState({ agendaOverride: null })
     recomputeLayout()
   }
   ui.closeAgenda()
+}
+
+/**
+ * The Agenda's pin: a slide-out drawer becomes a pinned panel (the dock the
+ * settings pick when it fits, else the layout's own), a pinned one a drawer again.
+ */
+export function toggleAgendaPin() {
+  const { agendaPlacement, agendaDocks: docks } = useLayout.getState()
+  if (agendaPlacement !== 'drawer') return placeAgenda('drawer')
+  const setting = useSettings.getState().agendaPlacement
+  const dock = setting === 'side' || setting === 'bottom' ? (docks.includes(setting) ? setting : docks[0]) : docks[0]
+  if (dock) placeAgenda(dock)
+}
+
+/** The pinned Agenda's move button (horizontal): between the side and the bottom. */
+export function moveAgenda(dock: AgendaDock) {
+  if (useLayout.getState().agendaDocks.includes(dock)) placeAgenda(dock)
 }
 
 /**

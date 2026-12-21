@@ -8,8 +8,17 @@ export type OrientationSetting = 'auto' | Orientation
 export type ShapeClass = 'portrait' | 'landscape'
 
 export type AgendaPlacement = 'bottom' | 'side' | 'drawer'
-export type AgendaChoice = 'docked' | 'drawer'
+/** Where a pinned Agenda sits: a side panel on the left, or under the timeline (horizontal only). */
+export type AgendaDock = 'side' | 'bottom'
+export type AgendaChoice = AgendaDock | 'drawer'
 export type AgendaSetting = 'auto' | AgendaChoice
+
+export interface DockLimits { sideDockMinWidthPx: number; bottomDockMinHeightPx: number }
+
+/** A stored Agenda setting; "docked" (before 0.14.2) docked where Auto does. */
+export function sanitizeAgendaSetting(v: unknown): AgendaSetting {
+  return v === 'side' || v === 'bottom' || v === 'drawer' ? v : 'auto'
+}
 
 export interface OrientationOverride {
   orientation: Orientation
@@ -42,9 +51,22 @@ export function resolveOrientation(setting: OrientationSetting, override: Orient
 }
 
 /**
- * Dock when there is room, otherwise the drawer: horizontal docks at the bottom
- * when tall enough, vertical docks at the side when wide enough. Choosing
- * "docked" on a screen without room still gives the drawer.
+ * The docks this screen has room for, the layout's own first: horizontal puts the
+ * Agenda under the timeline when tall enough, and beside it when wide enough;
+ * vertical only beside it.
+ */
+export function agendaDocks(orientation: Orientation, w: number, h: number, limits: DockLimits): AgendaDock[] {
+  const docks: AgendaDock[] = []
+  if (orientation === 'horizontal' && h >= limits.bottomDockMinHeightPx) docks.push('bottom')
+  if (w >= limits.sideDockMinWidthPx) docks.push('side')
+  return docks
+}
+
+/**
+ * Auto docks where the layout does (horizontal at the bottom when tall enough,
+ * vertical at the side when wide enough), else the drawer. A dock picked (side or
+ * bottom) is used when it fits, else the other dock that fits (so pinned stays
+ * pinned), else the drawer.
  */
 export function resolveAgendaPlacement(
   orientation: Orientation,
@@ -53,10 +75,14 @@ export function resolveAgendaPlacement(
   shape: ShapeClass,
   w: number,
   h: number,
-  limits: { sideDockMinWidthPx: number; bottomDockMinHeightPx: number },
+  limits: DockLimits,
 ): AgendaPlacement {
   const want = override && override.shape === shape ? override.placement : setting
   if (want === 'drawer') return 'drawer'
-  if (orientation === 'horizontal') return h >= limits.bottomDockMinHeightPx ? 'bottom' : 'drawer'
-  return w >= limits.sideDockMinWidthPx ? 'side' : 'drawer'
+  const docks = agendaDocks(orientation, w, h, limits)
+  if (want === 'auto') {
+    const natural: AgendaDock = orientation === 'horizontal' ? 'bottom' : 'side'
+    return docks.includes(natural) ? natural : 'drawer'
+  }
+  return docks.includes(want) ? want : docks[0] ?? 'drawer'
 }

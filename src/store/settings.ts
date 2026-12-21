@@ -3,6 +3,7 @@
 import { create } from 'zustand'
 import { loadJson, saveJson } from './storage.ts'
 import type { AgendaSetting, OrientationSetting } from '../domain/layoutMode.ts'
+import { sanitizeAgendaSetting } from '../domain/layoutMode.ts'
 import type { TunableKey, Tunables } from '../domain/tunables.ts'
 import { clampTunable, resolveTunables, sanitizeTunableOverrides } from '../domain/tunables.ts'
 import type { AlarmRingDefaults } from '../domain/alarmPicker.ts'
@@ -101,7 +102,7 @@ export function sanitizeSettings(raw: unknown): SettingsState {
     tickSnap: r.tickSnap !== false,
     stopwatchKeepStart: r.stopwatchKeepStart !== false,
     toolsBacked: r.toolsBacked !== false,
-    agendaPlacement: r.agendaPlacement === 'docked' || r.agendaPlacement === 'drawer' ? r.agendaPlacement : 'auto',
+    agendaPlacement: sanitizeAgendaSetting(r.agendaPlacement),
     alarmRings: sanitizeRingDefaults(r.alarmRings),
     sky: r.sky === 'fixed' || r.sky === 'off' ? r.sky : 'auto',
     skyStyle: r.skyStyle === 'rainbow' ? 'rainbow' : 'sky',

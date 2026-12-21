@@ -20,7 +20,8 @@ import { IconButton } from '../common/IconButton.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
 import { WindowedList } from '../common/WindowedList.tsx'
 import type { ListItem } from '../common/WindowedList.tsx'
-import { ArrowsPointingInIcon, ArrowsPointingOutIcon } from '@heroicons/react/24/outline'
+import { ArrowDownIcon, ArrowLeftIcon } from '@heroicons/react/24/outline'
+import { PushPinIcon, PushPinSolidIcon } from '../common/PushPinIcon.tsx'
 import { useLayout } from '../../store/layout.ts'
 import { HelpButton } from './Help.tsx'
 import { SettingsPanel } from './SettingsPanel.tsx'
@@ -171,8 +172,10 @@ export function Agenda() {
   // Todos that rang and aren't done: a badge on their tab (and on the ☰: AgendaButton).
   const todoCount = useTodoNowCount()
   const placement = useLayout(s => s.agendaPlacement)
-  const canDock = useLayout(s => s.agendaCanDock)
-  const inDrawer = placement === 'drawer'
+  const docks = useLayout(s => s.agendaDocks)
+  const pinned = placement !== 'drawer'
+  // Pinned with room for both docks (horizontal): a button to move it to the other.
+  const otherDock = placement === 'side' ? 'bottom' : placement === 'bottom' ? 'side' : null
   return (
     <section className="list-panel" aria-label="Agenda">
       <div className="list-header">
@@ -196,12 +199,21 @@ export function Agenda() {
             </button>
           ))}
         </div>
-        {canDock && (
+        {otherDock && docks.includes(otherDock) && (
           <IconButton
-            icon={inDrawer ? ArrowsPointingInIcon : ArrowsPointingOutIcon}
-            label={inDrawer ? 'Dock Agenda' : 'Undock Agenda'}
+            icon={otherDock === 'bottom' ? ArrowDownIcon : ArrowLeftIcon}
+            label={otherDock === 'bottom' ? 'Move Agenda under the timeline' : 'Move Agenda to the side'}
             className="list-dock-btn"
-            onClick={act.toggleAgendaDock}
+            onClick={() => act.moveAgenda(otherDock)}
+          />
+        )}
+        {docks.length > 0 && (
+          <IconButton
+            icon={pinned ? PushPinSolidIcon : PushPinIcon}
+            label={pinned ? 'Unpin Agenda (slide out)' : 'Pin Agenda open'}
+            className="list-dock-btn list-pin-btn"
+            pressed={pinned}
+            onClick={act.toggleAgendaPin}
           />
         )}
         <HelpButton />

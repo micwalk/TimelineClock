@@ -2,8 +2,8 @@
 // Resolved from the window shape, the user's settings and the rotate button's
 // session override (domain/layoutMode.ts); startLayoutTracking keeps it current.
 import { create } from 'zustand'
-import type { AgendaOverride, AgendaPlacement, AgendaSetting, Orientation, OrientationOverride, OrientationSetting, ShapeClass } from '../domain/layoutMode.ts'
-import { resolveAgendaPlacement, resolveOrientation, shapeClass } from '../domain/layoutMode.ts'
+import type { AgendaDock, AgendaOverride, AgendaPlacement, AgendaSetting, Orientation, OrientationOverride, OrientationSetting, ShapeClass } from '../domain/layoutMode.ts'
+import { agendaDocks, resolveAgendaPlacement, resolveOrientation, shapeClass } from '../domain/layoutMode.ts'
 import type { Dir } from '../domain/viewport.ts'
 import type { VerticalDir } from './settings.ts'
 import { getTunables, useSettings } from './settings.ts'
@@ -18,15 +18,15 @@ export interface LayoutState {
   override: OrientationOverride | null
   /** Where the Agenda is: a dock at the bottom or side, or the drawer. */
   agendaPlacement: AgendaPlacement
-  /** The dock/drawer toggle's choice; lapses when the shape class changes. */
+  /** The pin's or move button's choice; lapses when the shape class changes. */
   agendaOverride: AgendaOverride | null
-  /** Whether this screen has room to dock the Agenda (the dock/drawer toggle shows only then). */
-  agendaCanDock: boolean
+  /** The docks this screen has room for, the layout's own first (the pin shows only with one, the move button with two). */
+  agendaDocks: AgendaDock[]
 }
 
 export interface ResolvedAgenda {
   placement: AgendaPlacement
-  canDock: boolean
+  docks: AgendaDock[]
 }
 
 /** The Agenda placement for a resolved layout, the window size and the settings. */
@@ -41,7 +41,7 @@ export function resolveAgenda(
   const limits = getTunables()
   return {
     placement: resolveAgendaPlacement(orientation, setting, override, shape, w, h, limits),
-    canDock: resolveAgendaPlacement(orientation, 'docked', null, shape, w, h, limits) !== 'drawer',
+    docks: agendaDocks(orientation, w, h, limits),
   }
 }
 
@@ -91,7 +91,7 @@ export const useLayout = create<LayoutState>(() => ({
   override: null,
   agendaPlacement: initialAgenda.placement,
   agendaOverride: null,
-  agendaCanDock: initialAgenda.canDock,
+  agendaDocks: initialAgenda.docks,
 }))
 
 // A tag menu or time popover is anchored to the old orientation: close it when the timeline turns.
@@ -115,9 +115,10 @@ export function recomputeLayout() {
   const s = useLayout.getState()
   if (
     s.shape === next.shape && s.orientation === next.orientation && s.dir === next.dir && s.override === override &&
-    s.agendaOverride === agendaOverride && s.agendaPlacement === agenda.placement && s.agendaCanDock === agenda.canDock
+    s.agendaOverride === agendaOverride && s.agendaPlacement === agenda.placement && s.agendaDocks.join() === agenda.docks.join()
   ) return
-  useLayout.setState({ ...next, override, agendaOverride, agendaPlacement: agenda.placement, agendaCanDock: agenda.canDock })
+  const docks = s.agendaDocks.join() === agenda.docks.join() ? s.agendaDocks : agenda.docks
+  useLayout.setState({ ...next, override, agendaOverride, agendaPlacement: agenda.placement, agendaDocks: docks })
 }
 
 /** Listens to window resizes and settings changes. Returns the cleanup. */

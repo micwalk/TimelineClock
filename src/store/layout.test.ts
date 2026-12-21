@@ -67,7 +67,7 @@ describe('agenda placement', () => {
 
   it('phone portrait: drawer; phone landscape: drawer', () => {
     size(390, 844)
-    expect(useLayout.getState()).toMatchObject({ orientation: 'vertical', agendaPlacement: 'drawer', agendaCanDock: false })
+    expect(useLayout.getState()).toMatchObject({ orientation: 'vertical', agendaPlacement: 'drawer', agendaDocks: [] })
     size(844, 390)
     expect(useLayout.getState().agendaPlacement).toBe('drawer')
   })
@@ -84,15 +84,39 @@ describe('agenda placement', () => {
     expect(useLayout.getState().agendaPlacement).toBe('drawer')
   })
 
-  it('toggle sets the override and a second toggle clears it', () => {
-    act.toggleAgendaDock()
+  it('the pin sets the override and a second press clears it', () => {
+    act.toggleAgendaPin()
     expect(useLayout.getState()).toMatchObject({ agendaPlacement: 'drawer', agendaOverride: { placement: 'drawer', shape: 'landscape' } })
-    act.toggleAgendaDock()
+    act.toggleAgendaPin()
     expect(useLayout.getState()).toMatchObject({ agendaPlacement: 'bottom', agendaOverride: null })
   })
 
+  it('horizontal: a pinned Agenda moves to the side and back; unpinned and pinned again it stays at the bottom', () => {
+    act.moveAgenda('side')
+    expect(useLayout.getState()).toMatchObject({ agendaPlacement: 'side', agendaOverride: { placement: 'side' } })
+    act.moveAgenda('bottom')
+    expect(useLayout.getState()).toMatchObject({ agendaPlacement: 'bottom', agendaOverride: null })
+  })
+
+  it('the Side setting pins it at the side in horizontal, and the pin brings it back there', () => {
+    useSettings.setState({ agendaPlacement: 'side' })
+    recomputeLayout()
+    expect(useLayout.getState().agendaPlacement).toBe('side')
+    act.toggleAgendaPin()
+    expect(useLayout.getState().agendaPlacement).toBe('drawer')
+    act.toggleAgendaPin()
+    expect(useLayout.getState()).toMatchObject({ agendaPlacement: 'side', agendaOverride: null })
+  })
+
+  it('a short horizontal window: the pin docks at the side', () => {
+    size(1400, 500)
+    expect(useLayout.getState()).toMatchObject({ agendaPlacement: 'drawer', agendaDocks: ['side'] })
+    act.toggleAgendaPin()
+    expect(useLayout.getState().agendaPlacement).toBe('side')
+  })
+
   it('a shape change clears the override', () => {
-    act.toggleAgendaDock()
+    act.toggleAgendaPin()
     size(390, 844)
     expect(useLayout.getState().agendaOverride).toBeNull()
   })

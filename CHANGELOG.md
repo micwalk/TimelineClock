@@ -34,6 +34,11 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 - The habit picker grows out of the strip of recent emoji when its ⋯ is tapped (the chip's strip
   and a panel's habit row), instead of popping up. On a phone the search box takes the keyboard
   once it has opened: the keyboard resizing the screen as it opened was what made it slow.
+- **Agenda pin**: the button in the Agenda's header is a pin in both layouts: pinned, the Agenda
+  stays open beside (or under) the timeline; unpinned, it slides out from the left with the ☰.
+  Horizontal can now pin it at the side too, not only at the bottom: pinned in a wide enough
+  window, an arrow beside the pin moves it between the side and the bottom. Settings › Agenda is
+  Auto, Side, Bottom or Drawer (Docked before reads as Auto).
 - Agenda docked at the side: its header no longer shows left and right edges (its line's glow now
   stays below the line), and the day headers ("Today", "Tomorrow"…) are see-through with a blur
   instead of black bands over the dock's gradient; rows scrolling under them still blur away.
