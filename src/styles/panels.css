@@ -1024,9 +1024,8 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 }
 .agenda-drawer .list-panel { max-width: none; margin: 0; padding: 0 12px 12px; }
 
-.list-dock-btn { flex: none; }
-/* Pinned: the pin is lit (filled, in the accent), so it reads as a state, not only a button. */
-.list-pin-btn[aria-pressed='true'] { background: var(--box-bg-raised); }
+/* The layout button and the pin look like Help and Settings beside them; pinned, the pin is lit. */
+.list-head-btn.is-pressed { color: var(--ink); background: color-mix(in srgb, var(--accent) 28%, var(--surface-strong)); }
 
 @keyframes scrim-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes drawer-in { from { translate: -100% 0; } to { translate: 0 0; } }

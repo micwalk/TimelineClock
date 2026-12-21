@@ -17,7 +17,7 @@ import { initialViewState, useView, view } from './view.ts'
 import type { MoveMode } from './view.ts'
 import { agendaFromSettings, recomputeLayout, useLayout } from './layout.ts'
 import { resolveOrientation } from '../domain/layoutMode.ts'
-import type { AgendaChoice, AgendaDock } from '../domain/layoutMode.ts'
+import type { AgendaChoice } from '../domain/layoutMode.ts'
 import type { SettingsState } from './settings.ts'
 import { getTodoTimes, getTunables, sanitizeSettings, settings, useSettings } from './settings.ts'
 import type { LaneZoom } from '../domain/laneZoom.ts'
@@ -445,20 +445,27 @@ function placeAgenda(placement: AgendaChoice) {
 }
 
 /**
- * The Agenda's pin: a slide-out drawer becomes a pinned panel (the dock the
- * settings pick when it fits, else the layout's own), a pinned one a drawer again.
+ * The Agenda's pin, shown while it is on the left: a slide-out drawer becomes a
+ * pinned side panel (when there is room), a pinned one a drawer again.
  */
 export function toggleAgendaPin() {
   const { agendaPlacement, agendaDocks: docks } = useLayout.getState()
-  if (agendaPlacement !== 'drawer') return placeAgenda('drawer')
-  const setting = useSettings.getState().agendaPlacement
-  const dock = setting === 'side' || setting === 'bottom' ? (docks.includes(setting) ? setting : docks[0]) : docks[0]
-  if (dock) placeAgenda(dock)
+  if (agendaPlacement === 'side') placeAgenda('drawer')
+  else if (agendaPlacement === 'drawer' && docks.includes('side')) placeAgenda('side')
 }
 
-/** The pinned Agenda's move button (horizontal): between the side and the bottom. */
-export function moveAgenda(dock: AgendaDock) {
-  if (useLayout.getState().agendaDocks.includes(dock)) placeAgenda(dock)
+/**
+ * The layout button (horizontal): under the timeline, or on the left, pinned
+ * when there is room, else sliding out (opened, so it doesn't just vanish).
+ */
+export function moveAgenda(to: 'bottom' | 'left') {
+  const { agendaDocks: docks } = useLayout.getState()
+  if (to === 'bottom') {
+    if (docks.includes('bottom')) placeAgenda('bottom')
+    return
+  }
+  placeAgenda(docks.includes('side') ? 'side' : 'drawer')
+  if (useLayout.getState().agendaPlacement === 'drawer') ui.openAgenda()
 }
 
 /**

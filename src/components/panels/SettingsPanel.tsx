@@ -151,9 +151,9 @@ export function SettingsPanel() {
               <span>Agenda</span>
               <select value={agendaPlacement} onChange={e => settings.setAgendaPlacement(sanitizeAgendaSetting(e.target.value))}>
                 <option value="auto">Auto</option>
-                <option value="side">Side</option>
                 <option value="bottom">Bottom (horizontal)</option>
-                <option value="drawer">Drawer</option>
+                <option value="side">Left, pinned</option>
+                <option value="drawer">Left, slides out</option>
               </select>
             </label>
             <label className="settings__row" title="The moments the clocks go forward or back (daylight saving), as instants on the timeline">
