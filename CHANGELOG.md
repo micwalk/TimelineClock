@@ -34,6 +34,9 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 - The habit picker grows out of the strip of recent emoji when its ⋯ is tapped (the chip's strip
   and a panel's habit row), instead of popping up. On a phone the search box takes the keyboard
   once it has opened: the keyboard resizing the screen as it opened was what made it slow.
+- Agenda docked at the side: its header no longer shows left and right edges (its line's glow now
+  stays below the line), and the day headers ("Today", "Tomorrow"…) are see-through with a blur
+  instead of black bands over the dock's gradient; rows scrolling under them still blur away.
 - Habits: a habit's page opens on the chart you last picked for that habit (Frequency, Time of day,
   Time spent…), each habit its own, kept across visits and app restarts.
 - Fix: a todo's alarm could ring twice, with two cards, after a snooze. A Snooze from the Android
