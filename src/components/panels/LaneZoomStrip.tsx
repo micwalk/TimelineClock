@@ -12,7 +12,8 @@ import { ANY_ZOOM, describeLaneZoom, isAnyZoom, setLaneEnd } from '../../domain/
 import { settings, useSettings } from '../../store/settings.ts'
 import { useEntities } from '../../store/entities.ts'
 import * as act from '../../store/actions.ts'
-import { FAVORITE_UI } from '../../config/labels.ts'
+import { UnitsChoice } from '../common/UnitsChoice.tsx'
+import { FAVORITE_UI, SPAN_NAMES } from '../../config/labels.ts'
 
 const LAST = ZOOM_STOPS.length - 1
 const pct = (p: number) => `${(p / LAST) * 100}%`
@@ -109,6 +110,10 @@ export function FavoriteLaneEditor({ instantId }: { instantId: string }) {
         </>
       )}
       {!shown && <p className="lane-editor__note">{FAVORITE_UI.listOnlyNote}</p>}
+      <div className="lane-editor__head">
+        <span className="lane-editor__title">{SPAN_NAMES.countIn}</span>
+        <UnitsChoice spanId={sp.id} />
+      </div>
     </div>
   )
 }

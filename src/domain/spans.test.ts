@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { InstantRecord, SpanRecord } from './entities.ts'
-import { canStopNowSpan, resolveSpan, resolveTimeRef, savedSpanLanes, spanChain, spanGeometry, spanHeader } from './spans.ts'
-import { HOUR } from './time.ts'
+import { canStopNowSpan, resolveSpan, resolveTimeRef, savedSpanLanes, spanChain, spanElapsedTicks, spanElapsedValue, spanGeometry, spanHeader, spanPercentTotal, spanReadingTotal, spanReadingValue } from './spans.ts'
+import { DAY, HOUR, MINUTE, WEEK } from './time.ts'
 
 describe('spanGeometry', () => {
   it('clamps to the screen and reports off-screen ends', () => {
@@ -13,6 +13,29 @@ describe('spanGeometry', () => {
     expect(spanGeometry(-500, -10, 1000).onScreen).toBe(false)
     expect(spanGeometry(1100, 1200, 1000).onScreen).toBe(false)
     expect(spanGeometry(300, 300, 1000).onScreen).toBe(false)
+  })
+})
+
+describe('span readings', () => {
+  // A pregnancy, 12 weeks and 3 days in, a week across a 1000px screen.
+  const f = (now: number, pxPerMs = 1000 / WEEK) => ({ now, center: 0, pxPerMs })
+  const now = 12 * WEEK + 3 * DAY
+  it('elapsed: the time gone by while it contains Now, else its length', () => {
+    expect(spanElapsedValue(0, 40 * WEEK, f(now), 'weeks')).toBe('12w 3d in')
+    expect(spanElapsedValue(40 * WEEK, 0, f(now), 'weeks')).toBe('12w 3d in')
+    expect(spanElapsedValue(0, 40 * WEEK, f(-DAY), 'weeks')).toBe('40w')
+    expect(spanElapsedValue(0, 40 * WEEK, f(41 * WEEK), 'weeks')).toBe('40w')
+    expect(spanElapsedValue(0, 2 * HOUR, f(26 * MINUTE))).toBe('26:00 in')
+  })
+  it('asks for every frame only while it shows less than a second', () => {
+    expect(spanElapsedTicks(0, 2 * HOUR, f(26 * MINUTE))).toBe(false)
+    expect(spanElapsedTicks(0, 2 * HOUR, f(26 * MINUTE, 1))).toBe(true)
+    expect(spanElapsedTicks(0, 2 * HOUR, f(3 * HOUR, 1))).toBe(false)
+  })
+  it('in weeks, every part of the reading is', () => {
+    expect(spanReadingValue(0, 40 * WEEK, f(now), 'weeks')).toBe('27w 4d')
+    expect(spanReadingTotal(0, 40 * WEEK, f(now), 'weeks')).toBe('/40w')
+    expect(spanPercentTotal(0, 40 * WEEK, f(now), 'weeks')).toBe('/40w')
   })
 })
 

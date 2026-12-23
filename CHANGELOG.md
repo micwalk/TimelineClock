@@ -7,6 +7,22 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.15.0 — 2026-12-23
+
+**Android app:** install again (picking a chime's sound). The rest is web only.
+
+- **Weeks**: a favorite or a span can count its time in weeks and days ("12w 3d", "40w") instead of
+  days, then months, then years: a pregnancy, a baby's age, a training plan. Each has its own
+  setting, **Count in: Auto | Weeks**, in a favorite's lane eye and its Agenda row, and in the eye
+  of a span of a week or more. A favorite's applies wherever its time to Now reads: its lane, its
+  chip, the Cursor tag, the Favorites list.
+- **Elapsed**: a span's label can say the time gone by while it runs ("12w 3d in /40w"), beside the
+  time left and % left. In its eye, Read as: **Time left** (what Length was) | **Elapsed** | **% left**.
+- Fix (Android): **Change…** on Chime 1 or 2 (Settings › Alarms › Sounds) offers Android's
+  notification sounds, not its alarm sounds. The chime still plays on the alarm volume, heard on
+  vibrate. "Default" in the picker is the app's own chime. (Android's own settings page for the
+  chime still offers alarm sounds: it goes by the volume it plays on.)
+
 ## 0.14.2 — 2026-12-20
 
 **Android app:** web only.

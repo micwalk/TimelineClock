@@ -530,7 +530,7 @@ const FavoriteRow = memo(function FavoriteRow({ inst, focused, open }: { inst: I
           {!open && <span className={`agenda-row__lane${lane?.visible === false ? ' is-off' : ''}`}>{FAVORITE_UI.laneTitle}: {laneWords.toLowerCase()}</span>}
         </span>
         <span className="agenda-row__count">
-          <LiveText className="agenda-row__big mono" watch={bySecond} compute={f => formatDurationShort(inst.tsEpochMs - f.now)} />
+          <LiveText className="agenda-row__big mono" watch={bySecond} compute={f => formatDurationShort(inst.tsEpochMs - f.now, lane?.units)} />
           <LiveText className="agenda-row__dir" watch={bySecond} compute={f => (inst.tsEpochMs >= f.now ? FAVORITE_UI.to : FAVORITE_UI.ago)} />
         </span>
       </div>

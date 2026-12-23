@@ -7,14 +7,15 @@ import { ArrowsRightLeftIcon, CheckIcon, EyeIcon, EyeSlashIcon, MapPinIcon, Penc
 import { PauseIcon, StarIcon as StarSolid, StopIcon } from '@heroicons/react/24/solid'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
+import type { LengthUnits } from '../../domain/format.ts'
 import { durationStep, formatDuration, formatDurationTo, truncateText } from '../../domain/format.ts'
 import type { TimeBlock } from '../../domain/blocks.ts'
 import { FAVORITE_UI, MARKS, SPAN_NAMES, TODO_UI } from '../../config/labels.ts'
 import { useEntities, useSpanNames } from '../../store/entities.ts'
 import type { SpanNames } from '../../domain/spanNames.ts'
 import { referenceName } from '../../domain/spanNames.ts'
-import { SECOND } from '../../domain/time.ts'
-import type { InstantRecord } from '../../domain/entities.ts'
+import { SECOND, WEEK } from '../../domain/time.ts'
+import type { InstantRecord, SpanReadingKind } from '../../domain/entities.ts'
 import type { ResolvedSpan, TimeRef } from '../../domain/spans.ts'
 import { canStopNowSpan, endpointName, isFavoriteNowSpan, resolveTimeRef, spanEndName, spanHeader } from '../../domain/spans.ts'
 import { useView, view } from '../../store/view.ts'
@@ -35,6 +36,8 @@ import { isLiveLane, laneHasControls, liveLaneVariant, savedLaneVariant } from '
 import { setLaneChipInputs } from './laneChipLayout.ts'
 import { engine } from '../../engine/viewportEngine.ts'
 import { FavoriteLaneEditor } from '../panels/LaneZoomStrip.tsx'
+import { UnitsChoice } from '../common/UnitsChoice.tsx'
+import { StopwatchIcon } from '../common/TodoIcons.tsx'
 
 // ---------------------------------------------------------------------------
 // Shared bits
@@ -44,19 +47,18 @@ import { FavoriteLaneEditor } from '../panels/LaneZoomStrip.tsx'
  * out, "26:13", "26:13.4", "0:04.050" (zoomed in, or under a minute: a stopwatch's first lap).
  * Sub-second readouts ask for frames while they show.
  */
-function Duration({ a, b }: { a: TimeRef; b: TimeRef }) {
+function Duration({ a, b, units }: { a: TimeRef; b: TimeRef; units?: LengthUnits }) {
   return (
     <LiveText
       compute={(f, ctx) => {
         const ms = resolveTimeRef(b, f.now, f.center) - resolveTimeRef(a, f.now, f.center)
         const step = durationStep(ms, { msPerPx: 1 / f.pxPerMs })
         if (step < SECOND) ctx.fast()
-        return formatDurationTo(ms, step)
+        return formatDurationTo(ms, step, units)
       }}
     />
   )
 }
-
 
 /** The longest span name a live lane's chip shows. */
 const LIVE_NAME_MAX = 12
@@ -131,10 +133,10 @@ function SpanLineIcon(props: SVGProps<SVGSVGElement>) {
 
 /**
  * The eye on a saved span between two instants: how it shows. Its draw style (a box or a line,
- * pictured), what its reading says (its length or the percent left, #27) and whether it shows on
- * the timeline at all (docs/prd_spans.md; zoom ranges, §5, will join it here).
+ * pictured), what its reading says (the time left, the time gone by or the percent left, #27),
+ * whether a long one counts in weeks (UnitsChoice) and whether it shows on the timeline at all (docs/prd_spans.md; zoom ranges, §5, will join it here).
  */
-function SpanShowTool({ spanId, visible, look, reading }: { spanId: string; visible: boolean; look: 'box' | 'line'; reading: 'length' | 'percent' }) {
+function SpanShowTool({ spanId, visible, look, reading, long }: { spanId: string; visible: boolean; look: 'box' | 'line'; reading: SpanReadingKind; long: boolean }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -158,14 +160,22 @@ function SpanShowTool({ spanId, visible, look, reading }: { spanId: string; visi
           </div>
           <div className="repeat-menu__title">{SPAN_NAMES.readAs}</div>
           <div className="span-look" role="radiogroup" aria-label={SPAN_NAMES.readAs}>
-            {(['length', 'percent'] as const).map(m => (
+            {(['length', 'elapsed', 'percent'] as const).map(m => (
               <button key={m} type="button" role="radio" aria-checked={reading === m} className={`span-look__opt${reading === m ? ' is-on' : ''}`}
                 onClick={() => act.setSpanReading(spanId, m)}>
-                {m === 'length' ? <HourglassIcon className="span-look__icon" /> : <span className="span-look__icon span-look__pct" aria-hidden>%</span>}
-                <span>{m === 'length' ? SPAN_NAMES.readLength : SPAN_NAMES.readPercent}</span>
+                {m === 'length' ? <HourglassIcon className="span-look__icon" />
+                  : m === 'elapsed' ? <StopwatchIcon className="span-look__icon" />
+                  : <span className="span-look__icon span-look__pct" aria-hidden>%</span>}
+                <span>{m === 'length' ? SPAN_NAMES.readLength : m === 'elapsed' ? SPAN_NAMES.readElapsed : SPAN_NAMES.readPercent}</span>
               </button>
             ))}
           </div>
+          {long && (
+            <>
+              <div className="repeat-menu__title">{SPAN_NAMES.countIn}</div>
+              <UnitsChoice spanId={spanId} />
+            </>
+          )}
           <button type="button" className="alarm-link glow-box" onClick={() => act.toggleSpanVisible(spanId)}>
             {visible ? 'Hide span' : 'Show span'}
           </button>
@@ -204,15 +214,17 @@ function FavoriteLaneTool({ instantId }: { instantId: string }) {
  * on its instant's chip: unfavoriting stops tracking it (the lane goes, nothing is saved); the
  * chip's ■ stop ends it and keeps it.
  */
-function SavedSpanTools({ spanId, visible, onTypeLength, favoriteOf, look, reading = 'length' }: {
+function SavedSpanTools({ spanId, visible, onTypeLength, favoriteOf, look, reading = 'length', long = false }: {
   spanId: string
   visible: boolean
   onTypeLength?: () => void
   favoriteOf?: InstantRecord
   /** Between two saved instants: drawn as a box or a line (the toggle shows the other). */
   look?: 'box' | 'line'
-  /** Its reading: its length or the percent left (#27; picked with the look). */
-  reading?: 'length' | 'percent'
+  /** Its reading: the time left, the time gone by or the percent left (#27; picked with the look). */
+  reading?: SpanReadingKind
+  /** Long enough to count in weeks (or already counted so): its eye offers it. */
+  long?: boolean
 }) {
   return (
     <>
@@ -227,7 +239,7 @@ function SavedSpanTools({ spanId, visible, onTypeLength, favoriteOf, look, readi
               onClick={() => act.setFavorite(favoriteOf.id, false)} />
           </>
         : look
-        ? <SpanShowTool spanId={spanId} visible={visible} look={look} reading={reading} />
+        ? <SpanShowTool spanId={spanId} visible={visible} look={look} reading={reading} long={long} />
         : <IconButton icon={visible ? EyeIcon : EyeSlashIcon} label={visible ? 'Hide span' : 'Show span'} color="var(--ink)" bare
             pressed={visible} onClick={() => act.toggleSpanVisible(spanId)} />}
       {!favoriteOf && <IconButton icon={TrashIcon} label="Delete span" color="var(--c-danger)" bare onClick={() => act.deleteSpan(spanId)} />}
@@ -279,7 +291,7 @@ function SavedSpanChip({ r, a, b, editing, short, onLengthDoubleClick, beforeLen
     // Saved side: the same reading as the span's label box (name, time left and length, or length).
     return (
       <span className="span-chip__text span-read" title={`${header ?? endpointName(r.start)}: ${endpointName(r.start)} → ${spanEndName(r)}`}>
-        <SpanReading name={label.name} implied={label.implied} a={a} b={b} nameSlot={nameBox} onValueDoubleClick={onLengthDoubleClick} percent={r.span.reading === 'percent'} />
+        <SpanReading name={label.name} implied={label.implied} a={a} b={b} nameSlot={nameBox} onValueDoubleClick={onLengthDoubleClick} reading={r.span.reading} units={r.span.units} />
       </span>
     )
   }
@@ -296,7 +308,7 @@ function SavedSpanChip({ r, a, b, editing, short, onLengthDoubleClick, beforeLen
         </>
       ) : null)}
       {beforeLength}
-      <Duration a={a} b={b} />
+      <Duration a={a} b={b} units={r.span.units} />
     </span>
   )
 }
@@ -490,7 +502,7 @@ function SavedSpanLane({ r, laneKey, top, index, variant, controls, emphasis, li
       tools={moving ? () => ({ right: <MoveSpanTools onType={lengthTypable ? () => setTypingMove(true) : undefined} /> })
         : controls ? () => ({ right: <SavedSpanTools spanId={r.span.id} visible={r.span.visible !== false} onTypeLength={typeLength}
         favoriteOf={isFavoriteNowSpan(r) ? r.start : undefined} look={r.end && !live ? (box ? 'box' : 'line') : undefined}
-        reading={r.span.reading === 'percent' ? 'percent' : 'length'} /> }) : undefined}
+        reading={r.span.reading} long={!!r.span.units || (!!r.end && Math.abs(r.end.tsEpochMs - r.start.tsEpochMs) >= WEEK)} /> }) : undefined}
       below={moveEntry ?? lengthEntry}
     />
   )

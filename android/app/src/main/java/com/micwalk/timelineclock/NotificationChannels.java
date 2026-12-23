@@ -6,7 +6,10 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.media.AudioAttributes;
 import android.net.Uri;
+import android.provider.Settings;
 import android.util.Log;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The app's notification channels. Android keeps a channel's sound and importance once it
@@ -16,7 +19,9 @@ import android.util.Log;
  * over and over on the alarm stream, "Chime 1" and "Chime 2" sound once, on the alarm stream too,
  * so a phone on vibrate still chimes (channel ids: channelFor). Each starts
  * with one of the app's own tones (res/raw, rendered from src/services/tones.ts); the user can set
- * any of them to another sound, their own file included, in Android's settings for the channel.
+ * any of them to another sound, their own file included: a tone in Android's settings for the
+ * channel, a chime in Android's sound picker (pickSound), which can offer the notification sounds
+ * (the channel's own settings offer the alarm sounds for any channel on the alarm stream).
  * While the app is on screen no ringing notification is posted: Ringer plays the channel's sound.
  */
 final class NotificationChannels {
@@ -71,10 +76,69 @@ final class NotificationChannels {
         return TONES[0];
     }
 
-    /** The notification channel a sound rings on. */
-    static String channelFor(String sound) {
+    /** The first id of a sound's channel; a sound picked for a chime makes later ones (ChannelIds). */
+    private static String baseId(String sound) {
         String s = forSound(sound);
         return s + versionOf(s);
+    }
+
+    /** The notification channel a sound rings on now. */
+    static String channelFor(Context context, String sound) {
+        String base = baseId(sound);
+        NotificationManager nm = context.getSystemService(NotificationManager.class);
+        return nm == null ? base : ChannelIds.current(base, ids(nm));
+    }
+
+    private static List<String> ids(NotificationManager nm) {
+        List<String> out = new ArrayList<>();
+        for (NotificationChannel ch : nm.getNotificationChannels()) out.add(ch.getId());
+        return out;
+    }
+
+    /** A chime's own sound to start with (res/raw). */
+    static Uri ownChime(Context context, String sound) {
+        return raw(context, CHIME_RAW[CHIME_2.equals(sound) ? 1 : 0]);
+    }
+
+    /**
+     * Sets a chime's sound (null: none), still on the alarm stream: a new channel like the one in
+     * use but for its sound, which then goes. False when Android won't let the app use that sound
+     * (it quietly puts the default notification sound, on the notification stream, in its place):
+     * the chime then stays as it was.
+     */
+    static boolean pickSound(Context context, String sound, Uri uri) {
+        NotificationManager nm = context.getSystemService(NotificationManager.class);
+        if (nm == null || !isChime(sound)) return false;
+        String base = baseId(sound);
+        NotificationChannel old = nm.getNotificationChannel(channelFor(context, sound));
+        if (old == null) return false;
+        if (java.util.Objects.equals(old.getSound(), uri)) return true;
+        String id = ChannelIds.next(base, old.getId());
+        NotificationChannel ch = new NotificationChannel(id, old.getName(), old.getImportance());
+        ch.setDescription(old.getDescription());
+        ch.setLockscreenVisibility(old.getLockscreenVisibility());
+        // The pattern first: setting one also turns vibration on.
+        ch.setVibrationPattern(old.getVibrationPattern());
+        ch.enableVibration(old.shouldVibrate());
+        ch.enableLights(old.shouldShowLights());
+        ch.setShowBadge(old.canShowBadge());
+        ch.setSound(uri, attributes(AudioAttributes.USAGE_ALARM));
+        nm.createNotificationChannel(ch);
+        NotificationChannel made = nm.getNotificationChannel(id);
+        if (made == null || !tookSound(made, uri)) {
+            if (made != null) nm.deleteNotificationChannel(id);
+            return false;
+        }
+        for (String o : ids(nm)) if (!o.equals(id) && ChannelIds.isOf(base, o)) nm.deleteNotificationChannel(o);
+        return true;
+    }
+
+    /** Whether a channel just made got the sound asked for, on the alarm stream. */
+    private static boolean tookSound(NotificationChannel ch, Uri uri) {
+        if (uri == null) return ch.getSound() == null;
+        if (ch.getSound() == null) return false;
+        if (Settings.System.DEFAULT_NOTIFICATION_URI.equals(ch.getSound()) && !Settings.System.DEFAULT_NOTIFICATION_URI.equals(uri)) return false;
+        return ch.getAudioAttributes() != null && ch.getAudioAttributes().getUsage() == AudioAttributes.USAGE_ALARM;
     }
 
     /** Whether a sound (or its channel id) is a chime: once, no answer needed. */
@@ -97,7 +161,7 @@ final class NotificationChannels {
      */
     private static void soundChannel(NotificationManager nm, Context context, String sound, String name, String description,
                                      Uri own, int usage, long[] vibration, boolean lights) {
-        String id = channelFor(sound);
+        String id = channelFor(context, sound);
         NotificationChannel ch = new NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH);
         ch.setDescription(description);
         ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);

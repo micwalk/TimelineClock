@@ -1,5 +1,6 @@
 // Persisted domain records. Field names match the original localStorage format
 // ('timeline.saved.v1' / 'timeline.spans.v1') so existing data keeps loading.
+import type { LengthUnits } from './format.ts'
 import type { SunAnchor } from './sunEvents.ts'
 import { sanitizeSunAnchor } from './sunEvents.ts'
 import type { Visibility } from './displayGroups.ts'
@@ -106,6 +107,9 @@ const ANSWERS: readonly string[] = ['dismissed', 'snoozed', 'chimed'] satisfies 
 
 export const NOW_SENTINEL = '__NOW__'
 
+/** What a saved span's reading says while it contains Now: the time left, the time gone by, or the percent left. */
+export type SpanReadingKind = 'length' | 'elapsed' | 'percent'
+
 export interface SpanRecord {
   id: string
   startInstantId: string
@@ -116,8 +120,14 @@ export interface SpanRecord {
   endIsNow?: boolean
   /** How it is drawn (docs/prd_spans.md): absent = a box (the default); 'line' = a thin bar. Spans to Now are always lines. */
   look?: 'box' | 'line'
-  /** What its reading says (#27): absent = its length (time left while it contains Now); 'percent' = how much is left ("62% left"). */
-  reading?: 'length' | 'percent'
+  /**
+   * What its reading says (#27): absent = its length (time left while it contains Now); 'elapsed' =
+   * the time gone by while it contains Now ("12w 3d in"), else its length; 'percent' = how much is
+   * left ("62% left"). Spans to Now ignore it.
+   */
+  reading?: SpanReadingKind
+  /** How its lengths of a week or more read: absent = the usual (days, months, years); 'weeks' = weeks and days ("12w 3d"). Spans to Now too: a favorite's distance to Now. */
+  units?: LengthUnits
   /**
    * A favorite's span to Now: the zoom range its lane shows in (domain/laneZoom); absent = Auto (domain/laneZoom autoLaneShown: while its start is within a few screens of Now, or it runs); ANY_ZOOM = any zoom.
    * `visible: false` keeps it off the timeline altogether (in the Favorites list only).
@@ -189,8 +199,9 @@ export function sanitizeSpans(data: unknown): SpanRecord[] {
       const out: SpanRecord = { ...x, label: typeof x.label === 'string' ? x.label : '' }
       // Only the styles there are; anything else reads as the default (a box).
       if (out.look !== undefined && out.look !== 'box' && out.look !== 'line') delete out.look
-      // Only 'percent' is kept; anything else (or 'length') reads as the default, its length.
-      if (out.reading !== 'percent') delete out.reading
+      // Anything else (or 'length') reads as the default, its length.
+      if (out.reading !== 'percent' && out.reading !== 'elapsed') delete out.reading
+      if (out.units !== 'weeks') delete out.units
       const zoom = sanitizeLaneZoom(out.zoom)
       if (zoom) out.zoom = zoom
       else delete out.zoom

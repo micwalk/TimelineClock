@@ -14,7 +14,7 @@ import { RELATIVE, readsRelative, timelineZone, zoneShort } from '../../domain/p
 import type { CursorUnit } from '../../domain/cursorPrecision.ts'
 import { cursorClock, cursorCoarseDate, cursorOffset, cursorRound, cursorSeconds, cursorUnit, nowName, showsClock } from '../../domain/cursorPrecision.ts'
 import { getTunables, useSettings } from '../../store/settings.ts'
-import { useEntities, useSpanNames } from '../../store/entities.ts'
+import { useEntities, useFavoriteUnits, useSpanNames } from '../../store/entities.ts'
 import { referenceName } from '../../domain/spanNames.ts'
 import { useView } from '../../store/view.ts'
 import { ui, useUi } from '../../store/ui.ts'
@@ -159,6 +159,7 @@ export function CursorTag() {
   const relative = useSettings(s => readsRelative(s.zones))
   const focusedId = useView(s => (s.viewFocusMode === 'instant' && !s.moveMode ? s.focusedInstantId : null))
   const focusedInst = useEntities(s => (focusedId ? s.instants.find(i => i.id === focusedId) : undefined))
+  const onUnits = useFavoriteUnits(focusedInst)
   const visible = freeCursor || !!focusedInst
   const locked = useView(s => s.cursorLocked)
   const selectedId = useView(s => s.currentSelectedInstantId)
@@ -315,7 +316,7 @@ export function CursorTag() {
         {onInstant && relative ? (
           // Reading relative to Now (#50): the offset first and big, the clock second.
           <>
-            <LiveText compute={f => formatRelativeShort(onInstant.tsEpochMs - f.now)} />{' '}
+            <LiveText compute={f => formatRelativeShort(onInstant.tsEpochMs - f.now, onUnits)} />{' '}
             <span className="tl-tag__sub">{formatClockCompact(onInstant.tsEpochMs, true)}</span>
             <SecondTime at={() => onInstant.tsEpochMs} />
           </>
@@ -323,7 +324,7 @@ export function CursorTag() {
           <>
             {formatClockCompact(onInstant.tsEpochMs, true)}{' '}
             <SecondTime at={() => onInstant.tsEpochMs} />{' '}
-            <LiveText className="tl-tag__sub" compute={f => formatRelativeShort(onInstant.tsEpochMs - f.now)} />
+            <LiveText className="tl-tag__sub" compute={f => formatRelativeShort(onInstant.tsEpochMs - f.now, onUnits)} />
           </>
         ) : relative ? (
           <>

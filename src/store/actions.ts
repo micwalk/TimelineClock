@@ -10,6 +10,7 @@ import { panCenterByPixels, resolveViewTarget, widthToShow, zoomToFitRange } fro
 import type { TimeRef } from '../domain/spans.ts'
 import { resolveTimeRef, spanChain } from '../domain/spans.ts'
 import { DAY, MINUTE, SECOND, TIME_INCREMENT_OPTIONS, incrementOption } from '../domain/time.ts'
+import type { LengthUnits } from '../domain/format.ts'
 import { atClockTimeOnDay, formatClockCompact, parseDurationInput, to24h } from '../domain/format.ts'
 import { entities, shownInstants, useEntities } from './entities.ts'
 import type { EntitiesState } from './entities.ts'
@@ -47,7 +48,7 @@ import {
 } from '../domain/series.ts'
 import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
-import type { AlarmRecord, InstantRecord } from '../domain/entities.ts'
+import type { AlarmRecord, InstantRecord, SpanReadingKind } from '../domain/entities.ts'
 import type { TodoEnds, TodoRecord } from '../domain/todos.ts'
 import type { ImportRow } from '../domain/todoImport.ts'
 import type { DoneOrigin } from '../domain/doneBurst.ts'
@@ -1344,9 +1345,14 @@ export const setSpanLook = undoable('Span look', function setSpanLook(id: string
   entities.setSpanLook(id, look)
 })
 
-/** A saved span read as its length (the default) or the percent left (#27; its eye's Read as). */
-export const setSpanReading = undoable('Span reading', function setSpanReading(id: string, reading: 'length' | 'percent') {
+/** A saved span read as its length (the time left while it runs; the default), the time gone by, or the percent left (#27; its eye's Read as). */
+export const setSpanReading = undoable('Span reading', function setSpanReading(id: string, reading: SpanReadingKind) {
   entities.setSpanReading(id, reading)
+})
+
+/** A span's long lengths (a favorite's: its span to Now's) counted in weeks, or the usual way (its eye's Count in). */
+export const setSpanUnits = undoable('Count in', function setSpanUnits(id: string, units: LengthUnits | undefined) {
+  entities.setSpanUnits(id, units)
 })
 
 export const toggleSpanVisible = undoable((id: string) => (entities.getSpan(id)?.visible ? 'Hide span' : 'Show span'), function toggleSpanVisible(id: string) {

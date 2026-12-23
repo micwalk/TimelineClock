@@ -261,10 +261,19 @@ export const SPAN_NAMES = {
   drawAs: 'Draw as',
   box: 'Box',
   line: 'Line',
-  /** The span's eye: what its reading says (#27): its length, or how much of it is left. */
+  /** The span's eye: what its reading says while it runs (#27): the time left (its length before and after), the time gone by, or how much of it is left. */
   readAs: 'Read as',
-  readLength: 'Length',
+  readLength: 'Time left',
+  readElapsed: 'Elapsed',
   readPercent: '% left',
+  /** A running span read as the time gone by: "12w 3d in" (its length small after it, "/40w"). */
+  elapsed: (t: string) => `${t} in`,
+  /** The span's eye and a favorite's: how lengths of a week or more are counted (SpanRecord.units). */
+  countIn: 'Count in',
+  countAuto: 'Auto',
+  countWeeks: 'Weeks',
+  countAutoHint: 'Days, then months, then years',
+  countWeeksHint: 'Weeks and days, however long (12w 3d)',
   /** A span read as a percent: "62% left" (100% before it starts, 0% once it ends). */
   percentLeft: (p: string) => `${p}% left`,
 } as const

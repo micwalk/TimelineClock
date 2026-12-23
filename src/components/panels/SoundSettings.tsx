@@ -1,7 +1,8 @@
 // Settings › Alarms › Sounds (#18): what new alarms sound like, and each sound with a ▶ to hear
 // it. In the Android app each sound is a notification channel ("Alarm tone 1"…, "Chime"):
-// Change… opens Android's settings for it, where any sound can be picked, the user's own files
-// included; the row then shows that sound's name.
+// Change… opens Android's settings for it (for a chime, Android's sound picker on the notification
+// sounds), where any sound can be picked, the user's own files included; the row then shows that
+// sound's name.
 import { SOUNDS, isChime, soundSlotName } from '../../domain/sounds.ts'
 import { settings, useSettings } from '../../store/settings.ts'
 import { isNativeShell, openNativeSoundSettings } from '../../services/nativeShell.ts'
@@ -11,7 +12,7 @@ import { SoundIcon } from '../common/BellIcons.tsx'
 
 export function SoundSettings() {
   const rings = useSettings(s => s.alarmRings)
-  const { names, native } = useSoundNames()
+  const { names, native, refresh } = useSoundNames()
   const shell = isNativeShell()
   return (
     <>
@@ -34,14 +35,14 @@ export function SoundSettings() {
               {names[s].off ? ' · off in Android' : isChime(s) ? ' · once, no answer' : ''}
             </span>
             {native && (
-              <button type="button" className="sound-list__change glow-box" onClick={() => void openNativeSoundSettings(s)}
+              <button type="button" className="sound-list__change glow-box" onClick={() => void openNativeSoundSettings(s).then(refresh)}
                 aria-label={`Change ${soundSlotName(s)} in Android`}>Change…</button>
             )}
           </li>
         ))}
       </ul>
       {shell && !native && <p className="sky-settings__note">Install the app again to pick any sound for these in Android.</p>}
-      {native && <p className="sky-settings__note">Change… opens Android’s settings for that sound: pick a ringtone, or one of your own files.</p>}
+      {native && <p className="sky-settings__note">Change… opens Android’s sounds for it (notification sounds for a chime): pick one, or one of your own files. Chimes play at the alarm volume whichever you pick.</p>}
     </>
   )
 }

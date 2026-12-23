@@ -31,7 +31,11 @@ export interface AlarmsPlugin {
   todoDone(options: { todoId: string }): Promise<void>
   /** The alarm sounds' channels as they are now. */
   getSounds(): Promise<{ sounds: NativeSound[] }>
-  /** Opens Android's settings for one sound's channel, where any sound (the user's own too) can be picked. */
+  /**
+   * Where any sound (the user's own too) can be picked for one: a tone, Android's settings for its
+   * channel; a chime, Android's sound picker on the notification sounds (resolves once picked; an
+   * app from before 0.15 opens the channel's settings for chimes too).
+   */
   openSoundSettings(options: { sound: AlarmSound }): Promise<void>
   /** Plays a channel's sound once (stops by itself). */
   previewSound(options: { sound: AlarmSound }): Promise<void>

@@ -7,7 +7,7 @@ import { entities, useEntities } from '../../store/entities.ts'
 import { initialViewState, useView } from '../../store/view.ts'
 import { useLayout } from '../../store/layout.ts'
 import { resolveSpan } from '../../domain/spans.ts'
-import { MINUTE, SECOND } from '../../domain/time.ts'
+import { DAY, MINUTE, SECOND } from '../../domain/time.ts'
 
 beforeEach(() => {
   engine.cancelTransition()
@@ -132,6 +132,38 @@ describe('span boxes (docs/prd_spans.md)', () => {
     const r = resolveSpan(entities.getSpan(spanId)!, byId)!
     render(<BottomLanes lanes={[{ key: spanId, kind: 'saved', box: true, span: { ...r, priority: 2, focused: false }, a: r.start.tsEpochMs, b: r.end!.tsEpochMs, top: 200, index: 0 }]} />)
     expect(screen.queryByText('Turkey reheat')).toBeNull()
+  })
+
+  it('its eye picks the time gone by, and weeks for a span of a week or more', () => {
+    const now = engine.getFrame().now
+    const a = entities.createInstant(now - 87 * DAY, 'LMP')
+    const b = entities.createInstant(now + 193 * DAY, 'Due')
+    const spanId = entities.createSpan(a, b, 'Pregnancy', { visible: true })
+    act(() => useView.setState({ selectedSpanId: spanId }))
+    const lane = (): BottomLane => {
+      const r = resolveSpan(entities.getSpan(spanId)!, new Map(useEntities.getState().instants.map(i => [i.id, i])))!
+      return { key: spanId, kind: 'saved', span: { ...r, priority: 2, focused: false }, a: r.start.tsEpochMs, b: r.end!.tsEpochMs, top: 200, index: 0, box: true } as BottomLane
+    }
+    const { container, rerender } = render(<BottomLanes lanes={[lane()]} />)
+    act(() => screen.getByRole('button', { name: 'How it shows' }).click())
+    act(() => screen.getByRole('radio', { name: /Elapsed/ }).click())
+    act(() => screen.getByRole('radio', { name: 'Weeks' }).click())
+    expect(entities.getSpan(spanId)).toMatchObject({ reading: 'elapsed', units: 'weeks' })
+    rerender(<BottomLanes lanes={[lane()]} />)
+    expect(container.querySelector('.span-read__value')?.textContent).toMatch(/^12w 3d.* in$/)
+    expect(container.querySelector('.span-read__total')?.textContent).toMatch(/^\/40w/)
+    act(() => screen.getByRole('radio', { name: 'Auto' }).click())
+    act(() => screen.getByRole('radio', { name: /Time left/ }).click())
+    expect(entities.getSpan(spanId)?.units).toBeUndefined()
+    expect(entities.getSpan(spanId)?.reading).toBeUndefined()
+  })
+
+  it('a short span isn’t offered weeks', () => {
+    const { lane, spanId } = savedLane('Cooking')
+    act(() => useView.setState({ selectedSpanId: spanId }))
+    render(<BottomLanes lanes={[{ ...lane, kind: 'saved', box: true } as BottomLane]} />)
+    act(() => screen.getByRole('button', { name: 'How it shows' }).click())
+    expect(screen.queryByRole('radio', { name: 'Weeks' })).toBeNull()
   })
 
   it('its eye switches it between a box and a line, and hides it', () => {

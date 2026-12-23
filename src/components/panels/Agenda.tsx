@@ -100,7 +100,7 @@ function SpanRow({ row, focused }: { row: SpanRowData; focused: boolean }) {
       </div>
       <div className="list-row__sname">{referenceName(names, start)}</div>
       <div className="list-row__dt mono">{formatDateTime(start.tsEpochMs)}</div>
-      <LiveText className="list-row__dur mono" compute={f => formatDurationCoarse((end ? end.tsEpochMs : f.now) - start.tsEpochMs)} />
+      <LiveText className="list-row__dur mono" compute={f => formatDurationCoarse((end ? end.tsEpochMs : f.now) - start.tsEpochMs, row.kind === 'saved' ? row.r.span.units : undefined)} />
       {end ? (
         <div className="list-row__dt mono">{formatDateTime(end.tsEpochMs)}</div>
       ) : (

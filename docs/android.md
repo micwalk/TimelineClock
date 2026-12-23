@@ -304,7 +304,14 @@ Netlify builds for every pull request).
     app's own, the channel off, its vibration) and deletes the older ones. The `.ogg` files are rendered from `src/services/tones.ts` by
     `node scripts/render-tones.mjs`. The user changes a channel's sound in Android's settings for
     it (the page opens them: `AlarmsPlugin.openSoundSettings`, and reads what is set:
-    `getSounds`). Plus "Running timers and stopwatch" (silent). The old "Alarms and timers"
+    `getSounds`). Those settings choose the sounds they offer by the channel's stream: alarm sounds
+    for the alarm stream, so for the chimes too. For a chime the page's Change… therefore opens
+    Android's sound picker itself, on the notification sounds, and `pickSound` sets the pick: an app
+    can't change an existing channel's sound, so it makes the next channel (`chime.v3.1`, `.2`…:
+    `ChannelIds`, unit-tested; the highest is in use), like the old one and on the alarm stream, and
+    deletes the old one. A sound Android won't let the app use (it would silently put its default
+    on the notification stream) leaves the chime as it was and opens the channel's settings instead.
+    The chime's page in Android's own settings still offers alarm sounds. Plus "Running timers and stopwatch" (silent). The old "Alarms and timers"
     channels are deleted. Android keeps a channel's sound and importance once created, so
     changing the app's own defaults needs a new channel id.
   - `Ringer.java`: while `MainActivity` is resumed no ringing notification is posted (the page

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { atClockTimeOnDay, chipName, durationStep, formatChipTime, formatClock12h, formatClockCompact, formatDateRange, formatDayLabel, formatDuration, formatDurationCoarse, formatDurationForInput, formatDurationHMS, formatDurationShort, formatLiveSpan, formatMonthDay, formatRelativeCoarse, formatRelativeShort, formatSignedDuration, parseDurationInput, showsSeconds, to24h, truncateText } from './format.ts'
-import { DAY, HOUR, MINUTE, SECOND } from './time.ts'
+import { DAY, HOUR, MINUTE, SECOND, WEEK } from './time.ts'
 
 const at = (h: number, m: number, s: number) => new Date(2026, 9, 2, h, m, s).getTime()
 
@@ -146,6 +146,29 @@ describe('formatDurationShort', () => {
   })
   it('ignores the sign', () => {
     expect(formatDurationShort(-10 * MINUTE)).toBe('10m')
+  })
+})
+
+describe('lengths in weeks', () => {
+  const twelve3 = 12 * WEEK + 3 * DAY + 5 * HOUR
+  it('reads weeks and days, however long, from a week on', () => {
+    expect(formatDurationShort(twelve3, 'weeks')).toBe('12w 3d')
+    expect(formatDurationShort(40 * WEEK, 'weeks')).toBe('40w')
+    expect(formatDurationShort(110 * WEEK + DAY, 'weeks')).toBe('110w 1d')
+    expect(formatDurationCoarse(twelve3, 'weeks')).toBe('12w 3d')
+    expect(formatRelativeShort(-twelve3, 'weeks')).toBe('12w 3d ago')
+    expect(formatRelativeShort(twelve3, 'weeks')).toBe('in 12w 3d')
+  })
+  it('under a week, and without it, reads as ever', () => {
+    expect(formatDurationShort(6 * DAY + 3 * HOUR, 'weeks')).toBe('6d 3h')
+    expect(formatDuration(26 * MINUTE + 13 * SECOND, { msPerPx: 1, units: 'weeks' })).toBe('26:13.000')
+    expect(formatDurationShort(twelve3)).toBe('2mo 26d')
+  })
+  it('zoomed in, keeps the clock after the days', () => {
+    const ms = 12 * WEEK + 3 * DAY + 4 * HOUR + 5 * MINUTE + 13 * SECOND
+    expect(formatDuration(ms, { msPerPx: MINUTE, units: 'weeks' })).toBe('12w 3d')
+    expect(formatDuration(ms, { msPerPx: 100, units: 'weeks' })).toBe('12w 3d 4:05:13')
+    expect(formatDuration(12 * WEEK + 13 * SECOND, { msPerPx: 100, units: 'weeks' })).toBe('12w 0:00:13')
   })
 })
 
