@@ -309,9 +309,17 @@ it has names to review.
 
 **Tags** (owner 2026-12-23: a heart on baby things, 🎄 on Christmas, "not really habits that I want to
 track"): emoji that only mark things (`TagRecord.kind: 'tag'`, picked on their page: Habit | Just a
-tag) sit under the habits in a section of their own, two to a row, with how often each was used and a
-tap to the same page. They are out of the habits' list and the All habits chart, and in the strip, the
-picker and the timeline filter like any other. A new emoji starts as a habit.
+tag) sit under the habits in a section of their own, folded by default (its line shows their emoji), two
+to a row, with how often each was used and a tap to the same page. They are out of the habits' list, and
+in the strip, the picker, the timeline filter and the All activity chart like any other (there after the
+habits, never taking a habit's colour). A new emoji starts as a habit.
+
+**What averages are from** (owner 2026-12-23: "I tracked it once 3 months ago, and then more recently";
+domain/habitRecent): the entries since the last long break, a gap of at least `habitBreakDays` (14) and 5
+times the usual one, so a monthly habit's months are no breaks. With fewer than 3 since, those before it
+count too, the break itself never. A session 5 times the median length (or a fifth) is out of the average
+length once there are 5, and counts as a typical one in the time a period. Totals, longest, low, high and the charts keep everything; a line under the
+tiles says what was left out.
 
 Archived tags sit under a folded "Archived (2)".
 

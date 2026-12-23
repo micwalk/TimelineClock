@@ -518,12 +518,15 @@ export const HABIT_UI = {
   /** The picker in the new-habit mode: an emoji that is a habit already opens it. */
   openExisting: (emoji: string) => `${emoji} is a habit: open it`,
   /** The Time overview (every habit's time spent, stacked). */
-  timeAll: 'All habits · time spent and how often',
-  timeAllTitle: 'All habits',
+  timeAll: 'All activity · time spent and how often',
+  timeAllTitle: 'All activity',
   /** The overview's two views: time spent (timed spans) or how often (every entry). */
   measures: { time: 'Time', count: 'Count' },
-  timeAllSub: { time: 'Time spent, habits with timed spans, stacked', count: 'How often, every habit, stacked' },
+  timeAllSub: { time: 'Time spent, those with timed spans, stacked', count: 'How often, every habit and tag, stacked' },
   timeNone: 'No time tracked yet. A habit counts time when its instant starts a span (a stopwatch tagged 🏋️), or its todo is worked on.',
+  /** Under a habit's tiles: what its averages leave out. */
+  averagesSince: (date: string, left: number) => `Averages are since ${date}, after a long break: ${left} earlier ${left === 1 ? 'entry isn’t' : 'entries aren’t'} in them.`,
+  oddLeftOut: (n: number) => `${n} unusually long or short ${n === 1 ? 'session counts as a typical one' : 'sessions count as typical ones'}.`,
   timeOther: 'Other',
   timeTotal: 'Total',
   /** Emoji that only mark things, under the habits; a habit's page switches it. */

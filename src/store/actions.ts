@@ -45,7 +45,7 @@ import type { AlarmSound } from '../domain/sounds.ts'
 import { isFrequent } from '../domain/sounds.ts'
 import type { GroupRecord, Repeat, RepeatEnds, SeriesRecord } from '../domain/series.ts'
 import {
-  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, minutesOfDay, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, restartAfterDone, endsFrom, seriesTag,
+  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, minutesOfDay, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, addDaysToKey, daysMoved, moveSeriesDays, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, restartAfterDone, endsFrom, seriesTag,
 } from '../domain/series.ts'
 import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
@@ -1762,7 +1762,9 @@ export const stopRepeating = undoable('Stop repeating', function stopRepeating(i
 
 /**
  * "Apply to all future": an edited occurrence's name, time of day and alarms (and a repeating
- * todo's length) become the rule from its date on. Occurrences before it that are still ahead keep the old rule: the series splits
+ * todo's length) become the rule from its date on, and
+ * moved to another date (past midnight too), so do the later ones, as many days (domain/series
+ * moveSeriesDays; their keys follow). Occurrences before it that are still ahead keep the old rule: the series splits
  * there (the old one ends the day before; this one and later ones join a new series). A block
  * move (move mode, all later ones): `moved`, the later occurrences already moved onto the new rule,
  * re-keyed to it so they stay; `shiftMs`, how far they went, which its end (a moment) goes too, so
@@ -1784,8 +1786,20 @@ export const applyToFutureOccurrences = undoable('Apply to all future', function
   // A repeating todo's occurrence: its length goes to the later ones too (after the series is saved).
   const todo = inst.todo?.role === 'at' ? entities.getTodo(inst.todo.id) : undefined
   const carryLength = () => { if (todo?.seriesId) setTodoLength(todo.id, todo.durationMs ?? null, 'later') }
-  const shiftEnd = (x: SeriesRecord): SeriesRecord => (shiftMs !== 0 && x.untilTs !== undefined ? { ...x, untilTs: x.untilTs + shiftMs } : x)
-  const rekey = (next: SeriesRecord) => { if (isMinutesRepeat(series.repeat)) for (const k of [id, ...moved]) rekeyOccurrence(k, next) }
+  const days = daysMoved(series, inst)
+  const wasTs = days !== 0 ? occurrenceTs(series, date) : NaN
+  const shift = shiftMs !== 0 || !Number.isFinite(wasTs) ? shiftMs : inst.tsEpochMs - wasTs
+  const shiftEnd = (x: SeriesRecord): SeriesRecord => {
+    const y = shift !== 0 && x.untilTs !== undefined ? { ...x, untilTs: x.untilTs + shift } : x
+    if (days === 0) return y
+    // What Ends counted from: the one moved, or one that stays where it is (then the end it made is kept, moved along).
+    const ends = y.endsBy?.since === wasTs ? { ...y, endsBy: { ...y.endsBy, since: inst.tsEpochMs, ...(y.endsBy.until ? { until: addDaysToKey(y.endsBy.until, days) } : {}) } } : fixEnds(y)
+    return moveSeriesDays(ends, date, days)
+  }
+  const rekey = (next: SeriesRecord) => {
+    if (isMinutesRepeat(series.repeat)) { for (const k of [id, ...moved]) rekeyOccurrence(k, next); return }
+    if (days !== 0) shiftOccurrenceKeys(series.id, next, date, days, new Set([id, ...moved]))
+  }
   if (!occursAheadBefore(series, date, Date.now())) {
     const next: SeriesRecord = shiftEnd({ ...series, ...rule })
     rekey(next)
@@ -1981,6 +1995,24 @@ function rekeyOccurrence(id: string, series: SeriesRecord) {
   if (inst.occurrence === occurrence) return
   entities.patchInstant(id, () => ({ occurrence }))
   if (inst.todo) entities.patchTodo(inst.todo.id, { occurrence })
+}
+
+/**
+ * The keys (dates) of a series' occurrences from `date` on after it moved `n` days: those moved with
+ * it take the date they are on, the rest (changed on their own) and the todos keep their place, `n`
+ * days on. `next`: the series they are in by now (itself, or the one split off).
+ */
+function shiftOccurrenceKeys(seriesId: string, next: SeriesRecord, date: string, n: number, moved: ReadonlySet<string>) {
+  const todosDone = new Set<string>()
+  for (const i of storedInstants(useEntities.getState().instants)) {
+    if (i.seriesId !== next.id || !i.occurrence || i.occurrence < date) continue
+    const occurrence = moved.has(i.id) ? occurrenceKeyOf(next, i.tsEpochMs) : addDaysToKey(i.occurrence, n)
+    entities.patchInstant(i.id, () => ({ occurrence }))
+    if (i.todo && !todosDone.has(i.todo.id)) { todosDone.add(i.todo.id); entities.patchTodo(i.todo.id, { occurrence }) }
+  }
+  for (const t of useEntities.getState().todos ?? []) {
+    if (t.seriesId === seriesId && t.occurrence && t.occurrence >= date && !todosDone.has(t.id)) entities.patchTodo(t.id, { occurrence: addDaysToKey(t.occurrence, n) })
+  }
 }
 
 /** A series that ends with occurrence `key` (inclusive). */

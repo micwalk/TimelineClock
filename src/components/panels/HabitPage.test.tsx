@@ -74,7 +74,15 @@ describe('Just a tag', () => {
     act(() => ui.openHabit(null))
     const row = () => [...container.querySelectorAll('.habit-row__emoji')].map(e => e.textContent)
     expect(row()).toEqual(['💊'])
+    // Tags are folded away until asked for; All activity has them, after the habits.
+    expect(screen.queryByRole('button', { name: /Christmas/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(HABIT_UI.timeAll) }))
+    const keys = screen.getAllByRole('row').map(r => r.textContent ?? '')
+    expect(keys.findIndex(t => t.includes('💊'))).toBeLessThan(keys.indexOf(HABIT_UI.tags))
+    expect(keys.findIndex(t => t.includes('Christmas'))).toBe(keys.indexOf(HABIT_UI.tags) + 1)
+    act(() => ui.openHabit(null))
     // Its page is a tap away, as a habit's.
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${HABIT_UI.tags}`) }))
     fireEvent.click(screen.getByRole('button', { name: /Christmas/ }))
     fireEvent.click(screen.getByRole('radio', { name: HABIT_UI.kinds.habit }))
     act(() => ui.openHabit(null))

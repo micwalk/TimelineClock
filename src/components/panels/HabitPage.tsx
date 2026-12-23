@@ -6,9 +6,9 @@
 import { useMemo, useState } from 'react'
 import { ArrowLeftIcon, ChevronDownIcon, EyeIcon, FunnelIcon, PlusIcon } from '@heroicons/react/20/solid'
 import { HABIT_UI } from '../../config/labels.ts'
-import type { HabitBucket, HabitChart, HabitPeriod } from '../../domain/habits.ts'
-import type { DoneBucket, SnoozeBucket, SpentBucket } from '../../domain/habits.ts'
-import { HABIT_RANGES, buckets, maxChartBack, doneByBucket, spentByBucket, frequencyStats, gapText, snoozesByBucket, timesByBucket, trend, usualTimes } from '../../domain/habits.ts'
+import type { DurationStats, HabitBucket, HabitChart, HabitPeriod } from '../../domain/habits.ts'
+import type { DoneBucket, SnoozeBucket } from '../../domain/habits.ts'
+import { HABIT_RANGES, buckets, maxChartBack, doneByBucket, spentByBucket, usualSpent, frequencyStats, gapText, snoozesByBucket, timesByBucket, trend, usualTimes } from '../../domain/habits.ts'
 import { minuteClock, usualText } from '../../domain/habitLines.ts'
 import { formatClockCompact, formatDurationShort, formatRelativeShort } from '../../domain/format.ts'
 import { zoneFmt } from '../../domain/zones.ts'
@@ -27,6 +27,7 @@ import { InlineInput } from '../common/InlineInput.tsx'
 import { TagPicker } from '../common/TagPicker.tsx'
 import { useChartPan } from '../../hooks/useChartPan.ts'
 import { useEased } from '../../hooks/useEased.ts'
+import { avgPerPeriod } from '../../domain/habitRecent.ts'
 import { ChartColumns } from './ChartColumns.tsx'
 import type { Win } from './habitChart.ts'
 import { H, PAD, PLOT_SHARE, W, barPath, bucketLabel, columns, readIndex, shownRange } from './habitChart.ts'
@@ -51,12 +52,15 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
   const tag = h.tag.id
   const picked: ChartView = useSettings(s => s.habitCharts[tag]) ?? 'frequency'
   const bs = useMemo(() => buckets(h.actuals, h.plans, period, now, HABIT_RANGES[period]), [h.actuals, h.plans, period, now])
-  const freq = frequencyStats(h.actuals, now)
-  const times = useMemo(() => usualTimes(h.actuals.map(a => a.ts), gapH), [h.actuals, gapH])
+  const breakDays = useSettings(s => s.tunables.habitBreakDays)
+  const freq = frequencyStats(h.actuals, now, breakDays)
+  const times = useMemo(() => usualTimes(h.recent.entries.map(a => a.ts), gapH), [h.recent, gapH])
   const counts = bs.map(b => b.count)
   // Whole periods only: the one still going (today) would read as a drop.
-  const tr = trend(counts.slice(0, -1), 4)
-  const avgPer = counts.reduce((a, b) => a + b, 0) / Math.max(1, counts.length)
+  // Nor against the time before it was taken up again (a long break): that would read as a leap.
+  const comparable = (since?: number) => since !== undefined && bs.length > 8 && since <= bs[bs.length - 9].start
+  const tr = comparable(h.recent.since) ? trend(counts.slice(0, -1), 4) : undefined
+  const avgPer = avgPerPeriod(counts, bs, now, h.recent.since)
   const name = h.tag.name
   const hasTodo = !!h.todo && h.todo.scheduled > 0
   // A tile that went (no numbers any more) falls back to Frequency.
@@ -74,8 +78,10 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
   const done = useMemo(() => doneByBucket(h.plans, ext, now), [h.plans, ext, now])
   const snoozed = useMemo(() => snoozesByBucket(h.instants, ext, now), [h.instants, ext, now])
   const spent = useMemo(() => spentByBucket(bs), [bs])
+  /** An odd session (left running overnight) as a typical one: what the average and trend go by. */
+  const spentUsual = h.durations ? usualSpent(bs, h.durations) : []
   // Whole periods only, as Frequency's trend: the time spent, the last 4 against the 4 before.
-  const spentTrend = h.durations ? trend(spent.slice(0, -1).map(x => x.totalMs), 4) : undefined
+  const spentTrend = h.durations && comparable(h.durations.since) ? trend(spentUsual.slice(0, -1), 4) : undefined
   const tile = (v: ChartView) => ({ on: view === v, pick: () => settings.setHabitChart(tag, v === 'frequency' ? null : v) })
   // Unset, a tagged repeat's default (by how often it comes), else a named instant's by itself.
   const repeatOf = useEntities(st => st.groups?.find(g => seriesTag(g) === tag))
@@ -137,7 +143,7 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
       <div className="habit-chart-pan" {...pan.bind} tabIndex={0} aria-label={HABIT_UI.chartScroll}>
         {view === 'frequency' && <CountChart buckets={ext} win={win} period={period} />}
         {view === 'time' && <TimeChart buckets={ext} win={win} times={dayTimes} period={period} />}
-        {view === 'spent' && <SpentChart buckets={ext} win={win} period={period} />}
+        {view === 'spent' && <SpentChart buckets={ext} win={win} period={period} now={now} durations={h.durations} />}
         {view === 'numbers' && <NumbersChart buckets={ext} win={win} period={period} />}
         {view === 'todo' && <DoneChart buckets={ext} win={win} done={done} period={period} />}
         {view === 'snoozes' && <SnoozeChart buckets={ext} win={win} snoozed={snoozed} period={period} />}
@@ -146,7 +152,7 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
       <div className="habit-tiles" role="radiogroup" aria-label={HABIT_UI.chartShows}>
         <Tile {...tile('frequency')} title={HABIT_UI.frequency} rows={[
           [`This ${period}`, String(counts[counts.length - 1] ?? 0)],
-          [`Avg a ${period}`, avgPer.toFixed(1).replace(/\.0$/, '')],
+          [`Avg a ${period}`, avgPer === undefined ? '—' : avgPer.toFixed(1).replace(/\.0$/, '')],
           ['Avg gap', freq.avgGapMs !== undefined ? gapText(freq.avgGapMs) : '—'],
           ['Longest gap', freq.longestGapMs !== undefined ? gapText(freq.longestGapMs) : '—'],
           ['Last', freq.sinceLastMs !== undefined ? formatRelativeShort(-freq.sinceLastMs) : '—'],
@@ -159,7 +165,7 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
         {/* Wide: its readouts in two columns, so none wraps in a narrow drawer. */}
         {h.durations && <Tile {...tile('spent')} wide title={HABIT_UI.timeSpent} rows={[
           [`This ${period}`, spentText(spent[spent.length - 1]?.totalMs ?? 0)],
-          [`Avg a ${period}`, spentText(avgPerPeriod(spent))],
+          [`Avg a ${period}`, spentText(avgPerPeriod(spentUsual, bs, now, h.durations.since) ?? 0)],
           ['Avg session', formatDurationShort(h.durations.avgMs)],
           ...(h.durations.count > 2 ? [['Median', formatDurationShort(h.durations.medianMs)] as [string, string]] : []),
           ['Last', formatDurationShort(h.durations.latestMs)],
@@ -182,6 +188,14 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
           ['Rang', String(h.snoozes.rang)], ['Snoozes', String(h.snoozes.snoozes)], ['A time', h.snoozes.perRing.toFixed(1)],
         ]} />}
       </div>
+      {/* What the averages leave out, when they do: nothing is dropped without saying so. */}
+      {(h.recent.left > 0 || !!h.durations?.odd) && (
+        <p className="habit-page__note">
+          {h.recent.left > 0 && h.recent.since !== undefined && HABIT_UI.averagesSince(bucketLabel({ start: h.recent.since, end: h.recent.since }, 'week'), h.recent.left)}
+          {h.recent.left > 0 && !!h.durations?.odd && ' '}
+          {!!h.durations?.odd && HABIT_UI.oddLeftOut(h.durations.odd)}
+        </p>
+      )}
 
       {/* How its instants show zoomed out: one setting for the habit (owner 2026-12-14), folded away until asked for. */}
       <h4 className="habit-page__h habit-page__fold-h">
@@ -338,7 +352,7 @@ function TimeChart({ buckets: bs, win, times, period }: { buckets: HabitBucket[]
  * Duration: per period, the time spent in all (bars) and the average session (dots), on one time
  * scale; the average a period as a dashed line. A tap reads a period out.
  */
-function SpentChart({ buckets: bs, win, period }: { buckets: HabitBucket[]; win: Win; period: HabitPeriod }) {
+function SpentChart({ buckets: bs, win, period, now, durations }: { buckets: HabitBucket[]; win: Win; period: HabitPeriod; now: number; durations?: DurationStats }) {
   const [hit, setHit] = useState<number | null>(null)
   const left = PAD.l + 14
   const { step, cx } = columns(win, left)
@@ -350,8 +364,9 @@ function SpentChart({ buckets: bs, win, period }: { buckets: HabitBucket[]; win:
   const bw = Math.max(3, Math.min(18, step - 2))
   const shown = readIndex(bs, win, hit, win.first + win.n - 1)
   const sh = spent[shown]
-  // Over the periods in view; scrolled to the latest, not the one still going (as the tile's).
-  const perPeriod = avgPerPeriod(vis.map(i => spent[i]), win.back === 0)
+  // Over the whole periods in view, as the tile's.
+  const inView = vis.map(i => bs[i])
+  const perPeriod = (durations && avgPerPeriod(usualSpent(inView, durations), inView, now, durations.since)) ?? 0
   return (
     <figure className="habit-chart habit-chart--spent">
       <figcaption className="habit-chart__read">
@@ -380,15 +395,6 @@ function SpentChart({ buckets: bs, win, period }: { buckets: HabitBucket[]; win:
 
 /** A length in the Duration tile; none reads "—", not "0s". */
 const spentText = (ms: number) => (ms > 0 ? formatDurationShort(ms) : '—')
-
-/** The time spent a period, averaged over the periods shown (from the first with any), the last left out while it is still going. */
-function avgPerPeriod(spent: readonly SpentBucket[], lastGoing = true): number {
-  const done = lastGoing ? spent.slice(0, -1) : spent
-  const first = done.findIndex(x => x.sessions > 0)
-  if (first < 0) return 0
-  const since = done.slice(first)
-  return since.reduce((a, x) => a + x.totalMs, 0) / since.length
-}
 
 /** As a todo: per period, those whose time came as the outline, the done ones filled (never how late: a ✓ is often only recorded late). */
 function DoneChart({ buckets: bs, win, done, period }: { buckets: HabitBucket[]; win: Win; done: DoneBucket[]; period: HabitPeriod }) {

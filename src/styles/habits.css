@@ -186,9 +186,14 @@
 .habit-time-card__emoji { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .habit-time-card__chev { flex: none; width: 18px; height: 18px; color: var(--ink-faint); }
 /* Emoji that aren't habits: apart from them, two to a row where names fit, how many times each was used. */
-.habit-tags { margin: 10px 2px 0; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--c-tag) 35%, transparent); }
-.habit-tags h3 { margin: 0 0 6px; font: 650 14px/1.2 var(--font-ui); color: var(--ink); }
-.habit-tags h3 > span { margin-left: 6px; font: 500 12px/1.2 var(--font-ui); color: var(--ink-faint); }
+.habit-tags { margin: 10px 2px 0; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--c-tag) 35%, transparent); }
+.habit-tags h3 { margin: 0; }
+.habit-tags__fold { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 40px; padding: 0 2px; border: 0; background: none; color: var(--ink); font: 650 14px/1.2 var(--font-ui); text-align: left; cursor: pointer; }
+.habit-tags__fold > svg { flex: none; width: 18px; height: 18px; color: var(--ink-dim); transition: transform 160ms ease; }
+.habit-tags__fold[aria-expanded='true'] > svg { transform: rotate(90deg); }
+.habit-tags__fold > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-left: 4px; font: 500 12px/1.4 var(--font-ui); color: var(--ink-faint); }
+.habit-tags__fold[aria-expanded='false'] > span { font-size: 16px; opacity: 0.85; }
+@media (prefers-reduced-motion: reduce) { .habit-tags__fold > svg { transition: none; } }
 .habit-tags__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(134px, 1fr)); gap: 6px; }
 .habit-tags__tag { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 40px; padding: 4px 8px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); background: none; color: var(--ink); font: 500 14px/1.15 var(--font-ui); text-align: left; cursor: pointer; }
 .habit-tags__tag:hover { background: var(--box-bg-raised); }
@@ -266,6 +271,7 @@
 .habit-chart__line { fill: none; stroke: var(--c-cursor); stroke-width: 2; stroke-linejoin: round; }
 .habit-chart__whisker { stroke: color-mix(in srgb, var(--c-cursor) 45%, transparent); stroke-width: 2; stroke-linecap: round; }
 .habit-chart__dot { fill: var(--c-cursor); stroke: var(--box-bg-strong); stroke-width: 2; }
+.habit-page__note { margin: 8px 2px 0; font: 500 12px/1.4 var(--font-ui); color: var(--ink-dim); }
 .habit-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 6px; }
 .habit-tile { display: flex; flex-direction: column; justify-content: flex-start; width: 100%; padding: 8px 10px; border-radius: 10px; background: var(--box-bg); color: var(--ink); text-align: left; font: inherit; cursor: pointer;
   border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease; }
@@ -307,6 +313,7 @@
 .habit-chart__key > i.is-avg-line { width: 14px; height: 0; border-top: 1.5px dashed color-mix(in srgb, var(--c-span) 70%, transparent); }
 .habit-stack-key { display: flex; flex-direction: column; border-radius: 12px; background: var(--box-bg); padding: 4px 0; }
 .habit-stack-key__row { display: grid; grid-template-columns: 12px 26px minmax(0, 1fr) auto 42px; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; background: none; color: var(--ink); text-align: left; font-size: 13.5px; }
+.habit-stack-key__head { padding: 10px 10px 2px; font: 650 12px/1.2 var(--font-ui); color: var(--ink-dim); }
 button.habit-stack-key__row:hover { background: var(--box-bg-raised); }
 .habit-stack-key__row.is-none { color: var(--ink-faint); }
 .habit-stack-key__row.is-none .habit-stack-key__swatch { opacity: 0.4; }

@@ -2,6 +2,7 @@
 // tag; the tag is the habit. Only an instant's own tag is an actual (it counts); a todo's `at` and
 // `was` show their todo's tag as the plan. Pure: names, numbers in names, periods and the stats
 // the Habits tab shows.
+import { recentEntries, withoutOdd } from './habitRecent.ts'
 import type { InstantRecord, SpanRecord } from './entities.ts'
 import type { TodoRecord } from './todos.ts'
 import { todoActual } from './todos.ts'
@@ -25,7 +26,7 @@ export interface TagRecord {
   archived?: true
   /**
    * 'tag': only an emoji to mark things with (🎄 on anything Christmas), not a habit to keep up: under
-   * Tags in the Habits tab, out of the habits' list and the All habits chart. The strip, the picker
+   * Tags in the Habits tab, out of the habits' list (All activity has them, last). The strip, the picker
    * and its page are the same. Absent: a habit.
    */
   kind?: 'tag'
@@ -456,26 +457,21 @@ export function periodView(start: number, end: number): { center: number; width:
 
 export interface FrequencyStats {
   count: number
-  /** Average time between entries (ms), from the first to the last. */
+  /** Average time between entries (ms), since the last long break (domain/habitRecent). */
   avgGapMs?: number
   longestGapMs?: number
   /** Since the last one. */
   sinceLastMs?: number
-  /** Per day over the days from the first entry to now (at least one day). */
-  perDay: number
 }
 
-export function frequencyStats(actuals: readonly HabitEntry[], now: number): FrequencyStats {
+export function frequencyStats(actuals: readonly HabitEntry[], now: number, breakDays?: number): FrequencyStats {
   const n = actuals.length
-  if (n === 0) return { count: 0, perDay: 0 }
-  const ts = actuals.map(a => a.ts)
-  const gaps = ts.slice(1).map((t, i) => t - ts[i])
-  const span = Math.max(DAY, now - ts[0])
+  if (n === 0) return { count: 0 }
+  const { gaps } = recentEntries(actuals, breakDays)
   return {
     count: n,
-    ...(gaps.length ? { avgGapMs: (ts[n - 1] - ts[0]) / gaps.length, longestGapMs: Math.max(...gaps) } : {}),
-    sinceLastMs: Math.max(0, now - ts[n - 1]),
-    perDay: n / (span / DAY),
+    ...(gaps.length ? { avgGapMs: gaps.reduce((a, b) => a + b, 0) / gaps.length, longestGapMs: Math.max(...gaps) } : {}),
+    sinceLastMs: Math.max(0, now - actuals[n - 1].ts),
   }
 }
 
@@ -540,18 +536,20 @@ export interface NumberStats {
   change?: number
 }
 
-/** Numbers found in names (readNumber), with the change over the last `changeDays` days. */
-export function numberStats(actuals: readonly HabitEntry[], now: number, changeDays = 30): NumberStats | undefined {
-  const withValue = actuals.filter(a => a.value !== undefined)
+/** Numbers found in names (readNumber), with the change over the last `changeDays` days; average and change since the last long break. */
+export function numberStats(actuals: readonly HabitEntry[], now: number, changeDays = 30, breakDays?: number): NumberStats | undefined {
+  const all = actuals.filter(a => a.value !== undefined)
   // Numbers say something only when most entries have them (a stray "2 sets" in a gym name doesn't).
-  if (withValue.length < 2 || withValue.length * 2 < actuals.length) return undefined
-  const vs = withValue.map(a => a.value!)
+  if (all.length < 2 || all.length * 2 < actuals.length) return undefined
+  const vs = all.map(a => a.value!)
   const latest = vs[vs.length - 1]
+  const withValue = recentEntries(all, breakDays).entries
+  const recent = withValue.map(a => a.value!)
   const earlier = withValue.filter(a => a.ts <= now - changeDays * DAY)
-  const ref = earlier.length ? earlier[earlier.length - 1].value! : withValue[0].ts < now - DAY ? vs[0] : undefined
+  const ref = earlier.length ? earlier[earlier.length - 1].value! : withValue[0].ts < now - DAY ? recent[0] : undefined
   return {
     count: vs.length,
-    avg: vs.reduce((a, b) => a + b, 0) / vs.length,
+    avg: recent.reduce((a, b) => a + b, 0) / recent.length,
     latest, min: Math.min(...vs), max: Math.max(...vs),
     ...(ref !== undefined && withValue.length > 1 ? { change: latest - ref } : {}),
   }
@@ -560,7 +558,7 @@ export function numberStats(actuals: readonly HabitEntry[], now: number, changeD
 export interface DurationStats {
   /** Sessions: entries with a length. */
   count: number
-  /** The average session. */
+  /** The average session: since the last long break, without the odd ones (domain/habitRecent). */
   avgMs: number
   medianMs: number
   totalMs: number
@@ -569,6 +567,12 @@ export interface DurationStats {
   shortestMs: number
   /** At least a third of its entries have a length: enough to speak for the habit (its row's line). */
   typical: boolean
+  /** When its sessions were taken up again after a long break (else the first). */
+  since: number
+  /** Sessions left out of the average as odd: far longer or shorter than usual. */
+  odd: number
+  /** The shortest and longest that aren't odd: what the averages and trend of time spent count (usualSpent). */
+  usual: [number, number]
 }
 
 /**
@@ -577,17 +581,21 @@ export interface DurationStats {
  * session has them; `typical` once a third of its entries are sessions (a stray span doesn't speak
  * for the habit on its row).
  */
-export function durationStats(actuals: readonly HabitEntry[]): DurationStats | undefined {
-  const ds = actuals.filter(a => a.durationMs !== undefined).map(a => a.durationMs!)
+export function durationStats(actuals: readonly HabitEntry[], breakDays?: number): DurationStats | undefined {
+  const sessions = actuals.filter(a => a.durationMs !== undefined)
+  const ds = sessions.map(a => a.durationMs!)
   if (ds.length === 0) return undefined
-  const total = ds.reduce((a, b) => a + b, 0)
-  const sorted = [...ds].sort((a, b) => a - b)
-  const mid = sorted.length >> 1
+  const recent = recentEntries(sessions, breakDays)
+  const mine = recent.entries.map(a => a.durationMs!)
+  const usual = withoutOdd(mine).sort((a, b) => a - b)
+  const mid = usual.length >> 1
+  const { entries } = recentEntries(actuals, breakDays)
   return {
-    count: ds.length, avgMs: total / ds.length, totalMs: total, latestMs: ds[ds.length - 1],
-    medianMs: sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2,
-    longestMs: sorted[sorted.length - 1], shortestMs: sorted[0],
-    typical: ds.length * 3 >= actuals.length,
+    count: ds.length, avgMs: usual.reduce((a, b) => a + b, 0) / usual.length, totalMs: ds.reduce((a, b) => a + b, 0), latestMs: ds[ds.length - 1],
+    medianMs: usual.length % 2 ? usual[mid] : (usual[mid - 1] + usual[mid]) / 2,
+    longestMs: Math.max(...ds), shortestMs: Math.min(...ds),
+    typical: entries.filter(a => a.durationMs !== undefined).length * 3 >= entries.length,
+    since: recent.since ?? sessions[0].ts, odd: mine.length - usual.length, usual: [usual[0], usual[usual.length - 1]],
   }
 }
 
@@ -599,6 +607,12 @@ export function spentByBucket(bs: readonly Pick<HabitBucket, 'durations'>[]): Sp
     const totalMs = b.durations.reduce((a, c) => a + c, 0)
     return { totalMs, sessions: b.durations.length, ...(b.durations.length ? { avgMs: totalMs / b.durations.length } : {}) }
   })
+}
+
+/** Per period, the time spent with each odd session counted as a typical one (it did happen): what its average and trend go by. */
+export function usualSpent(bs: readonly Pick<HabitBucket, 'durations'>[], s: Pick<DurationStats, 'odd' | 'usual' | 'medianMs'>): number[] {
+  const [lo, hi] = s.usual
+  return bs.map(b => b.durations.reduce((a, d) => a + (s.odd > 0 && (d < lo || d > hi) ? s.medianMs : d), 0))
 }
 
 export interface TodoStats {

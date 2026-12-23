@@ -87,9 +87,10 @@ export const STACK_SLOTS = 8
  * Each habit's colour slot (0…STACK_SLOTS-1), or 'other': by when it was made, so a colour follows
  * its habit, never its rank or the list's order, and a habit coming or going leaves the others theirs.
  */
-export function stackSlots(tags: readonly Pick<TagRecord, 'id' | 'createdAt'>[], first?: ReadonlySet<string>): Map<string, number | 'other'> {
-  // `first` (the timed habits) take their slots before the rest, so each keeps its colour in both views.
-  const rank = (t: Pick<TagRecord, 'id'>) => (first && !first.has(t.id) ? 1 : 0)
+export function stackSlots(tags: readonly Pick<TagRecord, 'id' | 'createdAt' | 'kind'>[], first?: ReadonlySet<string>): Map<string, number | 'other'> {
+  // `first` (the timed habits) take their slots before the rest, so each keeps its colour in both views;
+  // emoji that are only tags take what is left, never a habit's.
+  const rank = (t: Pick<TagRecord, 'id' | 'kind'>) => (t.kind === 'tag' ? 2 : 0) + (first && !first.has(t.id) ? 1 : 0)
   const sorted = [...tags].sort((a, b) => rank(a) - rank(b) || a.createdAt - b.createdAt || a.id.localeCompare(b.id))
   return new Map(sorted.map((t, k) => [t.id, k < STACK_SLOTS ? k : 'other']))
 }
