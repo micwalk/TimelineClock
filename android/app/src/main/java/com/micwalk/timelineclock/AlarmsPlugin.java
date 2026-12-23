@@ -14,6 +14,7 @@ import android.media.RingtoneManager;
 import android.net.Uri;
 import android.provider.Settings;
 import android.os.Build;
+import android.util.Base64;
 import android.util.Log;
 import androidx.activity.result.ActivityResult;
 import androidx.core.app.NotificationManagerCompat;
@@ -289,6 +290,22 @@ public class AlarmsPlugin extends Plugin {
     public void stopPreview(PluginCall call) {
         Ringer.stopPreview();
         call.resolve();
+    }
+
+    /**
+     * Plays one of the page's own sounds as an interface sound ({ pcm: base64 16-bit mono, rate,
+     * volume }; InterfaceSound): nothing on silent, vibrate or Do Not Disturb.
+     */
+    @PluginMethod
+    public void playInterfaceSound(PluginCall call) {
+        try {
+            byte[] pcm = Base64.decode(call.getString("pcm", ""), Base64.DEFAULT);
+            InterfaceSound.play(getContext(), pcm, call.getInt("rate", 24000), call.getFloat("volume", 1f));
+            call.resolve();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "playInterfaceSound failed", e);
+            call.reject("playInterfaceSound failed: " + e.getMessage());
+        }
     }
 
     /** What Android currently allows, for the Settings panel: { notifications, alarmChannel, exactAlarms, liveUpdates, android }. */

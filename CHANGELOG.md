@@ -9,7 +9,7 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 
 ## 0.15.0 — 2026-12-23
 
-**Android app:** install again (picking a chime's sound). The rest is web only.
+**Android app:** install again (picking a chime's sound, the Done sound). The rest is web only.
 
 - **Weeks**: a favorite or a span can count its time in weeks and days ("12w 3d", "40w") instead of
   days, then months, then years: a pregnancy, a baby's age, a training plan. Each has its own
@@ -22,6 +22,10 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   notification sounds, not its alarm sounds. The chime still plays on the alarm volume, heard on
   vibrate. "Default" in the picker is the app's own chime. (Android's own settings page for the
   chime still offers alarm sounds: it goes by the volume it plays on.)
+- Fix (Android): a todo's **Done** sound no longer plays through silent, vibrate or Do Not Disturb.
+  It played as media, which all three let through; now it is an interface sound, on the system
+  volume.
+- For agents: `scripts/cloud-setup.sh` sets up a cloud session (npm packages, the Android SDK, Gradle).
 
 ## 0.14.2 — 2026-12-20
 
