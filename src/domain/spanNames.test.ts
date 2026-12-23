@@ -112,15 +112,16 @@ describe('sanitizeSpans look', () => {
 })
 
 describe('sanitizeSpans reading', () => {
-  it('keeps percent and elapsed, and drops length or anything else (it reads as its length)', () => {
+  it('keeps percent and elapsed (and both), and drops length or anything else (it reads as its length)', () => {
     const out = sanitizeSpans([
       span('a', 'x', 'y', '', { reading: 'percent' }),
       span('b', 'x', 'y', '', { reading: 'length' }),
       span('c', 'x', 'y', '', { reading: 'fraction' as 'percent' }),
       span('d', 'x', 'y', ''),
       span('e', 'x', 'y', '', { reading: 'elapsed' }),
+      span('f', 'x', 'y', '', { reading: 'percentElapsed' }),
     ])
-    expect(out.map(s => s.reading)).toEqual(['percent', undefined, undefined, undefined, 'elapsed'])
+    expect(out.map(s => s.reading)).toEqual(['percent', undefined, undefined, undefined, 'elapsed', 'percentElapsed'])
   })
   it('keeps weeks, and drops any other units', () => {
     const out = sanitizeSpans([

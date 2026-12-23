@@ -213,8 +213,8 @@ recent instant undo itself.
 - **Span readings (`SpanReading.tsx`, `domain/spans` `spanReadingValue` / `spanReadingTotal`).**
   Label boxes (vertical) and saved-side span chips (both orientations) read the same: the name,
   then while the span contains Now the time left in the lane's colour and the whole length small,
-  else the length at the zoom's precision. `SpanRecord.reading` swaps the time left for the time gone
-  by or the percent left (`READINGS`), and `SpanRecord.units` 'weeks' counts it all in weeks. A span with its own chip (selected or focused) gets no
+  else the length at the zoom's precision. `SpanRecord.reading` swaps the time remaining for the
+  time elapsed or either's percent (`READINGS`, domain/spanReading), and `SpanRecord.units` 'weeks' counts it all in weeks. A span with its own chip (selected or focused) gets no
   label box; in vertical its chip takes the box's spot (at Now while it contains Now) and runs
   into its bar. Endpoint arrows are clamped whole on screen, and vertical saved lanes start
   `GEOMETRY_VERTICAL.laneEdge` (18px) in from the edge.

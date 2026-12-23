@@ -107,8 +107,11 @@ const ANSWERS: readonly string[] = ['dismissed', 'snoozed', 'chimed'] satisfies 
 
 export const NOW_SENTINEL = '__NOW__'
 
-/** What a saved span's reading says while it contains Now: the time left, the time gone by, or the percent left. */
-export type SpanReadingKind = 'length' | 'elapsed' | 'percent'
+/** What a saved span's reading says while it contains Now: the time or the percent, remaining or elapsed (domain/spanReading). */
+export type SpanReadingKind = 'length' | 'elapsed' | 'percent' | 'percentElapsed'
+
+/** The readings stored (absent: 'length'). */
+const SPAN_READINGS: readonly SpanReadingKind[] = ['elapsed', 'percent', 'percentElapsed']
 
 export interface SpanRecord {
   id: string
@@ -121,9 +124,9 @@ export interface SpanRecord {
   /** How it is drawn (docs/prd_spans.md): absent = a box (the default); 'line' = a thin bar. Spans to Now are always lines. */
   look?: 'box' | 'line'
   /**
-   * What its reading says (#27): absent = its length (time left while it contains Now); 'elapsed' =
-   * the time gone by while it contains Now ("12w 3d in"), else its length; 'percent' = how much is
-   * left ("62% left"). Spans to Now ignore it.
+   * What its reading says (#27): absent = its length (the time remaining while it contains Now);
+   * 'elapsed' = the time gone by while it contains Now, else its length; 'percent' = how much
+   * remains; 'percentElapsed' = how much has gone by. Spans to Now ignore it.
    */
   reading?: SpanReadingKind
   /** How its lengths of a week or more read: absent = the usual (days, months, years); 'weeks' = weeks and days ("12w 3d"). Spans to Now too: a favorite's distance to Now. */
@@ -200,7 +203,7 @@ export function sanitizeSpans(data: unknown): SpanRecord[] {
       // Only the styles there are; anything else reads as the default (a box).
       if (out.look !== undefined && out.look !== 'box' && out.look !== 'line') delete out.look
       // Anything else (or 'length') reads as the default, its length.
-      if (out.reading !== 'percent' && out.reading !== 'elapsed') delete out.reading
+      if (out.reading !== undefined && !SPAN_READINGS.includes(out.reading)) delete out.reading
       if (out.units !== 'weeks') delete out.units
       const zoom = sanitizeLaneZoom(out.zoom)
       if (zoom) out.zoom = zoom

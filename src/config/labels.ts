@@ -261,21 +261,21 @@ export const SPAN_NAMES = {
   drawAs: 'Draw as',
   box: 'Box',
   line: 'Line',
-  /** The span's eye: what its reading says while it runs (#27): the time left (its length before and after), the time gone by, or how much of it is left. */
+  /** The span's eye: what its reading counts (#27), the time or a percent, and its time mode while it runs, as on a CDJ. */
   readAs: 'Read as',
-  readLength: 'Time left',
-  readElapsed: 'Elapsed',
-  readPercent: '% left',
-  /** A running span read as the time gone by: "12w 3d in" (its length small after it, "/40w"). */
-  elapsed: (t: string) => `${t} in`,
+  readTime: 'Time',
+  readPercent: 'Percent',
+  timeMode: 'Time mode',
+  remain: 'Remain',
+  elapsed: 'Elapsed',
+  /** On the time of a selected span: a tap flips its time mode. */
+  flipHint: { remain: 'Remaining. Tap for elapsed', elapsed: 'Elapsed. Tap for remaining' },
   /** The span's eye and a favorite's: how lengths of a week or more are counted (SpanRecord.units). */
   countIn: 'Count in',
   countAuto: 'Auto',
   countWeeks: 'Weeks',
   countAutoHint: 'Days, then months, then years',
   countWeeksHint: 'Weeks and days, however long (12w 3d)',
-  /** A span read as a percent: "62% left" (100% before it starts, 0% once it ends). */
-  percentLeft: (p: string) => `${p}% left`,
 } as const
 
 /** A sunrise's and a sunset's icon, leading its chip and standing in for it zoomed out (owner 2026-12-16; never a habit). */

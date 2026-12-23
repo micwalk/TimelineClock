@@ -1,10 +1,10 @@
 // Pure span logic: label text, on-screen geometry, and which saved spans get a lane.
 import type { InstantRecord, SpanRecord } from './entities.ts'
-import { SPAN_NAMES } from '../config/labels.ts'
 import type { LengthUnits } from './format.ts'
 import { chipName, durationStep, formatClockCompact, formatDuration } from './format.ts'
 import { SECOND } from './time.ts'
-import { formatPercentLeft, percentTicksFast } from './spanPercent.ts'
+import { formatPercent, percentTicksFast } from './spanPercent.ts'
+import type { TimeMode } from './spanReading.ts'
 
 /**
  * A time that may be fixed or follow the live clock / the view center (cursor). `{ center }`: that
@@ -158,11 +158,16 @@ export function spanReadingTicks(a: TimeRef, b: TimeRef, f: ReadingFrame): boole
   return start <= f.now && f.now <= end && durationStep(end - f.now, { msPerPx: 1 / f.pxPerMs }) < SECOND
 }
 
-/** A span read as the time gone by: "12w 3d in" while it contains Now, else its length. */
+/** Whether the span contains Now: only then do its time remaining and elapsed read apart. */
+export function spanRuns(a: TimeRef, b: TimeRef, f: Pick<ReadingFrame, 'now' | 'center'>): boolean {
+  const [start, end] = orderedEnds(a, b, f.now, f.center)
+  return start <= f.now && f.now <= end
+}
+
+/** A span read as the time gone by: "12w 3d" while it contains Now, else its length. */
 export function spanElapsedValue(a: TimeRef, b: TimeRef, f: ReadingFrame, units?: LengthUnits): string {
   const [start, end] = orderedEnds(a, b, f.now, f.center)
-  const o = { msPerPx: 1 / f.pxPerMs, units }
-  return start <= f.now && f.now <= end ? SPAN_NAMES.elapsed(formatDuration(f.now - start, o)) : formatDuration(end - start, o)
+  return formatDuration(start <= f.now && f.now <= end ? f.now - start : end - start, { msPerPx: 1 / f.pxPerMs, units })
 }
 
 /** Whether the time gone by changes within a second (shown to tenths or ms): it then wants every frame. */
@@ -171,10 +176,10 @@ export function spanElapsedTicks(a: TimeRef, b: TimeRef, f: ReadingFrame): boole
   return start <= f.now && f.now <= end && durationStep(f.now - start, { msPerPx: 1 / f.pxPerMs }) < SECOND
 }
 
-/** A span read as a percent (#27): "62% left", as many decimals as the zoom calls for (domain/spanPercent). */
-export function spanPercentValue(a: TimeRef, b: TimeRef, f: ReadingFrame): string {
+/** A span read as a percent (#27), remaining or elapsed: "62%", as many decimals as the zoom calls for (domain/spanPercent). */
+export function spanPercentValue(a: TimeRef, b: TimeRef, f: ReadingFrame, mode: TimeMode): string {
   const [start, end] = orderedEnds(a, b, f.now, f.center)
-  return formatPercentLeft(start, end, f.now, 1 / f.pxPerMs)
+  return formatPercent(start, end, f.now, 1 / f.pxPerMs, mode)
 }
 
 /** Whether a percent reading changes within a second (a short span read finely): it then wants every frame. */

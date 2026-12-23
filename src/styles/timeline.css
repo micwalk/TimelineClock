@@ -1578,7 +1578,14 @@
    left in the lane's colour (or the length) and the whole length small. */
 .span-read { display: flex; align-items: center; gap: 5px; }
 .span-read__name { min-width: 0; font: 650 12px/1 var(--font-ui); color: var(--ink); }
-.span-read__time { display: inline-flex; align-items: baseline; gap: 3px; }
+.span-read__time { position: relative; display: inline-flex; align-items: center; gap: 3px; }
+/* A selected span's time is a button (remaining or elapsed): as tall as its chip to the finger. */
+.span-read__time.is-flip { cursor: pointer; }
+.span-read__time.is-flip::after { content: ''; position: absolute; inset: -9px -5px; }
+/* Beside the digits, as on a CDJ: the REMAIN lamp over the whole length, both small. */
+.span-read__side { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.span-read__lamp { font: 800 7px/1 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); text-shadow: 0 0 calc(5px * var(--glow)) var(--accent); }
+.span-read__lamp:empty { display: none; }
 .span-read__value { font: 700 13px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--accent); }
 .span-read__total { font: 600 10px/1 var(--font-mono); color: var(--ink-faint); }
 .span-read__total:empty { display: none; }
@@ -1660,8 +1667,10 @@
   white-space: nowrap;
 }
 /* A span's eye: Box | Line (pictured, one segmented choice), then Hide span. */
-.span-show-menu { width: max-content; display: flex; flex-direction: column; gap: 8px; }
-/* Three readings side by side, each on one line. */
+/* Each choice's name beside it: short enough for a low timeline. */
+.span-show-menu { width: max-content; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 10px; }
+.span-show-menu > .alarm-link { grid-column: 1 / -1; }
+/* Choices side by side, each on one line. */
 .span-show-menu .span-look__opt { flex: 1 1 auto; padding: 0 9px; white-space: nowrap; }
 .span-show-menu .span-look__icon { flex: none; }
 .lane-menu { --accent: var(--c-favorite); width: min(340px, calc(100vw - 24px)); padding: 12px; }

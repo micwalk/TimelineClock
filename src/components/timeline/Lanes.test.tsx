@@ -1,9 +1,10 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { BottomLanes } from './Lanes.tsx'
 import type { BottomLane } from './useBottomLanes.ts'
 import { engine } from '../../engine/viewportEngine.ts'
 import { entities, useEntities } from '../../store/entities.ts'
+import { useHistory } from '../../store/history.ts'
 import { initialViewState, useView } from '../../store/view.ts'
 import { useLayout } from '../../store/layout.ts'
 import { resolveSpan } from '../../domain/spans.ts'
@@ -150,10 +151,28 @@ describe('span boxes (docs/prd_spans.md)', () => {
     act(() => screen.getByRole('radio', { name: 'Weeks' }).click())
     expect(entities.getSpan(spanId)).toMatchObject({ reading: 'elapsed', units: 'weeks' })
     rerender(<BottomLanes lanes={[lane()]} />)
-    expect(container.querySelector('.span-read__value')?.textContent).toMatch(/^12w 3d.* in$/)
+    expect(container.querySelector('.span-read__value')?.textContent).toMatch(/^12w 3d/)
     expect(container.querySelector('.span-read__total')?.textContent).toMatch(/^\/40w/)
+    expect(container.querySelector('.span-read__lamp')).toBeNull()
+    act(() => screen.getByRole('radio', { name: 'Percent' }).click())
+    expect(entities.getSpan(spanId)?.reading).toBe('percentElapsed')
+    rerender(<BottomLanes lanes={[lane()]} />)
+    expect(container.querySelector('.span-read__value')?.textContent).toMatch(/^31(\.\d+)?%$/)
+    // A tap on the time flips it; a double tap's two flips cancel out and leave nothing to undo.
+    const time = () => container.querySelector('.span-read__time')!
+    const undoBefore = useHistory.getState().undo
+    fireEvent.click(time(), { detail: 1 })
+    expect(entities.getSpan(spanId)?.reading).toBe('percent')
+    rerender(<BottomLanes lanes={[lane()]} />)
+    expect(container.querySelector('.span-read__lamp')?.textContent).toBe('Remain')
+    expect(useHistory.getState().undo).toBe('Time mode')
+    fireEvent.click(time(), { detail: 2 })
+    expect(entities.getSpan(spanId)?.reading).toBe('percentElapsed')
+    expect(useHistory.getState().undo).toBe(undoBefore)
     act(() => screen.getByRole('radio', { name: 'Auto' }).click())
-    act(() => screen.getByRole('radio', { name: /Time left/ }).click())
+    act(() => screen.getByRole('radio', { name: 'Time' }).click())
+    rerender(<BottomLanes lanes={[lane()]} />)
+    act(() => screen.getByRole('radio', { name: 'Remain' }).click())
     expect(entities.getSpan(spanId)?.units).toBeUndefined()
     expect(entities.getSpan(spanId)?.reading).toBeUndefined()
   })

@@ -16,8 +16,10 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   setting, **Count in: Auto | Weeks**, in a favorite's lane eye and its Agenda row, and in the eye
   of a span of a week or more. A favorite's applies wherever its time to Now reads: its lane, its
   chip, the Cursor tag, the Favorites list.
-- **Elapsed**: a span's label can say the time gone by while it runs ("12w 3d in /40w"), beside the
-  time left and % left. In its eye, Read as: **Time left** (what Length was) | **Elapsed** | **% left**.
+- **Remain and elapsed**, as on a CDJ: a running span's label reads its time or its percent, each
+  either way. What remains has a small lit **REMAIN** beside it; elapsed is plain ("12w 3d /40w",
+  "31% /40w"). Tap the time on a selected span to flip it, or use its eye: **Read as** Time | Percent,
+  **Time mode** Remain | Elapsed. The two percents always add up to 100.
 - Fix (Android): **Change…** on Chime 1 or 2 (Settings › Alarms › Sounds) offers Android's
   notification sounds, not its alarm sounds. The chime still plays on the alarm volume, heard on
   vibrate. "Default" in the picker is the app's own chime. (Android's own settings page for the

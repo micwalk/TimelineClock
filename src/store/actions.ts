@@ -8,6 +8,7 @@ import type { NavTarget } from '../domain/navigation.ts'
 import { findAdjacent, stepFocusHistory } from '../domain/navigation.ts'
 import { panCenterByPixels, resolveViewTarget, widthToShow, zoomToFitRange } from '../domain/viewport.ts'
 import type { TimeRef } from '../domain/spans.ts'
+import { flipTimeMode } from '../domain/spanReading.ts'
 import { resolveTimeRef, spanChain } from '../domain/spans.ts'
 import { DAY, MINUTE, SECOND, TIME_INCREMENT_OPTIONS, incrementOption } from '../domain/time.ts'
 import type { LengthUnits } from '../domain/format.ts'
@@ -1345,10 +1346,15 @@ export const setSpanLook = undoable('Span look', function setSpanLook(id: string
   entities.setSpanLook(id, look)
 })
 
-/** A saved span read as its length (the time left while it runs; the default), the time gone by, or the percent left (#27; its eye's Read as). */
+/** What a saved span's reading says (#27; its eye's Read as and Time mode): domain/spanReading. */
 export const setSpanReading = undoable('Span reading', function setSpanReading(id: string, reading: SpanReadingKind) {
   entities.setSpanReading(id, reading)
 })
+
+/** A tap on a selected span's time: remaining or elapsed, as a CDJ's TIME MODE. A double tap's two flips cancel out, leaving nothing to undo. */
+export const flipSpanTimeMode = undoable('Time mode', function flipSpanTimeMode(id: string) {
+  entities.setSpanReading(id, flipTimeMode(entities.getSpan(id)?.reading ?? 'length'))
+}, { merge: id => `timeMode:${id}` })
 
 /** A span's long lengths (a favorite's: its span to Now's) counted in weeks, or the usual way (its eye's Count in). */
 export const setSpanUnits = undoable('Count in', function setSpanUnits(id: string, units: LengthUnits | undefined) {

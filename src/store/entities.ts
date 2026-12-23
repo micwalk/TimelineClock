@@ -346,7 +346,7 @@ export const entities = {
   setSpanZoom: (id: string, zoom: LaneZoom | undefined) => patchSpan(id, { zoom }),
   /** Box (the default: the field is dropped) or line (docs/prd_spans.md). */
   setSpanLook: (id: string, look: 'box' | 'line') => patchSpan(id, { look }),
-  /** Its length (the default: the field is dropped), the time gone by, or the percent left (#27). */
+  /** What its reading says (#27; 'length', the default, drops the field). */
   setSpanReading: (id: string, reading: SpanReadingKind) => patchSpan(id, { reading: reading === 'length' ? undefined : reading }),
   /** Long lengths in weeks, or the usual way (undefined: the field is dropped). */
   setSpanUnits: (id: string, units: LengthUnits | undefined) => patchSpan(id, { units }),
