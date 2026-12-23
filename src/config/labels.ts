@@ -468,8 +468,10 @@ export const HABIT_UI = {
   /** The habit page's section (folded): how its instants show zoomed out. */
   visibility: 'Visibility',
   tab: 'Habits',
-  /** The chip's slot with no tag yet (selected): opens the strip. */
   addTag: 'Tag it with an emoji',
+  /** The chip's slot with no tag yet (selected): opens the strip, which says what the instant is. */
+  addWhat: 'Make it a todo, or tag it with an emoji',
+  strip: 'Todo and habit',
   /** A todo's panel section (§2.5). */
   habit: 'Habit',
   more: 'More tags…',
@@ -478,7 +480,7 @@ export const HABIT_UI = {
   search: 'Search, or type an emoji to add one',
   pickTyped: (emoji: string) => `Use ${emoji}`,
   recent: 'Recent',
-  yours: 'Your habits',
+  yours: 'Your emoji',
   suggestions: 'Suggestions',
   /** An unnamed tag's name where a name goes. */
   nameThis: 'Name this…',
@@ -524,6 +526,11 @@ export const HABIT_UI = {
   timeNone: 'No time tracked yet. A habit counts time when its instant starts a span (a stopwatch tagged 🏋️), or its todo is worked on.',
   timeOther: 'Other',
   timeTotal: 'Total',
+  /** Emoji that only mark things, under the habits; a habit's page switches it. */
+  tags: 'Tags',
+  tagsSub: 'Emoji that aren’t habits',
+  kinds: { habit: 'Habit', tag: 'Just a tag' },
+  kindLabel: 'Track it as',
   archived: (n: number) => `Archived (${n})`,
   log: (name: string) => `Log ${name} now`,
   back: 'Back to habits',

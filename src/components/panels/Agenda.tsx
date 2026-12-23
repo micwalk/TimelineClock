@@ -230,8 +230,8 @@ export function Agenda() {
         <HelpButton />
         <SettingsPanel />
       </div>
-      {/* The instant lists have a filter bar over their own scroller. */}
-      {tab === 'instants' ? <InstantsList /> : tab === 'favorites' ? <FavoritesList /> : tab === 'habits' ? <div className="list-scroll"><HabitsList /></div> : (
+      {/* The instant lists have a filter bar over their own scroller; Habits scrolls itself (a page opens at its top). */}
+      {tab === 'instants' ? <InstantsList /> : tab === 'favorites' ? <FavoritesList /> : tab === 'habits' ? <HabitsList /> : (
         <div className="list-scroll" role="tabpanel">
           {tab === 'spans' ? <SpansList /> : tab === 'alarms' ? <AlarmsList /> : tab === 'groups' ? <RepeatsList /> : <TodosList />}
         </div>

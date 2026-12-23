@@ -65,7 +65,7 @@ import { canRepeat } from '../../domain/instantTools.ts'
 import { sunEventName } from '../../domain/sun.ts'
 import { isAtSun } from '../../domain/sunEvents.ts'
 import { VisibilityEditor } from '../panels/VisibilityEditor.tsx'
-import { isAtDstShift, isFixedTime } from '../../domain/dst.ts'
+import { isAtDstShift } from '../../domain/dst.ts'
 import { isAtSeason } from '../../domain/seasons.ts'
 import type { ChipOffsets } from './chipPlacement.ts'
 import { useChipPlacement } from './chipPlacement.ts'
@@ -520,7 +520,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       )}
       {/* Under the chip and its tools while they show (owner 2026-12-11); beside a plain chip otherwise. */}
       {seriesHint && !editing && !(toolsBelow || noteShown) && applyHint}
-      {/* The quick tag strip over the chip (§2.1); it folds away once a name is being typed (CSS). */}
+      {/* The quick strip over the chip (☐, habits: §2.1); it folds away once a name is being typed (CSS). */}
       {stripOpen && !pickerOpen && <TagStrip inst={inst} />}
       {/* On phones it is a sheet (TagPickerSheet, mounted with the app) instead: here it would move with the chip as the keyboard resizes the screen. */}
       {pickerOpen && <ChipTagPicker inst={inst} current={tagShown?.tag} />}
@@ -764,22 +764,18 @@ function FoldedBells({ inst, alarms, compact, selected, ringing }: { inst: Insta
 }
 
 /**
- * A selected bell's tools: type how long before its instant it rings, pick its sound, make its
- * instant a todo (a reminder that is something to do: owner, 2026-11-22, here before it rings,
- * not on the ringing card), or delete it.
+ * A selected bell's tools: type how long before its instant it rings, pick its sound, or delete
+ * it. (Making its instant a todo is first on the chip's strip: TagSlot, owner 2026-12-23.)
  */
 function BellTools({ inst, alarm, canAdd }: { inst: InstantRecord; alarm: AlarmRecord; canAdd: boolean }) {
   // In the store (ui.typingBell), so the box stays open when the bell folds into its chip or out.
   const typing = useUi(s => s.typingBell === alarm.id)
   const setTyping = (on: boolean) => ui.setTypingBell(on ? alarm.id : null)
-  const canTodo = !inst.todo && !alarm.answered && !isFixedTime(inst)
-  const makeTodo = TODO_COPY.makeTodo(inst.seriesId ? displayName(inst.label, 'occurrence') : null)
   return (
     <>
       <IconButton icon={OffsetIcon} label="Type when it rings, before or after" color={bellColor} bare pressed={typing} onClick={() => setTyping(true)} />
       {!alarm.answered && <SoundTool inst={inst} alarm={alarm} />}
       {alarm.offsetMs !== 0 && <PinBellTool inst={inst} alarm={alarm} />}
-      {canTodo && <IconButton icon={TodoBoxIcon} label={makeTodo} color="var(--c-todo)" bare onClick={() => act.makeInstantTodo(inst.id, { name: true })} />}
       {/* Another alarm on its instant (selected, its tools one tap away): here, not among the chip's tools (owner 2026-12-12). */}
       {canAdd && <IconButton icon={BellPlusIcon} label="Add another alarm" color={bellColor} bare onClick={() => act.addAnotherAlarm(inst.id)} />}
       <IconButton icon={TrashIcon} label="Delete alarm" color="var(--c-danger)" bare onClick={() => act.removeAlarm(inst.id, alarm.id)} />

@@ -290,7 +290,9 @@ charts them by day, week or month, and reads numbers in their names ("⚖️" na
   `id` being the emoji, `usedAt` the latest tagged time, `createdAt` when you write the file.
   Optional: a tag with no record still counts, unnamed. `"name": ""` means no name on purpose
   (the emoji alone); leave `name` out when you don't know one. A record for an emoji the user already has
-  keeps their name unless yours is given. `order` (optional, a number) is its place in the Habits tab
+  keeps their name unless yours is given. `"kind": "tag"` (optional) is for an emoji that only marks
+  things (🎄 on anything Christmas), not a habit to keep up: it is listed under Tags, apart from the
+  habits; leave it out for a habit. `order` (optional, a number) is its place in the Habits tab
   once the user orders them by hand; leave it out and theirs stay as they are.
 
 ```json

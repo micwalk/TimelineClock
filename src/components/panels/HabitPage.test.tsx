@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { HabitsList } from './HabitsList.tsx'
 import { useEntities } from '../../store/entities.ts'
 import { ui } from '../../store/ui.ts'
@@ -61,6 +61,25 @@ describe('Delete habit', () => {
     expect(s.instants).toHaveLength(40)
     expect(s.instants.some(i => i.tag)).toBe(false)
     expect(s.tags).toHaveLength(0)
+  })
+})
+
+describe('Just a tag', () => {
+  it('a habit made only a tag moves under Tags, out of the list, and back; undo too', () => {
+    useEntities.setState(s => ({ instants: [...s.instants, { id: 'x', tsEpochMs: Date.now() - DAY, label: 'Tree up', tag: '🎄' }], tags: [...s.tags, { id: '🎄', name: 'Christmas', usedAt: 1, createdAt: 1, order: 3 }] }))
+    ui.openHabit('🎄')
+    const { container } = render(<HabitsList />)
+    fireEvent.click(screen.getByRole('radio', { name: HABIT_UI.kinds.tag }))
+    expect(useEntities.getState().tags[1]).toEqual({ id: '🎄', name: 'Christmas', usedAt: 1, createdAt: 1, kind: 'tag' })
+    act(() => ui.openHabit(null))
+    const row = () => [...container.querySelectorAll('.habit-row__emoji')].map(e => e.textContent)
+    expect(row()).toEqual(['💊'])
+    // Its page is a tap away, as a habit's.
+    fireEvent.click(screen.getByRole('button', { name: /Christmas/ }))
+    fireEvent.click(screen.getByRole('radio', { name: HABIT_UI.kinds.habit }))
+    act(() => ui.openHabit(null))
+    expect(row()).toEqual(['💊', '🎄'])
+    expect(screen.queryByRole('heading', { name: /Tags/ })).toBeNull()
   })
 })
 

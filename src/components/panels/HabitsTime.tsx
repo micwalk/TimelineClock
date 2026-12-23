@@ -35,7 +35,7 @@ const valueText = (measure: StackMeasure, v: number) => (measure === 'time' ? fo
 
 const colourOf = (slot: number | 'other' | undefined) => (slot === undefined || slot === 'other' ? 'var(--c-series-other)' : `var(--c-series-${slot + 1})`)
 
-/** `habits`: the tab's habits (not archived), in its order: the stack's order, first at the bottom. */
+/** `habits`: the tab's habits (not archived, nor only tags), in its order: the stack's order, first at the bottom. */
 export function HabitsTime({ habits }: { habits: Habit[] }) {
   const now = useMinuteNow()
   const [period, setPeriod] = useState<HabitPeriod>('week')

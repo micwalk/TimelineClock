@@ -23,6 +23,12 @@ export interface TagRecord {
   createdAt: number
   /** Out of recents, the strip and the picker; everything keeps it. */
   archived?: true
+  /**
+   * 'tag': only an emoji to mark things with (🎄 on anything Christmas), not a habit to keep up: under
+   * Tags in the Habits tab, out of the habits' list and the All habits chart. The strip, the picker
+   * and its page are the same. Absent: a habit.
+   */
+  kind?: 'tag'
   /** Its place in the Habits tab once you order them by hand (domain/habitTags); absent = by last used. */
   order?: number
 }
@@ -89,7 +95,7 @@ export function sanitizeTagRecords(data: unknown): TagRecord[] {
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
     // A name of "" is a name on purpose (left blank): the habit is its emoji alone, never "unnamed".
     const name = typeof r.name === 'string' ? r.name.trim().slice(0, 80) : undefined
-    byId.set(id, { id, ...(name !== undefined ? { name } : {}), usedAt: num(r.usedAt), createdAt: num(r.createdAt), ...(r.archived === true ? { archived: true as const } : {}),
+    byId.set(id, { id, ...(name !== undefined ? { name } : {}), usedAt: num(r.usedAt), createdAt: num(r.createdAt), ...(r.archived === true ? { archived: true as const } : {}), ...(r.kind === 'tag' ? { kind: 'tag' as const } : {}),
       ...(typeof r.order === 'number' && Number.isFinite(r.order) ? { order: r.order } : {}) })
   }
   return [...byId.values()]
@@ -192,6 +198,22 @@ const stripUndefined = (t: TagRecord): TagRecord => {
   const { archived: _a, ...rest } = t
   void _a
   return rest
+}
+
+/**
+ * A todo's plan (its `at` or `was`) never holds a habit of its own, or it would count as done: one
+ * it holds (an instant tagged, then made a todo, before 0.15.0) is its todo's, unless that has one.
+ */
+export function settlePlanTags(instants: InstantRecord[], todos: TodoRecord[]): { instants: InstantRecord[]; todos: TodoRecord[] } {
+  const held = new Map<string, string>()
+  const next = instants.map(i => {
+    if (!i.tag || !i.todo || (i.todo.role !== 'at' && i.todo.role !== 'was')) return i
+    const { tag, ...rest } = i
+    held.set(i.todo.id, tag)
+    return rest
+  })
+  if (held.size === 0) return { instants, todos }
+  return { instants: next, todos: todos.map(t => (!t.tag && held.has(t.id) ? { ...t, tag: held.get(t.id)! } : t)) }
 }
 
 /** Records for tags in use that have none (made at their first use). The list itself when none is missing. */

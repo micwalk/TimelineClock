@@ -1,12 +1,15 @@
 // An instant's emoji tag on its chip (docs/prd_habits.md §2.1, §3): the slot after the star, the
-// quick strip over the chip (the 5 recent tags and ⋯), and ‹ › that walk its family.
-import { useMemo } from 'react'
+// quick strip over the chip (☐ Make it a todo, the recent tags and ⋯), and ‹ › that walk its family.
+import { useMemo, useRef, useState } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, EllipsisHorizontalIcon, PlusIcon } from '@heroicons/react/20/solid'
 import type { InstantRecord } from '../../domain/entities.ts'
+import { displayName } from '../../domain/entities.ts'
+import { isFixedTime } from '../../domain/dst.ts'
 import type { TagRecord } from '../../domain/habits.ts'
 import { useIconShown, useRecentTags, useTagName, useTagShown } from '../../hooks/useTags.ts'
 import { HabitEmoji } from '../common/HabitEmoji.tsx'
-import { HABIT_UI, MARKS } from '../../config/labels.ts'
+import { TodoBoxIcon } from '../common/TodoIcons.tsx'
+import { HABIT_UI, MARKS, TODO_COPY } from '../../config/labels.ts'
 import { useEntities } from '../../store/entities.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
@@ -35,7 +38,7 @@ export function TagSlot({ inst, selected, stripOpen }: { inst: InstantRecord; se
   }
   if (!shown) {
     return (
-      <button type="button" className={`chip__tag chip__tag--add${stripOpen ? ' is-open' : ''}`} data-no-pan aria-label={HABIT_UI.addTag} title={HABIT_UI.addTag}
+      <button type="button" className={`chip__tag chip__tag--add${stripOpen ? ' is-open' : ''}`} data-no-pan aria-label={HABIT_UI.addWhat} title={HABIT_UI.addWhat}
         aria-expanded={stripOpen} onMouseDown={keepFocus} onClick={toggle}>
         <PlusIcon aria-hidden />
       </button>
@@ -49,22 +52,54 @@ export function TagSlot({ inst, selected, stripOpen }: { inst: InstantRecord; se
   )
 }
 
-/** The quick strip over a selected chip: the recent tags (its own lit: a tap takes it off) and ⋯ for the picker. */
+/** After the ☐, taps within this are its double tap, not a pick of the emoji sliding under it, ms. */
+const AFTER_TODO_MS = 400
+
+/**
+ * The quick strip over a selected chip: what the instant is. First, apart, ☐ makes it a todo (owner
+ * 2026-12-23: here, not among its bell's tools), a switch beside the habit, not one of them: the
+ * strip stays open, so ☐ then 💊 is a todo that counts for a habit. Once a todo the ☐ folds away (the
+ * chip's own box is its Done). Then the recent tags (its own lit: a tap takes it off), one fewer
+ * while the ☐ shows, so the strip fits a phone, and ⋯ for the picker.
+ */
 export function TagStrip({ inst }: { inst: InstantRecord }) {
-  const recents = useRecentTags()
+  // A repeating todo's computed one (no record yet) is a todo already.
+  const isTodo = useEntities(s => !!inst.todo || (!!inst.seriesId && !!s.groups?.some(g => g.id === inst.seriesId && g.kind === 'series' && !!g.todo)))
+  const canTodo = !isTodo && !isFixedTime(inst)
+  // Made one here: the ☐ closes up and the rest keeps its places until the strip next opens.
+  const [made, setMade] = useState(false)
+  const madeAt = useRef(-Infinity)
+  const withTodo = canTodo || made
+  const recents = useRecentTags(withTodo ? 1 : 0)
   const shown = useTagShown(inst)
   const current = shown?.tag
-  const pick = (tag: string) => {
+  const makeTodo = (e: React.MouseEvent) => {
+    madeAt.current = e.timeStamp
+    setMade(true)
+    // Kept open (naming it may start: an unnamed one opens its name box).
+    ui.setTagStrip(inst.id, true)
+    act.makeInstantTodo(inst.id, { name: true })
+  }
+  const todoLabel = TODO_COPY.makeTodo(inst.seriesId ? displayName(inst.label, 'occurrence') : null)
+  const pick = (tag: string, e: React.MouseEvent) => {
+    if (e.timeStamp - madeAt.current < AFTER_TODO_MS) return
     act.setTag(inst.id, tag === current ? undefined : tag)
     // Tagged, the strip folds into the slot; the name box stays open ("182.4").
     ui.setTagStrip(inst.id, false)
   }
   const list = current && !recents.some(t => t.id === current) ? [{ id: current, usedAt: 0, createdAt: 0 } as TagRecord, ...recents.slice(0, -1)] : recents
   return (
-    <div className="tag-strip glow-box" data-no-pan role="toolbar" aria-label="Tags" onMouseDown={keepFocus} onClick={e => e.stopPropagation()}>
+    <div className="tag-strip glow-box" data-no-pan role="toolbar" aria-label={HABIT_UI.strip} onMouseDown={keepFocus} onClick={e => e.stopPropagation()}>
+      {withTodo && (
+        <span className={`tag-strip__todo${canTodo ? '' : ' is-gone'}`} aria-hidden={!canTodo}>
+          <button type="button" className="tag-strip__more" disabled={!canTodo} aria-label={todoLabel} title={todoLabel} onClick={makeTodo}>
+            <TodoBoxIcon aria-hidden />
+          </button>
+        </span>
+      )}
       {list.map(t => (
         <HabitEmoji key={t.id} tag={t.id} className={`tag-strip__tag${t.id === current ? ' is-on' : ''}`} aria-pressed={t.id === current}
-          title={t.id === current ? `${HABIT_UI.removeTag}: ${t.id}` : `${t.id} ${t.name ?? ''}`.trim()} onTap={() => pick(t.id)} />
+          title={t.id === current ? `${HABIT_UI.removeTag}: ${t.id}` : `${t.id} ${t.name ?? ''}`.trim()} onTap={e => pick(t.id, e)} />
       ))}
       <button type="button" className="tag-strip__more" aria-label={HABIT_UI.more} title={HABIT_UI.more}
         onClick={e => { growPickerFrom(e.currentTarget.closest('.tag-strip')); if (useUi.getState().tagPicker !== inst.id) act.endNaming(); ui.openTagPicker(inst.id) }}>

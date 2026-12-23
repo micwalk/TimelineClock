@@ -13,7 +13,7 @@ import { formatClockCompact } from '../../domain/format.ts'
 import { MINUTE } from '../../domain/time.ts'
 import { nextSunEvent } from '../../domain/sun.ts'
 import * as actions from '../../store/actions.ts'
-import { TODO_UI } from '../../config/labels.ts'
+import { HABIT_UI, TODO_UI } from '../../config/labels.ts'
 
 function Columns() {
   useSavedLayoutSource()
@@ -436,5 +436,42 @@ describe('a repeating todo’s length typed on its chip', () => {
     expect(mine.length).toBeGreaterThan(1)
     expect(mine.every(t => t.durationMs === 20 * MINUTE)).toBe(true)
     expect(entities.getGroup(series.id)!.todo).toEqual({ durationMs: 20 * MINUTE })
+  })
+})
+
+describe('the strip over a selected chip', () => {
+  const tags = ['💊', '🏋️', '🧘', '🚿', '📖', '☕'].map((id, n) => ({ id, usedAt: 100 - n, createdAt: 0 }))
+  const box = () => screen.queryByRole('button', { name: 'Make it a todo' })
+  const emojis = (c: HTMLElement) => [...c.querySelectorAll('.tag-strip__tag')].map(e => e.textContent)
+
+  it('☐ first makes it a todo and stays open for its habit', () => {
+    useEntities.setState({ tags, todos: [] })
+    const id = entities.createInstant(engine.getFrame().now + 20 * MINUTE, 'Meds')
+    const { container } = render(<Columns />)
+    act(() => actions.selectInstant(id))
+    expect(box()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: HABIT_UI.addWhat }))
+    // One recent fewer beside the ☐.
+    expect(emojis(container)).toEqual(['💊', '🏋️', '🧘', '🚿'])
+    fireEvent.click(box()!)
+    const todo = useEntities.getState().todos[0]
+    expect(entities.getInstant(id)?.todo).toEqual({ id: todo.id, role: 'at' })
+    // Gone (folding away), the emoji where they were; a double tap's second tap picks nothing.
+    expect(box()).toBeNull()
+    expect(emojis(container)).toEqual(['💊', '🏋️', '🧘', '🚿'])
+    fireEvent.click(container.querySelector('.tag-strip__tag')!)
+    expect(entities.getTodo(todo.id)?.tag).toBeUndefined()
+  })
+
+  it('a todo has all the recents and no ☐', () => {
+    useEntities.setState({ tags, todos: [] })
+    const id = entities.createInstant(engine.getFrame().now + 20 * MINUTE, 'Meds')
+    actions.makeInstantTodo(id)
+    const { container } = render(<Columns />)
+    act(() => { actions.selectInstant(id); ui.setTagStrip(id, true) })
+    expect(box()).toBeNull()
+    expect(emojis(container)).toHaveLength(5)
+    fireEvent.click(container.querySelector('.tag-strip__tag')!)
+    expect(useEntities.getState().todos[0].tag).toBe('💊')
   })
 })

@@ -4,7 +4,7 @@ import type { InstantRecord } from './entities.ts'
 import type { TodoRecord } from './todos.ts'
 import {
   buckets, canonicalTag, emojiInNames, emojisInName, frequencyStats, habitEntries, isTagEmoji, matchDueTodo, numberStats, periodStart,
-  doneByBucket, durationStats, numberText, spentByBucket, readNumber, recentTags, reviewGroups, sanitizeTag, sanitizeTagRecords, snoozeStats, snoozesByBucket, timesByBucket, splitLeadingTag, syncTags, tagShown, todoStats, touchTag, trend, usualTimes,
+  doneByBucket, durationStats, numberText, spentByBucket, readNumber, recentTags, reviewGroups, sanitizeTag, sanitizeTagRecords, settlePlanTags, snoozeStats, snoozesByBucket, timesByBucket, splitLeadingTag, syncTags, tagShown, todoStats, touchTag, trend, usualTimes,
   maxChartBack, periodView, periodsBetween, resistChartShift, settleChartShift, sanitizeHabitCharts } from './habits.ts'
 import { durationText, habitLines } from './habitLines.ts'
 
@@ -78,6 +78,9 @@ describe('tags', () => {
     tags = touchTag(tags, '💊', 30)
     expect(recentTags(tags, 5).map(t => t.id)).toEqual(['💊', '🏋️'])
     expect(recentTags([...tags, { id: '🍕', usedAt: 99, createdAt: 0, archived: true }], 5).map(t => t.id)).toEqual(['💊', '🏋️'])
+    // Only a tag, not a habit: offered all the same, and still one after it is used again.
+    const tree = touchTag([...tags, { id: '🎄', usedAt: 1, createdAt: 0, kind: 'tag' }], '🎄', 40)
+    expect(recentTags(sanitizeTagRecords(tree), 1)).toEqual([{ id: '🎄', usedAt: 40, createdAt: 0, kind: 'tag' }])
     expect(syncTags(tags, [{ tag: '⚖️', tsEpochMs: 5 }], [])).toHaveLength(3)
     expect(syncTags(tags, [{ tag: '💊', tsEpochMs: 5 }], [])).toBe(tags)
   })
@@ -307,5 +310,23 @@ describe('sanitizeHabitCharts', () => {
     expect(sanitizeHabitCharts({ '💊': 'time', '🚶': 'pie', '': 'spent', x: 3 })).toEqual({ '💊': 'time' })
     expect(sanitizeHabitCharts(null)).toEqual({})
     expect(sanitizeHabitCharts(['time'])).toEqual({})
+  })
+})
+
+describe('settlePlanTags', () => {
+  const inst = (id: string, tag?: string, todo?: InstantRecord['todo']): InstantRecord => ({ id, tsEpochMs: 0, label: '', favorite: false, ...(tag ? { tag } : {}), ...(todo ? { todo } : {}) })
+  const todo = (id: string, tag?: string): TodoRecord => ({ id, label: '', createdAt: 0, status: 'open', order: 0, ...(tag ? { tag } : {}) })
+  it("moves a plan's own tag to its todo, unless it has one; a done one keeps its", () => {
+    const out = settlePlanTags(
+      [inst('a', '💊', { id: 't1', role: 'at' }), inst('b', '💊', { id: 't2', role: 'was' }), inst('c', '💊', { id: 't3', role: 'done' }), inst('d', '💊')],
+      [todo('t1'), todo('t2', '🧘'), todo('t3')])
+    expect(out.instants.map(i => i.tag)).toEqual([undefined, undefined, '💊', '💊'])
+    expect(out.todos.map(t => t.tag)).toEqual(['💊', '🧘', undefined])
+  })
+  it('hands the lists back untouched when there is nothing to settle', () => {
+    const instants = [inst('d', '💊')]
+    const todos = [todo('t1')]
+    expect(settlePlanTags(instants, todos)).toEqual({ instants, todos })
+    expect(settlePlanTags(instants, todos).instants).toBe(instants)
   })
 })

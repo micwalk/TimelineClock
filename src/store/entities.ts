@@ -18,7 +18,7 @@ import { sanitizeTodos } from '../domain/todos.ts'
 import { loadJson, saveJson } from './storage.ts'
 import type { SpanNames } from '../domain/spanNames.ts'
 import type { TagRecord } from '../domain/habits.ts'
-import { sanitizeTagRecords, syncTags, touchTag } from '../domain/habits.ts'
+import { sanitizeTagRecords, settlePlanTags, syncTags, touchTag } from '../domain/habits.ts'
 import { spanNamesOf } from '../domain/spanNames.ts'
 
 const INSTANTS_KEY = 'timeline.saved.v1'
@@ -49,9 +49,8 @@ const loadTodos = () => sanitizeTodos(loadJson<unknown>(TODOS_KEY, []))
 const loadTags = () => sanitizeTagRecords(loadJson<unknown>(TAGS_KEY, []))
 
 export const useEntities = create<EntitiesState>(() => {
-  const loaded = loadInstants()
+  const { instants: loaded, todos } = settlePlanTags(loadInstants(), loadTodos())
   const { instants, spans } = syncFavorites(loaded, orderSpans(loaded, loadSpans()))
-  const todos = loadTodos()
   return { instants: syncAlarmVisibility(instants, Date.now()), spans, groups: loadGroups(), collections: loadCollections(), todos, tags: syncTags(loadTags(), instants, todos) }
 })
 

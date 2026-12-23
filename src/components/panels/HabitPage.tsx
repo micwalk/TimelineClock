@@ -113,6 +113,13 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
           <button type="button" onClick={() => setMergeInto(null)}>{HABIT_UI.cancel}</button>
         </div>
       )}
+      {/* A habit to keep up, or only an emoji to mark things with (under Tags in the list). */}
+      <div className="habit-seg" role="radiogroup" aria-label={HABIT_UI.kindLabel}>
+        {(['habit', 'tag'] as const).map(k => (
+          <button key={k} type="button" role="radio" aria-checked={(h.tag.kind ?? 'habit') === k} className={(h.tag.kind ?? 'habit') === k ? 'is-on' : ''}
+            onClick={() => act.setTagKind(tag, k)}>{HABIT_UI.kinds[k]}</button>
+        ))}
+      </div>
       <button type="button" className={`habit-page__only${only ? ' is-on' : ''}`} aria-pressed={only}
         onClick={() => settings.setTimelineFilter(only ? [] : [tag])}>
         <FunnelIcon aria-hidden /> {only ? HABIT_UI.shownOnly : HABIT_UI.showOnly}

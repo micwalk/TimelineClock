@@ -20,6 +20,15 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   either way. What remains has a small lit **REMAIN** beside it; elapsed is plain ("12w 3d /40w",
   "31% /40w"). Tap the time on a selected span to flip it, or use its eye: **Read as** Time | Percent,
   **Time mode** Remain | Elapsed. The two percents always add up to 100.
+- **Make it a todo** is now the first thing in the strip over a selected chip (☐, then your recent
+  habits), instead of in a bell's tools, so it needs no alarm first: ＋, ☐. The strip stays open, as a
+  todo can be a habit too: ☐, then 💊. A named instant's strip opens from its dotted ＋.
+- **Tags apart from habits**: an emoji that only marks things (❤️ on baby things, 🎄 on Christmas) can
+  be **Just a tag**, picked on its page (tap it in the Habits tab, or hold the emoji anywhere). It moves
+  to a **Tags** section under the habits, out of All habits; the quick strip and picker still offer it.
+- The emoji picker lists your emoji in two columns.
+- Fix: an instant with a habit's emoji made a todo kept the emoji to itself, so the habit counted it
+  before it was done and the todo had none. The todo has it now (todos already made are put right).
 - Fix (Android): **Change…** on Chime 1 or 2 (Settings › Alarms › Sounds) offers Android's
   notification sounds, not its alarm sounds. The chime still plays on the alarm volume, heard on
   vibrate. "Default" in the picker is the app's own chime. (Android's own settings page for the

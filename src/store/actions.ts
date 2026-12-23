@@ -2248,12 +2248,13 @@ export const deleteTodoSchedule = undoable('Unschedule', function deleteTodoSche
 })
 
 /**
- * Makes an instant a todo (the ☐ on a selected chip, a ringing alarm's card): a record named for
+ * Makes an instant a todo (the ☐ first on a selected chip's strip): a record named for
  * it, the instant its `at` (docs/prd_todos.md). A todo at a time rings (dismissing it starts the
  * count), so one still to come gets an alarm at its time if it has none there; one already past
  * is waiting (in the Todos tab's Now), or counting if it is a favorite. On an occurrence its
  * series becomes a repeating todo (each occurrence ahead its own record), as Repeat on a todo
- * does. `name`: an unnamed one opens its name box (the chip's ☐). Returns the todo's id.
+ * does. A habit it had goes to its todo: a plan only shows it, and counts once done. `name`: an
+ * unnamed one opens its name box (the strip's ☐). Returns the todo's id.
  */
 export const makeInstantTodo = undoable('Make a todo', function makeInstantTodo(id: string, opts: { name?: boolean } = {}): string | undefined {
   let inst = entities.getInstant(id)
@@ -2268,11 +2269,12 @@ export const makeInstantTodo = undoable('Make a todo', function makeInstantTodo(
   let todoId = inst.todo?.id
   if (!todoId) {
     const todo = makeTodo({
-      label: inst.label ?? '', collectionId: inst.collectionId,
+      label: inst.label ?? '', collectionId: inst.collectionId, tag: inst.tag,
       ...(series && inst.occurrence ? { seriesId: series.id, occurrence: inst.occurrence } : {}),
     }, newTodoId(), now, nextOrder(useEntities.getState().todos ?? []))
     entities.putTodo(todo)
     entities.setInstantTodo(id, { id: todo.id, role: 'at' })
+    if (inst.tag) entities.setInstantTag(id, undefined)
     todoId = todo.id
   }
   // An occurrence keeps its series' alarms (the rule's, as every other occurrence).
@@ -2516,6 +2518,7 @@ export const untodo = undoable('Not a todo', function untodo(instantId: string) 
   if (hasStretches(todoInstants(todoId), useEntities.getState().spans, nowTime(), entities.getTodo(todoId)?.startedId)) return
   const ids = [todoId]
   const series = entities.getGroup(inst.seriesId)
+  const tag = series ? undefined : entities.getTodo(todoId)?.tag
   if (series?.todo) {
     updateSeries(series.id, { todo: undefined })
     const now = Date.now()
@@ -2527,6 +2530,8 @@ export const untodo = undoable('Not a todo', function untodo(instantId: string) 
     for (const i of todoInstants(id)) entities.setInstantTodo(i.id, null)
     entities.removeTodo(id)
   }
+  // Its habit goes back onto it.
+  if (tag && !inst.tag) entities.setInstantTag(instantId, tag, nowTime())
   // Its emoji goes back onto the plain series (and its occurrences).
   const plain = series?.todo?.tag ? entities.getGroup(series.id) : undefined
   if (plain && series?.todo?.tag) tagSeries(plain, series.todo.tag)
@@ -3264,13 +3269,14 @@ export const logHabit = undoable('Log habit', function logHabit(tag: string): st
 
 /**
  * A habit made from the Habits tab (＋ New habit): its record, with nothing tagged yet, unnamed
- * unless a name came with it ("🧘 Yoga" typed in the picker). One archived comes back.
+ * unless a name came with it ("🧘 Yoga" typed in the picker). One archived, or only a tag, is a habit again.
  */
 export const addHabit = undoable('New habit', function addHabit(tag: string, name?: string) {
   const now = nowTime()
   const had = useEntities.getState().tags.find(t => t.id === tag)
-  const { archived: _a, ...rest } = had ?? { id: tag, usedAt: now, createdAt: now }
+  const { archived: _a, kind: _k, ...rest } = had ?? { id: tag, usedAt: now, createdAt: now }
   void _a
+  void _k
   const n = name?.trim().slice(0, 80)
   entities.putTag({ ...rest, ...(n ? { name: n } : {}) })
 })
@@ -3346,6 +3352,16 @@ export const archiveTag = undoable('Archive habit', function archiveTag(tag: str
   const { archived: _a, ...rest } = rec
   void _a
   entities.putTag(archived ? { ...rest, archived: true } : rest)
+})
+
+/** Only a tag, not a habit to keep up (TagRecord.kind), or a habit again. Its place in your order goes. */
+export const setTagKind = undoable('Habit or tag', function setTagKind(tag: string, kind: 'habit' | 'tag') {
+  const rec = useEntities.getState().tags.find(t => t.id === tag)
+  if (!rec || (rec.kind === 'tag') === (kind === 'tag')) return
+  const { kind: _k, order: _o, ...rest } = rec
+  void _k
+  void _o
+  entities.putTag(kind === 'tag' ? { ...rest, kind: 'tag' } : rest)
 })
 
 /** Takes a tag off every instant and todo (and series template); its record goes. */
