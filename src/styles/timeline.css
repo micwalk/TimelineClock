@@ -1662,7 +1662,8 @@
 /* A span's eye: Box | Line (pictured, one segmented choice), then Hide span. */
 .span-show-menu { width: max-content; display: flex; flex-direction: column; gap: 8px; }
 /* Three readings side by side, each on one line. */
-.span-show-menu .span-look__opt { padding: 0 9px; white-space: nowrap; }
+.span-show-menu .span-look__opt { flex: 1 1 auto; padding: 0 9px; white-space: nowrap; }
+.span-show-menu .span-look__icon { flex: none; }
 .lane-menu { --accent: var(--c-favorite); width: min(340px, calc(100vw - 24px)); padding: 12px; }
 .span-look { display: flex; overflow: hidden; border: 1.5px solid color-mix(in srgb, var(--c-span) 55%, transparent); border-radius: 12px; }
 .span-look__opt { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 84px; height: 40px; padding: 0 12px; border: 0; color: var(--ink-dim); font: 700 14px/1 var(--font-ui); background: rgba(0, 0, 0, 0.35); cursor: pointer; }
