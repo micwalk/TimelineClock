@@ -48,15 +48,21 @@ export type Repeat =
   | MinutesRepeat
 
 /**
- * Every N minutes (hours are stored as minutes: 2 h = 120), 1–1440. Two ways:
- * - windowed (`end`): from the series' `time` to `end` ("HH:MM", inclusive, after `time`: no window
- *   across midnight) each day it runs (`days`, 0 = Sunday; absent = every day), on the wall clock
- *   of the series' zone, so 10:00a stays 10:00a across DST;
- * - continuous (no `end`): around the clock from the first one (`from` at `time`), in elapsed time
- *   (every 20 minutes is every 20 real minutes, across DST too).
+ * Every N minutes (hours are stored as minutes: 2 h = 120), 1–1440: a beat from the first one
+ * (`from` at `time`), in elapsed time (every 20 minutes is every 20 real minutes, across midnight
+ * and clock changes).
+ * - `quiet` (owner 2026-12-24: say when not, rather than when): hours of the day none is due in. One
+ *   that would be waits until they end, and the beat goes on from there: every 3 hours, quiet
+ *   2:00a–8:00a, is 8a, 11a … 11p, 2a, 8a. Their two ends are not quiet themselves. A list, so more
+ *   than one can be kept (the picker sets one).
+ * - `days` (0 = Sunday; absent = every day): the others' are left out, the beat going on. The hours
+ *   after midnight before the quiet ones belong to the evening before (beatDay).
  * Its occurrences are keyed by slot ("YYYY-MM-DDTHH:MM"), not by date (slotKey).
  */
-export interface MinutesRepeat { kind: 'minutes'; every: number; end?: string; days?: number[] }
+export interface MinutesRepeat { kind: 'minutes'; every: number; quiet?: QuietHours[]; days?: number[] }
+
+/** Hours of the day with no occurrences, "HH:MM" to "HH:MM" on the series' clock, over midnight when `to` is the earlier. */
+export interface QuietHours { from: string; to: string }
 
 /** Kinds of repeat and the most of their unit an every-N cadence takes. */
 export const REPEAT_MAX_EVERY = { interval: 365, weekly: 52, monthly: 120, yearly: 100, minutes: 1440 } as const
@@ -73,9 +79,9 @@ export function stepMinutes(n: number, dir: 1 | -1): number {
 /** Whether a repeat runs more than once a day (every N minutes or hours). */
 export const isMinutesRepeat = (r: Repeat | null | undefined): r is MinutesRepeat => r?.kind === 'minutes'
 
-/** "Starting now" (no time given, a repeat every N minutes or hours): the first one is now plus the interval, on the minute; null for other repeats. */
-export const startNowTs = (repeat: Repeat | null, now: number): number | null =>
-  isMinutesRepeat(repeat) ? Math.ceil((now + repeat.every * MINUTE) / MINUTE) * MINUTE : null
+/** "Starting now" (no time given, a repeat every N minutes or hours): the first one is now plus the interval, on the minute, out of its quiet hours; null for other repeats. */
+export const startNowTs = (repeat: Repeat | null, now: number, zone?: string): number | null =>
+  isMinutesRepeat(repeat) ? holdQuiet(repeat, Math.ceil((now + repeat.every * MINUTE) / MINUTE) * MINUTE, zone) : null
 
 export interface SeriesRecord {
   id: string
@@ -106,7 +112,7 @@ export interface SeriesRecord {
    * Dec 12 4:00p"). With or without `until`.
    */
   untilTs?: number
-  /** First moment, inclusive (epoch ms): none before it (a windowed minutes repeat split at one of a day's slots). */
+  /** First moment, inclusive (epoch ms): none before it (minutes repeats split before quiet hours, 0.15.2, may have one). */
   fromTs?: number
   /**
    * What its Ends options said, kept when Occurrences or Duration were ticked (they count from
@@ -198,7 +204,7 @@ export function clockKey(ts: number, zone?: string): string {
 
 /**
  * When a series' occurrence `key` is: a date's at the series' time (NaN for a sun time on a day
- * without one), or a minutes repeat's slot (NaN when the slot isn't on a continuous repeat's beat).
+ * without one), or a minutes repeat's slot (NaN when it isn't on its beat).
  */
 export function occurrenceTs(s: Pick<SeriesRecord, 'time' | 'sun' | 'zone'> & Partial<Pick<SeriesRecord, 'repeat' | 'from'>>, key: string): number {
   const [y, m, d] = parseKey(key.slice(0, 10))
@@ -206,13 +212,12 @@ export function occurrenceTs(s: Pick<SeriesRecord, 'time' | 'sun' | 'zone'> & Pa
   if (isSlotKey(key)) {
     const [hh, mm] = key.slice(11, 16).split(/[:~]/).map(Number)
     const wall = wallToEpoch(y, m, d, hh, mm, 0, 0, zone)
-    if (s.repeat?.kind !== 'minutes' || s.repeat.end || !s.from) return wall
-    // Continuous: the moment on its beat with this key (a wall time that comes round twice: "~").
-    const first = firstSlotTs({ time: s.time, zone: s.zone, from: s.from })
-    const step = Math.max(1, s.repeat.every) * MINUTE
+    if (s.repeat?.kind !== 'minutes' || !s.from) return wall
+    // The moment on its beat with this key (a wall time that comes round twice: "~").
+    const beat = { time: s.time, zone: s.zone, from: s.from }
     for (const dt of [0, -HOUR, HOUR, -HOUR / 2, HOUR / 2]) {
       const t = wall + dt
-      if (t >= first && (t - first) % step === 0 && slotKey(t, zone) === key) return t
+      if (slotKey(t, zone) === key && onBeat(beat, s.repeat, t)) return t
     }
     return NaN
   }
@@ -246,7 +251,6 @@ export function slotKey(ts: number, zone?: string): string {
 
 /** Minutes since midnight of "HH:MM". */
 export const minutesOfDay = (clock: string) => { const [h, m] = clock.split(':').map(Number); return h * 60 + m }
-const clockOf = (min: number) => `${pad2(Math.floor(min / 60))}:${pad2(min % 60)}`
 
 /** A minutes repeat's first moment: its first date at its time. */
 export function firstSlotTs(s: Pick<SeriesRecord, 'time' | 'zone' | 'from'>): number {
@@ -255,33 +259,109 @@ export function firstSlotTs(s: Pick<SeriesRecord, 'time' | 'zone' | 'from'>): nu
   return wallToEpoch(y, m, d, hh, mm, 0, 0, seriesZone(s))
 }
 
-/** A windowed repeat's slots on a date (wall-clock times; one a DST jump skips is left out if it lands on another). */
-function windowSlots(s: Pick<SeriesRecord, 'time' | 'zone'>, r: MinutesRepeat, end: string, date: string): { key: string; ts: number }[] {
-  const [y, m, d] = parseKey(date)
-  const zone = seriesZone(s)
-  const start = minutesOfDay(s.time)
-  const last = minutesOfDay(end)
-  const every = Math.max(1, r.every)
-  const on = new Set<number>()
-  for (let min = start; min <= last; min += every) on.add(min)
-  const out: { key: string; ts: number }[] = []
-  for (const min of on) {
-    const clock = clockOf(min)
-    const ts = wallToEpoch(y, m, d, Math.floor(min / 60), min % 60, 0, 0, zone)
-    // A wall time the clocks skip lands later: left out where another slot already is.
-    const real = clockKey(ts, zone)
-    if (real !== clock && on.has(minutesOfDay(real))) continue
-    out.push({ key: `${date}T${clock}`, ts })
+/** Its quiet hours as moments around a time, joined where they overlap, a few days loaded at once. */
+function quietClock(quiet: readonly QuietHours[], zone: string | undefined) {
+  let lo = 1
+  let hi = 0
+  let spans: { start: number; end: number }[] = []
+  const at = (date: string, clock: string) => {
+    const [y, m, d] = parseKey(date)
+    const [hh, mm] = clock.split(':').map(Number)
+    return wallToEpoch(y, m, d, hh, mm, 0, 0, zone)
   }
-  return out
+  const load = (ts: number) => {
+    if (ts >= lo && ts <= hi) return
+    lo = ts
+    hi = ts + DAY
+    const all: { start: number; end: number }[] = []
+    let date = addDaysToKey(dateKey(ts, zone), -2)
+    for (let k = 0; k < 6; k++, date = nextDateKey(date)) {
+      for (const q of quiet) {
+        const span = { start: at(date, q.from), end: at(minutesOfDay(q.to) <= minutesOfDay(q.from) ? nextDateKey(date) : date, q.to) }
+        if (span.end > span.start) all.push(span)
+      }
+    }
+    spans = []
+    for (const x of all.sort((a, b) => a.start - b.start)) {
+      const last = spans.at(-1)
+      if (last && x.start < last.end) last.end = Math.max(last.end, x.end)
+      else spans.push(x)
+    }
+  }
+  return {
+    /** `ts`, or the end of the quiet hours it falls in. */
+    hold: (ts: number): number => { load(ts); return spans.find(q => q.start < ts && ts < q.end)?.end ?? ts },
+    /** When the next quiet hours after `ts` begin. */
+    nextStart: (ts: number): number => { load(ts); return spans.find(q => q.start >= ts)?.start ?? Infinity },
+    /** The latest end of quiet hours up to `ts` that began at `since` or later and last `min` at least. */
+    opening: (ts: number, since: number, min: number): number | undefined => { load(ts); return spans.filter(q => q.end <= ts && q.start >= since && q.end - q.start >= min).at(-1)?.end },
+  }
 }
 
-/** Whether a windowed repeat runs on a date's weekday. */
-function windowDay(r: MinutesRepeat, date: string): boolean {
-  if (!r.days || r.days.length === 0) return true
-  const [y, m, d] = parseKey(date)
-  return r.days.includes(new Date(Date.UTC(y, m - 1, d)).getUTCDay())
+/** `ts`, or, in a minutes repeat's quiet hours, when they end. */
+export const holdQuiet = (r: MinutesRepeat, ts: number, zone?: string): number => (r.quiet?.length ? quietClock(r.quiet, zone).hold(ts) : ts)
+
+/** Places on beats that have to be walked (an interval longer than the quiet hours), one a week, so each is walked once. */
+const walked = new Map<string, number[]>()
+const WALK_MARK_MS = 7 * DAY
+
+/**
+ * A minutes repeat's beat after `after`: its first one, then every N minutes, one due in quiet hours
+ * waiting until they end. The first is where it was put, in quiet hours or not. It never walks from
+ * its start: without quiet hours the beat is arithmetic; with some at least as long as the interval, one
+ * is always held in them, so it goes on from when they last ended; else it skips a day at a time, from
+ * the last place it was this far (`walked`).
+ */
+function* beatAfter(s: Pick<SeriesRecord, 'time' | 'zone' | 'from'>, r: MinutesRepeat, after: number): Generator<number, never> {
+  const first = firstSlotTs(s)
+  const step = Math.max(1, r.every) * MINUTE
+  if (!r.quiet?.length) for (let k = Math.max(0, Math.floor((after - first) / step) + 1); ; k++) yield first + k * step
+  const q = quietClock(r.quiet, seriesZone(s))
+  const opening = after > first ? q.opening(after, first, step) : undefined
+  let t = opening ?? first
+  let marks: number[] | undefined
+  if (opening === undefined && after - first > WALK_MARK_MS) {
+    const key = `${first}|${step}|${seriesZone(s) ?? displayZone()}|${r.quiet.map(x => `${x.from}-${x.to}`).join()}`
+    marks = walked.get(key)
+    if (!marks) { if (walked.size > 50) walked.clear(); walked.set(key, marks = [first]) }
+    for (let k = marks.length - 1; k >= 0; k--) if (marks[k] <= after) { t = marks[k]; break }
+  }
+  while (t <= after) {
+    if (marks && t - marks[marks.length - 1] >= WALK_MARK_MS) marks.push(t)
+    const next = q.hold(t + step)
+    t = next !== t + step ? next : Math.max(next, t + Math.floor((Math.min(after, q.nextStart(t)) - t) / step) * step)
+  }
+  for (;;) { yield t; t = q.hold(t + step) }
 }
+
+/** Whether `ts` is on a minutes repeat's beat. */
+const onBeat = (s: Pick<SeriesRecord, 'time' | 'zone' | 'from'>, r: MinutesRepeat, ts: number) => beatAfter(s, r, ts - 1).next().value === ts
+
+/**
+ * How far back the beat that runs through `ts` goes without changing: whole steps back to `since`, or
+ * to the end of the quiet hours before it.
+ */
+export function beatStart(r: MinutesRepeat, ts: number, since: number, zone?: string): number {
+  const step = Math.max(1, r.every) * MINUTE
+  const q = r.quiet?.length ? quietClock(r.quiet, zone) : null
+  const from = q && q.hold(ts) !== ts ? ts : Math.max(since, q?.opening(ts, -Infinity, 0) ?? -Infinity)
+  return ts - Math.max(0, Math.floor((ts - from) / step)) * step
+}
+
+/**
+ * Whether a minutes repeat runs on the day `ts` is in (its `days`). A day goes from the end of its quiet
+ * hours in the morning, if it has any, to the next morning's: with quiet 2:00a–8:00a, Friday's last one
+ * may be at 1:00a on Saturday.
+ */
+function beatDay(r: MinutesRepeat, ts: number, zone: string | undefined): boolean {
+  if (!r.days || r.days.length === 0) return true
+  const starts = (r.quiet ?? []).map(q => minutesOfDay(q.to)).filter(m => m <= 12 * 60)
+  const date = dateKey(ts, zone)
+  const early = starts.length > 0 && minutesOfDay(clockKey(ts, zone)) < Math.min(...starts)
+  return r.days.includes(weekdayOf(early ? prevDateKey(date) : date))
+}
+
+const weekdayOf = (date: string) => { const [y, m, d] = parseKey(date); return new Date(Date.UTC(y, m - 1, d)).getUTCDay() }
 
 /** Whether slot `key` is one of a minutes repeat's occurrences (its rule, dates, skips and end). */
 function slotOccurs(s: SeriesRecord, r: MinutesRepeat, key: string): boolean {
@@ -290,8 +370,7 @@ function slotOccurs(s: SeriesRecord, r: MinutesRepeat, key: string): boolean {
   if (date < s.from || (s.until && date > s.until) || s.skips?.includes(key)) return false
   const ts = occurrenceTs(s, key)
   if (!Number.isFinite(ts) || (s.untilTs !== undefined && ts > s.untilTs) || (s.fromTs !== undefined && ts < s.fromTs)) return false
-  if (!r.end) return true
-  return windowDay(r, date) && windowSlots(s, r, r.end, date).some(x => x.key === key)
+  return beatDay(r, ts, seriesZone(s))
 }
 
 /** Days in a month (`month` 1–12; 13 is next January). */
@@ -318,7 +397,7 @@ function yearlyDate(r: { month?: number; day?: number }, from: string, year: num
 
 /** Whether the rule alone (not its dates or skips) runs on `date`. */
 export function repeatOn(r: Repeat, from: string, date: string): boolean {
-  if (r.kind === 'minutes') return !r.end || windowDay(r, date)
+  if (r.kind === 'minutes') return !r.days || r.days.length === 0 || r.days.includes(weekdayOf(date))
   const anchor = r.anchor ?? from
   const [y, m, d] = parseKey(date)
   switch (r.kind) {
@@ -387,24 +466,20 @@ const MAX_DAYS_AHEAD = 400
 /**
  * Each occurrence of `s` with `from` < ts ≤ `to`, soonest first (key and time; keys are dates, or
  * slots for a minutes repeat), at most `max`. Honours its dates, `untilTs`, skips and pause. With
- * `to` = Infinity a day-based or windowed repeat looks 400 days ahead, and a continuous one goes
- * on: take what you need. A continuous repeat jumps to its first slot after `from`; it never
- * walks from its start.
+ * `to` = Infinity a day-based repeat looks 400 days ahead, and a minutes one goes on: take what
+ * you need (it jumps to its first slot after `from`: beatAfter).
  */
 export function* occurrencesBetween(s: SeriesRecord, from: number, to: number, max = Infinity): Generator<{ key: string; ts: number }> {
   if (s.paused || max <= 0) return
   let n = 0
   const r = s.repeat
   const zone = seriesZone(s)
-  if (r.kind === 'minutes' && !r.end) {
-    const first = firstSlotTs(s)
-    const step = Math.max(1, r.every) * MINUTE
-    for (let k = Math.max(0, Math.floor((from - first) / step) + 1); ; k++) {
-      const ts = first + k * step
+  if (r.kind === 'minutes') {
+    for (const ts of beatAfter(s, r, from)) {
       if (ts > to || (s.untilTs !== undefined && ts > s.untilTs)) return
       const key = slotKey(ts, zone)
       if (s.until && occurrenceDate(key) > s.until) return
-      if (ts <= from || s.skips?.includes(key) || (s.fromTs !== undefined && ts < s.fromTs)) continue
+      if (s.skips?.includes(key) || (s.fromTs !== undefined && ts < s.fromTs) || !beatDay(r, ts, zone)) continue
       yield { key, ts }
       if (++n >= max) return
     }
@@ -413,16 +488,6 @@ export function* occurrencesBetween(s: SeriesRecord, from: number, to: number, m
   let date = firstDateAhead(s, from)
   for (let k = 0; last ? date <= last : k < MAX_DAYS_AHEAD; k++, date = nextCandidate(s, date)) {
     if (s.until && date > s.until) return
-    if (r.kind === 'minutes' && r.end) {
-      if (!windowDay(r, date)) continue
-      for (const slot of windowSlots(s, r, r.end, date)) {
-        if (s.untilTs !== undefined && slot.ts > s.untilTs) return
-        if (slot.ts <= from || slot.ts > to || s.skips?.includes(slot.key) || (s.fromTs !== undefined && slot.ts < s.fromTs)) continue
-        yield slot
-        if (++n >= max) return
-      }
-      continue
-    }
     if (!occursOn(s, date)) continue
     const ts = occurrenceTs(s, date)
     if (ts <= from || ts > to) continue
@@ -444,9 +509,9 @@ export function restartAfterDone(s: SeriesRecord, doneTs: number): SeriesRecord 
   const { fromTs: _f, ...rest } = s
   void _f
   if (r.kind === 'minutes') {
-    const ts = Math.ceil((doneTs + Math.max(1, r.every) * MINUTE) / MINUTE) * MINUTE
-    // Continuous: its beat starts there. Windowed: the first slot of its windows from there.
-    return r.end ? { ...rest, from: dateKey(ts, zone), fromTs: ts } : { ...rest, from: dateKey(ts, zone), time: clockKey(ts, zone) }
+    // Its beat starts there, or when the quiet hours it falls in end.
+    const ts = holdQuiet(r, Math.ceil((doneTs + Math.max(1, r.every) * MINUTE) / MINUTE) * MINUTE, zone)
+    return { ...rest, from: dateKey(ts, zone), time: clockKey(ts, zone) }
   }
   const [y, m, d] = parseKey(dateKey(doneTs, zone))
   const n = repeatEvery(r)
@@ -623,14 +688,20 @@ export const BACKFILL_MAX = 500
 /** How far back filling in looks at most. */
 const BACKFILL_SPAN_MS = 400 * DAY
 
+/** How many minutes of a day are quiet. */
+function quietMinutes(quiet: readonly QuietHours[]): number {
+  const on = new Set<number>()
+  for (const q of quiet) for (let m = minutesOfDay(q.from); m !== minutesOfDay(q.to); m = (m + 1) % 1440) on.add(m)
+  return on.size
+}
+
 /** How far back `BACKFILL_MAX` of a series' occurrences reach, about (so a minute's repeat begun long ago isn't walked slot by slot). */
 function backfillSpan(s: SeriesRecord): number {
   const r = s.repeat
   if (r.kind !== 'minutes') return BACKFILL_SPAN_MS
   const every = Math.max(1, r.every)
-  if (!r.end) return Math.min(BACKFILL_SPAN_MS, (BACKFILL_MAX + 1) * every * MINUTE)
-  const window = (minutesOfDay(r.end) - minutesOfDay(s.time) + 1440) % 1440 || 1440
-  const perDay = Math.floor(window / every) + 1
+  if (!r.quiet?.length) return Math.min(BACKFILL_SPAN_MS, (BACKFILL_MAX + 1) * every * MINUTE)
+  const perDay = Math.max(1, Math.floor((1440 - quietMinutes(r.quiet)) / every))
   return Math.min(BACKFILL_SPAN_MS, (Math.ceil(BACKFILL_MAX / perDay) + 1) * DAY)
 }
 
@@ -760,14 +831,12 @@ export function splitSeries(s: SeriesRecord, date: string, rule: Partial<Pick<Se
   const ends = { ...(s.until ? { until: s.until } : {}), ...(s.untilTs !== undefined ? { untilTs: s.untilTs } : {}) }
   if (isSlotKey(date)) {
     // A minutes repeat: the old part ends just before the slot, the new one starts at it (`atTs`
-    // when the occurrence was moved earlier). Continuous, its beat starts there; windowed, the
-    // window stays (`rule.time` is its start) and `fromTs` keeps the day's earlier slots out.
+    // when the occurrence was moved earlier), where its beat starts.
     const ts = Math.min(occurrenceTs(s, date), atTs ?? Infinity)
-    const continuous = s.repeat.kind === 'minutes' && !s.repeat.end
     const old: SeriesRecord = { ...base, ...ends, untilTs: s.untilTs !== undefined && s.untilTs < ts - 1 ? s.untilTs : ts - 1, ...skipsOf(before) }
     const { fromTs: _f, ...rest } = base
     void _f
-    const next: SeriesRecord = { ...rest, ...(continuous ? { time: clockKey(ts, seriesZone(s)) } : {}), ...rule, id, from: occurrenceDate(date), ...(continuous ? {} : { fromTs: ts }), ...ends, ...skipsOf(after) }
+    const next: SeriesRecord = { ...rest, time: clockKey(ts, seriesZone(s)), ...rule, id, from: occurrenceDate(date), ...ends, ...skipsOf(after) }
     return [old, next]
   }
   const prev = prevDateKey(date)
@@ -875,23 +944,23 @@ function minutesText(every: number, short: boolean): string {
   return short ? `${every}m` : `Every ${every} min`
 }
 
-/** A minutes repeat in words: "Every 20 min", "Every 2 hours, 10:00a–10:00p, weekdays"; `time` is its window's start. */
-function describeMinutes(r: MinutesRepeat, time: string | undefined, short: boolean): string {
+/** A minutes repeat in words: "Every 20 min", "Every 2 hours, not 10:00p–10:00a, weekdays". */
+function describeMinutes(r: MinutesRepeat, short: boolean): string {
   const parts = [minutesText(r.every, short)]
-  if (r.end) parts.push(time ? `${clockWords(time, short)}–${clockWords(r.end, short)}` : `to ${clockWords(r.end, short)}`)
-  if (r.end && r.days && r.days.length > 0 && !sameDays(r.days, EVERY_DAY)) parts.push(short ? shortDays(r.days) : weekDays(r.days).toLowerCase())
+  if (r.quiet?.length) parts.push(`not ${r.quiet.map(q => `${clockWords(q.from, short)}–${clockWords(q.to, short)}`).join(short ? ', ' : ' or ')}`)
+  if (r.days && r.days.length > 0 && !sameDays(r.days, EVERY_DAY)) parts.push(short ? shortDays(r.days) : weekDays(r.days).toLowerCase())
   return parts.join(short ? ' ' : ', ')
 }
 
 /**
  * "Daily", "Weekdays", "Weekends", "Mon, Wed, Fri", "Every 3 days", "Every 2 weeks: Mon, Thu",
  * "Monthly on the 3rd", "Every 3 months on the 3rd", "Yearly on Dec 3", "Every 20 min",
- * "Every 2 hours, 10:00a–10:00p". `from` (the series' first date) fills in a monthly or yearly day
- * the rule leaves to it; `time` (the series' time) is a minutes repeat's window start.
+ * "Every 2 hours, not 10:00p–10:00a". `from` (the series' first date) fills in a monthly or yearly
+ * day the rule leaves to it.
  */
-export function describeRepeat(r: Repeat, from?: string, time?: string): string {
+export function describeRepeat(r: Repeat, from?: string): string {
   switch (r.kind) {
-    case 'minutes': return describeMinutes(r, time, false)
+    case 'minutes': return describeMinutes(r, false)
     case 'interval': return r.every <= 1 ? 'Daily' : `Every ${r.every} days`
     case 'weekly': return r.every && r.every > 1
       ? (r.days.length === 0 ? every(r.every, 'week') : `${every(r.every, 'week')}: ${sameDays(r.days, EVERY_DAY) ? 'every day' : weekDays(r.days)}`)
@@ -906,11 +975,11 @@ const shortDays = (days: readonly number[]) =>
   days.length === 0 ? 'Weekly' : sameDays(days, EVERY_DAY) ? 'Daily' : sameDays(days, WEEKDAYS) ? 'Wkdays' : sameDays(days, WEEKENDS) ? 'Wkends'
     : [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => LETTERS[d]).join('')
 
-/** The same, short, for tight spots: "Daily", "Wkdays", "Wkends", "MWF", "Every 3d", "2wk MTh", "Monthly", "3mo", "Yearly", "20m", "2h 10a–10p". */
-export function describeRepeatShort(r: Repeat, time?: string): string {
+/** The same, short, for tight spots: "Daily", "Wkdays", "Wkends", "MWF", "Every 3d", "2wk MTh", "Monthly", "3mo", "Yearly", "20m", "2h not 10p–10a". */
+export function describeRepeatShort(r: Repeat): string {
   const short = shortDays
   switch (r.kind) {
-    case 'minutes': return describeMinutes(r, time, true)
+    case 'minutes': return describeMinutes(r, true)
     case 'interval': return r.every <= 1 ? 'Daily' : `Every ${r.every}d`
     case 'weekly': return r.every && r.every > 1 ? (r.days.length === 0 ? `Every ${r.every}wk` : `${r.every}wk ${short(r.days)}`) : short(r.days)
     case 'monthly': return r.every && r.every > 1 ? `${r.every}mo` : 'Monthly'
@@ -1104,7 +1173,21 @@ const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
 /** "HH:MM", 24-hour. */
 export const CLOCK_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 
-export function sanitizeRepeat(raw: unknown): Repeat | null {
+/** Well-formed quiet hours in untrusted JSON, leaving some of the day. */
+function sanitizeQuiet(v: unknown): QuietHours[] {
+  if (!Array.isArray(v)) return []
+  const list = v.flatMap((q): QuietHours[] => {
+    const { from, to } = (q ?? {}) as Record<string, unknown>
+    return typeof from === 'string' && typeof to === 'string' && CLOCK_RE.test(from) && CLOCK_RE.test(to) && from !== to ? [{ from, to }] : []
+  }).slice(0, 8)
+  return quietMinutes(list) < 1440 ? list : []
+}
+
+/**
+ * `time`, the series' or recent alarm's: before quiet hours (0.15.2) a minutes repeat had a window
+ * from it to `end` each day, read as quiet from `end` to `time`.
+ */
+export function sanitizeRepeat(raw: unknown, time?: string): Repeat | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   const int = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : undefined)
@@ -1113,9 +1196,9 @@ export function sanitizeRepeat(raw: unknown): Repeat | null {
   if (r.kind === 'minutes') {
     const n = int(r.every, 1, REPEAT_MAX_EVERY.minutes)
     if (!n) return null
-    const end = typeof r.end === 'string' && CLOCK_RE.test(r.end) ? r.end : undefined
-    const days = end && Array.isArray(r.days) ? [...new Set(r.days.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))] : []
-    return { kind: 'minutes', every: n, ...(end ? { end } : {}), ...(days.length > 0 && days.length < 7 ? { days } : {}) }
+    const quiet = sanitizeQuiet(r.quiet ?? (time && r.end ? [{ from: r.end, to: time }] : []))
+    const days = Array.isArray(r.days) ? [...new Set(r.days.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))] : []
+    return { kind: 'minutes', every: n, ...(quiet.length > 0 ? { quiet } : {}), ...(days.length > 0 && days.length < 7 ? { days } : {}) }
   }
   if (r.kind === 'interval') {
     const n = int(r.every, 1, REPEAT_MAX_EVERY.interval)
@@ -1169,13 +1252,12 @@ export function sanitizeGroups(data: unknown, defaultZone: string = displayZone(
   return data.flatMap((x): GroupRecord[] => {
     if (!x || typeof x !== 'object') return []
     const r = x as Record<string, unknown>
-    const read = sanitizeRepeat(r.repeat)
-    if (r.kind !== 'series' || typeof r.id !== 'string' || seen.has(r.id) || !read) return []
+    if (r.kind !== 'series' || typeof r.id !== 'string' || seen.has(r.id)) return []
     if (typeof r.time !== 'string' || !CLOCK_RE.test(r.time) || typeof r.from !== 'string' || !DATE_KEY.test(r.from)) return []
-    seen.add(r.id)
     const time = r.time
-    // A window ends after it starts (none across midnight): else it runs around the clock.
-    const repeat: Repeat = read.kind === 'minutes' && read.end && minutesOfDay(read.end) <= minutesOfDay(time) ? { kind: 'minutes', every: read.every } : read
+    const repeat = sanitizeRepeat(r.repeat, time)
+    if (!repeat) return []
+    seen.add(r.id)
     const alarms = Array.isArray(r.alarms) ? r.alarms.filter((a): a is number => typeof a === 'number' && Number.isFinite(a)) : []
     const skips = Array.isArray(r.skips) ? r.skips.filter((d): d is string => typeof d === 'string' && OCCURRENCE_KEY.test(d)) : []
     // Sun times are daily: a minutes repeat has none.

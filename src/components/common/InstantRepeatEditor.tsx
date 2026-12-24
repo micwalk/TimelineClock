@@ -22,7 +22,7 @@ export function InstantRepeatEditor({ inst, onDone }: { inst: InstantRecord; onD
       {/* Once (picked while it doesn't repeat, owner 2026-12-11): on an occurrence, stop repeating (after this one). */}
       <RepeatPicker value={series?.repeat ?? null} allowOnce anchor={dateKey(inst.tsEpochMs, series ? seriesZone(series) : undefined)}
         onChange={r => (r ? act.repeatInstant(inst.id, r) : act.stopRepeating(inst.id))}
-        time={series?.time ?? clockKey(inst.tsEpochMs)} onTime={series ? t => act.setSeriesTime(series.id, t, inst.id) : undefined}
+        time={series?.time ?? clockKey(inst.tsEpochMs)}
         ends={series ? endsOf(series) : undefined} onEnds={series ? e => act.setSeriesEnds(series.id, e, series.endsBy?.since ?? inst.tsEpochMs) : undefined}
         start={inst.tsEpochMs} from={series?.from} zone={series?.zone} />
       {series && !series.sun && <ZoneTimeChoice value={series.zone} onChange={z => act.setSeriesZone(series.id, z)} />}

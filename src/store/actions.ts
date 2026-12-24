@@ -45,7 +45,7 @@ import type { AlarmSound } from '../domain/sounds.ts'
 import { isFrequent } from '../domain/sounds.ts'
 import type { GroupRecord, Repeat, RepeatEnds, SeriesRecord } from '../domain/series.ts'
 import {
-  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, firstSlotTs, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, minutesOfDay, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, addDaysToKey, daysMoved, moveSeriesDays, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, restartAfterDone, endsFrom, seriesTag,
+  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, beatStart, holdQuiet, firstSlotTs, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, addDaysToKey, daysMoved, moveSeriesDays, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, restartAfterDone, endsFrom, seriesTag,
 } from '../domain/series.ts'
 import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
@@ -1697,20 +1697,30 @@ export const repeatInstant = undoable('Repeat', function repeatInstant(id: strin
   const inst = entities.getInstant(id)
   if (!inst) return
   if (inst.seriesId && entities.getGroup(inst.seriesId)) {
-    const series = entities.getGroup(inst.seriesId)!
+    let series = entities.getGroup(inst.seriesId)!
     const zone = seriesZone(series)
     const toMinutes = isMinutesRepeat(repeat)
+    // Another interval, with earlier ones still ahead: they keep the old one, this and later take it (the series splits here).
+    if (toMinutes && isMinutesRepeat(series.repeat) && series.repeat.every !== repeat.every && inst.occurrence && occursAheadBefore(series, inst.occurrence, Date.now())) {
+      const [old, rest] = splitSeries(series, inst.occurrence, {}, undefined, inst.tsEpochMs)
+      joinSeries(series.id, inst.occurrence, rest.id)
+      entities.putGroup(old)
+      series = rest
+    }
     const shapeChanges = toMinutes !== isMinutesRepeat(series.repeat)
     // Switched between days and minutes: it runs from this occurrence at its time (so this one
     // stays one), and its key takes the new shape. Sun times are daily: minutes run on the clock.
     const time = opts.time ?? (shapeChanges ? clockKey(inst.tsEpochMs, zone) : series.time)
-    const next: SeriesRecord = { ...series, ...(shapeChanges ? { from: dateKey(inst.tsEpochMs, zone) } : {}), repeat, time }
-    if (!shapeChanges && opts.time === undefined) Object.assign(next, beatThrough(series, repeat, inst.tsEpochMs))
-    if (toMinutes) delete next.sun
+    const asked: SeriesRecord = { ...series, ...(shapeChanges ? { from: dateKey(inst.tsEpochMs, zone) } : {}), repeat, time }
+    if (toMinutes) delete asked.sun
+    const { series: next, ts } = fitToOccurrence(series, asked, inst.tsEpochMs)
     // Made more often than hourly with no sound of its own: it chimes (owner 2026-12-10).
     if (isFrequent(repeat) && !isFrequent(series.repeat) && !series.sound) next.sound = useSettings.getState().alarmRings.frequentSound
-    entities.putGroup(recountEnds(next))
-    if (toMinutes || shapeChanges) rekeyOccurrence(id, next)
+    const saved = recountEnds(next)
+    // Before the series is saved, which makes its occurrences at once (services/seriesSync): this
+    // one must have its place by then.
+    keepOccurrence(id, saved, ts, toMinutes || shapeChanges)
+    entities.putGroup(saved)
     refreshSeries(series.id)
     // Changed from an occurrence gone by: the new rule fills in from it.
     fillPast(series.id, inst.tsEpochMs, id)
@@ -1814,11 +1824,8 @@ export const applyToFutureOccurrences = undoable('Apply to all future', function
   const next = shiftEnd(split)
   // Occurrences move to the new series (on its keys) before it is saved, and the old part is saved
   // first: these dates must already be taken, and the old one ended, when either is planned.
-  for (const i of useEntities.getState().instants) {
-    if (i.seriesId === series.id && i.occurrence && i.occurrence >= date) {
-      entities.patchInstant(i.id, () => ({ seriesId: next.id, ...(i.id === id ? { seriesEdited: false } : {}) }))
-    }
-  }
+  joinSeries(series.id, date, next.id)
+  entities.patchInstant(id, () => ({ seriesEdited: false }))
   rekey(next)
   entities.putGroup(old)
   entities.putGroup(next)
@@ -1959,34 +1966,20 @@ export const setSeriesEnds = undoable('Repeat ends', function setSeriesEnds(seri
   refreshSeries(seriesId)
 })
 
-/**
- * A series' time of day (a minutes repeat's window start, "HH:MM"), from the ⟳ tool's Hours row:
- * its untouched occurrences ahead move. `keepId`, the occurrence the tool is on, moves to the
- * nearest slot of the new rule (it would otherwise go with the slots the rule no longer has).
- */
-export const setSeriesTime = undoable('Repeat hours', function setSeriesTime(seriesId: string, time: string, keepId?: string) {
-  const series = entities.getGroup(seriesId)
-  if (!series || series.time === time) return
-  const next = recountEnds({ ...series, time })
-  entities.putGroup(next)
-  const keep = keepId ? entities.getInstant(keepId) : undefined
-  if (keep?.occurrence && isMinutesRepeat(next.repeat) && !occursOn(next, keep.occurrence)) {
-    const span = next.repeat.every * MINUTE
-    const near = [...occurrencesBetween(next, keep.tsEpochMs - span - 1, keep.tsEpochMs + span)]
-      .sort((a, b) => Math.abs(a.ts - keep.tsEpochMs) - Math.abs(b.ts - keep.tsEpochMs))[0]
-    const taken = near && useEntities.getState().instants.some(i => i.seriesId === seriesId && i.occurrence === near.key)
-    if (near && !taken) {
-      entities.patchInstant(keep.id, () => ({ tsEpochMs: near.ts, occurrence: near.key }))
-      if (keep.todo) entities.patchTodo(keep.todo.id, { occurrence: near.key })
-    }
-  }
-  refreshSeries(seriesId)
-})
-
 // --- Occurrence keys: dates, or a minutes repeat's slots ---------------------------------------
 
 /** The key an occurrence at `ts` has in `series`: its date, or for a repeat every N minutes or hours its slot. */
 const occurrenceKeyOf = (series: SeriesRecord, ts: number) => (isMinutesRepeat(series.repeat) ? slotKey(ts, seriesZone(series)) : dateKey(ts, seriesZone(series)))
+
+/** A split series' occurrences from `date` (a key) on, and their todos, join the new part. */
+function joinSeries(seriesId: string, date: string, nextId: string) {
+  for (const i of storedInstants(useEntities.getState().instants)) {
+    if (i.seriesId === seriesId && i.occurrence && i.occurrence >= date) entities.patchInstant(i.id, () => ({ seriesId: nextId }))
+  }
+  for (const t of useEntities.getState().todos ?? []) {
+    if (t.seriesId === seriesId && t.occurrence && t.occurrence >= date) entities.patchTodo(t.id, { seriesId: nextId })
+  }
+}
 
 /** An occurrence's key after its series' rule changed shape (days ↔ minutes) or its beat moved. */
 function rekeyOccurrence(id: string, series: SeriesRecord) {
@@ -2034,34 +2027,65 @@ function endBefore(series: SeriesRecord, key: string): SeriesRecord {
 }
 
 /**
- * A repeat around the clock given another interval on an occurrence at `ts`: its beat runs through
- * that occurrence, so the next one is one new interval after it (every 3 hours made every 6 on the
- * 9:00 one: 3:00, never 12:00). It starts as far back as it did, for earlier ones still ahead.
+ * A minutes repeat's rule changed on an occurrence at `was` (another interval, quiet hours): its beat
+ * runs through that occurrence, so the next one is one interval after it (every 3 hours made every 6 on
+ * the 9:00 one: 3:00, never 12:00), and `ts` is where the occurrence goes: where it is, or, still ahead
+ * and now in quiet hours, when they end. The beat starts as far back as it can, for earlier ones still
+ * ahead; when some of those are from before the last quiet hours, the beat stays as it was for them
+ * and this one goes to the nearest time on it.
  */
-function beatThrough(series: SeriesRecord, repeat: Repeat, ts: number): Partial<SeriesRecord> {
-  const old = series.repeat
-  if (!isMinutesRepeat(repeat) || !isMinutesRepeat(old) || repeat.end || (repeat.every === old.every && !old.end)) return {}
-  const step = Math.max(1, repeat.every) * MINUTE
-  const first = ts - Math.max(0, Math.floor((ts - firstSlotTs(series)) / step)) * step
-  return { time: clockKey(first, seriesZone(series)), from: dateKey(first, seriesZone(series)) }
+function fitToOccurrence(old: SeriesRecord, next: SeriesRecord, was: number): { series: SeriesRecord; ts: number } {
+  const r = next.repeat
+  if (!isMinutesRepeat(r)) return { series: next, ts: was }
+  const zone = seriesZone(next)
+  const now = Date.now()
+  const ts = was > now ? holdQuiet(r, was, zone) : was
+  if (Number.isFinite(occurrenceTs(next, slotKey(ts, zone)))) return { series: next, ts }
+  const first = beatStart(r, Math.floor(ts / MINUTE) * MINUTE, firstSlotTs(old), zone)
+  const earlier = isMinutesRepeat(old.repeat) && first > now && !occurrencesBetween(old, now, first - 1, 1).next().done
+  if (!earlier) return { series: { ...next, time: clockKey(first, zone), from: dateKey(first, zone) }, ts }
+  const step = Math.max(r.every * MINUTE, DAY)
+  const near = [...occurrencesBetween(next, Math.max(now, ts - step), ts + step)].sort((a, b) => Math.abs(a.ts - ts) - Math.abs(b.ts - ts))[0]
+  return { series: next, ts: near?.ts ?? ts }
 }
 
+/** The occurrence kept in its series by keepOccurrence though its rule leaves it out: back in it once a rule takes it again. */
+let keptAside: string | null = null
+
 /**
- * "Apply to all future" on a minutes repeat's occurrence: around the clock, its beat restarts at
- * the occurrence (moved, the beat moves with it); windowed, the window shifts by as much as the
- * slot moved (unmoved, it stays), as long as it still fits in the day.
+ * The occurrence a series' rule is being changed on never goes with the change (it is what the picker is
+ * open on): it takes its place in `series` (`ts`, its key), another occurrence nothing was done to giving
+ * way; when the rule leaves it out (its day unticked), it stays where it is as one changed on its own.
  */
+function keepOccurrence(id: string, series: SeriesRecord, ts: number, rekey: boolean) {
+  const inst = entities.getInstant(id)
+  if (!inst) return
+  const now = Date.now()
+  const occurrence = rekey ? occurrenceKeyOf(series, ts) : inst.occurrence
+  const same = useEntities.getState().instants.filter(i => i.id !== id && i.seriesId === series.id && i.occurrence === occurrence)
+  const spare = new Set(remakeable(series, same, now).filter(i => !i.todo || openTodoOf(i)).map(i => i.id))
+  const taken = same.some(i => !spare.has(i.id))
+  const out = ts > now && (taken || !occurrence || !occursOn(series, occurrence))
+  if (!out && spare.size > 0) {
+    const todos = same.flatMap(i => (i.todo ? [i.todo.id] : []))
+    for (const k of spare) { dismissInstant(k); view.forgetInstant(k) }
+    entities.deleteInstants([...spare])
+    for (const k of todos) entities.removeTodo(k)
+  }
+  const back = keptAside === id && !out
+  keptAside = out ? id : keptAside === id ? null : keptAside
+  entities.patchInstant(id, () => ({
+    ...(!out && ts !== inst.tsEpochMs ? { tsEpochMs: ts } : {}),
+    ...(taken ? {} : { occurrence }),
+    ...(out ? { seriesEdited: true } : back ? { seriesEdited: false } : {}),
+  }))
+  if (inst.todo && !taken) entities.patchTodo(inst.todo.id, { occurrence })
+}
+
+/** "Apply to all future" on a minutes repeat's occurrence: its beat restarts there (moved, the beat moves with it; its quiet hours stay). */
 function minutesRule(series: SeriesRecord, inst: InstantRecord): Partial<SeriesRecord> {
-  const r = series.repeat
   const zone = seriesZone(series)
-  if (!isMinutesRepeat(r) || !inst.occurrence) return {}
-  if (!r.end) return { time: clockKey(inst.tsEpochMs, zone), from: dateKey(inst.tsEpochMs, zone) }
-  const shift = Math.round((inst.tsEpochMs - occurrenceTs(series, inst.occurrence)) / MINUTE)
-  const start = minutesOfDay(series.time) + shift
-  const end = minutesOfDay(r.end) + shift
-  if (!Number.isFinite(shift) || shift === 0 || start < 0 || end >= 24 * 60) return { time: series.time }
-  const clock = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
-  return { time: clock(start), repeat: { ...r, end: clock(end) } }
+  return { time: clockKey(inst.tsEpochMs, zone), from: dateKey(inst.tsEpochMs, zone) }
 }
 
 /** What a ringing alarm's card offers (by ring key). */
@@ -2181,10 +2205,10 @@ function addTodoFrom(typed: { label: string; durationMs?: number; repeat?: Repea
     const { alarmRings } = useSettings.getState()
     const zone = displayZone()
     // Every N minutes or hours from now: its beat counts from the first one's day.
-    const from = isMinutesRepeat(input.repeat) && !input.repeat.end ? dateKey(at, zone) : dateKey(now, zone)
+    const from = isMinutesRepeat(input.repeat) && !input.startClock ? dateKey(at, zone) : dateKey(now, zone)
     const made: SeriesRecord = {
       // A monthly, yearly or every-N repeat goes from its first date (domain/series anchorRepeat).
-      // Within hours of the day, its time is the window's start (`at` is its first one from now).
+      // Within hours of the day typed, its time is when they start (`at` is its first one from now).
       id: newGroupId(), kind: 'series', label: input.label, time: input.startClock ?? clockKey(at, zone), zone, repeat: anchorRepeat(input.repeat, dateKey(at, zone)),
       alarms: pickerOffsets(alarmRings.warnings, alarmRings.onTime), from, todo: { ...(input.durationMs ? { durationMs: input.durationMs } : {}), ...(tag ? { tag } : {}) },
       ...(isFrequent(input.repeat) ? { sound: alarmRings.frequentSound } : {}),

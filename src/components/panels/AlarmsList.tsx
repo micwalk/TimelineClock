@@ -153,7 +153,7 @@ function SeriesRow({ series, next, when, groups = false }: { series: SeriesRecor
       <span className="alarm-row__time mono">{series.sun ? sunEventName(series.sun.event) : formatClockCompact(series.repeat.kind === 'minutes' && next ? next.tsEpochMs : occurrenceTs(series, series.from), false)}</span>
       <span className="alarm-row__main">
         <span className="alarm-row__name">{name}</span>
-        <span className="alarm-row__sub">{[[describeRepeat(series.repeat, series.from, series.time), endsText(series, Date.now())].filter(Boolean).join(', '), zoneNote(series, places), series.alarms.length > 0 ? warningsText(series.alarms) : 'no alarm'].filter(Boolean).join(' · ')}</span>
+        <span className="alarm-row__sub">{[[describeRepeat(series.repeat, series.from), endsText(series, Date.now())].filter(Boolean).join(', '), zoneNote(series, places), series.alarms.length > 0 ? warningsText(series.alarms) : 'no alarm'].filter(Boolean).join(' · ')}</span>
       </span>
       <span className="alarm-row__when">
         {series.paused ? 'Paused' : when !== null ? <LiveText watch={bySecond} compute={f => formatRelativeShort(when - f.now)} /> : '—'}

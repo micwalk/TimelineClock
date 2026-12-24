@@ -478,7 +478,7 @@
 .repeat-chip--tick.is-on::before { content: '☑ '; }
 .repeat-picker__label { min-width: 44px; color: var(--ink-dim); font: 650 12px/1 var(--font-ui); }
 .repeat-picker__window, .repeat-picker__inline, .repeat-picker__count { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-dim); font: 600 13px/1 var(--font-ui); }
-.repeat-picker__window.is-off .repeat-clock { opacity: 0.45; }
+.repeat-clock::placeholder { color: var(--ink-dim); opacity: 0.6; }
 .repeat-clock, .repeat-date {
   --accent: color-mix(in srgb, var(--repeat-c, var(--c-alarm)) 55%, transparent);
   --glow: var(--glow-soft);

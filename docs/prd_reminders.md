@@ -1,7 +1,7 @@
 # Habits with reminders
 
 Status: **draft for the owner's review** (2026-12-24; the owner's answers of that day are in §6).
-Nothing here is built. Mockups: the "Timeline
+Built so far: quiet hours (0.15.2). Mockups: the "Timeline
 Clock reminders mockup" canvas (its first screen can be tried).
 
 ## 1. The problem
@@ -32,19 +32,19 @@ Instants, spans and alarms stay the only primitives. Above them there is one ide
 | **Logged** | when I tap; by itself (its time passing counts) | repeating todo; plain repeat |
 | **Count from** | the last time; the clock | Next from Done; Due |
 | **Next one** | a repeat; or a gap, which what you did can set | Repeat |
-| **Ring between** | two times, or any time | Between |
+| **Quiet hours** | two times, or none | Quiet hours |
 
-| | Logged | Count from | Next one | Between |
+| | Logged | Count from | Next one | Quiet hours |
 |---|---|---|---|---|
 | Gym | (no reminder) | | | |
 | Wake up | by itself | clock | daily, moved by hand | |
 | Bins | tap | clock | Tuesdays | |
-| Brush teeth | tap | last time | 24h | 7a–11p |
-| Medicine | tap | last time | 4 → 3h, 8 → 6h | 7a–11p |
-| Water the plants | tap | last time | a little → 3 days, a soak → 8 days | 8a–8p |
-| Walk the dog | tap | last time | short → 4h, long → 7h | 7a–10p |
+| Brush teeth | tap | last time | 24h | 11p–7a |
+| Medicine | tap | last time | 4 → 3h, 8 → 6h | 11p–7a |
+| Water the plants | tap | last time | a little → 3 days, a soak → 8 days | 8p–8a |
+| Walk the dog | tap | last time | short → 4h, long → 7h | 10p–7a |
 
-**One rule for counting from the last time:** *next = the last entry + its gap, held to Between.* It is
+**One rule for counting from the last time:** *next = the last entry + its gap, held out of quiet hours.* It is
 worked out from the log each time, never kept as state of its own. Logging early or late, dragging,
 deleting and undo then need no rules of their own.
 
@@ -70,12 +70,13 @@ last choice. The next one's alarm is set; the others are forecasts (dashed).
 
 - **Tap any of them** to change its choice, move it, or skip it. A change makes it a real instant that
   **stays put** (solid), with its alarm set. The ones after it follow on from it.
-- **Back to auto** undoes that one's change.
+- **Reset** (↶, as a sunset you changed has) puts it back where it is worked out to be.
+- It is moved with the timeline's own move and ± steps, not with buttons of its own.
 - **Logged late:** forecasts shift. One you moved stays, unless it would now come sooner than the gap
   asks for: then it moves to the earliest that does, and says so.
 - **Moved sooner than its gap by hand:** allowed, and says so ("Sooner than the 6h the one before asks
   for"). The app says what it sees; it doesn't decide.
-- **At night:** one due outside Between shows at its opening time, "waits for 7a". Moved into the night
+- **At night:** quiet hours are a shaded band on the timeline; one due in them shows at their end, "waits for 7a". Moved into the night
   by hand, it rings there: you asked for it.
 - A plan you moved fills the place of the forecast it stands for: a forecast that would land less than
   one gap before it isn't made.
@@ -99,7 +100,7 @@ stats open from its row in Todos. It isn't listed in the Habits tab.
   after); here it is assumed, with no popup. Undo takes it back. Others you moved further ahead stay
   (§2.3).
 - **Not answered:** it rings again every 10 minutes (a setting) until logged or skipped, as the next
-  isn't set until then. Never outside Between.
+  isn't set until then. Never in quiet hours.
 - **Habit page:** All and each name on top, filtering the tiles and charts it has now; "skipped 3 of 30" from the skipped dates a repeat already keeps.
 
 ## 4. Data
@@ -115,10 +116,8 @@ SeriesRecord.gaps?: { choice: string; ms: number }[]   // "4", "8"; "short", "lo
 SeriesRecord.nagMin?: number      // ring again until answered
 ```
 
-`Logged`, `Count from` and `Ring between` are what `todo`, `todo.after` and a minutes repeat's `end`
-already say. Between needs one change: counting from the last time, today it picks the next slot of a
-grid from its opening time (7a, 1p, 7p: done at 10:20a, the next is 7p, not 4:20p). It becomes the
-exact time, held to Between.
+`Logged`, `Count from` and `Quiet hours` are what `todo`, `todo.after` and a minutes repeat's `quiet`
+already say.
 
 **The rule** is a pure function, `domain/reminders.ts`: `planAhead(reminder, log, changed, until)` → the
 next ones, each with its time, choice, and why (on time, held, moved, pushed). The timeline, the alarms
@@ -141,7 +140,7 @@ name, to tick, as the emoji review does.
 
 ## 5. Steps
 
-1. **The rule:** `planAhead`, Between held to the exact time, any entry counts. Brush teeth works.
+1. **The rule:** `planAhead`, any entry counts (quiet hours are done). Brush teeth works.
 2. **Choices:** a gap for each, one-tap logging on the card and the chip. The medicine works.
 3. **Looking ahead:** change, move and skip forecasts; back to auto.
 4. **Names and the quick picker**, the habit page's filter.
@@ -164,3 +163,14 @@ Open:
 1. **How far ahead?** Proposed: as far as the view shows, as now.
 2. **"When I wake up"** in place of a fixed 7:00a, from the Wake up habit's time that day. Proposed:
    later; a fixed time first.
+3. **Several quiet hours** (work, then sleep), each with its days. The data and the rule take a list
+   already; the picker sets one.
+4. **A quiet span** ("going to a movie"): a setting on a span that holds alarms until its end, for this
+   once, whatever they belong to. It would be the same rule with one more source of quiet hours. Or
+   not at all: with the movie on the timeline you see what falls in it, and can move that one.
+5. **Computed instants** (the owner's longer idea: like a view in a database). A repeat's next ones, a
+   sunset and these forecasts are the same thing: an instant worked out from others, that turns real
+   when you change it and can go back. "20 minutes before sunset" and a todo that starts when another is
+   done would be two more ways to work one out. So `planAhead` should give plain computed instants
+   (`virtual`, as repeats and sunsets do now) with one way to make them real and one to reset them,
+   not a kind of its own.

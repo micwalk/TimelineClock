@@ -105,7 +105,7 @@ export function AddBox({ autoFocus, onAdded, onCancel, takesDraft }: { autoFocus
   const read = one && !many ? [
     one.at !== null ? whenText(one.at, Date.now()) : '',
     one.durationMs ? <Duration ms={one.durationMs} exact /> : '',
-    one.repeat ? [describeRepeatShort(one.repeat, one.startClock), todoEndsText(one.ends)].filter(Boolean).join(', ') : '',
+    one.repeat ? [describeRepeatShort(one.repeat), todoEndsText(one.ends)].filter(Boolean).join(', ') : '',
   ].filter(Boolean) : []
   const clear = () => { setText(''); pick.reset(); setFromDraft(false) }
   const submit = () => {
@@ -388,13 +388,13 @@ function RepeatPick({ at }: { at: InstantRecord }) {
         <span className="todo-dur-pick__label" id={`repeat-${at.id}`}><ArrowPathIcon aria-hidden className="todo-dur__icon" />{TODO_UI.repeat}</span>
       </span>
       <span className="todo-repeat-pick__now">
-        {series ? TODO_UI.repeatsLine([describeRepeat(series.repeat, series.from, series.time), endsText(series, Date.now())].filter(Boolean).join(', '), when)
+        {series ? TODO_UI.repeatsLine([describeRepeat(series.repeat, series.from), endsText(series, Date.now())].filter(Boolean).join(', '), when)
           + (nextAfterDone(series) ? ` · ${TODO_UI.afterDoneLine}` : '') + (series.paused ? ` · ${TODO_UI.paused}` : '') : TODO_UI.noRepeat}
       </span>
       {/* The picker itself, Once | Calendar | Interval, no Edit to open it (owner 2026-12-11). Todos
           repeat like everything else (owner 2026-12-10): every N minutes or hours too. */}
       <RepeatPicker value={series?.repeat ?? null} allowOnce anchor={dateKey(at.tsEpochMs)} onChange={r => (r ? act.repeatInstant(at.id, r) : act.stopRepeating(at.id))}
-        time={series?.time ?? clockKey(at.tsEpochMs)} onTime={series ? t => act.setSeriesTime(series.id, t, at.id) : undefined}
+        time={series?.time ?? clockKey(at.tsEpochMs)}
         ends={series ? endsOf(series) : undefined} onEnds={series ? e => act.setSeriesEnds(series.id, e, series.endsBy?.since ?? at.tsEpochMs) : undefined}
         start={at.tsEpochMs} from={series?.from} zone={series?.zone} />
       {series && (
@@ -501,7 +501,7 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
   const sub: ReactNode = (() => {
     if (state === 'waiting' && at) return dotted([TODO_COPY.since(clock(at.tsEpochMs)), dur])
     if (state === 'paused') return dotted([TODO_COPY.soFar(length(todoActual(mine, spans, Date.now(), undefined, todo.extraMs).ms)), todo.durationMs ? TODO_COPY.planned(length(todo.durationMs)) : ''])
-    if (state === 'scheduled' && at) return dotted([whenText(at.tsEpochMs, Date.now()), dur, series ? `${MARKS.repeat} ${describeRepeatShort(series.repeat, series.time)}` : ''])
+    if (state === 'scheduled' && at) return dotted([whenText(at.tsEpochMs, Date.now()), dur, series ? `${MARKS.repeat} ${describeRepeatShort(series.repeat)}` : ''])
     if (state === 'unscheduled') return todo.extraMs ? dotted([TODO_COPY.soFar(length(todo.extraMs)), dur]) : (dur ?? '')
     return null
   })()

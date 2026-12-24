@@ -5,6 +5,6 @@ import { useEntities } from '../store/entities.ts'
 
 export function useInstantSeries(inst: InstantRecord) {
   const series = useEntities(s => (inst.seriesId ? s.groups?.find(g => g.id === inst.seriesId) : undefined))
-  const rule = series ? [describeRepeat(series.repeat, series.from, series.time), endsText(series, Date.now())].filter(Boolean).join(', ') : ''
+  const rule = series ? [describeRepeat(series.repeat, series.from), endsText(series, Date.now())].filter(Boolean).join(', ') : ''
   return { series, rule }
 }

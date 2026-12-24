@@ -219,9 +219,14 @@ export const REPEAT_UI = {
   every: 'Every',
   everyCalendarHint: 'Every 2 weeks, months or years',
   units: { min: 'min', hours: 'hours', days: 'days', weeks: 'weeks', months: 'months', years: 'years' },
-  /** An interval's hours of the day, and its days. */
-  between: 'Between',
-  allDay: 'All day',
+  /** An interval's quiet hours (none is due in them; one that would be waits), and its days. */
+  quiet: 'Quiet hours',
+  quietFrom: 'Quiet from',
+  quietTo: 'Quiet until',
+  quietClear: 'No quiet hours',
+  /** Under them, set; and with only one of the two typed. */
+  quietHolds: (to: string) => `One due then waits until ${to}`,
+  quietHalf: 'Type both times to set them',
   onlyOn: 'Only on',
   ends: 'Ends',
   /** Under Ends: they may be ticked together. */

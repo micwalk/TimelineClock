@@ -7,6 +7,20 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.15.2 — 2026-12-24
+
+**Android app:** web only.
+
+- **Quiet hours** in place of Between, on repeats every N minutes or hours: say when *not* to ring, over
+  midnight too ("2:00a–8:00a"). One due then waits until they end, and it goes on from there: every
+  3 hours rings at 11p, 2a, then 8a. After done too: exactly the interval after it, or when they end.
+  Repeats that had Between keep their hours, as the quiet ones outside them.
+- The hours shown first are hints: nothing changes until both are typed (tapping one used to set it).
+- Changing how something repeats never takes away the one you're changing it on.
+- **Only on** no longer sets hours. Another interval picked on one with earlier ones still ahead leaves
+  those as they are.
+- The Todos box takes hours past midnight: "water every 3 hours 8a-2a".
+
 ## 0.15.1 — 2026-12-24
 
 **Android app:** web only.

@@ -94,6 +94,23 @@ export function soonerIsPm(t: AlarmTime, now: number, date?: string | null): boo
 /** "HH:MM" for a 24-hour hour and minute. */
 export const clockText = (h24: number, m: number) => `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 
+/**
+ * One end of quiet hours typed ("2", "10p", "22:00"), "HH:MM" or null: without a or p, the reading that
+ * makes them the shorter with `other`, the end already there (2 to 8:00a is 2:00a, 10 to 7:00a is 10:00p).
+ */
+export function readQuietEnd(text: string, other: string, which: 'from' | 'to'): string | null {
+  const t = parseAlarmTime(text)
+  if (!t) return null
+  const [oh, om] = other.split(':').map(Number)
+  const length = (clock: string) => {
+    const [h, m] = clock.split(':').map(Number)
+    const d = (oh * 60 + om) - (h * 60 + m)
+    return (((which === 'from' ? d : -d) + 1439) % 1440) + 1
+  }
+  const [am, pm] = [clockText(hour24(t, false), t.m), clockText(hour24(t, true), t.m)]
+  return length(pm) < length(am) ? pm : am
+}
+
 /** Warnings the picker offers (how long before the alarm), unless Settings say otherwise. */
 export const WARN_CHOICES_MS = [5, 15, 30, 60].map(m => m * MINUTE)
 
@@ -211,7 +228,7 @@ export function sanitizeRecentAlarms(raw: unknown): RecentAlarm[] {
     if (!x || typeof x !== 'object') return []
     const r = x as Record<string, unknown>
     if (typeof r.time !== 'string' || !CLOCK_RE.test(r.time)) return []
-    const repeat = r.repeat === null ? null : sanitizeRepeat(r.repeat)
+    const repeat = r.repeat === null ? null : sanitizeRepeat(r.repeat, typeof r.time === 'string' && CLOCK_RE.test(r.time) ? r.time : undefined)
     if (repeat === null && r.repeat !== null) return []
     const warnings = Array.isArray(r.warnings) ? r.warnings.filter((w): w is number => typeof w === 'number' && w !== 0 && Math.abs(w) < DAY) : []
     const onTime = r.onTime === false && warnings.length > 0 ? { onTime: false as const } : {}

@@ -150,15 +150,15 @@ export function desiredNativeAlarms(
 /** localSeriesTimes' time for a windowed minutes repeat: each occurrence's own, from its slot key. */
 export const SLOT_TIME = '*'
 
-type SeriesLike = { id: string; zone?: string; time: string; sun?: unknown; repeat?: { kind: string; end?: string } }
+type SeriesLike = { id: string; zone?: string; time: string; sun?: unknown; repeat?: { kind: string; quiet?: readonly unknown[] } }
 
 /**
  * The repeats on local time (#9), by id, with their time of day: what desiredNativeAlarms marks as
- * wall-clock alarms. A windowed minutes repeat's time is each slot's (SLOT_TIME); a continuous one
+ * wall-clock alarms. A minutes repeat's with quiet hours is each slot's (SLOT_TIME); one without
  * runs in elapsed time, so its alarms stay where they are on a zone change (the page re-plans).
  */
 export function localSeriesTimes(groups: readonly SeriesLike[]): Map<string, string> {
-  return new Map(groups.filter(g => g.zone === 'local' && !g.sun && !(g.repeat?.kind === 'minutes' && !g.repeat.end))
+  return new Map(groups.filter(g => g.zone === 'local' && !g.sun && !(g.repeat?.kind === 'minutes' && !g.repeat.quiet?.length))
     .map(g => [g.id, g.repeat?.kind === 'minutes' ? SLOT_TIME : g.time]))
 }
 

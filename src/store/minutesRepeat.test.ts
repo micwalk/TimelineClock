@@ -1,5 +1,5 @@
 // Repeats every N minutes or hours through the real actions: set, undo and redo, end, stop.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { entities, useEntities } from './entities.ts'
 import { initialViewState, useView } from './view.ts'
 import { useAlarms } from './alarms.ts'
@@ -301,5 +301,103 @@ describe('a new interval picked on an occurrence', () => {
     const next = sorted().filter(i => i.tsEpochMs > second.tsEpochMs)[0]
     expect(sorted().some(i => i.id === second.id)).toBe(true)
     expect(next.tsEpochMs - second.tsEpochMs).toBe(6 * HOUR)
+    // The one before it, still ahead, stays.
+    expect(sorted()[0].tsEpochMs).toBe(at)
+  })
+})
+
+describe('quiet hours set on an occurrence (owner 2026-12-24)', () => {
+  let stop: () => void = () => {}
+  const T = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime()
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    // The app plans on every series change (services/seriesSync).
+    stop = useEntities.subscribe((s, prev) => { if (s.groups !== prev.groups) act.syncSeries() })
+  })
+  afterEach(() => { stop(); vi.useRealTimers() })
+  const mine = () => instants().filter(i => i.seriesId).sort((a, b) => a.tsEpochMs - b.tsEpochMs)
+  const at = (ts: number) => mine().find(i => i.tsEpochMs === ts)
+  const ahead = (n: number) => mine().filter(i => i.tsEpochMs > Date.now()).slice(0, n).map(i => i.tsEpochMs)
+  const every3 = { kind: 'minutes' as const, every: 180 }
+  const quiet = { ...every3, quiet: [{ from: '02:00', to: '08:00' }] }
+  /** Every 3 hours from 9:40a, made at 9:41a. */
+  const make = (now: number, first: number, todo = false) => {
+    vi.setSystemTime(first + MINUTE)
+    const id = entities.createInstant(first, 'Meds')
+    entities.patchInstant(id, () => ({ alarms: [{ id: 'a1', offsetMs: 0 }] }))
+    if (todo) act.makeInstantTodo(id)
+    act.repeatInstant(id, every3)
+    vi.setSystemTime(now)
+    return id
+  }
+
+  it('the one it is set on stays, whatever its time; night ones wait for 8:00a', () => {
+    const id = make(T(10, 9, 41), T(10, 9, 40))
+    act.repeatInstant(id, quiet)
+    expect(entities.getInstant(id)?.tsEpochMs).toBe(T(10, 9, 40))
+    expect(ahead(9)).toEqual([T(10, 12, 40), T(10, 15, 40), T(10, 18, 40), T(10, 21, 40), T(11, 0, 40), T(11, 8), T(11, 11), T(11, 14), T(11, 17)])
+    expect(at(T(11, 8))?.alarms).toHaveLength(1)
+  })
+
+  it('set on one ahead, tonight’s in quiet hours: it moves to 8:00a itself, the earlier ones stay', () => {
+    make(T(10, 20), T(10, 9, 40))
+    const night = at(T(11, 3, 40))!
+    act.repeatInstant(night.id, quiet)
+    expect(entities.getInstant(night.id)?.tsEpochMs).toBe(T(11, 8))
+    expect(ahead(4)).toEqual([T(10, 21, 40), T(11, 0, 40), T(11, 8), T(11, 11)])
+    expect(new Set(mine().map(i => i.occurrence)).size).toBe(mine().length)
+    act.undo()
+    expect(entities.getInstant(night.id)?.tsEpochMs).toBe(T(11, 3, 40))
+  })
+
+  it('set on tomorrow’s, off tomorrow’s times: it goes to the nearest, never away, and today’s stay', () => {
+    make(T(10, 20), T(10, 9, 40))
+    const tomorrow = at(T(11, 12, 40))!
+    act.repeatInstant(tomorrow.id, quiet)
+    expect(entities.getInstant(tomorrow.id)?.tsEpochMs).toBe(T(11, 14))
+    expect(ahead(5)).toEqual([T(10, 21, 40), T(11, 0, 40), T(11, 8), T(11, 11), T(11, 14)])
+  })
+
+  it('on the one that woke you at 3:40a: it stays as it was, the next is at 8:00a', () => {
+    make(T(11, 3, 45), T(10, 9, 40))
+    const rang = at(T(11, 3, 40))!
+    act.repeatInstant(rang.id, quiet)
+    expect(entities.getInstant(rang.id)?.tsEpochMs).toBe(T(11, 3, 40))
+    expect(ahead(3)).toEqual([T(11, 8), T(11, 11), T(11, 14)])
+  })
+
+  it('its own day unticked and ticked again: it stays, then is one of them again', () => {
+    make(T(10, 20), T(10, 9, 40))
+    const it_ = at(T(11, 12, 40))! // a Friday
+    act.repeatInstant(it_.id, { ...every3, days: [0, 1, 2, 3, 4, 6] })
+    expect(entities.getInstant(it_.id)).toMatchObject({ tsEpochMs: T(11, 12, 40), seriesEdited: true })
+    act.repeatInstant(it_.id, every3)
+    expect(entities.getInstant(it_.id)).toMatchObject({ tsEpochMs: T(11, 12, 40), seriesEdited: false })
+    expect(new Set(mine().map(i => i.occurrence)).size).toBe(mine().length)
+  })
+
+  it('a repeating todo: its todo goes with it, and none is left over', () => {
+    make(T(10, 20), T(10, 9, 40), true)
+    const night = at(T(11, 3, 40))!
+    act.repeatInstant(night.id, quiet)
+    const moved = entities.getInstant(night.id)!
+    expect(moved.tsEpochMs).toBe(T(11, 8))
+    expect(entities.getTodo(moved.todo!.id)?.occurrence).toBe('2026-12-11T08:00')
+    const keys = (useEntities.getState().todos ?? []).map(t => t.occurrence)
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('from done: the next is the interval after it, or 8:00a', () => {
+    const id = make(T(10, 9, 41), T(10, 9, 40), true)
+    act.repeatInstant(id, quiet)
+    const series = groups()[0]
+    act.setTodoRepeatAfter(series.id, 'done')
+    vi.setSystemTime(T(10, 10, 20))
+    act.doneTodo(entities.getInstant(id)!.todo!.id)
+    const open = () => mine().filter(i => i.todo?.role === 'at' && entities.getTodo(i.todo.id)?.status === 'open')
+    expect(open().map(i => i.tsEpochMs)).toEqual([T(10, 13, 20)])
+    vi.setSystemTime(T(11, 0, 30))
+    act.doneTodo(open()[0].todo!.id)
+    expect(open().map(i => i.tsEpochMs)).toEqual([T(11, 8)])
   })
 })
