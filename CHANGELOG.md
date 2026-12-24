@@ -48,7 +48,7 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 - Fix: a chip under the cursor no longer grows over the bell beside it. The strip over a selected chip
   draws over a span's label, which covered its ☐, emoji and ⋯.
 - Fix: typing days in an offset or a length replaces the 0 (or the days) there, as the hh:mm:ss box does:
-  3 is 3 days, not 30.
+  3 is 3 days, not 30. So does typing a repeat's number (Every, Occurrences): 3 over 2 is 3, not 23.
 - Fix (Android): **Change…** on Chime 1 or 2 (Settings › Alarms › Sounds) offers Android's
   notification sounds, not its alarm sounds. The chime still plays on the alarm volume, heard on
   vibrate. "Default" in the picker is the app's own chime. (Android's own settings page for the

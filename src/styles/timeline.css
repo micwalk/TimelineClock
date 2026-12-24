@@ -463,6 +463,7 @@
 .repeat-every--tap { height: 30px; padding: 0 4px; border-radius: 6px; background: none; color: var(--ink); font: 700 14px/1 var(--font-mono); }
 .repeat-every--tap:hover { background: rgba(255, 255, 255, 0.06); }
 .repeat-every--box { width: 44px; height: 30px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--repeat-c, var(--c-alarm)) 55%, transparent); background: rgba(0, 0, 0, 0.3); color: var(--ink); font: 700 14px/1 var(--font-mono); }
+.repeat-every--box::placeholder { color: var(--ink-dim); opacity: 1; }
 /* Hours of the day (every N minutes or hours) and Ends: a label, chips, small boxes. */
 .repeat-picker__hours, .repeat-picker__ends-row, .repeat-picker__end { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 /* Once | Calendar | Interval: a full-width segmented switch, the picker's first choice. */
