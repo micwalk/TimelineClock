@@ -102,7 +102,10 @@ export async function nativeSounds(): Promise<NativeSound[] | null> {
   }
 }
 
-/** Opens Android's settings for a sound's channel, to pick any sound for it. */
+/**
+ * Where Android lets any sound be picked for this one: its channel's settings, or for a chime its
+ * sound picker on the notification sounds (then this resolves once picked).
+ */
 export async function openNativeSoundSettings(sound: AlarmSound) {
   if (!isNativeShell()) return
   try {
@@ -129,5 +132,22 @@ export async function previewNativeSound(sound: AlarmSound) {
     await (await import('./native/alarmsPlugin.ts')).Alarms.previewSound({ sound })
   } catch (err) {
     console.warn('[Native] Could not preview the sound', err)
+  }
+}
+
+/**
+ * Plays one of the page's own sounds as an Android interface sound: quiet on silent, vibrate and
+ * Do Not Disturb, as a page's own audio (media) is not. False when it can't: a browser, or an app
+ * from before it could.
+ */
+export async function playNativeInterfaceSound(pcm: Promise<string>, rate: number, volume: number): Promise<boolean> {
+  if (!isNativeShell()) return false
+  try {
+    const [{ Alarms }, data] = await Promise.all([import('./native/alarmsPlugin.ts'), pcm])
+    await Alarms.playInterfaceSound({ pcm: data, rate, volume })
+    return true
+  } catch (err) {
+    console.warn('[Native] Could not play the sound', err)
+    return false
   }
 }

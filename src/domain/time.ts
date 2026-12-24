@@ -4,6 +4,7 @@ export const SECOND = 1000
 export const MINUTE = 60 * SECOND
 export const HOUR = 60 * MINUTE
 export const DAY = 24 * HOUR
+export const WEEK = 7 * DAY
 
 export const MIN_TIME_WIDTH_MS = SECOND
 /** Zoomed right out: 150 years on screen (a lifetime, birth to life expectancy, as a span). */

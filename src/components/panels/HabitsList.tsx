@@ -1,9 +1,10 @@
 // The Agenda's Habits tab (docs/prd_habits.md §4): one row per emoji tag, last used first (or in
 // your order, once a row is dragged by its grip), with a week strip, how often and when, and its todo,
-// numbers or snoozes; ＋ logs it now (and names it on the timeline). A tap opens its page. On top: the
-// Time overview (every habit's time spent, stacked) and names with emoji not yet tags (§2.3); at
+// numbers or snoozes; ＋ logs it now (and names it on the timeline). A tap opens its page. Emoji that
+// only mark things, not habits (TagRecord.kind 'tag'), sit apart under Tags, two to a row, folded until asked for. On top: the
+// All activity overview (every habit's and tag's time spent or count, stacked) and names with emoji not yet tags (§2.3); at
 // the end, ＋ New habit (an emoji, then its name).
-import { useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Bars2Icon, ChevronRightIcon, ClockIcon, PlusIcon } from '@heroicons/react/20/solid'
 import { HABIT_UI } from '../../config/labels.ts'
 import { emojiInNames, reviewGroups } from '../../domain/habits.ts'
@@ -23,29 +24,52 @@ import { InlineInput } from '../common/InlineInput.tsx'
 import { TagPicker } from '../common/TagPicker.tsx'
 import { TagReview } from './TagReview.tsx'
 
+/** Whether Tags was left open, this session (a tag's page takes the list away and back). */
+let tagsOpen = false
+
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 
+/** The tab and its scroller: a page opens at its top; back in the list, it is where you left it. */
 export function HabitsList() {
+  const page = useUi(s => s.habitOpen)
+  const ref = useRef<HTMLDivElement>(null)
+  const listAt = useRef(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.scrollTop = page ? 0 : listAt.current
+    if (page) return
+    const note = () => { listAt.current = el.scrollTop }
+    el.addEventListener('scroll', note, { passive: true })
+    return () => el.removeEventListener('scroll', note)
+  }, [page])
+  return <div ref={ref} className="list-scroll"><HabitsTab /></div>
+}
+
+function HabitsTab() {
   const habits = useHabits()
   const open = useUi(s => s.habitOpen)
   const reviewOpen = useUi(s => s.tagReviewOpen)
   const [showArchived, setShowArchived] = useState(false)
+  const [showTags, setShowTagsState] = useState(tagsOpen)
+  const setShowTags = (on: boolean) => { tagsOpen = on; setShowTagsState(on) }
   /** The habit just made with ＋ New habit: its row's name box opens. */
   const [naming, setNaming] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const live = habits.filter(h => !h.tag.archived)
+  const live = habits.filter(h => !h.tag.archived && h.tag.kind !== 'tag')
+  const tags = habits.filter(h => !h.tag.archived && h.tag.kind === 'tag')
   const ids = live.map(h => h.tag.id)
   const { dragging, start, offsetOf } = useDragReorder(listRef, '.habit-drag', (id, to) => act.moveHabit(ids, id, to))
   const page = open && open !== HABITS_TIME ? habits.find(h => h.tag.id === open) : undefined
   if (reviewOpen) return <TagReview />
-  if (open === HABITS_TIME) return <HabitsTime habits={live} />
+  if (open === HABITS_TIME) return <HabitsTime habits={[...live, ...tags]} />
   if (page) return <HabitPage habit={page} />
   const archived = habits.filter(h => h.tag.archived)
   const own = hasOwnOrder(live.map(h => h.tag))
   return (
     <div className="habits" role="tabpanel">
       <ReviewCard />
-      <TimeCard habits={live} />
+      <TimeCard habits={[...live, ...tags]} />
       {live.length === 0 ? <p className="list-empty">{HABIT_UI.empty}</p> : (
         <>
           <div className="habit-head">
@@ -65,6 +89,25 @@ export function HabitsList() {
         </>
       )}
       <NewHabit onMade={tag => setNaming(tag)} />
+      {tags.length > 0 && (
+        <section className="habit-tags" aria-labelledby="habit-tags-title">
+          <h3 id="habit-tags-title">
+            <button type="button" className="habit-tags__fold" aria-expanded={showTags} aria-controls="habit-tags-grid" onClick={() => setShowTags(!showTags)}>
+              <ChevronRightIcon aria-hidden /> {HABIT_UI.lists.tag}
+              <span aria-hidden>{showTags ? HABIT_UI.tagsSub : tags.slice(0, 8).map(h => h.tag.id).join(' ')}</span>
+            </button>
+          </h3>
+          {showTags && <div id="habit-tags-grid" className="habit-tags__grid">
+            {tags.map(h => (
+              <button key={h.tag.id} type="button" className="habit-tags__tag" onClick={() => ui.openHabit(h.tag.id)}>
+                <span className="habit-tags__emoji">{h.tag.id}</span>
+                <span className="habit-tags__name">{h.tag.name}</span>
+                <span className="habit-tags__count">{h.actuals.length}</span>
+              </button>
+            ))}
+          </div>}
+        </section>
+      )}
       {archived.length > 0 && (
         <>
           <button type="button" className="habit-archived" aria-expanded={showArchived} onClick={() => setShowArchived(o => !o)}>

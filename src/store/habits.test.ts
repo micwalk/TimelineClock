@@ -206,6 +206,27 @@ describe('a series has one emoji (owner 2026-12-14)', () => {
   })
 })
 
+describe('a tagged instant made a todo', () => {
+  it('its emoji goes to its todo (the plan only shows it), and back when it is not a todo', () => {
+    const iid = entities.createInstant(Date.now() + HOUR, 'Meds')
+    act.setTag(iid, '💊')
+    const id = act.makeInstantTodo(iid)!
+    expect(entities.getInstant(iid)?.tag).toBeUndefined()
+    expect(entities.getTodo(id)?.tag).toBe('💊')
+    act.untodo(iid)
+    expect(entities.getInstant(iid)?.tag).toBe('💊')
+    const again = act.makeInstantTodo(iid)!
+    expect(entities.getInstant(act.doneTodo(again)!)?.tag).toBe('💊')
+  })
+  it('one tagged after counts for the habit the same way', () => {
+    const iid = entities.createInstant(Date.now() + HOUR, 'Meds')
+    const id = act.makeInstantTodo(iid)!
+    act.setTag(iid, '💊')
+    expect(entities.getInstant(iid)?.tag).toBeUndefined()
+    expect(entities.getTodo(id)?.tag).toBe('💊')
+  })
+})
+
 describe('a repeat tagged while plain, made a todo after', () => {
   it('its emoji moves to its todos: the ✓ takes it, the plans only show it', () => {
     const first = entities.createInstant(Date.now() + HOUR, 'Meds')

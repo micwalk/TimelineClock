@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { HabitsList } from './HabitsList.tsx'
 import { useEntities } from '../../store/entities.ts'
 import { ui } from '../../store/ui.ts'
@@ -52,7 +52,7 @@ describe('the habit page chart scrolls', () => {
 describe('Delete habit', () => {
   it('asks first, says the instants stay, then takes the emoji off them', () => {
     render(<HabitsList />)
-    fireEvent.click(screen.getByRole('button', { name: HABIT_UI.deleteHabit }))
+    fireEvent.click(screen.getByRole('button', { name: HABIT_UI.deleteIt.habit }))
     const box = screen.getByRole('alertdialog')
     expect(box.textContent).toContain('Your 40 instants stay on the timeline')
     expect(useEntities.getState().instants[0].tag).toBe('💊')
@@ -61,6 +61,33 @@ describe('Delete habit', () => {
     expect(s.instants).toHaveLength(40)
     expect(s.instants.some(i => i.tag)).toBe(false)
     expect(s.tags).toHaveLength(0)
+  })
+})
+
+describe('Section grouping: Habits or Tags', () => {
+  it('picked Tags, it moves there, out of the habits, and back', () => {
+    useEntities.setState(s => ({ instants: [...s.instants, { id: 'x', tsEpochMs: Date.now() - DAY, label: 'Tree up', tag: '🎄' }], tags: [...s.tags, { id: '🎄', name: 'Christmas', usedAt: 1, createdAt: 1, order: 3 }] }))
+    ui.openHabit('🎄')
+    const { container } = render(<HabitsList />)
+    fireEvent.click(screen.getByRole('radio', { name: HABIT_UI.lists.tag }))
+    expect(useEntities.getState().tags[1]).toEqual({ id: '🎄', name: 'Christmas', usedAt: 1, createdAt: 1, kind: 'tag' })
+    act(() => ui.openHabit(null))
+    const row = () => [...container.querySelectorAll('.habit-row__emoji')].map(e => e.textContent)
+    expect(row()).toEqual(['💊'])
+    // Tags are folded away until asked for; All activity has them, after the habits.
+    expect(screen.queryByRole('button', { name: /Christmas/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(HABIT_UI.timeAll) }))
+    const keys = screen.getAllByRole('row').map(r => r.textContent ?? '')
+    expect(keys.findIndex(t => t.includes('💊'))).toBeLessThan(keys.indexOf(HABIT_UI.lists.tag))
+    expect(keys.findIndex(t => t.includes('Christmas'))).toBe(keys.indexOf(HABIT_UI.lists.tag) + 1)
+    act(() => ui.openHabit(null))
+    // Its page is a tap away, as a habit's.
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${HABIT_UI.lists.tag}`) }))
+    fireEvent.click(screen.getByRole('button', { name: /Christmas/ }))
+    fireEvent.click(screen.getByRole('radio', { name: HABIT_UI.lists.habit }))
+    act(() => ui.openHabit(null))
+    expect(row()).toEqual(['💊', '🎄'])
+    expect(screen.queryByRole('heading', { name: /Tags/ })).toBeNull()
   })
 })
 

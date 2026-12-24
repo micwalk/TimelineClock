@@ -776,6 +776,38 @@ export function splitSeries(s: SeriesRecord, date: string, rule: Partial<Pick<Se
   return [old, next]
 }
 
+/** `key` (a date), `n` days on. */
+export function addDaysToKey(key: string, n: number): string {
+  const [y, m, d] = parseKey(key)
+  return keyOfUtc(y, m, d + n)
+}
+
+/** How many days `inst` was moved off its occurrence's date, on its series' clock (0 for a minutes repeat or a sun time: their keys aren't dates to move). */
+export function daysMoved(s: SeriesRecord, inst: Pick<InstantRecord, 'occurrence' | 'tsEpochMs'>): number {
+  if (!inst.occurrence || isMinutesRepeat(s.repeat) || s.sun) return 0
+  return daysBetween(inst.occurrence, dateKey(inst.tsEpochMs, seriesZone(s)))
+}
+
+/**
+ * A series whose occurrence `date` was moved `n` days, with all later ones: it runs from there, its
+ * days, cadence, skips and last date all `n` days on (Tuesdays become Wednesdays; daily at 11:58p,
+ * 30 minutes on, is daily at 12:28a from the day after). A month's or year's day is the new date's.
+ */
+export function moveSeriesDays(s: SeriesRecord, date: string, n: number): SeriesRecord {
+  if (n === 0 || isMinutesRepeat(s.repeat)) return s
+  const to = addDaysToKey(date, n)
+  const [, m, d] = parseKey(to)
+  const r = s.repeat
+  const phase = r.anchor ? { anchor: to } : {}
+  const repeat: Repeat = r.kind === 'weekly' ? { ...r, days: r.days.map(x => (((x + n) % 7) + 7) % 7).sort((a, b) => a - b), ...phase }
+    : r.kind === 'monthly' ? { ...r, day: d, ...phase }
+      : r.kind === 'yearly' ? { ...r, month: m, day: d, ...phase }
+        : { ...r, ...phase }
+  const { skips, ...rest } = s
+  const ahead = (skips ?? []).filter(k => k >= date).map(k => addDaysToKey(k, n))
+  return { ...rest, repeat, from: to, ...(s.until ? { until: addDaysToKey(s.until, n) } : {}), ...(ahead.length > 0 ? { skips: ahead } : {}) }
+}
+
 /**
  * A new series that `inst` starts (it becomes the first occurrence; at a sunset, it repeats at
  * each sunset), on the clock of `zone`: by default the app's current zone, the zone it is made in.

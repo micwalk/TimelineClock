@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import type { DoneOrigin } from '../domain/doneBurst.ts'
 import type { AgendaFilter } from '../domain/agendaList.ts'
 import { NO_FILTER } from '../domain/agendaList.ts'
+import { useView } from './view.ts'
 
 export type ListTab = 'instants' | 'favorites' | 'todos' | 'spans' | 'alarms' | 'groups' | 'habits'
 
@@ -110,10 +111,11 @@ export interface UiState {
   /** Instants whose note is folded away under their chip (#36; this session only): its chip's note mark unfolds it. */
   notesFolded: Readonly<Record<string, true>>
   /**
-   * The quick tag strip over a chip (docs/prd_habits.md §2.1): `open` by its slot, or folded away
-   * (`open: false`) on a chip where it would open by itself (selected, no name, no tag).
+   * The quick tag strip over the selected chip (docs/prd_habits.md §2.1): opened by its slot, by
+   * itself (`auto`: only while it has no name and no tag), or folded away. It lasts as long as the
+   * selection: selected again, a chip starts with it folded.
    */
-  tagStrip: { id: string; open: boolean } | null
+  tagStrip: { id: string; open: boolean; auto?: boolean } | null
   /** The tag picker (the strip's ⋯): for an instant, or a todo (`todo:` + id). */
   tagPicker: string | null
   /** The Habits tab: a habit's page (its emoji; `series:` + id for a repeat's), or the list. */
@@ -202,6 +204,23 @@ let seriesHintTimer: ReturnType<typeof setTimeout> | null = null
 export const DROP_HIGHLIGHT_MS = 900
 let dropTimer: ReturnType<typeof setTimeout> | null = null
 
+/** Dropped this session and not selected yet: its first selection opens the strip. Never saved. */
+const fresh = new Set<string>()
+
+// The strip opens by itself on a new instant (its first selection, or its name box opening: the first
+// edit of an unnamed one), and goes with the selection (owner 2026-12-24).
+useView.subscribe((s, prev) => {
+  const id = s.currentSelectedInstantId
+  if (id !== prev.currentSelectedInstantId) {
+    const opens = !!id && fresh.delete(id)
+    if (opens || useUi.getState().tagStrip) useUi.setState({ tagStrip: opens ? { id, open: true, auto: true } : null })
+  }
+  const editing = s.editingInstantId
+  if (editing && editing !== prev.editingInstantId && editing === id && useUi.getState().tagStrip?.id !== editing) {
+    useUi.setState({ tagStrip: { id: editing, open: true, auto: true } })
+  }
+})
+
 export const ui = {
   setListTab: (listTab: ListTab) => useUi.setState({ listTab }),
   /** The tag strip over a chip: opened by its slot, or folded away. */
@@ -228,6 +247,7 @@ export const ui = {
   clearSettingsRequest: () => useUi.setState({ settingsRequest: null, settingsScrollTop: null }),
   toggleHelp: () => useUi.setState(s => ({ helpOpen: !s.helpOpen })),
   markDropped(id: string) {
+    fresh.add(id)
     if (dropTimer) clearTimeout(dropTimer)
     useUi.setState({ droppedId: id })
     dropTimer = setTimeout(() => { dropTimer = null; useUi.setState(s => (s.droppedId === id ? { droppedId: null } : s)) }, DROP_HIGHLIGHT_MS)

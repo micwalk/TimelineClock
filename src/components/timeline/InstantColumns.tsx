@@ -17,7 +17,7 @@ import { hasArmedAlarm, openAlarms, ringKey, ringTime } from '../../domain/alarm
 import { bellItemId, isLiveAlarm } from '../../domain/bells.ts'
 import { displayName } from '../../domain/entities.ts'
 import { endpointName } from '../../domain/spans.ts'
-import { entities, useEntities, useSpanNames } from '../../store/entities.ts'
+import { entities, useEntities, useFavoriteUnits, useSpanNames } from '../../store/entities.ts'
 import { referenceName } from '../../domain/spanNames.ts'
 import { useView, view } from '../../store/view.ts'
 import { useAlarms } from '../../store/alarms.ts'
@@ -65,7 +65,7 @@ import { canRepeat } from '../../domain/instantTools.ts'
 import { sunEventName } from '../../domain/sun.ts'
 import { isAtSun } from '../../domain/sunEvents.ts'
 import { VisibilityEditor } from '../panels/VisibilityEditor.tsx'
-import { isAtDstShift, isFixedTime } from '../../domain/dst.ts'
+import { isAtDstShift } from '../../domain/dst.ts'
 import { isAtSeason } from '../../domain/seasons.ts'
 import type { ChipOffsets } from './chipPlacement.ts'
 import { useChipPlacement } from './chipPlacement.ts'
@@ -222,6 +222,9 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   // Focused, its distance to Now goes under its time (chipWhen below), not "· ago" beside it.
   // Zoomed out past hours (ticks an hour or coarser), "· in 3d 8h" is noise: only a selected chip keeps it.
   const coarse = useFrameValue(f => pickTickTiers(f.pxPerMs, labelSpacingPx(f.orientation))[0].ms >= HOUR)
+  // Counted in weeks: a favorite's distance to Now, and the span folded into the chip.
+  const units = useFavoriteUnits(inst)
+  const spanUnits = useEntities(s => (spanFolded > 0 ? s.spans.find(sp => sp.units && !sp.endIsNow && sp.startInstantId === inst.id)?.units : undefined))
   const showRelative = !focused && (selected || (!coarse && (!!inst.favorite || showBell)))
   // At a sunrise or sunset (and still on it): a sun before its name.
   const atSun = useMemo(() => isAtSun({ tsEpochMs: ts, sun: inst.sun }), [ts, inst.sun])
@@ -380,7 +383,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
           // Focused: how far it is from Now under its time ("20m ago", "in 1h 5m").
           <span className="chip__when">
             <span className="chip__time"><LiveText watch={chipZoom} compute={f => formatChipTime(ts, f.now, f.end - f.start, withSeconds)} /></span>
-            <LiveText className="chip__rel" watch={bySecond} compute={f => formatRelativeShort(ts - f.now)} />
+            <LiveText className="chip__rel" watch={bySecond} compute={f => formatRelativeShort(ts - f.now, units)} />
           </span>
         ) : (
           <span className="chip__time">
@@ -398,10 +401,10 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
         )}
         {spanFolded > 0 && !(planFolded > 0) && (
           <span className="chip__plan chip__plan--span" title={`Span: ${formatDuration(spanFolded, { exact: true })}`}>
-            <HourglassIcon className="chip__plan-icon" aria-hidden />{formatDurationShort(spanFolded)}
+            <HourglassIcon className="chip__plan-icon" aria-hidden />{formatDurationShort(spanFolded, spanUnits)}
           </span>
         )}
-        {showRelative && !moving && <LiveText className="chip__rel" watch={bySecond} compute={f => `· ${formatRelativeShort(ts - f.now)}`} />}
+        {showRelative && !moving && <LiveText className="chip__rel" watch={bySecond} compute={f => `· ${formatRelativeShort(ts - f.now, units)}`} />}
         {/* Its ✓, folded in: when it was done, "· +12m". */}
         {doneFoldTs !== undefined && <span className="chip__rel">· {TODO_COPY.foldAfter(formatDurationShort(doneFoldTs - ts))}</span>}
         {moving && <LiveText className="chip__rel" compute={f => `· ${formatRelativeShort(f.center - f.now)}`} />}
@@ -517,7 +520,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       )}
       {/* Under the chip and its tools while they show (owner 2026-12-11); beside a plain chip otherwise. */}
       {seriesHint && !editing && !(toolsBelow || noteShown) && applyHint}
-      {/* The quick tag strip over the chip (§2.1); it folds away once a name is being typed (CSS). */}
+      {/* The quick strip over the chip (☐, habits: §2.1); it folds away once a name is being typed (CSS). */}
       {stripOpen && !pickerOpen && <TagStrip inst={inst} />}
       {/* On phones it is a sheet (TagPickerSheet, mounted with the app) instead: here it would move with the chip as the keyboard resizes the screen. */}
       {pickerOpen && <ChipTagPicker inst={inst} current={tagShown?.tag} />}
@@ -761,22 +764,18 @@ function FoldedBells({ inst, alarms, compact, selected, ringing }: { inst: Insta
 }
 
 /**
- * A selected bell's tools: type how long before its instant it rings, pick its sound, make its
- * instant a todo (a reminder that is something to do: owner, 2026-11-22, here before it rings,
- * not on the ringing card), or delete it.
+ * A selected bell's tools: type how long before its instant it rings, pick its sound, or delete
+ * it. (Making its instant a todo is first on the chip's strip: TagSlot, owner 2026-12-23.)
  */
 function BellTools({ inst, alarm, canAdd }: { inst: InstantRecord; alarm: AlarmRecord; canAdd: boolean }) {
   // In the store (ui.typingBell), so the box stays open when the bell folds into its chip or out.
   const typing = useUi(s => s.typingBell === alarm.id)
   const setTyping = (on: boolean) => ui.setTypingBell(on ? alarm.id : null)
-  const canTodo = !inst.todo && !alarm.answered && !isFixedTime(inst)
-  const makeTodo = TODO_COPY.makeTodo(inst.seriesId ? displayName(inst.label, 'occurrence') : null)
   return (
     <>
       <IconButton icon={OffsetIcon} label="Type when it rings, before or after" color={bellColor} bare pressed={typing} onClick={() => setTyping(true)} />
       {!alarm.answered && <SoundTool inst={inst} alarm={alarm} />}
       {alarm.offsetMs !== 0 && <PinBellTool inst={inst} alarm={alarm} />}
-      {canTodo && <IconButton icon={TodoBoxIcon} label={makeTodo} color="var(--c-todo)" bare onClick={() => act.makeInstantTodo(inst.id, { name: true })} />}
       {/* Another alarm on its instant (selected, its tools one tap away): here, not among the chip's tools (owner 2026-12-12). */}
       {canAdd && <IconButton icon={BellPlusIcon} label="Add another alarm" color={bellColor} bare onClick={() => act.addAnotherAlarm(inst.id)} />}
       <IconButton icon={TrashIcon} label="Delete alarm" color="var(--c-danger)" bare onClick={() => act.removeAlarm(inst.id, alarm.id)} />

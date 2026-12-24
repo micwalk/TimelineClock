@@ -33,20 +33,19 @@ export function useTagName(tag: string | undefined): string | undefined {
   return useEntities(s => (tag ? s.tags?.find(t => t.id === tag)?.name : undefined))
 }
 
-/** The recent tags (the strip's, the picker's Recent): `recentTagCount` of them. */
-export function useRecentTags(): TagRecord[] {
+/** The recent tags (the strip's, the picker's Recent): `recentTagCount` of them, or `fewer` than that. */
+export function useRecentTags(fewer = 0): TagRecord[] {
   const tags = useEntities(s => s.tags)
-  const n = useSettings(s => s.tunables.recentTagCount ?? 5)
+  const n = Math.max(1, useSettings(s => s.tunables.recentTagCount ?? 5) - fewer)
   return useMemo(() => recentTags(tags ?? [], n), [tags, n])
 }
 
 /**
- * Whether the strip shows over this chip: opened by its slot, or by itself on a selected chip
- * with no name and no tag (a fresh drop: ＋, 🏋️), until folded away.
+ * Whether the strip shows over this chip: opened by its slot, or by itself on a new one (a fresh
+ * drop: ＋, 🏋️; store/ui `tagStrip`) while it has no name and no tag, until folded away or deselected.
  */
 export function useStripOpen(inst: InstantRecord, selected: boolean, tagged: boolean): boolean {
-  const strip = useUi(s => (s.tagStrip?.id === inst.id ? s.tagStrip.open : null))
-  if (!selected) return false
-  if (strip !== null) return strip
-  return !inst.label && !tagged && !inst.virtual
+  const strip = useUi(s => (s.tagStrip?.id === inst.id && s.tagStrip.open ? s.tagStrip : null))
+  if (!selected || !strip) return false
+  return !strip.auto || (!inst.label && !tagged && !inst.virtual)
 }

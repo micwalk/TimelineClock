@@ -2,6 +2,7 @@
 // minute of the day as a clock, and the week strip's cells. Pure, from domain/habits' stats.
 import type { DurationStats, HabitEntry, HabitPlan, NumberStats, SnoozeStats, TodoStats, UsualTime } from './habits.ts'
 import { frequencyStats, gapText, usualTimes } from './habits.ts'
+import { recentEntries } from './habitRecent.ts'
 import { formatClockCompact, formatDurationShort } from './format.ts'
 import { dispDayStart, dispTime } from './zones.ts'
 
@@ -13,8 +14,12 @@ export function minuteClock(minute: number): string {
   return formatClockCompact(dispTime(2024, 1, 1, h, minute % 60), false)
 }
 
+/** A second usual time is one only when it comes at least this often beside the first (one stray 3:00p isn't). */
+const SECOND_SHARE = 1 / 5
+
 /** "usually 8:20a and 8:35p" (up to two usual times), with the spread for one ("± 20m"). */
-export function usualText(times: readonly UsualTime[]): string {
+export function usualText(all: readonly UsualTime[]): string {
+  const times = all.filter(t => t.count >= all[0].count * SECOND_SHARE)
   if (times.length === 0) return ''
   if (times.length === 1) {
     const t = times[0]
@@ -24,8 +29,8 @@ export function usualText(times: readonly UsualTime[]): string {
 }
 
 /** How often: "2.1 a day", "daily", "every 2.4 days", "3 times" (too few to say), "once". */
-export function frequencyText(actuals: readonly HabitEntry[], now: number): string {
-  const f = frequencyStats(actuals, now)
+export function frequencyText(actuals: readonly HabitEntry[], now: number, breakDays?: number): string {
+  const f = frequencyStats(actuals, now, breakDays)
   if (f.count === 0) return 'not yet'
   if (f.count === 1) return 'once'
   if (f.count < 3 || f.avgGapMs === undefined) return `${f.count} times`
@@ -58,9 +63,9 @@ export function snoozeText(s: SnoozeStats): string {
 }
 
 /** A row's two lines: how often and when; then how long it lasts, its todo, numbers or snoozes (the first that has something to say). */
-export function habitLines(p: { actuals: readonly HabitEntry[]; now: number; gapH: number; durations?: DurationStats; todo?: TodoStats; numbers?: NumberStats; snoozes?: SnoozeStats }): { line1: string; line2: string; todo: boolean } {
-  const usual = usualText(usualTimes(p.actuals.map(a => a.ts), p.gapH))
-  const line1 = [frequencyText(p.actuals, p.now), usual].filter(Boolean).join(' · ')
+export function habitLines(p: { actuals: readonly HabitEntry[]; now: number; gapH: number; breakDays?: number; durations?: DurationStats; todo?: TodoStats; numbers?: NumberStats; snoozes?: SnoozeStats }): { line1: string; line2: string; todo: boolean } {
+  const usual = usualText(usualTimes(recentEntries(p.actuals, p.breakDays).entries.map(a => a.ts), p.gapH))
+  const line1 = [frequencyText(p.actuals, p.now, p.breakDays), usual].filter(Boolean).join(' · ')
   if (p.durations?.typical) return { line1, line2: durationText(p.durations), todo: false }
   if (p.todo && p.todo.scheduled > 0) return { line1, line2: todoText(p.todo), todo: true }
   if (p.numbers) return { line1, line2: numbersText(p.numbers), todo: false }

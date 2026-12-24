@@ -100,7 +100,7 @@ function SpanRow({ row, focused }: { row: SpanRowData; focused: boolean }) {
       </div>
       <div className="list-row__sname">{referenceName(names, start)}</div>
       <div className="list-row__dt mono">{formatDateTime(start.tsEpochMs)}</div>
-      <LiveText className="list-row__dur mono" compute={f => formatDurationCoarse((end ? end.tsEpochMs : f.now) - start.tsEpochMs)} />
+      <LiveText className="list-row__dur mono" compute={f => formatDurationCoarse((end ? end.tsEpochMs : f.now) - start.tsEpochMs, row.kind === 'saved' ? row.r.span.units : undefined)} />
       {end ? (
         <div className="list-row__dt mono">{formatDateTime(end.tsEpochMs)}</div>
       ) : (
@@ -230,8 +230,8 @@ export function Agenda() {
         <HelpButton />
         <SettingsPanel />
       </div>
-      {/* The instant lists have a filter bar over their own scroller. */}
-      {tab === 'instants' ? <InstantsList /> : tab === 'favorites' ? <FavoritesList /> : tab === 'habits' ? <div className="list-scroll"><HabitsList /></div> : (
+      {/* The instant lists have a filter bar over their own scroller; Habits scrolls itself (a page opens at its top). */}
+      {tab === 'instants' ? <InstantsList /> : tab === 'favorites' ? <FavoritesList /> : tab === 'habits' ? <HabitsList /> : (
         <div className="list-scroll" role="tabpanel">
           {tab === 'spans' ? <SpansList /> : tab === 'alarms' ? <AlarmsList /> : tab === 'groups' ? <RepeatsList /> : <TodosList />}
         </div>

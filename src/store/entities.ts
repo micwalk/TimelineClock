@@ -3,7 +3,8 @@
 // original app used, so existing data loads unchanged.
 import { useMemo } from 'react'
 import { create } from 'zustand'
-import type { AlarmAnswer, AlarmRecord, InstantRecord, SpanRecord } from '../domain/entities.ts'
+import type { AlarmAnswer, AlarmRecord, InstantRecord, SpanReadingKind, SpanRecord } from '../domain/entities.ts'
+import type { LengthUnits } from '../domain/format.ts'
 import type { AlarmSound } from '../domain/sounds.ts'
 import { NOW_SENTINEL, newAlarmId, newInstantId, newSpanId, sanitizeInstants, sanitizeSpans, storedInstants, orderSpans, syncFavorites } from '../domain/entities.ts'
 import type { LaneZoom } from '../domain/laneZoom.ts'
@@ -17,7 +18,7 @@ import { sanitizeTodos } from '../domain/todos.ts'
 import { loadJson, saveJson } from './storage.ts'
 import type { SpanNames } from '../domain/spanNames.ts'
 import type { TagRecord } from '../domain/habits.ts'
-import { sanitizeTagRecords, syncTags, touchTag } from '../domain/habits.ts'
+import { sanitizeTagRecords, settlePlanTags, syncTags, touchTag } from '../domain/habits.ts'
 import { spanNamesOf } from '../domain/spanNames.ts'
 
 const INSTANTS_KEY = 'timeline.saved.v1'
@@ -48,9 +49,8 @@ const loadTodos = () => sanitizeTodos(loadJson<unknown>(TODOS_KEY, []))
 const loadTags = () => sanitizeTagRecords(loadJson<unknown>(TAGS_KEY, []))
 
 export const useEntities = create<EntitiesState>(() => {
-  const loaded = loadInstants()
+  const { instants: loaded, todos } = settlePlanTags(loadInstants(), loadTodos())
   const { instants, spans } = syncFavorites(loaded, orderSpans(loaded, loadSpans()))
-  const todos = loadTodos()
   return { instants: syncAlarmVisibility(instants, Date.now()), spans, groups: loadGroups(), collections: loadCollections(), todos, tags: syncTags(loadTags(), instants, todos) }
 })
 
@@ -92,6 +92,11 @@ export function useShownInstants(): InstantRecord[] {
   const groups = useEntities(s => s.groups)
   const collections = useEntities(s => s.collections)
   return useMemo(() => shownInstants({ instants, spans: [], groups, collections, todos: [], tags: [] }), [instants, groups, collections])
+}
+
+/** How a favorite's distance to Now is counted (its span to Now's `units`); undefined for anything else. */
+export function useFavoriteUnits(inst: Pick<InstantRecord, 'id' | 'favorite'> | undefined): LengthUnits | undefined {
+  return useEntities(s => (inst?.favorite ? s.spans.find(sp => sp.endIsNow && sp.startInstantId === inst.id)?.units : undefined))
 }
 
 /** Borrowed names (domain/spanNames) for the instants shown: what unnamed ends say on chips and in references. */
@@ -340,7 +345,9 @@ export const entities = {
   setSpanZoom: (id: string, zoom: LaneZoom | undefined) => patchSpan(id, { zoom }),
   /** Box (the default: the field is dropped) or line (docs/prd_spans.md). */
   setSpanLook: (id: string, look: 'box' | 'line') => patchSpan(id, { look }),
-  /** Its length (the default: the field is dropped) or the percent left (#27). */
-  setSpanReading: (id: string, reading: 'length' | 'percent') => patchSpan(id, { reading: reading === 'percent' ? 'percent' : undefined }),
+  /** What its reading says (#27; 'length', the default, drops the field). */
+  setSpanReading: (id: string, reading: SpanReadingKind) => patchSpan(id, { reading: reading === 'length' ? undefined : reading }),
+  /** Long lengths in weeks, or the usual way (undefined: the field is dropped). */
+  setSpanUnits: (id: string, units: LengthUnits | undefined) => patchSpan(id, { units }),
 
 }

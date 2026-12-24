@@ -65,6 +65,7 @@ const SPECS = {
   tagMatchBeforeH: { label: 'A tag offers Done for its todo due up to this long before (h)', default: 4, min: 0, max: 24, step: 0.5, group: 'Habits' },
   tagMatchAfterH: { label: '…or up to this long after (h)', default: 1, min: 0, max: 24, step: 0.5, group: 'Habits' },
   timeClusterGapH: { label: 'Times of day this far apart are separate usual times (h)', default: 3, min: 1, max: 12, step: 0.5, group: 'Habits' },
+  habitBreakDays: { label: 'Averages start again after a break this long (days; and 5 times the usual gap)', default: 14, min: 2, max: 365, step: 1, group: 'Habits' },
   lateShiftMin: { label: 'Done this late offers "It was at" or to move the next one (min)', default: 15, min: 0, max: 600, step: 5, group: 'Habits' },
 } as const satisfies Record<string, TunableSpec>
 

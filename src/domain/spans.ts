@@ -1,8 +1,10 @@
 // Pure span logic: label text, on-screen geometry, and which saved spans get a lane.
 import type { InstantRecord, SpanRecord } from './entities.ts'
+import type { LengthUnits } from './format.ts'
 import { chipName, durationStep, formatClockCompact, formatDuration } from './format.ts'
 import { SECOND } from './time.ts'
-import { formatPercentLeft, percentTicksFast } from './spanPercent.ts'
+import { formatPercent, percentTicksFast } from './spanPercent.ts'
+import type { TimeMode } from './spanReading.ts'
 
 /**
  * A time that may be fixed or follow the live clock / the view center (cursor). `{ center }`: that
@@ -145,9 +147,9 @@ type ReadingFrame = { now: number; center: number; pxPerMs: number }
  * A saved span's reading (components/timeline/SpanReading): the time left while it contains
  * Now ("1:58"), else its length, each at the granularity that matters (format durationStep).
  */
-export function spanReadingValue(a: TimeRef, b: TimeRef, f: ReadingFrame): string {
+export function spanReadingValue(a: TimeRef, b: TimeRef, f: ReadingFrame, units?: LengthUnits): string {
   const [start, end] = orderedEnds(a, b, f.now, f.center)
-  return formatDuration(start <= f.now && f.now <= end ? end - f.now : end - start, { msPerPx: 1 / f.pxPerMs })
+  return formatDuration(start <= f.now && f.now <= end ? end - f.now : end - start, { msPerPx: 1 / f.pxPerMs, units })
 }
 
 /** Whether the reading changes within a second (time left shown to tenths or ms): it then wants every frame. */
@@ -156,10 +158,28 @@ export function spanReadingTicks(a: TimeRef, b: TimeRef, f: ReadingFrame): boole
   return start <= f.now && f.now <= end && durationStep(end - f.now, { msPerPx: 1 / f.pxPerMs }) < SECOND
 }
 
-/** A span read as a percent (#27): "62% left", as many decimals as the zoom calls for (domain/spanPercent). */
-export function spanPercentValue(a: TimeRef, b: TimeRef, f: ReadingFrame): string {
+/** Whether the span contains Now: only then do its time remaining and elapsed read apart. */
+export function spanRuns(a: TimeRef, b: TimeRef, f: Pick<ReadingFrame, 'now' | 'center'>): boolean {
   const [start, end] = orderedEnds(a, b, f.now, f.center)
-  return formatPercentLeft(start, end, f.now, 1 / f.pxPerMs)
+  return start <= f.now && f.now <= end
+}
+
+/** A span read as the time gone by: "12w 3d" while it contains Now, else its length. */
+export function spanElapsedValue(a: TimeRef, b: TimeRef, f: ReadingFrame, units?: LengthUnits): string {
+  const [start, end] = orderedEnds(a, b, f.now, f.center)
+  return formatDuration(start <= f.now && f.now <= end ? f.now - start : end - start, { msPerPx: 1 / f.pxPerMs, units })
+}
+
+/** Whether the time gone by changes within a second (shown to tenths or ms): it then wants every frame. */
+export function spanElapsedTicks(a: TimeRef, b: TimeRef, f: ReadingFrame): boolean {
+  const [start, end] = orderedEnds(a, b, f.now, f.center)
+  return start <= f.now && f.now <= end && durationStep(f.now - start, { msPerPx: 1 / f.pxPerMs }) < SECOND
+}
+
+/** A span read as a percent (#27), remaining or elapsed: "62%", as many decimals as the zoom calls for (domain/spanPercent). */
+export function spanPercentValue(a: TimeRef, b: TimeRef, f: ReadingFrame, mode: TimeMode): string {
+  const [start, end] = orderedEnds(a, b, f.now, f.center)
+  return formatPercent(start, end, f.now, 1 / f.pxPerMs, mode)
 }
 
 /** Whether a percent reading changes within a second (a short span read finely): it then wants every frame. */
@@ -169,13 +189,13 @@ export function spanPercentTicks(a: TimeRef, b: TimeRef, f: ReadingFrame): boole
 }
 
 /** Beside a percent, its whole length small ("/80y"), always: the percent alone doesn't say it. */
-export function spanPercentTotal(a: TimeRef, b: TimeRef, f: ReadingFrame): string {
+export function spanPercentTotal(a: TimeRef, b: TimeRef, f: ReadingFrame, units?: LengthUnits): string {
   const [start, end] = orderedEnds(a, b, f.now, f.center)
-  return `/${formatDuration(end - start, { msPerPx: 1 / f.pxPerMs })}`
+  return `/${formatDuration(end - start, { msPerPx: 1 / f.pxPerMs, units })}`
 }
 
-/** Beside the time left, the whole length small ("/3:00"); nothing when the span doesn't contain Now. */
-export function spanReadingTotal(a: TimeRef, b: TimeRef, f: ReadingFrame): string {
+/** Beside the time left (or gone by), the whole length small ("/3:00"); nothing when the span doesn't contain Now. */
+export function spanReadingTotal(a: TimeRef, b: TimeRef, f: ReadingFrame, units?: LengthUnits): string {
   const [start, end] = orderedEnds(a, b, f.now, f.center)
-  return start <= f.now && f.now <= end ? `/${formatDuration(end - start, { msPerPx: 1 / f.pxPerMs })}` : ''
+  return start <= f.now && f.now <= end ? `/${formatDuration(end - start, { msPerPx: 1 / f.pxPerMs, units })}` : ''
 }

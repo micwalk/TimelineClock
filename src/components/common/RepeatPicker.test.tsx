@@ -45,6 +45,21 @@ describe('RepeatPicker: Once, Calendar or Interval (owner 2026-12-10)', () => {
     expect(value()).toEqual({ kind: 'weekly', days: [2] })
   })
 
+  it('a typed count replaces the old one (3 over 2 is 3, not 23); left untyped, it stays', () => {
+    render(<Harness initial={{ kind: 'weekly', days: [2], every: 2 }} />)
+    const tap = () => fireEvent.click(screen.getByRole('button', { name: /^2 .*: type a number$/ }))
+    const box = () => screen.getByRole('textbox', { name: 'How many' })
+    tap()
+    expect(box()).toHaveValue('')
+    expect(box()).toHaveAttribute('placeholder', '2')
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    expect(value()).toMatchObject({ kind: 'weekly', every: 2 })
+    tap()
+    fireEvent.change(box(), { target: { value: '3' } })
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    expect(value()).toMatchObject({ kind: 'weekly', every: 3 })
+  })
+
   it('Calendar: Monthly every 2 months reads months', () => {
     render(<Harness initial={{ kind: 'monthly', day: 10 }} />)
     fireEvent.click(button('Every'))

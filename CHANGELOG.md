@@ -7,6 +7,57 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.15.0 — 2026-12-23
+
+**Android app:** install again (picking a chime's sound, the Done sound). The rest is web only.
+
+- **Weeks**: a favorite or a span can count its time in weeks and days ("12w 3d", "40w") instead of
+  days, then months, then years: a pregnancy, a baby's age, a training plan. Each has its own
+  setting, **Count in: Auto | Weeks**, in a favorite's lane eye and its Agenda row, and in the eye
+  of a span of a week or more. A favorite's applies wherever its time to Now reads: its lane, its
+  chip, the Cursor tag, the Favorites list.
+- **Remain and elapsed**, as on a CDJ: a running span's label reads its time or its percent, each
+  either way. What remains has a small lit **REMAIN** beside it; elapsed is plain ("12w 3d /40w",
+  "31% /40w"). Tap the time on a selected span to flip it, or use its eye: **Read as** Time | Percent,
+  **Time mode** Remain | Elapsed. The two percents always add up to 100.
+- **Make it a todo** is now the first thing in the strip over a selected chip (☐, then your recent
+  habits), instead of in a bell's tools, so it needs no alarm first: ＋, ☐. The strip stays open, as a
+  todo can be a habit too: ☐, then 💊. A named instant's strip opens from its dotted ＋.
+- **Tags apart from habits**: an emoji's page (tap it in the Habits tab, or hold the emoji anywhere) has
+  **Section grouping**: Habits or Tags. Habits are things you do regularly; Tags are anything else you
+  mark (❤️ on baby things, 🎄 on Christmas), folded below the habits until you tap them. It's only where
+  it's listed: the quick strip, the picker and its page work the same. The overview, now **All activity**,
+  has habits and tags, tags last in its key.
+- **Habit averages** go by how it is now: after a long break (two weeks or more, and 5 times the usual
+  gap) they start again, so one entry from 3 months ago no longer skews the average gap, time of day,
+  length, number or average a period. A session far longer or shorter than usual (a stopwatch left
+  running overnight) counts as a typical one in the averages. Totals, longest, low and high and the charts
+  keep everything, and a line under the tiles says what the averages leave out. Averages a period go by
+  whole periods, not the one still going, and one stray time of day is no longer a "usual" one.
+- The emoji picker lists your emoji in two columns.
+- Fix: an instant with a habit's emoji made a todo kept the emoji to itself, so the habit counted it
+  before it was done and the todo had none. The todo has it now (todos already made are put right).
+- Fix: a repeat moved with all its later ones onto another date kept its old dates: daily at 11:58p moved
+  30 minutes later landed at 12:28a the same day, 23½ hours early, and "every 3 days" moved a day
+  snapped back. The whole repeat now goes along (its days, cadence, skips and end), as does an
+  occurrence moved alone and then applied to all future.
+- The emoji on a planned todo's chip has no dashed ring any more, as on any other instant (it stays dimmer until
+  done). Only the dotted ＋ on a selected chip with no emoji has an outline, now purple.
+- The strip of recent emoji opens by itself only on a new instant, or when you first name one. Select the chip
+  again later and it stays folded until you tap the dotted ＋.
+- Fix: a chip under the cursor no longer grows over the bell beside it. The strip over a selected chip
+  draws over a span's label, which covered its ☐, emoji and ⋯.
+- Fix: typing days in an offset or a length replaces the 0 (or the days) there, as the hh:mm:ss box does:
+  3 is 3 days, not 30. So does typing a repeat's number (Every, Occurrences): 3 over 2 is 3, not 23.
+- Fix (Android): **Change…** on Chime 1 or 2 (Settings › Alarms › Sounds) offers Android's
+  notification sounds, not its alarm sounds. The chime still plays on the alarm volume, heard on
+  vibrate. "Default" in the picker is the app's own chime. (Android's own settings page for the
+  chime still offers alarm sounds: it goes by the volume it plays on.)
+- Fix (Android): a todo's **Done** sound no longer plays through silent, vibrate or Do Not Disturb.
+  It played as media, which all three let through; now it is an interface sound, on the system
+  volume.
+- For agents: `scripts/cloud-setup.sh` sets up a cloud session (npm packages, the Android SDK, Gradle).
+
 ## 0.14.2 — 2026-12-20
 
 **Android app:** web only.

@@ -256,7 +256,7 @@ function TodoSettings() {
         <span>Tomorrow</span>
         <input type="time" value={tomorrow} onChange={e => settings.setTodoTime('todoTomorrow', e.target.value)} />
       </label>
-      <label className="settings__row">
+      <label className="settings__row" title="In the Android app: quiet on silent, vibrate and Do Not Disturb">
         <span>Done sound</span>
         <input type="checkbox" checked={fanfare} onChange={e => settings.setDoneFanfare(e.target.checked)} />
       </label>

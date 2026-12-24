@@ -24,7 +24,7 @@ type SavedLane = Extract<BottomLane, { kind: 'saved' }>
 /** A label box's reading: its name said once (useSpanLabel), then its length. */
 function FlagReading({ r, carried, a, b }: { r: ResolvedSpan; carried: boolean; a: TimeRef; b: TimeRef }) {
   const label = useSpanLabel(r, carried)
-  return <SpanReading name={label.name} implied={label.implied} a={a} b={b} percent={r.span.reading === 'percent'} />
+  return <SpanReading name={label.name} implied={label.implied} a={a} b={b} reading={r.span.reading} units={r.span.units} />
 }
 
 export function NowFlags({ lanes }: { lanes: BottomLane[] }) {

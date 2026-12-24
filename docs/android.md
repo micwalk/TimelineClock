@@ -304,7 +304,14 @@ Netlify builds for every pull request).
     app's own, the channel off, its vibration) and deletes the older ones. The `.ogg` files are rendered from `src/services/tones.ts` by
     `node scripts/render-tones.mjs`. The user changes a channel's sound in Android's settings for
     it (the page opens them: `AlarmsPlugin.openSoundSettings`, and reads what is set:
-    `getSounds`). Plus "Running timers and stopwatch" (silent). The old "Alarms and timers"
+    `getSounds`). Those settings choose the sounds they offer by the channel's stream: alarm sounds
+    for the alarm stream, so for the chimes too. For a chime the page's Change… therefore opens
+    Android's sound picker itself, on the notification sounds, and `pickSound` sets the pick: an app
+    can't change an existing channel's sound, so it makes the next channel (`chime.v3.1`, `.2`…:
+    `ChannelIds`, unit-tested; the highest is in use), like the old one and on the alarm stream, and
+    deletes the old one. A sound Android won't let the app use (it would silently put its default
+    on the notification stream) leaves the chime as it was and opens the channel's settings instead.
+    The chime's page in Android's own settings still offers alarm sounds. Plus "Running timers and stopwatch" (silent). The old "Alarms and timers"
     channels are deleted. Android keeps a channel's sound and importance once created, so
     changing the app's own defaults needs a new channel id.
   - `Ringer.java`: while `MainActivity` is resumed no ringing notification is posted (the page
@@ -312,6 +319,10 @@ Netlify builds for every pull request).
     stream; a chime once), so it is whatever the user picked. Leaving the app while it rings
     stops that and posts the notifications (`Alarms.appLeft`); coming back takes them down
     (`Alarms.appOpened`). It also plays Settings' previews.
+  - `InterfaceSound.java`: a todo's Done sounds, as interface sounds (the system stream), and not
+    at all on silent, vibrate or Do Not Disturb. The page renders them (`src/services/pcm.ts`)
+    and hands them over (`playInterfaceSound`), since a WebView plays its own audio as media,
+    which all three let through.
   - A ringing alarm is kept the app's only notification (in a group of its own, chimes still
     showing taken down, a chime due while it rings only sounded): Android 16 bundles two
     ungrouped notifications of an app into one collapsed group and posts them silently, so
@@ -360,7 +371,8 @@ Netlify builds for every pull request).
 - Alarms use `AlarmManager.setAlarmClock`: exact, wakes the phone, not held back by Doze,
   and shown as the next alarm on the lock screen. The page plays no alarm sound inside the
   app (the notification rings), unless Android won't show notifications.
-- Build locally: JDK 21 and the Android SDK (platform 37; Gradle can fetch it, but the SDK
+- Build in a cloud session: `scripts/cloud-setup.sh` sets it all up.
+- Build locally: JDK 21 and the Android SDK (platform 37 and platform-tools; Gradle can fetch it, but the SDK
   repository now names it `android-37.0` and AGP 8.13 asks for `android-37`: copy
   `platforms/android-37.0` to `platforms/android-37` and set `path` and `api-level` to 37 in
   its package.xml), then

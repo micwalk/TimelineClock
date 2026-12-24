@@ -1,23 +1,29 @@
 package com.micwalk.timelineclock;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.media.Ringtone;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.provider.Settings;
 import android.os.Build;
+import android.util.Base64;
 import android.util.Log;
+import androidx.activity.result.ActivityResult;
 import androidx.core.app.NotificationManagerCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import java.util.ArrayList;
@@ -162,14 +168,14 @@ public class AlarmsPlugin extends Plugin {
             List<String> ids = new ArrayList<>(java.util.Arrays.asList(NotificationChannels.TONES));
             ids.addAll(java.util.Arrays.asList(NotificationChannels.CHIMES));
             for (String id : ids) {
-                NotificationChannel ch = nm != null ? nm.getNotificationChannel(NotificationChannels.channelFor(id)) : null;
+                NotificationChannel ch = nm != null ? nm.getNotificationChannel(NotificationChannels.channelFor(c, id)) : null;
                 Uri uri = ch != null ? ch.getSound() : null;
                 boolean own = NotificationChannels.isOwn(c, uri);
                 JSObject o = new JSObject();
                 o.put("sound", id);
                 o.put("own", own);
                 o.put("title", own || uri == null ? "" : soundTitle(c, uri));
-                o.put("on", channelOn(nm, NotificationChannels.channelFor(id)));
+                o.put("on", channelOn(nm, NotificationChannels.channelFor(c, id)));
                 sounds.put(o);
             }
             JSObject result = new JSObject();
@@ -191,21 +197,81 @@ public class AlarmsPlugin extends Plugin {
         }
     }
 
-    /** Opens Android's settings for one sound's channel ({ sound }), where any sound can be picked for it. */
+    /**
+     * Where any sound can be picked for one sound's channel ({ sound }). A tone: Android's settings
+     * for the channel. A chime: Android's sound picker on its notification sounds, the pick then
+     * set by NotificationChannels.pickSound; resolves once picked. (Android's settings offer the
+     * alarm sounds for any channel on the alarm stream, where the chimes play so they are heard
+     * on vibrate.) A chime turned off in Android opens its settings, where it is turned back on.
+     */
     @PluginMethod
     public void openSoundSettings(PluginCall call) {
         try {
             Context c = getContext();
             NotificationChannels.ensure(c);
-            Intent i = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, c.getPackageName())
-                .putExtra(Settings.EXTRA_CHANNEL_ID, NotificationChannels.channelFor(call.getString("sound", "")))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            c.startActivity(i);
+            String sound = NotificationChannels.forSound(call.getString("sound", ""));
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            NotificationChannel ch = nm != null ? nm.getNotificationChannel(NotificationChannels.channelFor(c, sound)) : null;
+            if (NotificationChannels.isChime(sound) && ch != null && ch.getImportance() != NotificationManager.IMPORTANCE_NONE) {
+                Intent pick = new Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                    .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+                    .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, ch.getName())
+                    .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                    // "Default" is the app's own chime, so it can be put back.
+                    .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                    .putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, NotificationChannels.ownChime(c, sound))
+                    .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, ch.getSound());
+                // Kept beside the call, which is gone if Android restarts the app behind the picker.
+                picking(c).edit().putString(KEY_PICKING, sound).apply();
+                try {
+                    startActivityForResult(call, pick, "soundPicked");
+                    return;
+                } catch (ActivityNotFoundException e) {
+                    Diag.log(c, "no sound picker: " + e);
+                }
+            }
+            openChannelSettings(c, sound);
             call.resolve();
         } catch (RuntimeException e) {
             Log.e(TAG, "openSoundSettings failed", e);
             call.reject("openSoundSettings failed: " + e.getMessage());
+        }
+    }
+
+    private static void openChannelSettings(Context c, String sound) {
+        c.startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, c.getPackageName())
+            .putExtra(Settings.EXTRA_CHANNEL_ID, NotificationChannels.channelFor(c, sound))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    private static final String KEY_PICKING = "picking";
+
+    private static SharedPreferences picking(Context c) {
+        return c.getSharedPreferences("sound_picker", Context.MODE_PRIVATE);
+    }
+
+    /** `call` is null when Android restarted the app while the picker was open: the pick still counts. */
+    @ActivityCallback
+    private void soundPicked(PluginCall call, ActivityResult result) {
+        Context c = getContext();
+        String sound = picking(c).getString(KEY_PICKING, null);
+        picking(c).edit().remove(KEY_PICKING).apply();
+        try {
+            Intent data = result.getData();
+            if (sound != null && data != null && result.getResultCode() == Activity.RESULT_OK) {
+                // None: Silent was picked.
+                Uri uri = data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri.class);
+                boolean took = NotificationChannels.pickSound(c, sound, uri);
+                Diag.log(c, sound + " picked: " + (uri == null ? "silent" : took ? "set" : "Android refused it"));
+                // A sound the app may not read: only Android's own settings can set it.
+                if (!took) openChannelSettings(c, sound);
+            }
+            if (call != null) call.resolve();
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Could not set the picked sound", e);
+            Diag.log(c, "setting the picked sound failed: " + e);
+            if (call != null) call.reject("Could not set the picked sound: " + e.getMessage());
         }
     }
 
@@ -224,6 +290,22 @@ public class AlarmsPlugin extends Plugin {
     public void stopPreview(PluginCall call) {
         Ringer.stopPreview();
         call.resolve();
+    }
+
+    /**
+     * Plays one of the page's own sounds as an interface sound ({ pcm: base64 16-bit mono, rate,
+     * volume }; InterfaceSound): nothing on silent, vibrate or Do Not Disturb.
+     */
+    @PluginMethod
+    public void playInterfaceSound(PluginCall call) {
+        try {
+            byte[] pcm = Base64.decode(call.getString("pcm", ""), Base64.DEFAULT);
+            InterfaceSound.play(getContext(), pcm, call.getInt("rate", 24000), call.getFloat("volume", 1f));
+            call.resolve();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "playInterfaceSound failed", e);
+            call.reject("playInterfaceSound failed: " + e.getMessage());
+        }
     }
 
     /** What Android currently allows, for the Settings panel: { notifications, alarmChannel, exactAlarms, liveUpdates, android }. */
@@ -247,7 +329,7 @@ public class AlarmsPlugin extends Plugin {
         result.put("notifications", NotificationViews.canPost(c));
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         boolean tonesOn = true;
-        for (String t : NotificationChannels.TONES) tonesOn &= channelOn(nm, NotificationChannels.channelFor(t));
+        for (String t : NotificationChannels.TONES) tonesOn &= channelOn(nm, NotificationChannels.channelFor(c, t));
         result.put("alarmChannel", tonesOn);
         AlarmManager am = c.getSystemService(AlarmManager.class);
         result.put("exactAlarms", am != null && am.canScheduleExactAlarms());

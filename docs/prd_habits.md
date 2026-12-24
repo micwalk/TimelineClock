@@ -73,6 +73,7 @@ interface TagRecord {
   usedAt: number             // last put on anything: the recents order
   createdAt: number
   archived?: true            // out of recents and the picker; everything keeps it
+  kind?: 'tag'               // only marks things (🎄), not a habit to keep up; absent = a habit (§4.1)
 }
 ```
 
@@ -98,7 +99,8 @@ Principle 8 holds: a plain drop (the big ＋, the + key) shows nothing.
 
 ### 2.1 The quick strip (owner: above the chip, smart hiding)
 
-The quick strip is one row: the **5 most recently used tags** (`recentTagCount`) and a ⋯. It floats
+The quick strip is one row: **☐ Make it a todo**, a rule, the **most recently used tags**
+(`recentTagCount`, 5; one fewer while the ☐ shows, so it fits a phone) and a ⋯. It floats
 **above the chip**, on its earlier side, with the tools staying under the chip. It takes no room and
 draws over the chips it covers.
 
@@ -109,14 +111,21 @@ There are three steps, each opened from the one before:
 2. **The strip**: one tap on the slot opens it.
 3. **The picker**: ⋯ on the strip opens it (§2.2).
 
-- **It opens by itself** only on a selected instant with **no name and no tag**. That includes a
-  fresh drop from the Cursor ＋ or the Now ＋, so capture stays ＋, 🏋️.
+- **It opens by itself** only on a new instant with **no name and no tag**: dropped from the Cursor ＋ or
+  the Now ＋ (so capture stays ＋, 🏋️), a plain drop's first selection, or an unnamed one's name box
+  opening. Deselected and selected again, it starts folded, however it was opened (owner 2026-12-24);
+  which ones are new is this session's memory, never saved.
 - **Tap an emoji:** the tag goes on (`act.setTag`; one undo step with the drop). The strip folds into
   the slot. The name box stays open ("pizza", "182.4"); its placeholder is the tag's name. A tap
   elsewhere ends naming as now, and the chip reads "🏋️ *Gym*".
 - **Typing a name first** folds the strip too. The slot brings it back.
 - On a tagged chip, the strip opens with its tag lit; tap it to take the tag off.
 - On a todo's chip, the strip sets **the todo's** tag (§2.5).
+- **☐ is a switch, not one of the habits** (owner 2026-12-23; it was among a bell's tools): a todo can
+  be a habit too. In the todo colour, set apart; a tap (`act.makeInstantTodo`) leaves the strip open,
+  so ☐ then 💊 is a todo that counts for Meds. A tag the instant had goes to its todo (the plan shows
+  it hollow, the ✓ counts). Once a todo it folds away: the chip's own box is its Done. Not on fixed
+  times (sun, clock changes), and not in the picker.
 
 ### 2.2 The tag picker
 
@@ -125,8 +134,8 @@ It opens from the strip's ⋯: a popover from the chip (`useKeepOnScreen`), a sh
 1. **One box**: "Search, or type an emoji to add one". Words filter by name. An emoji shows "Use 🧘"
    first, and "🧘 Yoga" names the new tag in the same step.
 2. **Recent**: the same 5.
-3. **Your habits**: named ones A–Z, then unnamed ones by last use, each with one number. The current
-   tag is lit; **Remove tag** ends the list.
+3. **Your emoji** (habits and plain tags): named ones A–Z, then unnamed ones by last use, two to a
+   row (owner 2026-12-23: most names are a word). The current tag is lit; **Remove tag** ends the list.
 4. **Suggestions** while there are fewer than 8 tags: 16 starters (`TAG_SUGGESTIONS`). No full
    emoji picker ships (bundle size).
 
@@ -168,7 +177,7 @@ Each habit row has a **＋** that logs it at Now (`act.logHabit`). A toast follo
 ### 2.5 Tags on todos
 
 - **Set** by a leading emoji in its name (§2.3), by the strip on its chip (§2.1; the `at` chip's
-  slot shows the todo's tag, hollow), or by the slot by its name on its Todos row and panel.
+  slot shows the todo's tag, dimmer, with no ring), or by the slot by its name on its Todos row and panel.
 - **A series has one emoji** (owner 2026-12-14: "I have no use case where a recurrence would have
   different emoji per instance"). Tagging any occurrence, a repeating todo's plan or ✓, or one of
   its todos tags the whole series, past and ahead, with nothing to confirm: the series (`tag`, or a
@@ -299,6 +308,20 @@ it has names to review.
   - **with numbers in names:** "avg 183.1 · ↓1.8 in 30d";
   - **with a todo:** "13 of 14 done · usually 22m late". This line replaces the numbers line
     when both apply.
+
+**Tags** (owner 2026-12-23: a heart on baby things, 🎄 on Christmas, "not really habits that I want to
+track"): emoji that only mark things (`TagRecord.kind: 'tag'`, picked on their page: Section grouping,
+Habits | Tags, its (?) saying it is only where it is listed, owner 2026-12-24) sit under the habits in a section of their own, folded by default (its line shows their emoji), two
+to a row, with how often each was used and a tap to the same page. They are out of the habits' list, and
+in the strip, the picker, the timeline filter and the All activity chart like any other (there after the
+habits, never taking a habit's colour). A new emoji starts as a habit.
+
+**What averages are from** (owner 2026-12-23: "I tracked it once 3 months ago, and then more recently";
+domain/habitRecent): the entries since the last long break, a gap of at least `habitBreakDays` (14) and 5
+times the usual one, so a monthly habit's months are no breaks. With fewer than 3 since, those before it
+count too, the break itself never. A session 5 times the median length (or a fifth) is out of the average
+length once there are 5, and counts as a typical one in the time a period. Totals, longest, low, high and the charts keep everything; a line under the
+tiles says what was left out.
 
 Archived tags sit under a folded "Archived (2)".
 

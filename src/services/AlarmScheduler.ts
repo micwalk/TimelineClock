@@ -14,8 +14,9 @@ import { useShell } from '../store/shell.ts'
 import { view } from '../store/view.ts'
 import { AlarmAudioManager } from './AlarmAudioManager.ts'
 import { DONE_DING, doneCharge } from './tones.ts'
-import { isNativeShell, nativeTodoDone, requestNativeNotifications, silenceNativeAlarms } from './nativeShell.ts'
+import { isNativeShell, nativeTodoDone, playNativeInterfaceSound, requestNativeNotifications, silenceNativeAlarms } from './nativeShell.ts'
 import { NotificationService } from './NotificationService.ts'
+import { PCM_RATE, renderPcm } from './pcm.ts'
 
 const IDLE_RECHECK_MS = 60_000
 const MAX_WAIT_MS = 1000
@@ -256,12 +257,24 @@ export const previewSound = (sound: AlarmSound, onEnded?: () => void) => audio.p
 
 /**
  * The Done sounds (services/tones), at `volume` (0–1): the charge's swoosh (`seconds` long) and
- * the ding on the pop. Only while the page is on screen.
+ * the ding on the pop. Only while the page is on screen. Never an alarm: in the Android app they are
+ * interface sounds, quiet on silent, vibrate and Do Not Disturb (InterfaceSound.java; an app from
+ * before that plays them here, as media).
  */
 export function playDoneSound(kind: 'charge' | 'ding', volume: number, seconds = 0) {
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-  if (kind === 'charge') { if (seconds > 0) audio.playPreset(doneCharge(seconds), volume) } else audio.playPreset(DONE_DING, volume)
+  if (volume <= 0 || (kind === 'charge' && seconds <= 0)) return
+  const preset = kind === 'charge' ? doneCharge(seconds) : DONE_DING
+  if (!isNativeShell()) { audio.playPreset(preset, volume); return }
+  // The ding is made while the charge plays, so it is ready on the pop.
+  dingPcm ??= renderPcm(DONE_DING, DING_SECONDS)
+  const pcm = kind === 'charge' ? renderPcm(preset, seconds + 0.05) : dingPcm
+  void playNativeInterfaceSound(pcm, PCM_RATE, volume).then(played => { if (!played) audio.playPreset(preset, volume) })
 }
+
+/** The ding with its hall's tail. */
+const DING_SECONDS = 2.7
+let dingPcm: Promise<string> | null = null
 
 /** Stops a preview. */
 export const stopPreview = () => audio.stopOnce()

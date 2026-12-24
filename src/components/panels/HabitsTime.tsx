@@ -3,14 +3,16 @@
 // stacked in one bar a period, scrolling back as a habit's own charts do. A tap on a period reads
 // it out in the key under the chart (each habit's time or count and share); a double tap shows it
 // on the timeline; a habit in the key opens its page.
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { ArrowLeftIcon, ChartBarIcon, ClockIcon } from '@heroicons/react/20/solid'
 import { HABIT_UI } from '../../config/labels.ts'
 import type { HabitPeriod } from '../../domain/habits.ts'
 import { HABIT_RANGES, maxChartBack } from '../../domain/habits.ts'
+import { avgPerPeriod, recentEntries } from '../../domain/habitRecent.ts'
 import type { StackBucket, StackMeasure } from '../../domain/habitTags.ts'
 import { spentStacks, stackSlots } from '../../domain/habitTags.ts'
 import { formatDurationShort } from '../../domain/format.ts'
+import { useSettings } from '../../store/settings.ts'
 import { ui } from '../../store/ui.ts'
 import type { Habit } from '../../hooks/useHabits.ts'
 import { useMinuteNow } from '../../hooks/useHabits.ts'
@@ -35,7 +37,7 @@ const valueText = (measure: StackMeasure, v: number) => (measure === 'time' ? fo
 
 const colourOf = (slot: number | 'other' | undefined) => (slot === undefined || slot === 'other' ? 'var(--c-series-other)' : `var(--c-series-${slot + 1})`)
 
-/** `habits`: the tab's habits (not archived), in its order: the stack's order, first at the bottom. */
+/** `habits`: the tab's habits then its tags (none archived), in their order: the stack's order, first at the bottom. */
 export function HabitsTime({ habits }: { habits: Habit[] }) {
   const now = useMinuteNow()
   const [period, setPeriod] = useState<HabitPeriod>('week')
@@ -81,14 +83,14 @@ export function HabitsTime({ habits }: { habits: Habit[] }) {
       </div>
       {shown.length === 0
         ? <p className="list-empty">{measure === 'time' ? HABIT_UI.timeNone : HABIT_UI.empty}</p>
-        : <StackChart buckets={ext} win={win} period={period} shown={shown} slots={slots} measure={measure} pan={pan.bind} />}
+        : <StackChart buckets={ext} win={win} period={period} shown={shown} slots={slots} measure={measure} now={now} pan={pan.bind} />}
     </div>
   )
 }
 
 /** The stacked bars and, under them, the key: the period read out, habit by habit. */
-function StackChart({ buckets: bs, win, period, shown: timed, slots, measure, pan }: {
-  buckets: StackBucket[]; win: Win; period: HabitPeriod; shown: Habit[]; slots: Map<string, number | 'other'>; measure: StackMeasure; pan: ReturnType<typeof useChartPan>['bind']
+function StackChart({ buckets: bs, win, period, shown: timed, slots, measure, now, pan }: {
+  buckets: StackBucket[]; win: Win; period: HabitPeriod; shown: Habit[]; slots: Map<string, number | 'other'>; measure: StackMeasure; now: number; pan: ReturnType<typeof useChartPan>['bind']
 }) {
   const val = (v: number) => valueText(measure, v)
   const [hit, setHit] = useState<number | null>(null)
@@ -101,10 +103,10 @@ function StackChart({ buckets: bs, win, period, shown: timed, slots, measure, pa
   const bw = Math.max(3, Math.min(18, step - 2))
   const at = readIndex(bs, win, hit, win.first + win.n - 1)
   const b = bs[at]
-  // The average a period over those in view (from the first with any), the one still going left out while it is the latest.
-  const done = (win.back === 0 ? vis.slice(0, -1) : vis).map(i => bs[i].total)
-  const firstWith = done.findIndex(ms => ms > 0)
-  const avg = firstWith < 0 ? 0 : done.slice(firstWith).reduce((a, c) => a + c, 0) / (done.length - firstWith)
+  // The average a period over the whole ones in view, since the last long break in any of it (domain/habitRecent).
+  const breakDays = useSettings(s => s.tunables.habitBreakDays)
+  const since = useMemo(() => recentEntries(timed.flatMap(h => (measure === 'count' ? h.actuals : h.actuals.filter(a => a.durationMs !== undefined))).sort((a, c) => a.ts - c.ts), breakDays).since, [timed, measure, breakDays])
+  const avg = avgPerPeriod(vis.map(i => bs[i].total), vis.map(i => bs[i]), now, since) ?? 0
   const other = timed.filter(h => slots.get(h.tag.id) === 'other').map(h => h.tag.id)
   /** A bar's segments, bottom up: each habit with its own colour in the tab's order, Other's together on top. */
   const segments = (x: StackBucket) => {
@@ -158,6 +160,7 @@ function StackChart({ buckets: bs, win, period, shown: timed, slots, measure, pa
 /** The key, as the period read out: each habit's colour, emoji, name, time and share; a tap opens its page. */
 function StackKey({ bucket: b, label, timed, slots, measure }: { bucket: StackBucket; label: string; timed: Habit[]; slots: Map<string, number | 'other'>; measure: StackMeasure }) {
   const byTag = new Map(b.parts.map(p => [p.tag, p]))
+  const firstTag = timed.find(h => h.tag.kind === 'tag')
   return (
     <div className="habit-stack-key" role="table" aria-label={`${HABIT_UI.timeAllTitle}: ${label}`}>
       {timed.map(h => {
@@ -165,13 +168,16 @@ function StackKey({ bucket: b, label, timed, slots, measure }: { bucket: StackBu
         const ms = p?.value ?? 0
         const slot = slots.get(h.tag.id)
         return (
-          <button key={h.tag.id} type="button" role="row" className={`habit-stack-key__row${ms ? '' : ' is-none'}`} onClick={() => ui.openHabit(h.tag.id)}>
+          <Fragment key={h.tag.id}>
+          {h === firstTag && <div className="habit-stack-key__head" role="row"><span role="cell">{HABIT_UI.lists.tag}</span></div>}
+          <button type="button" role="row" className={`habit-stack-key__row${ms ? '' : ' is-none'}`} onClick={() => ui.openHabit(h.tag.id)}>
             <i className="habit-stack-key__swatch" style={{ background: colourOf(slot) }} aria-hidden />
             <span className="habit-stack-key__emoji" aria-hidden>{h.tag.id}</span>
             <span className="habit-stack-key__name" role="cell">{h.tag.name}{slot === 'other' && <small> · {HABIT_UI.timeOther}</small>}</span>
             <span className="habit-stack-key__ms" role="cell">{ms ? valueText(measure, ms) : '—'}{measure === 'time' && p && p.sessions > 1 ? <small> · {p.sessions}×</small> : null}</span>
             <span className="habit-stack-key__share" role="cell">{ms && b.total ? `${Math.round((100 * ms) / b.total)}%` : ''}</span>
           </button>
+          </Fragment>
         )
       })}
       <div className="habit-stack-key__row is-total" role="row">

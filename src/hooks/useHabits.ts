@@ -5,6 +5,8 @@ import { storedInstants } from '../domain/entities.ts'
 import type { InstantRecord } from '../domain/entities.ts'
 import type { DurationStats, HabitEntry, HabitPlan, NumberStats, SnoozeStats, TagRecord, TodoStats } from '../domain/habits.ts'
 import { durationStats, habitEntries, numberStats, snoozeStats, todoStats } from '../domain/habits.ts'
+import type { Recent } from '../domain/habitRecent.ts'
+import { recentEntries } from '../domain/habitRecent.ts'
 import type { SpanRecord } from '../domain/entities.ts'
 import type { DayCell } from '../domain/habitLines.ts'
 import { habitLines, weekCells } from '../domain/habitLines.ts'
@@ -41,6 +43,8 @@ export interface Habit {
   line2IsTodo: boolean
   week: DayCell[]
   lastTs: number
+  /** What its averages are from: its entries since the last long break. */
+  recent: Recent<HabitEntry>
 }
 
 /** When an occurrence of a repeating todo was planned: its series' slot for its date. */
@@ -55,17 +59,18 @@ export function plannedOfFor(groups: readonly { id: string }[]): (t: TodoRecord)
 }
 
 /** One habit's entries and stats. */
-export function habitOf(tag: TagRecord, instants: readonly InstantRecord[], todos: readonly TodoRecord[], groups: readonly { id: string }[], now: number, gapH: number, spans: readonly SpanRecord[] = []): Habit {
+export function habitOf(tag: TagRecord, instants: readonly InstantRecord[], todos: readonly TodoRecord[], groups: readonly { id: string }[], now: number, gapH: number, spans: readonly SpanRecord[] = [], breakDays?: number): Habit {
   const { actuals, plans } = habitEntries(instants, todos, tag.id, now, plannedOfFor(groups), spans)
   const mine = instants.filter(i => i.tag === tag.id)
   const todo = todoStats(plans, now)
-  const numbers = numberStats(actuals, now)
+  const numbers = numberStats(actuals, now, 30, breakDays)
   const snoozes = snoozeStats(mine, now)
-  const durations = durationStats(actuals)
-  const lines = habitLines({ actuals, now, gapH, durations, todo, numbers, snoozes })
+  const durations = durationStats(actuals, breakDays)
+  const lines = habitLines({ actuals, now, gapH, breakDays, durations, todo, numbers, snoozes })
   return {
     tag, actuals, plans, instants: mine, todo, durations, numbers, snoozes,
     line1: lines.line1, line2: lines.line2, line2IsTodo: lines.todo,
+    recent: recentEntries(actuals, breakDays),
     week: weekCells(actuals, plans, now),
     lastTs: Math.max(tag.usedAt, actuals.length ? actuals[actuals.length - 1].ts : 0),
   }
@@ -79,9 +84,10 @@ export function useHabits(): Habit[] {
   const tags = useEntities(s => s.tags)
   const spans = useEntities(s => s.spans)
   const gapH = useSettings(s => s.tunables.timeClusterGapH ?? 3)
+  const breakDays = useSettings(s => s.tunables.habitBreakDays)
   const now = useMinuteNow()
   return useMemo(() => {
     const stored = storedInstants(instants)
-    return sortHabits((tags ?? []).map(t => habitOf(t, stored, todos ?? [], groups ?? [], now, gapH, spans)))
-  }, [instants, todos, groups, tags, spans, now, gapH])
+    return sortHabits((tags ?? []).map(t => habitOf(t, stored, todos ?? [], groups ?? [], now, gapH, spans, breakDays)))
+  }, [instants, todos, groups, tags, spans, now, gapH, breakDays])
 }

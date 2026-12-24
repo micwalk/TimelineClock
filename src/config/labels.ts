@@ -261,12 +261,21 @@ export const SPAN_NAMES = {
   drawAs: 'Draw as',
   box: 'Box',
   line: 'Line',
-  /** The span's eye: what its reading says (#27): its length, or how much of it is left. */
+  /** The span's eye: what its reading counts (#27), the time or a percent, and its time mode while it runs, as on a CDJ. */
   readAs: 'Read as',
-  readLength: 'Length',
-  readPercent: '% left',
-  /** A span read as a percent: "62% left" (100% before it starts, 0% once it ends). */
-  percentLeft: (p: string) => `${p}% left`,
+  readTime: 'Time',
+  readPercent: 'Percent',
+  timeMode: 'Time mode',
+  remain: 'Remain',
+  elapsed: 'Elapsed',
+  /** On the time of a selected span: a tap flips its time mode. */
+  flipHint: { remain: 'Remaining. Tap for elapsed', elapsed: 'Elapsed. Tap for remaining' },
+  /** The span's eye and a favorite's: how lengths of a week or more are counted (SpanRecord.units). */
+  countIn: 'Count in',
+  countAuto: 'Auto',
+  countWeeks: 'Weeks',
+  countAutoHint: 'Days, then months, then years',
+  countWeeksHint: 'Weeks and days, however long (12w 3d)',
 } as const
 
 /** A sunrise's and a sunset's icon, leading its chip and standing in for it zoomed out (owner 2026-12-16; never a habit). */
@@ -459,17 +468,19 @@ export const HABIT_UI = {
   /** The habit page's section (folded): how its instants show zoomed out. */
   visibility: 'Visibility',
   tab: 'Habits',
-  /** The chip's slot with no tag yet (selected): opens the strip. */
   addTag: 'Tag it with an emoji',
+  /** The chip's slot with no tag yet (selected): opens the strip, which says what the instant is. */
+  addWhat: 'Make it a todo, or tag it with an emoji',
+  strip: 'Todo and emoji',
   /** A todo's panel section (§2.5). */
-  habit: 'Habit',
-  more: 'More tags…',
-  removeTag: 'Remove tag',
-  pickerTitle: 'Tag',
+  habit: 'Emoji',
+  more: 'More emoji…',
+  removeTag: 'Take off',
+  pickerTitle: 'Emoji',
   search: 'Search, or type an emoji to add one',
   pickTyped: (emoji: string) => `Use ${emoji}`,
   recent: 'Recent',
-  yours: 'Your habits',
+  yours: 'Your emoji',
   suggestions: 'Suggestions',
   /** An unnamed tag's name where a name goes. */
   nameThis: 'Name this…',
@@ -501,20 +512,31 @@ export const HABIT_UI = {
   changeEmoji: 'Change emoji',
   changeEmojiTitle: (emoji: string) => `Change ${emoji} to…`,
   /** Picking a habit's emoji that is another habit's. */
-  mergeAsk: (from: string, into: string) => `${into} is a habit already. Make ${from} part of it?`,
+  mergeAsk: (from: string, into: string) => `You use ${into} already. Make ${from} part of it?`,
   merge: 'Merge',
   cancel: 'Cancel',
   /** The picker in the new-habit mode: an emoji that is a habit already opens it. */
-  openExisting: (emoji: string) => `${emoji} is a habit: open it`,
+  openExisting: (emoji: string) => `You use ${emoji} already: open it`,
   /** The Time overview (every habit's time spent, stacked). */
-  timeAll: 'All habits · time spent and how often',
-  timeAllTitle: 'All habits',
+  timeAll: 'All activity · time spent and how often',
+  timeAllTitle: 'All activity',
   /** The overview's two views: time spent (timed spans) or how often (every entry). */
   measures: { time: 'Time', count: 'Count' },
-  timeAllSub: { time: 'Time spent, habits with timed spans, stacked', count: 'How often, every habit, stacked' },
+  timeAllSub: { time: 'Time spent, those with timed spans, stacked', count: 'How often, habits and tags, stacked' },
   timeNone: 'No time tracked yet. A habit counts time when its instant starts a span (a stopwatch tagged 🏋️), or its todo is worked on.',
+  /** Under a habit's tiles: what its averages leave out. */
+  averagesSince: (date: string, left: number) => `Averages are since ${date}, after a long break: ${left} earlier ${left === 1 ? 'entry isn’t' : 'entries aren’t'} in them.`,
+  oddLeftOut: (n: number) => `${n} unusually long or short ${n === 1 ? 'session counts as a typical one' : 'sessions count as typical ones'}.`,
   timeOther: 'Other',
   timeTotal: 'Total',
+  /** The Habits tab's two lists. Picked on an emoji's page, and only where it is listed (owner 2026-12-24):
+      "tag" is this list's word alone, never what an emoji on an instant is called. */
+  lists: { habit: 'Habits', tag: 'Tags' },
+  sectionGrouping: 'Section grouping',
+  /** Behind its (?). */
+  sectionGroupingAbout: 'About section grouping',
+  sectionGroupingHint: 'Only sets which section of this tab it’s listed in. Habits: things you do regularly. Tags: anything else you mark, like 🎄.',
+  tagsSub: 'Anything else you mark, like 🎄',
   archived: (n: number) => `Archived (${n})`,
   log: (name: string) => `Log ${name} now`,
   back: 'Back to habits',
@@ -529,7 +551,7 @@ export const HABIT_UI = {
   archive: 'Archive',
   unarchive: 'Bring back',
   /** Its page's foot: deletes the habit; what it tagged stays, without the emoji. */
-  deleteHabit: 'Delete habit',
+  deleteIt: { habit: 'Delete habit', tag: 'Delete tag' },
   deleteAsk: (emoji: string, name: string) => `Delete ${emoji}${name ? ` ${name}` : ''}?`,
   deleteExplain: (emoji: string, n: number) =>
     `${n ? `Your ${n} instant${n === 1 ? '' : 's'} stay${n === 1 ? 's' : ''} on the timeline, with ${emoji} taken off` : `Nothing on the timeline has ${emoji}`}; todos and repeats lose it too. Undo puts it back.`,

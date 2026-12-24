@@ -182,7 +182,8 @@ A span is the stretch between two instants, both in the same file:
 | `visible` | boolean | recommended | `true`: its lane always shows. Without it, the lane shows only while one of its ends is selected. Write `true`. |
 | `endIsNow` | `true` | favorites only | It runs to Now (see below). Leave it out otherwise. |
 | `look` | string | optional | How it is drawn: leave it out for a box from the axis to its lane (the default; one many screens long draws as a line), `"box"` to keep it a box at every zoom, or `"line"` for a thin bar. |
-| `reading` | string | optional | What its label says: leave it out for its length (the time left while it contains Now), or `"percent"` for how much of it is left ("62% left"; 100% before it starts, 0% after). Suits a long span watched zoomed out, such as a lifetime. Spans to Now ignore it. |
+| `reading` | string | optional | What its label says: leave it out for its length (the time remaining while it contains Now), `"elapsed"` for the time gone by while it contains Now ("12w 3d"), `"percent"` for how much of it remains ("62%"; 100% before it starts, 0% after) or `"percentElapsed"` for how much has gone by ("38%"). A percent suits a long span watched zoomed out, such as a lifetime. Spans to Now ignore it. |
+| `units` | `"weeks"` | optional | Lengths of a week or more read in weeks and days, however long ("12w 3d"), instead of days, then months, then years. Suits a pregnancy (with `"reading": "elapsed"`) or a baby's age. Works on spans to Now too: it is how that favorite's time to Now reads. |
 | `zoom` | object | optional, spans to Now only | The zooms its lane shows at: `{ "from": "week", "to": "always" }` shows a countdown only with a week or more on screen. Each end is a stop (`"hour"`, `"6h"`, `"day"`, `"3d"`, `"week"`, `"month"`, `"quarter"`, `"year"`, `"decade"`, `"century"`, `"always"`) or a length in ms; `"from": "hour"` means any zoom in, so `{ "from": "hour", "to": "always" }` is any zoom. Leave it out for Auto: the lane shows while its instant is within a few screens of Now, and always while it runs (an alarm still to ring on it, a stopwatch, a todo counting). |
 
 - The app drops a span when either of its instants is missing from the file.
@@ -289,7 +290,9 @@ charts them by day, week or month, and reads numbers in their names ("⚖️" na
   `id` being the emoji, `usedAt` the latest tagged time, `createdAt` when you write the file.
   Optional: a tag with no record still counts, unnamed. `"name": ""` means no name on purpose
   (the emoji alone); leave `name` out when you don't know one. A record for an emoji the user already has
-  keeps their name unless yours is given. `order` (optional, a number) is its place in the Habits tab
+  keeps their name unless yours is given. `"kind": "tag"` (optional) is for an emoji that only marks
+  things (🎄 on anything Christmas), not a habit to keep up: it is listed under Tags, apart from the
+  habits; leave it out for a habit. `order` (optional, a number) is its place in the Habits tab
   once the user orders them by hand; leave it out and theirs stay as they are.
 
 ```json
@@ -474,7 +477,7 @@ The times, in the example's zone (EST, UTC−5):
 ignore it.*
 
 This file describes what the app's import accepts: backup format version 1, checked against app
-version 0.14.1. Update it in the same change as anything that alters a backup:
+version 0.15.0. Update it in the same change as anything that alters a backup:
 
 - the envelope (src/domain/backup.ts);
 - the sanitizers that read each record (src/domain/entities.ts for instants, alarms and spans;

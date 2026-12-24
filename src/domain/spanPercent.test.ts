@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatPercentLeft, percentDecimals, percentLeft, percentTicksFast, PERCENT_MAX_DECIMALS } from './spanPercent.ts'
+import { formatPercent, percentDecimals, percentElapsed, percentTicksFast, PERCENT_MAX_DECIMALS } from './spanPercent.ts'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -8,17 +8,13 @@ const YEAR = 365.25 * DAY
 /** msPerPx for a zoom with `screen` ms across the ~1000px timeline. */
 const zoom = (screen: number) => screen / 1000
 
-describe('percentLeft', () => {
-  it('is 100 before, 0 after, the share left between', () => {
-    expect(percentLeft(0, 100, -5)).toBe(100)
-    expect(percentLeft(0, 100, 0)).toBe(100)
-    expect(percentLeft(0, 100, 38)).toBeCloseTo(62)
-    expect(percentLeft(0, 100, 100)).toBe(0)
-    expect(percentLeft(0, 100, 200)).toBe(0)
+describe('percentElapsed', () => {
+  it('is 0 before, 100 after, the share gone by between', () => {
+    expect([-5, 0, 38, 100, 200].map(now => percentElapsed(0, 100, now))).toEqual([0, 0, 38, 100, 100])
   })
   it('handles an empty span', () => {
-    expect(percentLeft(10, 10, 5)).toBe(100)
-    expect(percentLeft(10, 10, 10)).toBe(0)
+    expect(percentElapsed(10, 10, 5)).toBe(0)
+    expect(percentElapsed(10, 10, 10)).toBe(100)
   })
 })
 
@@ -38,23 +34,25 @@ describe('percentDecimals', () => {
   })
 })
 
-describe('formatPercentLeft', () => {
-  it('reads 100% before it starts and 0% once it ends', () => {
-    expect(formatPercentLeft(0, HOUR, -1, zoom(HOUR))).toBe('100% left')
-    expect(formatPercentLeft(0, HOUR, HOUR, zoom(HOUR))).toBe('0% left')
+describe('formatPercent', () => {
+  const both = (len: number, now: number, z: number) => [formatPercent(0, len, now, z, 'remain'), formatPercent(0, len, now, z, 'elapsed')]
+  it('reads 100% and 0% only before it starts and once it ends', () => {
+    expect(both(HOUR, -1, zoom(HOUR))).toEqual(['100%', '0%'])
+    expect(both(HOUR, HOUR, zoom(HOUR))).toEqual(['0%', '100%'])
+    expect(both(HOUR, 1, zoom(HOUR))).toEqual(['99%', '1%'])
+    expect(both(HOUR, HOUR - 1, zoom(HOUR))).toEqual(['1%', '99%'])
   })
-  it('rounds down while it runs, never to 0 or 100', () => {
-    expect(formatPercentLeft(0, HOUR, 0.38 * HOUR, zoom(HOUR))).toBe('62% left')
-    expect(formatPercentLeft(0, HOUR, HOUR - 1, zoom(HOUR))).toBe('1% left')
-    expect(formatPercentLeft(0, HOUR, 1, zoom(HOUR))).toBe('99% left')
+  it('remaining and elapsed add up to 100', () => {
+    expect(both(HOUR, 0.38 * HOUR, zoom(HOUR))).toEqual(['62%', '38%'])
+    for (let k = 1; k < 200; k++) {
+      const [r, e] = both(80 * YEAR, (k / 200) * 80 * YEAR + 12_345, zoom(7 * DAY))
+      expect(parseFloat(r) + parseFloat(e)).toBeCloseTo(100, 6)
+    }
   })
   it('a lifetime ticks at a day zoom', () => {
     const len = 80 * YEAR
-    const now = 0.4 * len
-    const a = formatPercentLeft(0, len, now, zoom(DAY))
-    const b = formatPercentLeft(0, len, now + DAY, zoom(DAY))
-    expect(a).toBe('60.000% left')
-    expect(b).not.toBe(a)
+    expect(both(len, 0.4 * len, zoom(DAY))).toEqual(['60.000%', '40.000%'])
+    expect(formatPercent(0, len, 0.4 * len + DAY, zoom(DAY), 'remain')).not.toBe('60.000%')
   })
 })
 

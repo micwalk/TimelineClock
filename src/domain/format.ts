@@ -1,6 +1,6 @@
 // Pure formatting/parsing helpers for times and durations.
 import { MARKS } from '../config/labels.ts'
-import { DAY, HOUR, MINUTE, SECOND } from './time.ts'
+import { DAY, HOUR, MINUTE, SECOND, WEEK } from './time.ts'
 import { displayName } from './entities.ts'
 import { parseSnoozeLabel } from './alarms.ts'
 import { dispParts, dispTime, sameDispDay, wallParts, zoneFmt } from './zones.ts'
@@ -39,11 +39,21 @@ export function formatZoneClock(ts: number, zone: string, short: string, withSec
  * How long ago or until, for chips: "now", "45s ago", "in 6m", "2h 5m ago", "3d 4h ago".
  * `deltaMs` is the event's time minus now (negative = past). Units are floored.
  */
-export function formatRelativeShort(deltaMs: number): string {
+export function formatRelativeShort(deltaMs: number, units?: LengthUnits): string {
   const abs = Math.abs(deltaMs)
   if (abs < SECOND) return 'now'
-  const text = formatDurationShort(abs)
+  const text = formatDurationShort(abs, units)
   return deltaMs < 0 ? `${text} ago` : `in ${text}`
+}
+
+/** How a length of a week or more is counted, when not the usual way (days, then months, then years): SpanRecord.units. */
+export type LengthUnits = 'weeks'
+
+/** "12w 3d", "40w": weeks and days, floored, however long (a pregnancy, a baby's age). */
+function formatWeeks(abs: number): string {
+  const w = Math.floor(abs / WEEK)
+  const d = Math.floor((abs % WEEK) / DAY)
+  return d ? `${w}w ${d}d` : `${w}w`
 }
 
 /** Average month and year, for lengths (a length has no calendar: "6mo" is about 182 days). */
@@ -53,9 +63,11 @@ const YEAR_MS = 365.25 * DAY
 /**
  * A length in its two largest units, floored: "45s", "26m", "1h 5m", "2d 3h"; from 60 days months
  * ("6mo 12d") and from a year years ("1y 2mo", "12y"). For tight spots like live-lane chips.
+ * `units` 'weeks': from a week, weeks and days instead ("12w 3d").
  */
-export function formatDurationShort(ms: number): string {
+export function formatDurationShort(ms: number, units?: LengthUnits): string {
   const abs = Math.abs(ms)
+  if (units === 'weeks' && abs >= WEEK) return formatWeeks(abs)
   if (abs >= 10 * YEAR_MS) return `${Math.floor(abs / YEAR_MS)}y`
   if (abs >= YEAR_MS) {
     const y = Math.floor(abs / YEAR_MS)
@@ -106,8 +118,9 @@ export function formatSignedDuration(ms: number): string {
 }
 
 /** Coarser duration used in lists: never shows milliseconds; from 60 days months and years ("6mo 12d"). */
-export function formatDurationCoarse(ms: number): string {
+export function formatDurationCoarse(ms: number, units?: LengthUnits): string {
   const abs = Math.abs(ms)
+  if (units === 'weeks' && abs >= WEEK) return formatWeeks(abs)
   if (abs >= 60 * DAY) return formatDurationShort(abs)
   const days = Math.floor(abs / DAY)
   const rest = abs - days * DAY
@@ -250,21 +263,27 @@ export function durationStep(ms: number, o: { msPerPx?: number; exact?: boolean 
   return Math.min(zoomStep(o.msPerPx), byValue) as DurationStep
 }
 
-/** A length to a unit: "26m" / "1h 5m" (minutes), "26:13" / "1:05:13" (seconds), "26:13.4", "0:04.050". */
-export function formatDurationTo(ms: number, step: DurationStep): string {
+/**
+ * A length to a unit: "26m" / "1h 5m" (minutes), "26:13" / "1:05:13" (seconds), "26:13.4", "0:04.050".
+ * In weeks (`units`), from a week: "12w 3d", and "12w 3d 4:05:13" at a finer unit.
+ */
+export function formatDurationTo(ms: number, step: DurationStep, units?: LengthUnits): string {
   const abs = Math.abs(ms)
-  if (step >= MINUTE) return formatDurationShort(abs)
+  if (step >= MINUTE) return formatDurationShort(abs, units)
   const t = Math.floor(abs / step) * step
-  const h = Math.floor(t / HOUR)
-  const m = Math.floor((t % HOUR) / MINUTE)
-  const s = Math.floor((t % MINUTE) / SECOND)
-  const frac = step === SECOND ? '' : step === 100 ? `.${Math.floor((t % SECOND) / 100)}` : `.${(t % SECOND).toString().padStart(3, '0')}`
-  return h > 0 ? `${h}:${pad2(m)}:${pad2(s)}${frac}` : `${m}:${pad2(s)}${frac}`
+  const weeks = units === 'weeks' && t >= WEEK
+  const rest = weeks ? t % DAY : t
+  const h = Math.floor(rest / HOUR)
+  const m = Math.floor((rest % HOUR) / MINUTE)
+  const s = Math.floor((rest % MINUTE) / SECOND)
+  const frac = step === SECOND ? '' : step === 100 ? `.${Math.floor((rest % SECOND) / 100)}` : `.${(rest % SECOND).toString().padStart(3, '0')}`
+  const clock = h > 0 || weeks ? `${h}:${pad2(m)}:${pad2(s)}${frac}` : `${m}:${pad2(s)}${frac}`
+  return weeks ? `${formatWeeks(t)} ${clock}` : clock
 }
 
 /** A length at the granularity that matters (durationStep). */
-export const formatDuration = (ms: number, o: { msPerPx?: number; exact?: boolean } = {}): string =>
-  formatDurationTo(ms, durationStep(ms, o))
+export const formatDuration = (ms: number, o: { msPerPx?: number; exact?: boolean; units?: LengthUnits } = {}): string =>
+  formatDurationTo(ms, durationStep(ms, o), o.units)
 
 /** A live span's length at this zoom (formatDuration): "1h 5m" zoomed out, "26:13", "26:13.4", "26:13.457". */
 export const formatLiveSpan = (ms: number, msPerPx: number): string => formatDuration(ms, { msPerPx })

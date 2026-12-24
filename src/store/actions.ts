@@ -8,8 +8,10 @@ import type { NavTarget } from '../domain/navigation.ts'
 import { findAdjacent, stepFocusHistory } from '../domain/navigation.ts'
 import { panCenterByPixels, resolveViewTarget, widthToShow, zoomToFitRange } from '../domain/viewport.ts'
 import type { TimeRef } from '../domain/spans.ts'
+import { flipTimeMode } from '../domain/spanReading.ts'
 import { resolveTimeRef, spanChain } from '../domain/spans.ts'
 import { DAY, MINUTE, SECOND, TIME_INCREMENT_OPTIONS, incrementOption } from '../domain/time.ts'
+import type { LengthUnits } from '../domain/format.ts'
 import { atClockTimeOnDay, formatClockCompact, parseDurationInput, to24h } from '../domain/format.ts'
 import { entities, shownInstants, useEntities } from './entities.ts'
 import type { EntitiesState } from './entities.ts'
@@ -43,11 +45,11 @@ import type { AlarmSound } from '../domain/sounds.ts'
 import { isFrequent } from '../domain/sounds.ts'
 import type { GroupRecord, Repeat, RepeatEnds, SeriesRecord } from '../domain/series.ts'
 import {
-  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, minutesOfDay, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, restartAfterDone, endsFrom, seriesTag,
+  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, minutesOfDay, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, addDaysToKey, daysMoved, moveSeriesDays, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, restartAfterDone, endsFrom, seriesTag,
 } from '../domain/series.ts'
 import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
-import type { AlarmRecord, InstantRecord } from '../domain/entities.ts'
+import type { AlarmRecord, InstantRecord, SpanReadingKind } from '../domain/entities.ts'
 import type { TodoEnds, TodoRecord } from '../domain/todos.ts'
 import type { ImportRow } from '../domain/todoImport.ts'
 import type { DoneOrigin } from '../domain/doneBurst.ts'
@@ -1344,9 +1346,19 @@ export const setSpanLook = undoable('Span look', function setSpanLook(id: string
   entities.setSpanLook(id, look)
 })
 
-/** A saved span read as its length (the default) or the percent left (#27; its eye's Read as). */
-export const setSpanReading = undoable('Span reading', function setSpanReading(id: string, reading: 'length' | 'percent') {
+/** What a saved span's reading says (#27; its eye's Read as and Time mode): domain/spanReading. */
+export const setSpanReading = undoable('Span reading', function setSpanReading(id: string, reading: SpanReadingKind) {
   entities.setSpanReading(id, reading)
+})
+
+/** A tap on a selected span's time: remaining or elapsed, as a CDJ's TIME MODE. A double tap's two flips cancel out, leaving nothing to undo. */
+export const flipSpanTimeMode = undoable('Time mode', function flipSpanTimeMode(id: string) {
+  entities.setSpanReading(id, flipTimeMode(entities.getSpan(id)?.reading ?? 'length'))
+}, { merge: id => `timeMode:${id}` })
+
+/** A span's long lengths (a favorite's: its span to Now's) counted in weeks, or the usual way (its eye's Count in). */
+export const setSpanUnits = undoable('Count in', function setSpanUnits(id: string, units: LengthUnits | undefined) {
+  entities.setSpanUnits(id, units)
 })
 
 export const toggleSpanVisible = undoable((id: string) => (entities.getSpan(id)?.visible ? 'Hide span' : 'Show span'), function toggleSpanVisible(id: string) {
@@ -1750,7 +1762,9 @@ export const stopRepeating = undoable('Stop repeating', function stopRepeating(i
 
 /**
  * "Apply to all future": an edited occurrence's name, time of day and alarms (and a repeating
- * todo's length) become the rule from its date on. Occurrences before it that are still ahead keep the old rule: the series splits
+ * todo's length) become the rule from its date on, and
+ * moved to another date (past midnight too), so do the later ones, as many days (domain/series
+ * moveSeriesDays; their keys follow). Occurrences before it that are still ahead keep the old rule: the series splits
  * there (the old one ends the day before; this one and later ones join a new series). A block
  * move (move mode, all later ones): `moved`, the later occurrences already moved onto the new rule,
  * re-keyed to it so they stay; `shiftMs`, how far they went, which its end (a moment) goes too, so
@@ -1772,8 +1786,20 @@ export const applyToFutureOccurrences = undoable('Apply to all future', function
   // A repeating todo's occurrence: its length goes to the later ones too (after the series is saved).
   const todo = inst.todo?.role === 'at' ? entities.getTodo(inst.todo.id) : undefined
   const carryLength = () => { if (todo?.seriesId) setTodoLength(todo.id, todo.durationMs ?? null, 'later') }
-  const shiftEnd = (x: SeriesRecord): SeriesRecord => (shiftMs !== 0 && x.untilTs !== undefined ? { ...x, untilTs: x.untilTs + shiftMs } : x)
-  const rekey = (next: SeriesRecord) => { if (isMinutesRepeat(series.repeat)) for (const k of [id, ...moved]) rekeyOccurrence(k, next) }
+  const days = daysMoved(series, inst)
+  const wasTs = days !== 0 ? occurrenceTs(series, date) : NaN
+  const shift = shiftMs !== 0 || !Number.isFinite(wasTs) ? shiftMs : inst.tsEpochMs - wasTs
+  const shiftEnd = (x: SeriesRecord): SeriesRecord => {
+    const y = shift !== 0 && x.untilTs !== undefined ? { ...x, untilTs: x.untilTs + shift } : x
+    if (days === 0) return y
+    // What Ends counted from: the one moved, or one that stays where it is (then the end it made is kept, moved along).
+    const ends = y.endsBy?.since === wasTs ? { ...y, endsBy: { ...y.endsBy, since: inst.tsEpochMs, ...(y.endsBy.until ? { until: addDaysToKey(y.endsBy.until, days) } : {}) } } : fixEnds(y)
+    return moveSeriesDays(ends, date, days)
+  }
+  const rekey = (next: SeriesRecord) => {
+    if (isMinutesRepeat(series.repeat)) { for (const k of [id, ...moved]) rekeyOccurrence(k, next); return }
+    if (days !== 0) shiftOccurrenceKeys(series.id, next, date, days, new Set([id, ...moved]))
+  }
   if (!occursAheadBefore(series, date, Date.now())) {
     const next: SeriesRecord = shiftEnd({ ...series, ...rule })
     rekey(next)
@@ -1969,6 +1995,24 @@ function rekeyOccurrence(id: string, series: SeriesRecord) {
   if (inst.occurrence === occurrence) return
   entities.patchInstant(id, () => ({ occurrence }))
   if (inst.todo) entities.patchTodo(inst.todo.id, { occurrence })
+}
+
+/**
+ * The keys (dates) of a series' occurrences from `date` on after it moved `n` days: those moved with
+ * it take the date they are on, the rest (changed on their own) and the todos keep their place, `n`
+ * days on. `next`: the series they are in by now (itself, or the one split off).
+ */
+function shiftOccurrenceKeys(seriesId: string, next: SeriesRecord, date: string, n: number, moved: ReadonlySet<string>) {
+  const todosDone = new Set<string>()
+  for (const i of storedInstants(useEntities.getState().instants)) {
+    if (i.seriesId !== next.id || !i.occurrence || i.occurrence < date) continue
+    const occurrence = moved.has(i.id) ? occurrenceKeyOf(next, i.tsEpochMs) : addDaysToKey(i.occurrence, n)
+    entities.patchInstant(i.id, () => ({ occurrence }))
+    if (i.todo && !todosDone.has(i.todo.id)) { todosDone.add(i.todo.id); entities.patchTodo(i.todo.id, { occurrence }) }
+  }
+  for (const t of useEntities.getState().todos ?? []) {
+    if (t.seriesId === seriesId && t.occurrence && t.occurrence >= date && !todosDone.has(t.id)) entities.patchTodo(t.id, { occurrence: addDaysToKey(t.occurrence, n) })
+  }
 }
 
 /** A series that ends with occurrence `key` (inclusive). */
@@ -2236,12 +2280,13 @@ export const deleteTodoSchedule = undoable('Unschedule', function deleteTodoSche
 })
 
 /**
- * Makes an instant a todo (the ☐ on a selected chip, a ringing alarm's card): a record named for
+ * Makes an instant a todo (the ☐ first on a selected chip's strip): a record named for
  * it, the instant its `at` (docs/prd_todos.md). A todo at a time rings (dismissing it starts the
  * count), so one still to come gets an alarm at its time if it has none there; one already past
  * is waiting (in the Todos tab's Now), or counting if it is a favorite. On an occurrence its
  * series becomes a repeating todo (each occurrence ahead its own record), as Repeat on a todo
- * does. `name`: an unnamed one opens its name box (the chip's ☐). Returns the todo's id.
+ * does. A habit it had goes to its todo: a plan only shows it, and counts once done. `name`: an
+ * unnamed one opens its name box (the strip's ☐). Returns the todo's id.
  */
 export const makeInstantTodo = undoable('Make a todo', function makeInstantTodo(id: string, opts: { name?: boolean } = {}): string | undefined {
   let inst = entities.getInstant(id)
@@ -2256,11 +2301,12 @@ export const makeInstantTodo = undoable('Make a todo', function makeInstantTodo(
   let todoId = inst.todo?.id
   if (!todoId) {
     const todo = makeTodo({
-      label: inst.label ?? '', collectionId: inst.collectionId,
+      label: inst.label ?? '', collectionId: inst.collectionId, tag: inst.tag,
       ...(series && inst.occurrence ? { seriesId: series.id, occurrence: inst.occurrence } : {}),
     }, newTodoId(), now, nextOrder(useEntities.getState().todos ?? []))
     entities.putTodo(todo)
     entities.setInstantTodo(id, { id: todo.id, role: 'at' })
+    if (inst.tag) entities.setInstantTag(id, undefined)
     todoId = todo.id
   }
   // An occurrence keeps its series' alarms (the rule's, as every other occurrence).
@@ -2504,6 +2550,7 @@ export const untodo = undoable('Not a todo', function untodo(instantId: string) 
   if (hasStretches(todoInstants(todoId), useEntities.getState().spans, nowTime(), entities.getTodo(todoId)?.startedId)) return
   const ids = [todoId]
   const series = entities.getGroup(inst.seriesId)
+  const tag = series ? undefined : entities.getTodo(todoId)?.tag
   if (series?.todo) {
     updateSeries(series.id, { todo: undefined })
     const now = Date.now()
@@ -2515,6 +2562,8 @@ export const untodo = undoable('Not a todo', function untodo(instantId: string) 
     for (const i of todoInstants(id)) entities.setInstantTodo(i.id, null)
     entities.removeTodo(id)
   }
+  // Its habit goes back onto it.
+  if (tag && !inst.tag) entities.setInstantTag(instantId, tag, nowTime())
   // Its emoji goes back onto the plain series (and its occurrences).
   const plain = series?.todo?.tag ? entities.getGroup(series.id) : undefined
   if (plain && series?.todo?.tag) tagSeries(plain, series.todo.tag)
@@ -3252,13 +3301,14 @@ export const logHabit = undoable('Log habit', function logHabit(tag: string): st
 
 /**
  * A habit made from the Habits tab (＋ New habit): its record, with nothing tagged yet, unnamed
- * unless a name came with it ("🧘 Yoga" typed in the picker). One archived comes back.
+ * unless a name came with it ("🧘 Yoga" typed in the picker). One archived, or listed under Tags, is with the habits again.
  */
 export const addHabit = undoable('New habit', function addHabit(tag: string, name?: string) {
   const now = nowTime()
   const had = useEntities.getState().tags.find(t => t.id === tag)
-  const { archived: _a, ...rest } = had ?? { id: tag, usedAt: now, createdAt: now }
+  const { archived: _a, kind: _k, ...rest } = had ?? { id: tag, usedAt: now, createdAt: now }
   void _a
+  void _k
   const n = name?.trim().slice(0, 80)
   entities.putTag({ ...rest, ...(n ? { name: n } : {}) })
 })
@@ -3334,6 +3384,16 @@ export const archiveTag = undoable('Archive habit', function archiveTag(tag: str
   const { archived: _a, ...rest } = rec
   void _a
   entities.putTag(archived ? { ...rest, archived: true } : rest)
+})
+
+/** Lists an emoji under Tags instead of Habits, or back (TagRecord.kind). Its place in your order goes. */
+export const setTagKind = undoable('Move between Habits and Tags', function setTagKind(tag: string, kind: 'habit' | 'tag') {
+  const rec = useEntities.getState().tags.find(t => t.id === tag)
+  if (!rec || (rec.kind === 'tag') === (kind === 'tag')) return
+  const { kind: _k, order: _o, ...rest } = rec
+  void _k
+  void _o
+  entities.putTag(kind === 'tag' ? { ...rest, kind: 'tag' } : rest)
 })
 
 /** Takes a tag off every instant and todo (and series template); its record goes. */

@@ -78,6 +78,7 @@ class DataCommand implements Command {
   }
   undo() { applyData(this.delta, 'undo', this.stopwatch?.before) }
   redo() { applyData(this.delta, 'redo', this.stopwatch?.after) }
+  get empty() { return isEmptyDelta(this.delta) && !this.stopwatch }
   /** The next step of the same gesture joins this one. */
   absorb(next: DataCommand) {
     this.delta = composeDeltas(this.delta, next.delta)
@@ -111,7 +112,11 @@ function record(label: string, before: Snapshot, mergeKey: string | undefined) {
   const now = Date.now()
   const cmd = new DataCommand(label, delta, stopwatch, mergeKey, now)
   const top = past.at(-1)
-  if (mergeKey && top?.mergeKey === mergeKey && now - top.at < MERGE_MS && future.length === 0) top.absorb(cmd)
+  if (mergeKey && top?.mergeKey === mergeKey && now - top.at < MERGE_MS && future.length === 0) {
+    top.absorb(cmd)
+    // Back where the gesture began: nothing to undo.
+    if (top.empty) past.pop()
+  }
   else {
     past.push(cmd)
     if (past.length > HISTORY_LIMIT) past = past.slice(-HISTORY_LIMIT)

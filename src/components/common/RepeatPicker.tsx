@@ -245,12 +245,15 @@ function Stepper({ value, onChange, label, max = MAX_ENDS_COUNT }: { value: numb
   )
 }
 
-/** A small box for a number (the Every count): Enter or leaving it takes it, Escape keeps the old one. */
+/**
+ * A small box for a number (the Every count). The old one shows dim until a digit is typed, which
+ * replaces it (3 over 2 is 3, not 23). Enter or leaving it takes it; untyped or Escape keeps the old one.
+ */
 function CountBox({ value, onDone }: { value: number; onDone: (v: number | null) => void }) {
-  const [text, setText] = useState(String(value))
+  const [text, setText] = useState('')
   const done = () => { const v = Number(text); onDone(Number.isInteger(v) && v >= 1 ? v : null) }
   return (
-    <input className="repeat-every repeat-every--box mono" inputMode="numeric" aria-label="How many" autoFocus value={text}
+    <input className="repeat-every repeat-every--box mono" inputMode="numeric" aria-label="How many" autoFocus value={text} placeholder={String(value)}
       onChange={e => setText(e.target.value.replace(/\D/g, '').slice(0, 4))} onBlur={done}
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); done() } else if (e.key === 'Escape') onDone(null) }} />
   )
