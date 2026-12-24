@@ -7,7 +7,6 @@ import { displayName } from '../../domain/entities.ts'
 import { isFixedTime } from '../../domain/dst.ts'
 import type { TagRecord } from '../../domain/habits.ts'
 import { useIconShown, useRecentTags, useTagName, useTagShown } from '../../hooks/useTags.ts'
-import { EmojiInk } from '../common/EmojiInk.tsx'
 import { HabitEmoji } from '../common/HabitEmoji.tsx'
 import { TodoBoxIcon } from '../common/TodoIcons.tsx'
 import { HABIT_UI, MARKS, TODO_COPY } from '../../config/labels.ts'
@@ -23,15 +22,15 @@ import { useSheet } from '../../hooks/useSheet.ts'
 const keepFocus = (e: React.MouseEvent) => e.preventDefault()
 
 /**
- * The chip's tag slot, after the star: its emoji (hollow on a plan), or, selected and untagged, a
- * faint dotted ＋. A tap on it (selected) opens or folds the strip.
+ * The chip's tag slot, after the star: its emoji (dimmer on a plan), or, selected and untagged, a
+ * dotted ＋, the only one with an outline. A tap on it (selected) opens or folds the strip.
  */
 export function TagSlot({ inst, selected, stripOpen }: { inst: InstantRecord; selected: boolean; stripOpen: boolean }) {
   const shown = useIconShown(inst)
   const name = useTagName(shown?.fixed ? undefined : shown?.tag)
   if (!shown && !selected) return null
   // A sunrise's or sunset's icon: drawn as a habit's emoji is, but never a habit (no picker, no page).
-  if (shown?.fixed) return <span className="chip__tag is-fixed" aria-hidden><EmojiInk emoji={shown.tag} /></span>
+  if (shown?.fixed) return <span className="chip__tag is-fixed" aria-hidden>{shown.tag}</span>
   const toggle = (e: React.MouseEvent) => {
     e.stopPropagation()
     if (!selected) { act.selectInstant(inst.id); return }
@@ -49,9 +48,7 @@ export function TagSlot({ inst, selected, stripOpen }: { inst: InstantRecord; se
   return (
     <HabitEmoji tag={shown.tag} className={`chip__tag${shown.planned ? ' is-planned' : ''}${stripOpen ? ' is-open' : ''}`} data-no-pan
       aria-label={shown.planned ? `Planned: ${label}` : label} title={selected ? `${label}: tap to change, hold for its habit` : `${label}: hold for its habit`}
-      aria-expanded={selected ? stripOpen : undefined} onMouseDown={keepFocus} onTap={toggle}>
-      <EmojiInk emoji={shown.tag} />
-    </HabitEmoji>
+      aria-expanded={selected ? stripOpen : undefined} onMouseDown={keepFocus} onTap={toggle} />
   )
 }
 

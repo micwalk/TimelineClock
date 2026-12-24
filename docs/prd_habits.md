@@ -175,7 +175,7 @@ Each habit row has a **＋** that logs it at Now (`act.logHabit`). A toast follo
 ### 2.5 Tags on todos
 
 - **Set** by a leading emoji in its name (§2.3), by the strip on its chip (§2.1; the `at` chip's
-  slot shows the todo's tag, hollow), or by the slot by its name on its Todos row and panel.
+  slot shows the todo's tag, dimmer, with no ring), or by the slot by its name on its Todos row and panel.
 - **A series has one emoji** (owner 2026-12-14: "I have no use case where a recurrence would have
   different emoji per instance"). Tagging any occurrence, a repeating todo's plan or ✓, or one of
   its todos tags the whole series, past and ahead, with nothing to confirm: the series (`tag`, or a

@@ -12,7 +12,7 @@
   flex: none;
   display: inline-grid;
   place-items: center;
-  min-width: 22px;
+  min-width: 20px;
   height: 22px;
   margin-inline: -3px -1px;
   padding: 0 1px;
@@ -22,19 +22,19 @@
   cursor: pointer;
   -webkit-touch-callout: none;
 }
-/* The emoji as a picture, its shape in the middle (common/EmojiInk): 20px in the 22px slot, so a whole pixel each side. */
-.emoji-ink { display: block; width: 1.25em; height: 1.25em; pointer-events: none; }
 .chip__tag:focus-visible { outline: 1.5px solid var(--c-tag); }
-/* A plan's (a todo's `at`): its todo's tag, hollow (dimmer, a dashed ring). */
-.chip__tag.is-planned { opacity: 0.55; outline: 1px dashed color-mix(in srgb, var(--c-todo) 80%, transparent); outline-offset: -1px; border-radius: 50%; filter: saturate(0.6); }
+/* A plan's (a todo's `at`): its todo's tag, dimmer; no ring, as a plain instant's has none (owner 2026-12-24). */
+.chip__tag.is-planned { opacity: 0.55; filter: saturate(0.6); }
+/* Unset, on a selected chip: the one outline the slot has, in the todos' purple. */
 .chip__tag--add {
   width: 22px;
-  border: 1.5px dotted color-mix(in srgb, var(--c-tag) 70%, var(--ink-faint));
+  border: 1.5px dotted color-mix(in srgb, var(--c-todo) 80%, var(--ink-faint));
   border-radius: 50%;
-  color: color-mix(in srgb, var(--c-tag) 80%, var(--ink));
+  color: color-mix(in srgb, var(--c-todo) 80%, var(--ink));
 }
 .chip__tag--add > svg { width: 14px; height: 14px; }
 .chip__tag.is-open { background: color-mix(in srgb, var(--c-tag) 30%, transparent); }
+.chip__tag--add.is-open { background: color-mix(in srgb, var(--c-todo) 30%, transparent); }
 .chip__name--tag { color: color-mix(in srgb, var(--c-tag) 45%, var(--ink)); }
 .chip__name--tag.is-planned { color: color-mix(in srgb, var(--c-todo) 55%, var(--ink)); }
 

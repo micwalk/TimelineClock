@@ -41,9 +41,10 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   30 minutes later landed at 12:28a the same day, 23½ hours early, and "every 3 days" moved a day
   snapped back. The whole repeat now goes along (its days, cadence, skips and end), as does an
   occurrence moved alone and then applied to all future.
-- Fix: the emoji on a planned todo's chip sits in the middle of its ring on every phone, and a chip under the
-  cursor no longer grows over the bell beside it. The strip over a selected chip draws over a span's label,
-  which covered its ☐, emoji and ⋯.
+- The emoji on a planned todo's chip has no dashed ring any more, as on any other instant (it stays dimmer until
+  done). Only the dotted ＋ on a selected chip with no emoji has an outline, now purple.
+- Fix: a chip under the cursor no longer grows over the bell beside it. The strip over a selected chip
+  draws over a span's label, which covered its ☐, emoji and ⋯.
 - Fix (Android): **Change…** on Chime 1 or 2 (Settings › Alarms › Sounds) offers Android's
   notification sounds, not its alarm sounds. The chime still plays on the alarm volume, heard on
   vibrate. "Default" in the picker is the app's own chime. (Android's own settings page for the
