@@ -7,23 +7,43 @@ import { dispParts } from '../../domain/zones.ts'
 
 /** The hh:mm:ss box (an offset also has a days box). */
 const field = () => screen.getByRole('textbox', { name: /hh:mm:ss/ })
+const days = () => screen.getByRole('textbox', { name: 'Days' })
 const shown = () => [...document.querySelectorAll('.time-digits__num')].map(n => n.textContent).join(':')
 
 describe('TimeEntry', () => {
   it('is an hh:mm:ss box (with a days box for an offset) showing the starting value until you type', () => {
     render(<TimeEntry title="t" offset={{ initialMs: 2 * DAY + HOUR + 5 * MINUTE, from: 'Now', onSubmit: () => {} }} onCancel={() => {}} />)
     expect(shown()).toBe('01:05:00')
-    expect(screen.getByRole('textbox', { name: 'Days' })).toHaveValue('2')
+    expect(days()).toHaveAttribute('placeholder', '2')
     expect([...document.querySelectorAll('.time-digits__unit')].map(n => n.textContent)).toEqual(['d', 'h', 'm', 's'])
   })
 
   it('an offset reaches days, months or years away (no hours cap)', () => {
     const onSubmit = vi.fn()
     render(<TimeEntry title="t" offset={{ initialMs: 0, from: 'Now', onSubmit }} onCancel={() => {}} />)
-    fireEvent.change(screen.getByRole('textbox', { name: 'Days' }), { target: { value: '200' } })
+    fireEvent.change(days(), { target: { value: '200' } })
     fireEvent.change(field(), { target: { value: '130' } })
     fireEvent.keyDown(field(), { key: 'Enter' })
     expect(onSubmit).toHaveBeenCalledWith(200 * DAY + HOUR + 30 * MINUTE)
+  })
+
+  it('typed days replace the starting ones (3 over 0 is 3, not 30); untyped, they stay', () => {
+    const onSubmit = vi.fn()
+    const { unmount } = render(<TimeEntry title="t" offset={{ initialMs: 0, from: 'Now', onSubmit }} onCancel={() => {}} />)
+    // Nothing in the box for a digit to join.
+    expect(days()).toHaveValue('')
+    expect(days()).toHaveAttribute('placeholder', '0')
+    fireEvent.change(days(), { target: { value: '3' } })
+    fireEvent.keyDown(days(), { key: 'Enter' })
+    expect(onSubmit).toHaveBeenLastCalledWith(3 * DAY)
+    unmount()
+
+    render(<TimeEntry title="t" offset={{ initialMs: -(2 * DAY + HOUR), from: 'Now', onSubmit }} onCancel={() => {}} />)
+    fireEvent.keyDown(days(), { key: 'Enter' })
+    expect(onSubmit).toHaveBeenLastCalledWith(-(2 * DAY + HOUR))
+    fireEvent.change(days(), { target: { value: '0' } })
+    fireEvent.keyDown(days(), { key: 'Enter' })
+    expect(onSubmit).toHaveBeenLastCalledWith(-HOUR)
   })
 
   it('a clock time has a date: another day, month or year', () => {

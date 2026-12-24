@@ -146,9 +146,11 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
   const [pm, setPm] = useState(startClock?.pm ?? false)
   const [negative, setNegative] = useState((offset?.initialMs ?? 0) < 0 || (offset?.initialMs === 0 && !!offset.before))
   const [date, setDate] = useState(() => dateValue(initialTs, here))
-  // An offset's whole days, in their own box; the hh:mm:ss box takes the rest.
+  // An offset's whole days, in their own box; the hh:mm:ss box takes the rest. As there, the starting
+  // days show dim until a digit is typed, which replaces them ('' = untyped): 3 over 0 is 3, not 30.
   const startAbs = Math.abs(offset?.initialMs ?? 0)
-  const [days, setDays] = useState(String(Math.floor(startAbs / DAY)))
+  const startDays = Math.floor(startAbs / DAY)
+  const [days, setDays] = useState('')
   usePopoverDismiss(ref, onCancel, !inline)
   // Beside a chip near an edge (a span's chip at the right edge in vertical), nudged back on screen.
   useKeepOnScreen(ref, !inline)
@@ -175,7 +177,7 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
       if (!typed) { setInvalid(true); return }
       clock.onSubmit(typed.t, typed.ts)
     } else if (offset) {
-      const d = days.trim() === '' ? 0 : Number(days)
+      const d = days === '' ? startDays : Number(days)
       if (!Number.isInteger(d) || d < 0) { setInvalid(true); return }
       offset.onSubmit((negative ? -1 : 1) * (d * DAY + partsToMs(parts)))
     }
@@ -198,7 +200,7 @@ export function TimeEntry({ title, clock, offset, initialMode, onCancel, classNa
         )}
         {mode === 'offset' && (
           <label className="time-entry__days glow-box">
-            <input inputMode="numeric" autoComplete="off" aria-label="Days" value={days}
+            <input inputMode="numeric" autoComplete="off" aria-label="Days" value={days} placeholder={String(startDays)}
               onChange={e => { setDays(e.target.value.replace(/\D/g, '').slice(0, 6)); setInvalid(false) }}
               onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); submit() } else if (e.key === 'Escape') { e.preventDefault(); onCancel() } }} />
             <span className="time-digits__unit">d</span>

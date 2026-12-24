@@ -47,6 +47,8 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   again later and it stays folded until you tap the dotted ＋.
 - Fix: a chip under the cursor no longer grows over the bell beside it. The strip over a selected chip
   draws over a span's label, which covered its ☐, emoji and ⋯.
+- Fix: typing days in an offset or a length replaces the 0 (or the days) there, as the hh:mm:ss box does:
+  3 is 3 days, not 30.
 - Fix (Android): **Change…** on Chime 1 or 2 (Settings › Alarms › Sounds) offers Android's
   notification sounds, not its alarm sounds. The chime still plays on the alarm volume, heard on
   vibrate. "Default" in the picker is the app's own chime. (Android's own settings page for the
