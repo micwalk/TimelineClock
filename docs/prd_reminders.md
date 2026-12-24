@@ -1,6 +1,7 @@
 # Habits with reminders
 
-Status: **draft for the owner's review** (2026-12-24). Nothing here is built. Mockups: the "Timeline
+Status: **draft for the owner's review** (2026-12-24; the owner's answers of that day are in §6).
+Nothing here is built. Mockups: the "Timeline
 Clock reminders mockup" canvas (its first screen can be tried).
 
 ## 1. The problem
@@ -16,6 +17,10 @@ comes, what counts, and what a late or early one does. New needs multiply across
 - **See ahead, and change it.** Will one fall in a meeting, or while asleep? Then move that one.
 - **Several of a kind.** 💊 is more than one medicine.
 
+**Nothing here is for one kind of habit** (owner 2026-12-24). A medicine is the hard case that shapes
+it, but every part has to earn its place with the others too: a rule or a number only a medicine would
+use is left out.
+
 ## 2. The model
 
 Instants, spans and alarms stay the only primitives. Above them there is one idea:
@@ -26,7 +31,7 @@ Instants, spans and alarms stay the only primitives. Above them there is one ide
 |---|---|---|
 | **Logged** | when I tap; by itself (its time passing counts) | repeating todo; plain repeat |
 | **Count from** | the last time; the clock | Next from Done; Due |
-| **Next one** | a repeat; or a gap, which an amount can set | Repeat |
+| **Next one** | a repeat; or a gap, which what you did can set | Repeat |
 | **Ring between** | two times, or any time | Between |
 
 | | Logged | Count from | Next one | Between |
@@ -36,6 +41,8 @@ Instants, spans and alarms stay the only primitives. Above them there is one ide
 | Bins | tap | clock | Tuesdays | |
 | Brush teeth | tap | last time | 24h | 7a–11p |
 | Medicine | tap | last time | 4 → 3h, 8 → 6h | 7a–11p |
+| Water the plants | tap | last time | a little → 3 days, a soak → 8 days | 8a–8p |
+| Walk the dog | tap | last time | short → 4h, long → 7h | 7a–10p |
 
 **One rule for counting from the last time:** *next = the last entry + its gap, held to Between.* It is
 worked out from the log each time, never kept as state of its own. Logging early or late, dragging,
@@ -49,18 +56,19 @@ The emoji stays the habit's key. An entry and a reminder may carry a **name unde
 💊 *Vitamin D*, 🏋️ *Legs*. One level, never nested. A reminder follows its own name, so Vitamin D
 never resets Med A. A reminder with no name follows every entry of its emoji.
 
-### 2.2 Amounts and gaps
+### 2.2 What you did sets the gap
 
-An amount is the number an entry's name starts with, as habits read now ("8"). A reminder maps amounts
-to gaps: **logging a 4 sets the next one 3 hours on, by itself.** Any other amount, or none, takes the
-reminder's usual gap.
+A reminder may have **choices**, each with its own gap: *4 → 3h, 8 → 6h*; *short → 4h, long → 7h*. A
+choice is a word or a number. **Logging one sets the next that far on, by itself.** With no choice, or
+one it doesn't know, the reminder's usual gap applies. A choice that is a number is also the entry's
+number, as habits read now, so its chart comes with it.
 
 ### 2.3 Looking ahead
 
 The timeline shows the next one and those after it, worked out as if each is logged on time with the
-last amount. The next one's alarm is set; the others are forecasts (dashed).
+last choice. The next one's alarm is set; the others are forecasts (dashed).
 
-- **Tap any of them** to change its amount, move it, or skip it. A change makes it a real instant that
+- **Tap any of them** to change its choice, move it, or skip it. A change makes it a real instant that
   **stays put** (solid), with its alarm set. The ones after it follow on from it.
 - **Back to auto** undoes that one's change.
 - **Logged late:** forecasts shift. One you moved stays, unless it would now come sooner than the gap
@@ -80,28 +88,30 @@ stats open from its row in Todos. It isn't listed in the Habits tab.
 ## 3. Using it
 
 - **Log is one action**, the same on the ringing card, a selected next one and a Habits row. It answers
-  the alarm, puts the entry at Now and sets the next one. There is no separate Done. With amounts,
+  the alarm, puts the entry at Now and sets the next one. There is no separate Done. With choices,
   there is a button for each, saying when the next would be.
-- **Ringing card:** Log (or one per amount), Snooze, Earlier… (when it really was), Skip. Start,
+- **Ringing card:** Log (or one per choice), Snooze, Earlier… (when it really was), Skip. Start,
   Unschedule and Won't do stay on one-off todos.
-- **Quick picker:** after 💊 in the strip, a row of its recent names and amounts. One tap fills in the
-  name, the amount and the next reminder. Left alone, it stays a plain 💊.
-- **Logging one with a reminder** always counts for it, however early: no "Done: …?" to answer.
+- **Quick picker:** after 💊 in the strip, a row of its recent names and choices. One tap fills in the
+  name, the choice and the next reminder. Left alone, it stays a plain 💊.
+- **Logging one early takes the next one's place**, however early, even when you had moved that one
+  (owner 2026-12-24). Today a popup offers this, and only near the due time (up to 1 hour before, 4
+  after); here it is assumed, with no popup. Undo takes it back. Others you moved further ahead stay
+  (§2.3).
 - **Not answered:** it rings again every 10 minutes (a setting) until logged or skipped, as the next
   isn't set until then. Never outside Between.
-- **Habit page:** All and each name on top; an **amount a day** chart and the **last 24 hours** total
-  where entries have amounts; "skipped 3 of 30" from the skipped dates a repeat already keeps.
+- **Habit page:** All and each name on top, filtering the tiles and charts it has now; "skipped 3 of 30" from the skipped dates a repeat already keeps.
 
 ## 4. Data
 
 Two optional fields on entries and three on a reminder; no new kind of record.
 
 ```ts
-InstantRecord.sub?: string        // the name under its emoji ("Med A")
+InstantRecord.sub?: string        // the name under its emoji ("Med A"); its choice stays in its name
 InstantRecord.gapMs?: number      // its own gap to the next, when not its reminder's
 
 SeriesRecord.sub?: string
-SeriesRecord.gaps?: { amount: number; ms: number }[]
+SeriesRecord.gaps?: { choice: string; ms: number }[]   // "4", "8"; "short", "long"
 SeriesRecord.nagMin?: number      // ring again until answered
 ```
 
@@ -111,9 +121,10 @@ grid from its opening time (7a, 1p, 7p: done at 10:20a, the next is 7p, not 4:20
 exact time, held to Between.
 
 **The rule** is a pure function, `domain/reminders.ts`: `planAhead(reminder, log, changed, until)` → the
-next ones, each with its time, amount, and why (on time, held, moved, pushed). The timeline, the alarms
+next ones, each with its time, choice, and why (on time, held, moved, pushed). The timeline, the alarms
 and the Android sync all read it. For repeats counted from the last time it replaces
-`makeNextAfterDone`, `doneMoved`, `projectedFrom` and the late-shift offer.
+`makeNextAfterDone`, `doneMoved`, `projectedFrom`, the "Done" popup (`matchDueTodo`) and the late-shift
+offer. A one-off todo keeps the popup.
 
 ### What happens to what's there
 
@@ -131,21 +142,25 @@ name, to tick, as the emoji review does.
 ## 5. Steps
 
 1. **The rule:** `planAhead`, Between held to the exact time, any entry counts. Brush teeth works.
-2. **Amounts:** gaps by amount, one-tap logging on the card and the chip. The medicine works.
+2. **Choices:** a gap for each, one-tap logging on the card and the chip. The medicine works.
 3. **Looking ahead:** change, move and skip forecasts; back to auto.
-4. **Names and the quick picker**, the habit page's filter and totals.
+4. **Names and the quick picker**, the habit page's filter.
 5. **Tidy up:** one reminder editor in place of Repeat, Next from and Emoji on a repeating todo; stats
    for ones without an emoji; ring again until answered. Buttons on the Android notification (the app
    needs installing again).
 
 Each step ships on its own. Undo, backup, the import skill and Help go with the step that changes them.
 
-## 6. Open questions
+## 6. Decided, and open
+
+Decided by the owner (2026-12-24):
+
+- **Logging early replaces the next one**, moved or not, without asking.
+- **No daily limit** ("no more than N in 24 hours"): not now, and only medicines would use it. The
+  "last 24 hours" total is left out for the same reason.
+
+Open:
 
 1. **How far ahead?** Proposed: as far as the view shows, as now.
-2. **An early log:** taken at 1p with the next planned for 3p. Proposed: it replaces the 3p one, even
-   when you had moved that one.
-3. **A daily limit** ("no more than 24 in 24 hours") that warns before you log or plan past it.
-   Proposed: later, on the same screens.
-4. **"When I wake up"** in place of a fixed 7:00a, from the Wake up habit's time that day. Proposed:
+2. **"When I wake up"** in place of a fixed 7:00a, from the Wake up habit's time that day. Proposed:
    later; a fixed time first.
