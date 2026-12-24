@@ -147,6 +147,10 @@
 .tl-col--label.is-focused:not(.is-now):not(.is-cursor) { z-index: calc(var(--z-popovers) - 1); }
 /* So do a selected bell's (on a chip or its own) with its tools, and any chip's open popover (sound, repeat…). */
 .tl-col--label:has(.chip-bell.is-selected) { z-index: calc(var(--z-popovers) - 1); }
+/* Its strip open (TagSlot TagStrip): over the span lanes' chips, the selection's too (it draws high, so it
+   steps down meanwhile), but still under the cursor's ＋, which nothing may cover. */
+.tl-col--label:has(> .tl-col__chip > .tag-strip):not(:has(.popover)) { z-index: calc(var(--z-lane-chips) + 2); }
+.timeline:has(.tag-strip) .tl-lane--secondary.tl-lane--labels.is-selected { z-index: calc(var(--z-lane-chips) + 1); }
 .tl-col--label:has(.popover) { z-index: var(--z-popovers); }
 
 .tl-col__line {
