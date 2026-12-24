@@ -2,7 +2,8 @@
 
 Status: **draft for the owner's review** (2026-12-24; the owner's answers of that day are in §6).
 Built so far: quiet hours (0.15.2). Mockups: the "Timeline
-Clock reminders mockup" canvas (its first screen can be tried).
+Clock reminders mockup" canvas (its first screen can be tried). Its Ringing and Reminder settings screens
+are out of date: they are the todo's own card and panel now (§3).
 
 ## 1. The problem
 
@@ -27,16 +28,28 @@ Instants, spans and alarms stay the only primitives. Above them there is one ide
 
 > **A habit is a log of what happened, and may have reminders.**
 
+**It replaces no system.** A reminder that waits for you *is* a repeating todo, the one there is now,
+with its Start, Pause and Done; one that doesn't is a repeat, as now. What changes is only how a repeating
+todo works out its next one. There is no new screen, record or verb for reminders:
+
+| | Is | With this |
+|---|---|---|
+| **Alarm** | a sound on an instant | the same: bells, snooze, sounds, timers, the Alarm button |
+| **Repeat** | makes the same instant again | the same |
+| **Todo** | waits until you answer: ▶ Start, ✓ Done | the same; a repeating one gets a better next time |
+| **Habit** | an emoji: what happened, added up | the same; any entry of it now counts for its todo |
+
 | Setting | Choices | Today's name for it |
 |---|---|---|
-| **Logged** | when I tap; by itself (its time passing counts) | repeating todo; plain repeat |
+| **Answered** | when I tap Done; by itself (its time passing counts) | repeating todo; plain repeat |
 | **Count from** | the last time; the clock | Next from Done; Due |
 | **Next one** | a repeat; or a gap, which what you did can set | Repeat |
 | **Quiet hours** | two times, or none | Quiet hours |
 
-| | Logged | Count from | Next one | Quiet hours |
+| | Answered | Count from | Next one | Quiet hours |
 |---|---|---|---|---|
-| Gym | (no reminder) | | | |
+| Gym, whenever | (no reminder) | | | |
+| Gym, every 2 days | tap, timed | last time | 2 days | |
 | Wake up | by itself | clock | daily, moved by hand | |
 | Bins | tap | clock | Tuesdays | |
 | Brush teeth | tap | last time | 24h | 11p–7a |
@@ -44,7 +57,7 @@ Instants, spans and alarms stay the only primitives. Above them there is one ide
 | Water the plants | tap | last time | a little → 3 days, a soak → 8 days | 8p–8a |
 | Walk the dog | tap | last time | short → 4h, long → 7h | 10p–7a |
 
-**One rule for counting from the last time:** *next = the last entry + its gap, held out of quiet hours.* It is
+**One rule for counting from the last time:** *next = when the last entry ended + its gap, held out of quiet hours.* It is
 worked out from the log each time, never kept as state of its own. Logging early or late, dragging,
 deleting and undo then need no rules of their own.
 
@@ -81,25 +94,42 @@ last choice. The next one's alarm is set; the others are forecasts (dashed).
 - A plan you moved fills the place of the forecast it stands for: a forecast that would land less than
   one gap before it isn't made.
 
-### 2.4 Boring ones
+### 2.4 Timed ones (the gym)
+
+An entry is an instant, or an instant with a span: that is how time is kept now, and it stays. ▶ Start on
+its card, row or chip counts on its lane; ✓ Done ends it, saves the span, and the habit page has the time.
+
+- **Starting takes the next one's place**, as an entry does: it stops ringing, and nothing rings for it
+  while it runs. **Done sets the next**, from when it ended.
+- **Started some other way counts the same:** a stopwatch given 🏋️, or a 🏋️ dropped and tracked, is that
+  todo started. (Today the popup offers to make the stopwatch's start its *Done*, while it is still
+  running: wrong for a timed one.)
+- **Forgot to start:** Done, then its time in the Todos panel (Time worked), as now.
+- **Paused:** still open and not done, so no next one yet, as now.
+- **No setting for it.** ▶ Start leads on the card when the todo has a Duration or was timed before; else
+  Done leads (teeth, a medicine) and Start is a quieter button.
+
+### 2.5 Boring ones
 
 An emoji means "I want to follow this". A repeating todo without one keeps its reminder and history; its
 stats open from its row in Todos. It isn't listed in the Habits tab.
 
 ## 3. Using it
 
-- **Log is one action**, the same on the ringing card, a selected next one and a Habits row. It answers
-  the alarm, puts the entry at Now and sets the next one. There is no separate Done. With choices,
-  there is a button for each, saying when the next would be.
-- **Ringing card:** Log (or one per choice), Snooze, Earlier… (when it really was), Skip. Start,
-  Unschedule and Won't do stay on one-off todos.
+- **Done is the one verb**, on the ringing card, the chip, the Todos row and the Android notification, as
+  now. It answers the alarm, puts the entry at Now and sets the next one. With choices there is a Done for
+  each, saying when the next would be. On a Habits row, ＋ does the same.
+- **Ringing card:** the todo's card there is now: ▶ Start and ✓ Done (which leads: §2.4), Snooze, Done
+  earlier…, and Skip in place of Won't do on a repeating one.
+- **Set up where a repeating todo is now:** its panel's Repeat section (every, quiet hours, Next from),
+  which gains the choices. No settings screen of its own.
 - **Quick picker:** after 💊 in the strip, a row of its recent names and choices. One tap fills in the
   name, the choice and the next reminder. Left alone, it stays a plain 💊.
 - **Logging one early takes the next one's place**, however early, even when you had moved that one
   (owner 2026-12-24). Today a popup offers this, and only near the due time (up to 1 hour before, 4
   after); here it is assumed, with no popup. Undo takes it back. Others you moved further ahead stay
   (§2.3).
-- **Not answered:** it rings again every 10 minutes (a setting) until logged or skipped, as the next
+- **Not answered:** it rings again every 10 minutes (a setting) until done, started or skipped, as the next
   isn't set until then. Never in quiet hours.
 - **Habit page:** All and each name on top, filtering the tiles and charts it has now; "skipped 3 of 30" from the skipped dates a repeat already keeps.
 
@@ -116,7 +146,7 @@ SeriesRecord.gaps?: { choice: string; ms: number }[]   // "4", "8"; "short", "lo
 SeriesRecord.nagMin?: number      // ring again until answered
 ```
 
-`Logged`, `Count from` and `Quiet hours` are what `todo`, `todo.after` and a minutes repeat's `quiet`
+`Answered`, `Count from` and `Quiet hours` are what `todo`, `todo.after` and a minutes repeat's `quiet`
 already say.
 
 **The rule** is a pure function, `domain/reminders.ts`: `planAhead(reminder, log, changed, until)` → the
@@ -140,11 +170,12 @@ name, to tick, as the emoji review does.
 
 ## 5. Steps
 
-1. **The rule:** `planAhead`, any entry counts (quiet hours are done). Brush teeth works.
-2. **Choices:** a gap for each, one-tap logging on the card and the chip. The medicine works.
-3. **Looking ahead:** change, move and skip forecasts; back to auto.
+1. **The rule:** `planAhead`, any entry counts, started or done (quiet hours are done). Brush teeth and
+   the gym work.
+2. **Choices:** a gap for each, a Done for each on the card and the chip. The medicine works.
+3. **Looking ahead:** change, move and skip forecasts; Reset.
 4. **Names and the quick picker**, the habit page's filter.
-5. **Tidy up:** one reminder editor in place of Repeat, Next from and Emoji on a repeating todo; stats
+5. **Tidy up:** stats
    for ones without an emoji; ring again until answered. Buttons on the Android notification (the app
    needs installing again).
 
