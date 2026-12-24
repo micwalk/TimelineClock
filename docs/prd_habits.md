@@ -111,8 +111,10 @@ There are three steps, each opened from the one before:
 2. **The strip**: one tap on the slot opens it.
 3. **The picker**: ⋯ on the strip opens it (§2.2).
 
-- **It opens by itself** only on a selected instant with **no name and no tag**. That includes a
-  fresh drop from the Cursor ＋ or the Now ＋, so capture stays ＋, 🏋️.
+- **It opens by itself** only on a new instant with **no name and no tag**: dropped from the Cursor ＋ or
+  the Now ＋ (so capture stays ＋, 🏋️), a plain drop's first selection, or an unnamed one's name box
+  opening. Deselected and selected again, it starts folded, however it was opened (owner 2026-12-24);
+  which ones are new is this session's memory, never saved.
 - **Tap an emoji:** the tag goes on (`act.setTag`; one undo step with the drop). The strip folds into
   the slot. The name box stays open ("pizza", "182.4"); its placeholder is the tag's name. A tap
   elsewhere ends naming as now, and the chip reads "🏋️ *Gym*".

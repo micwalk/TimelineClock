@@ -43,6 +43,8 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   occurrence moved alone and then applied to all future.
 - The emoji on a planned todo's chip has no dashed ring any more, as on any other instant (it stays dimmer until
   done). Only the dotted ＋ on a selected chip with no emoji has an outline, now purple.
+- The strip of recent emoji opens by itself only on a new instant, or when you first name one. Select the chip
+  again later and it stays folded until you tap the dotted ＋.
 - Fix: a chip under the cursor no longer grows over the bell beside it. The strip over a selected chip
   draws over a span's label, which covered its ☐, emoji and ⋯.
 - Fix (Android): **Change…** on Chime 1 or 2 (Settings › Alarms › Sounds) offers Android's
