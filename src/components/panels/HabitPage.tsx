@@ -119,12 +119,16 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
           <button type="button" onClick={() => setMergeInto(null)}>{HABIT_UI.cancel}</button>
         </div>
       )}
-      {/* A habit to keep up, or only an emoji to mark things with (under Tags in the list). */}
-      <div className="habit-seg" role="radiogroup" aria-label={HABIT_UI.kindLabel}>
-        {(['habit', 'tag'] as const).map(k => (
-          <button key={k} type="button" role="radio" aria-checked={(h.tag.kind ?? 'habit') === k} className={(h.tag.kind ?? 'habit') === k ? 'is-on' : ''}
-            onClick={() => act.setTagKind(tag, k)}>{HABIT_UI.kinds[k]}</button>
-        ))}
+      {/* Where it is listed in the Habits tab, nothing more. */}
+      <div className="habit-list">
+        <span id="habit-list-label" className="habit-list__label">{HABIT_UI.listUnder}</span>
+        <div className="habit-seg" role="radiogroup" aria-labelledby="habit-list-label" aria-describedby="habit-list-hint">
+          {(['habit', 'tag'] as const).map(k => (
+            <button key={k} type="button" role="radio" aria-checked={(h.tag.kind ?? 'habit') === k} className={(h.tag.kind ?? 'habit') === k ? 'is-on' : ''}
+              onClick={() => act.setTagKind(tag, k)}>{HABIT_UI.lists[k]}</button>
+          ))}
+        </div>
+        <p id="habit-list-hint" className="habit-list__hint">{HABIT_UI.listHint}</p>
       </div>
       <button type="button" className={`habit-page__only${only ? ' is-on' : ''}`} aria-pressed={only}
         onClick={() => settings.setTimelineFilter(only ? [] : [tag])}>
@@ -211,7 +215,7 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
 
       <div className="habit-page__foot">
         <button type="button" onClick={() => act.archiveTag(tag, !h.tag.archived)}>{h.tag.archived ? HABIT_UI.unarchive : HABIT_UI.archive}</button>
-        <button type="button" className="is-danger" aria-expanded={sure} onClick={() => setSure(v => !v)}>{HABIT_UI.deleteHabit}</button>
+        <button type="button" className="is-danger" aria-expanded={sure} onClick={() => setSure(v => !v)}>{HABIT_UI.deleteIt[h.tag.kind ?? 'habit']}</button>
       </div>
       {sure && (
         <div className="habit-page__merge habit-page__delete" role="alertdialog" aria-label={HABIT_UI.deleteAsk(tag, h.tag.name ?? '')}>
@@ -219,7 +223,7 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
           <button type="button" className="is-merge" onClick={() => {
             act.removeTagEverywhere(tag)
             ui.openHabit(null)
-          }}>{HABIT_UI.deleteHabit}</button>
+          }}>{HABIT_UI.deleteIt[h.tag.kind ?? 'habit']}</button>
           <button type="button" onClick={() => setSure(false)}>{HABIT_UI.cancel}</button>
         </div>
       )}

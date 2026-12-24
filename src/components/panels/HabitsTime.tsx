@@ -169,7 +169,7 @@ function StackKey({ bucket: b, label, timed, slots, measure }: { bucket: StackBu
         const slot = slots.get(h.tag.id)
         return (
           <Fragment key={h.tag.id}>
-          {h === firstTag && <div className="habit-stack-key__head" role="row"><span role="cell">{HABIT_UI.tags}</span></div>}
+          {h === firstTag && <div className="habit-stack-key__head" role="row"><span role="cell">{HABIT_UI.lists.tag}</span></div>}
           <button type="button" role="row" className={`habit-stack-key__row${ms ? '' : ' is-none'}`} onClick={() => ui.openHabit(h.tag.id)}>
             <i className="habit-stack-key__swatch" style={{ background: colourOf(slot) }} aria-hidden />
             <span className="habit-stack-key__emoji" aria-hidden>{h.tag.id}</span>

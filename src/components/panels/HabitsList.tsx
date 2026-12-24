@@ -93,7 +93,7 @@ function HabitsTab() {
         <section className="habit-tags" aria-labelledby="habit-tags-title">
           <h3 id="habit-tags-title">
             <button type="button" className="habit-tags__fold" aria-expanded={showTags} aria-controls="habit-tags-grid" onClick={() => setShowTags(!showTags)}>
-              <ChevronRightIcon aria-hidden /> {HABIT_UI.tags}
+              <ChevronRightIcon aria-hidden /> {HABIT_UI.lists.tag}
               <span aria-hidden>{showTags ? HABIT_UI.tagsSub : tags.slice(0, 8).map(h => h.tag.id).join(' ')}</span>
             </button>
           </h3>

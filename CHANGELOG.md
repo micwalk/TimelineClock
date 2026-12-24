@@ -23,10 +23,10 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 - **Make it a todo** is now the first thing in the strip over a selected chip (☐, then your recent
   habits), instead of in a bell's tools, so it needs no alarm first: ＋, ☐. The strip stays open, as a
   todo can be a habit too: ☐, then 💊. A named instant's strip opens from its dotted ＋.
-- **Tags apart from habits**: an emoji that only marks things (❤️ on baby things, 🎄 on Christmas) can
-  be **Just a tag**, picked on its page (tap it in the Habits tab, or hold the emoji anywhere). It moves
-  to a **Tags** section under the habits, folded until you tap it; the quick strip and picker still
-  offer it. The overview, now **All activity**, has habits and tags, tags last in its key.
+- **Tags apart from habits**: an emoji's page (tap it in the Habits tab, or hold the emoji anywhere) has
+  **List under** Habits or Tags. Habits are things you do regularly; Tags are anything else you mark (❤️ on
+  baby things, 🎄 on Christmas), folded below the habits until you tap them. It's only where it's listed:
+  the quick strip, the picker and its page work the same. The overview, now **All activity**, has habits and tags, tags last in its key.
 - **Habit averages** go by how it is now: after a long break (two weeks or more, and 5 times the usual
   gap) they start again, so one entry from 3 months ago no longer skews the average gap, time of day,
   length, number or average a period. A session far longer or shorter than usual (a stopwatch left
@@ -40,6 +40,8 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   30 minutes later landed at 12:28a the same day, 23½ hours early, and "every 3 days" moved a day
   snapped back. The whole repeat now goes along (its days, cadence, skips and end), as does an
   occurrence moved alone and then applied to all future.
+- Fix: the emoji on a planned todo's chip sits in the middle of its ring on every phone, and a chip under the
+  cursor no longer grows over the bell beside it.
 - Fix (Android): **Change…** on Chime 1 or 2 (Settings › Alarms › Sounds) offers Android's
   notification sounds, not its alarm sounds. The chime still plays on the alarm volume, heard on
   vibrate. "Default" in the picker is the app's own chime. (Android's own settings page for the

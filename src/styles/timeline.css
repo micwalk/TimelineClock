@@ -1473,9 +1473,13 @@
 .tl-col--label > .tl-col__chip { transition: opacity 140ms ease-out; }
 .tl-col--label.is-morph-target > .tl-col__chip { opacity: 0; transition: none; }
 
-/* The instant the cursor is about to land on (a drag held near it) lights up like a focused one. */
+/* The instant the cursor is about to land on (a drag held near it) lights up like a focused one, its
+   chip a little bigger: grown away from a bell beside it, never over it (a bell each side: not at all). */
 .tl-col.is-capture { --accent: var(--c-focused); --halo: var(--c-focused); }
 .tl-col--label.is-capture { z-index: calc(var(--z-chips) + 7); }
+.tl-col--label .chip-bell ~ .chip--saved { transform-origin: 0 50%; }
+.tl-col--label .chip--saved:has(~ .chip-bell) { transform-origin: 100% 50%; }
+.tl-col--label.is-capture .chip-bell ~ .chip--saved:has(~ .chip-bell) { scale: none; }
 .tl-col--label.is-capture .chip--saved { scale: 1.05; transition: scale 160ms cubic-bezier(0.2, 0.8, 0.2, 1), background 120ms ease, border-color 200ms ease, color 200ms ease, box-shadow 200ms ease; }
 
 /* The ＋ flowing into the chip of the instant the cursor is on, and back out (plusMorph.ts): a

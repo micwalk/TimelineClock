@@ -3301,7 +3301,7 @@ export const logHabit = undoable('Log habit', function logHabit(tag: string): st
 
 /**
  * A habit made from the Habits tab (＋ New habit): its record, with nothing tagged yet, unnamed
- * unless a name came with it ("🧘 Yoga" typed in the picker). One archived, or only a tag, is a habit again.
+ * unless a name came with it ("🧘 Yoga" typed in the picker). One archived, or listed under Tags, is with the habits again.
  */
 export const addHabit = undoable('New habit', function addHabit(tag: string, name?: string) {
   const now = nowTime()
@@ -3386,8 +3386,8 @@ export const archiveTag = undoable('Archive habit', function archiveTag(tag: str
   entities.putTag(archived ? { ...rest, archived: true } : rest)
 })
 
-/** Only a tag, not a habit to keep up (TagRecord.kind), or a habit again. Its place in your order goes. */
-export const setTagKind = undoable('Habit or tag', function setTagKind(tag: string, kind: 'habit' | 'tag') {
+/** Lists an emoji under Tags instead of Habits, or back (TagRecord.kind). Its place in your order goes. */
+export const setTagKind = undoable('Move between Habits and Tags', function setTagKind(tag: string, kind: 'habit' | 'tag') {
   const rec = useEntities.getState().tags.find(t => t.id === tag)
   if (!rec || (rec.kind === 'tag') === (kind === 'tag')) return
   const { kind: _k, order: _o, ...rest } = rec
