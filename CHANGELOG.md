@@ -7,6 +7,17 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.15.1 — 2026-12-24
+
+**Android app:** web only.
+
+- Fix: an emoji couldn't be put on a repeating todo, changed or taken off (the app went round in
+  circles tagging it and gave up).
+- Fix: a repeat around the clock (every N minutes or hours, All day) given another interval on one of
+  its occurrences now counts from that one: every 3 hours made every 6 on the 9:00 one goes on at
+  3:00. It counted from the repeat's first one, so the next could come too soon, or the occurrence
+  itself go.
+
 ## 0.15.0 — 2026-12-23
 
 **Android app:** install again (picking a chime's sound, the Done sound). The rest is web only.

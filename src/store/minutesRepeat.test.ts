@@ -289,3 +289,17 @@ describe('moving the middle of a repeat of 10 with all later ones (the app plans
     expect(groups()).toHaveLength(1)
   })
 })
+
+describe('a new interval picked on an occurrence', () => {
+  const sorted = () => instants().filter(i => i.seriesId).sort((a, b) => a.tsEpochMs - b.tsEpochMs)
+  it('counts from that occurrence, not from an older beat', () => {
+    const at = Math.ceil((Date.now() + HOUR) / MINUTE) * MINUTE
+    act.setAlarm({ time: clockKey(at), at, repeat: { kind: 'minutes', every: 180 }, from: dateKey(at), warnings: [], label: 'Meds' })
+    // Every 3 hours; from the second one (3h in: off the 6-hour beat counted from the first), every 6.
+    const second = sorted()[1]
+    act.repeatInstant(second.id, { kind: 'minutes', every: 360 })
+    const next = sorted().filter(i => i.tsEpochMs > second.tsEpochMs)[0]
+    expect(sorted().some(i => i.id === second.id)).toBe(true)
+    expect(next.tsEpochMs - second.tsEpochMs).toBe(6 * HOUR)
+  })
+})

@@ -45,7 +45,7 @@ import type { AlarmSound } from '../domain/sounds.ts'
 import { isFrequent } from '../domain/sounds.ts'
 import type { GroupRecord, Repeat, RepeatEnds, SeriesRecord } from '../domain/series.ts'
 import {
-  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, minutesOfDay, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, addDaysToKey, daysMoved, moveSeriesDays, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, restartAfterDone, endsFrom, seriesTag,
+  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, firstSlotTs, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, minutesOfDay, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, addDaysToKey, daysMoved, moveSeriesDays, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, restartAfterDone, endsFrom, seriesTag,
 } from '../domain/series.ts'
 import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
@@ -1705,6 +1705,7 @@ export const repeatInstant = undoable('Repeat', function repeatInstant(id: strin
     // stays one), and its key takes the new shape. Sun times are daily: minutes run on the clock.
     const time = opts.time ?? (shapeChanges ? clockKey(inst.tsEpochMs, zone) : series.time)
     const next: SeriesRecord = { ...series, ...(shapeChanges ? { from: dateKey(inst.tsEpochMs, zone) } : {}), repeat, time }
+    if (!shapeChanges && opts.time === undefined) Object.assign(next, beatThrough(series, repeat, inst.tsEpochMs))
     if (toMinutes) delete next.sun
     // Made more often than hourly with no sound of its own: it chimes (owner 2026-12-10).
     if (isFrequent(repeat) && !isFrequent(series.repeat) && !series.sound) next.sound = useSettings.getState().alarmRings.frequentSound
@@ -2030,6 +2031,19 @@ function endBefore(series: SeriesRecord, key: string): SeriesRecord {
   }
   const prev = dateKey(occurrenceTs(series, key) - DAY, seriesZone(series))
   return fixEnds({ ...series, until: series.until && series.until < prev ? series.until : prev })
+}
+
+/**
+ * A repeat around the clock given another interval on an occurrence at `ts`: its beat runs through
+ * that occurrence, so the next one is one new interval after it (every 3 hours made every 6 on the
+ * 9:00 one: 3:00, never 12:00). It starts as far back as it did, for earlier ones still ahead.
+ */
+function beatThrough(series: SeriesRecord, repeat: Repeat, ts: number): Partial<SeriesRecord> {
+  const old = series.repeat
+  if (!isMinutesRepeat(repeat) || !isMinutesRepeat(old) || repeat.end || (repeat.every === old.every && !old.end)) return {}
+  const step = Math.max(1, repeat.every) * MINUTE
+  const first = ts - Math.max(0, Math.floor((ts - firstSlotTs(series)) / step)) * step
+  return { time: clockKey(first, seriesZone(series)), from: dateKey(first, seriesZone(series)) }
 }
 
 /**
@@ -3186,8 +3200,11 @@ function tagSeries(series: GroupRecord, tag: string | undefined) {
   const { tag: _old, ...rest } = series
   void _old
   const todo = series.todo ? (({ tag: _t, ...r }) => { void _t; return tag ? { ...r, tag } : r })(series.todo) : undefined
-  entities.putGroup({ ...rest, ...(todo ? { todo } : {}), ...(tag && !repeatingTodo ? { tag } : {}) })
+  const next: GroupRecord = { ...rest, ...(todo ? { todo } : {}), ...(tag && !repeatingTodo ? { tag } : {}) }
+  // All in one write: saving a series plans again at once (services/seriesSync), and syncSeries
+  // would find its todos still without the emoji and tag them again, without end.
   useEntities.setState(st => ({
+    groups: [...(st.groups ?? []).filter(g => g.id !== next.id), next],
     instants: st.instants.map(i => {
       const done = !!i.todo && i.todo.role === 'done' && todoIds.has(i.todo.id)
       // A plain series' occurrences take it; a repeating todo's plans don't (only its ✓s count): one they held goes.
