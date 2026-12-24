@@ -308,8 +308,8 @@ it has names to review.
     when both apply.
 
 **Tags** (owner 2026-12-23: a heart on baby things, 🎄 on Christmas, "not really habits that I want to
-track"): emoji that only mark things (`TagRecord.kind: 'tag'`, picked on their page: List under Habits |
-Tags, with a line saying it is only where it is listed, owner 2026-12-24) sit under the habits in a section of their own, folded by default (its line shows their emoji), two
+track"): emoji that only mark things (`TagRecord.kind: 'tag'`, picked on their page: Section grouping,
+Habits | Tags, its (?) saying it is only where it is listed, owner 2026-12-24) sit under the habits in a section of their own, folded by default (its line shows their emoji), two
 to a row, with how often each was used and a tap to the same page. They are out of the habits' list, and
 in the strip, the picker, the timeline filter and the All activity chart like any other (there after the
 habits, never taking a habit's colour). A new emoji starts as a habit.

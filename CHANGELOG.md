@@ -24,9 +24,10 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   habits), instead of in a bell's tools, so it needs no alarm first: ＋, ☐. The strip stays open, as a
   todo can be a habit too: ☐, then 💊. A named instant's strip opens from its dotted ＋.
 - **Tags apart from habits**: an emoji's page (tap it in the Habits tab, or hold the emoji anywhere) has
-  **List under** Habits or Tags. Habits are things you do regularly; Tags are anything else you mark (❤️ on
-  baby things, 🎄 on Christmas), folded below the habits until you tap them. It's only where it's listed:
-  the quick strip, the picker and its page work the same. The overview, now **All activity**, has habits and tags, tags last in its key.
+  **Section grouping**: Habits or Tags. Habits are things you do regularly; Tags are anything else you
+  mark (❤️ on baby things, 🎄 on Christmas), folded below the habits until you tap them. It's only where
+  it's listed: the quick strip, the picker and its page work the same. The overview, now **All activity**,
+  has habits and tags, tags last in its key.
 - **Habit averages** go by how it is now: after a long break (two weeks or more, and 5 times the usual
   gap) they start again, so one entry from 3 months ago no longer skews the average gap, time of day,
   length, number or average a period. A session far longer or shorter than usual (a stopwatch left

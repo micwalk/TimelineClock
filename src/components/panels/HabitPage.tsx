@@ -23,6 +23,7 @@ import { useLayout } from '../../store/layout.ts'
 import * as act from '../../store/actions.ts'
 import type { Habit } from '../../hooks/useHabits.ts'
 import { useMinuteNow } from '../../hooks/useHabits.ts'
+import { InfoTip } from '../common/InfoTip.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
 import { TagPicker } from '../common/TagPicker.tsx'
 import { useChartPan } from '../../hooks/useChartPan.ts'
@@ -121,14 +122,14 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
       )}
       {/* Where it is listed in the Habits tab, nothing more. */}
       <div className="habit-list">
-        <span id="habit-list-label" className="habit-list__label">{HABIT_UI.listUnder}</span>
-        <div className="habit-seg" role="radiogroup" aria-labelledby="habit-list-label" aria-describedby="habit-list-hint">
+        <span id="habit-list-label" className="habit-list__label">{HABIT_UI.sectionGrouping}</span>
+        <InfoTip label={HABIT_UI.sectionGroupingAbout}>{HABIT_UI.sectionGroupingHint}</InfoTip>
+        <div className="habit-seg" role="radiogroup" aria-labelledby="habit-list-label">
           {(['habit', 'tag'] as const).map(k => (
             <button key={k} type="button" role="radio" aria-checked={(h.tag.kind ?? 'habit') === k} className={(h.tag.kind ?? 'habit') === k ? 'is-on' : ''}
               onClick={() => act.setTagKind(tag, k)}>{HABIT_UI.lists[k]}</button>
           ))}
         </div>
-        <p id="habit-list-hint" className="habit-list__hint">{HABIT_UI.listHint}</p>
       </div>
       <button type="button" className={`habit-page__only${only ? ' is-on' : ''}`} aria-pressed={only}
         onClick={() => settings.setTimelineFilter(only ? [] : [tag])}>

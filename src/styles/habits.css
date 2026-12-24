@@ -233,11 +233,13 @@
 .habit-page__folded { animation: habit-unfold 0.18s ease; }
 @keyframes habit-unfold { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .habit-page__chev, .habit-page__folded { transition: none; animation: none; } }
-.habit-list { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.habit-list { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .habit-list__label { font: 600 13px/1.2 var(--font-ui); color: var(--ink-dim); }
-.habit-list__hint { flex-basis: 100%; margin: 0; font: 500 12px/1.35 var(--font-ui); color: var(--ink-faint); }
+.habit-list > .info-tip { margin-left: -4px; }
 .habit-seg { display: inline-flex; align-self: flex-start; padding: 2px; border-radius: 10px; background: var(--box-bg); }
 .habit-seg > button { height: 30px; padding: 0 14px; border-radius: 8px; background: none; color: var(--ink-dim); }
+/* One line with its title and (?) on a narrow phone. */
+.habit-list .habit-seg > button { padding: 0 8px; }
 .habit-seg > button.is-on { background: color-mix(in srgb, var(--c-selected) 40%, transparent); color: var(--ink); }
 
 /* Charts: thin marks, rounded tops, a recessive grid; text in text inks. */

@@ -532,8 +532,10 @@ export const HABIT_UI = {
   /** The Habits tab's two lists. Picked on an emoji's page, and only where it is listed (owner 2026-12-24):
       "tag" is this list's word alone, never what an emoji on an instant is called. */
   lists: { habit: 'Habits', tag: 'Tags' },
-  listUnder: 'List under',
-  listHint: 'Only sets where it’s listed. Habits: things you do regularly. Tags: anything else you mark, like 🎄.',
+  sectionGrouping: 'Section grouping',
+  /** Behind its (?). */
+  sectionGroupingAbout: 'About section grouping',
+  sectionGroupingHint: 'Only sets which section of this tab it’s listed in. Habits: things you do regularly. Tags: anything else you mark, like 🎄.',
   tagsSub: 'Anything else you mark, like 🎄',
   archived: (n: number) => `Archived (${n})`,
   log: (name: string) => `Log ${name} now`,

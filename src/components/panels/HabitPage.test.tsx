@@ -64,7 +64,7 @@ describe('Delete habit', () => {
   })
 })
 
-describe('List under Habits or Tags', () => {
+describe('Section grouping: Habits or Tags', () => {
   it('picked Tags, it moves there, out of the habits, and back', () => {
     useEntities.setState(s => ({ instants: [...s.instants, { id: 'x', tsEpochMs: Date.now() - DAY, label: 'Tree up', tag: '🎄' }], tags: [...s.tags, { id: '🎄', name: 'Christmas', usedAt: 1, createdAt: 1, order: 3 }] }))
     ui.openHabit('🎄')
