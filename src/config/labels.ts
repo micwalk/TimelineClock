@@ -300,6 +300,46 @@ export const LABELS = {
   importedGroup: 'Imported',
 } as const
 
+/** Repeating blocks and the sky they colour (docs/prd_week.md; Settings › Work week, a block's menu, ⟳ on a span). */
+export const BLOCK_UI = {
+  work: 'Work',
+  /** A block with no name. */
+  unnamed: 'Repeats',
+  section: 'Work week',
+  addWork: 'Add work: Mon–Fri, 9–5',
+  none: 'Set the hours you work and the sky says so: colour drains out from the sunset before a run of work days to the sunset after it, and your free time keeps its own.',
+  name: 'Name',
+  hours: 'Hours',
+  since: 'Since',
+  days: 'Days',
+  /** Whether an edit changes past days. */
+  applies: 'Changes apply to',
+  appliesAll: 'All of it',
+  appliesToday: 'Today on',
+  color: 'Sky color',
+  colorNone: 'None',
+  colorOther: 'Another color',
+  colorNeedsTag: 'Pick an emoji to give the sky its color.',
+  daysOff: 'Days off',
+  daysOffHint: 'Tap a day’s bar on the timeline to take it off. Tap one here to put it back.',
+  delete: 'Delete…',
+  deleteSure: 'Delete, past days too',
+  dayOff: 'Day off',
+  putBackDay: 'Put it back',
+  thisAndLater: 'Delete this and later',
+  edit: 'Edit…',
+  isOff: 'off',
+  tookOff: (what: string, day: string) => `${day}: ${what ? `${what} off` : 'taken off'}`,
+  putBack: (what: string, day: string) => `${day}: ${what || 'day'} is back`,
+  ended: (what: string) => `${what || 'Repeat'} ended`,
+  deleted: (what: string) => `${what || 'Repeat'} deleted`,
+  /** ⟳ on a saved span. */
+  repeatSpan: 'Repeat span',
+  repeatSpanTitle: (hours: string) => `Repeat ${hours}`,
+  repeatSpanNote: 'It becomes a bar along the axis on each of these days, in place of the span.',
+  repeatSpanGo: 'Repeat',
+} as const
+
 /** Undo and redo (store/history): the control bar's buttons and the toast after each step. */
 export const HISTORY_COPY = {
   undo: 'Undo',

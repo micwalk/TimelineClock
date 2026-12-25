@@ -10,9 +10,9 @@ import { panCenterByPixels, resolveViewTarget, widthToShow, zoomToFitRange } fro
 import type { TimeRef } from '../domain/spans.ts'
 import { flipTimeMode } from '../domain/spanReading.ts'
 import { resolveTimeRef, spanChain } from '../domain/spans.ts'
-import { DAY, MINUTE, SECOND, TIME_INCREMENT_OPTIONS, incrementOption } from '../domain/time.ts'
+import { DAY, HOUR, MINUTE, SECOND, TIME_INCREMENT_OPTIONS, incrementOption } from '../domain/time.ts'
 import type { LengthUnits } from '../domain/format.ts'
-import { atClockTimeOnDay, formatClockCompact, parseDurationInput, to24h } from '../domain/format.ts'
+import { atClockTimeOnDay, formatClockCompact, formatShortDate, parseDurationInput, to24h } from '../domain/format.ts'
 import { entities, shownInstants, useEntities } from './entities.ts'
 import type { EntitiesState } from './entities.ts'
 import { initialViewState, useView, view } from './view.ts'
@@ -45,7 +45,7 @@ import type { AlarmSound } from '../domain/sounds.ts'
 import { isFrequent } from '../domain/sounds.ts'
 import type { GroupRecord, Repeat, RepeatEnds, SeriesRecord } from '../domain/series.ts'
 import {
-  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, minutesOfDay, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, addDaysToKey, daysMoved, moveSeriesDays, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, restartAfterDone, endsFrom, seriesTag,
+  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, minutesOfDay, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, addDaysToKey, daysMoved, moveSeriesDays, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, restartAfterDone, endsFrom, seriesTag, MAX_BLOCK_MS, WEEKDAYS, isBlockSeries,
 } from '../domain/series.ts'
 import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
@@ -56,7 +56,9 @@ import type { DoneOrigin } from '../domain/doneBurst.ts'
 import {
   addExtra, countingInstant, doneLabel, isDoneNameOf, keepRingTimes, takesPlanPlace, todoEnds, windowFirst, todoStretches, hasStretches, firstOrder, makeTodo, newTodoId, nextOrder, parseTodoInput, passedTodos, thisAndLater, todoAt, todoInputAt, todoOccurrences, todoSnoozed, typedSnoozeMoves,
 } from '../domain/todos.ts'
-import { HABIT_UI, HISTORY_COPY, TODO_COPY, TODO_UI } from '../config/labels.ts'
+import { BLOCK_UI, HABIT_UI, HISTORY_COPY, TODO_COPY, TODO_UI } from '../config/labels.ts'
+import { blockOn } from '../domain/repeatBlocks.ts'
+import { WORK_COLOR } from '../domain/workSky.ts'
 import type { RingingChoices, SnoozeLanding } from '../domain/alarms.ts'
 import { pickerOffsets, relativeEnds } from '../domain/alarmPicker.ts'
 import type { SunEvent } from '../domain/sun.ts'
@@ -1933,6 +1935,127 @@ export const setSeriesZone = undoable('Repeat time zone', function setSeriesZone
   refreshSeries(seriesId)
 })
 
+// Repeating blocks (docs/prd_week.md; domain/repeatBlocks): a series with a length, computed from its
+// rule and never stored as instants.
+
+/** Work's emoji, unless you pick another. */
+const WORK_TAG = '💼'
+
+/** A work week, Mon–Fri 9–5, from a year back, on 💼, whose colour it gives the sky (kept if it has one). Returns its series id. */
+export const addWorkWeek = undoable('Add work', function addWorkWeek(): string {
+  const now = nowTime()
+  const rec = (useEntities.getState().tags ?? []).find(t => t.id === WORK_TAG)
+  entities.putTag({ ...(rec ?? { id: WORK_TAG, name: BLOCK_UI.work, createdAt: now, kind: 'tag' as const }), usedAt: now, sky: rec?.sky ?? WORK_COLOR })
+  const id = newGroupId()
+  entities.putGroup({
+    id, kind: 'series', label: BLOCK_UI.work, time: '09:00', durationMs: 8 * HOUR, zone: displayZone(), repeat: { kind: 'weekly', days: [...WEEKDAYS] },
+    alarms: [], from: dateKey(addCalendarDays(now, -364)), tag: WORK_TAG,
+  })
+  return id
+})
+
+/** Whether a saved span can repeat: between two saved instants, as long as a block may be, not itself part of something that repeats. */
+export function canRepeatSpan(id: string): boolean {
+  const sp = entities.getSpan(id)
+  const a = entities.getInstant(sp?.startInstantId)
+  const b = entities.getInstant(sp?.endInstantId)
+  if (!sp || sp.endIsNow || !a || !b || a.seriesId || b.seriesId || a.todo || b.todo) return false
+  const ms = b.tsEpochMs - a.tsEpochMs
+  return ms >= MINUTE && ms <= MAX_BLOCK_MS
+}
+
+/**
+ * ⟳ on a saved span: it becomes a repeating block from its day on, with its name, length and emoji.
+ * The span goes (its day is the repeat's first), and so do its ends when nothing else is on them.
+ * Returns the series' id.
+ */
+export const repeatSpan = undoable('Repeat span', function repeatSpan(id: string, repeat: Repeat): string | undefined {
+  const sp = entities.getSpan(id)
+  const a = entities.getInstant(sp?.startInstantId)
+  const b = entities.getInstant(sp?.endInstantId)
+  if (!sp || !a || !b || !canRepeatSpan(id) || isMinutesRepeat(repeat)) return undefined
+  const from = dateKey(a.tsEpochMs)
+  const series: SeriesRecord = {
+    id: newGroupId(), kind: 'series', label: sp.label || a.label, time: clockKey(a.tsEpochMs), durationMs: b.tsEpochMs - a.tsEpochMs, zone: displayZone(),
+    repeat: anchorRepeat(repeat, from), alarms: [], from, ...(a.tag ? { tag: a.tag } : {}), ...(a.collectionId ? { collectionId: a.collectionId } : {}),
+  }
+  deleteSpan(id)
+  const spans = useEntities.getState().spans
+  for (const i of [a, b]) {
+    const said = !i.label || i.label === series.label
+    if (said && !i.note && !i.favorite && !i.alarms?.length && !spans.some(x => x.startInstantId === i.id || x.endInstantId === i.id)) deleteInstant(i.id)
+  }
+  entities.putGroup(series)
+  // Work colours the sky from the start; another emoji does once it is given a colour (Settings › Work week).
+  if (a.tag === WORK_TAG && !(useEntities.getState().tags ?? []).find(t => t.id === WORK_TAG)?.sky) setTagSky(WORK_TAG, WORK_COLOR)
+  return series.id
+})
+
+/** Takes one of a repeating block's days off, or puts it back. A toast offers the other. */
+export const setBlockOff = undoable((_id: string, _date: string, off: boolean) => (off ? 'Day off' : 'Put day back'), function setBlockOff(seriesId: string, date: string, off: boolean) {
+  const series = entities.getGroup(seriesId)
+  if (!series || !isBlockSeries(series) || !!series.skips?.includes(date) === off) return
+  const skips = off ? [...(series.skips ?? []), date].sort() : (series.skips ?? []).filter(d => d !== date)
+  const { skips: _s, ...rest } = series
+  void _s
+  const next: SeriesRecord = skips.length > 0 ? { ...rest, skips } : rest
+  entities.putGroup(next)
+  const block = blockOn(next, date)
+  if (block) ui.showToast(off ? BLOCK_UI.tookOff(block.label, formatShortDate(block.start)) : BLOCK_UI.putBack(block.label, formatShortDate(block.start)), { label: HISTORY_COPY.undo, run: undo })
+})
+
+/** Ends a repeating block before `date`: that day's and all later ones go. From its first day, the whole repeat does. */
+export const endBlocksFrom = undoable('Delete this and later', function endBlocksFrom(seriesId: string, date: string) {
+  const series = entities.getGroup(seriesId)
+  if (!series || !isBlockSeries(series)) return
+  const next = endBefore(series, date)
+  if (next.until && next.until < next.from) entities.removeGroup(seriesId)
+  else entities.putGroup(next)
+  ui.showToast(BLOCK_UI.ended(series.label), { label: HISTORY_COPY.undo, run: undo })
+})
+
+/** Deletes a repeating block, past days too. */
+export const deleteBlocks = undoable('Delete repeat', function deleteBlocks(seriesId: string) {
+  const series = entities.getGroup(seriesId)
+  if (!series || !isBlockSeries(series)) return
+  entities.removeGroup(seriesId)
+  ui.showToast(BLOCK_UI.deleted(series.label), { label: HISTORY_COPY.undo, run: undo })
+})
+
+/**
+ * Changes a repeating block's rule: every day of it, or (`fromToday`) today and later ones only,
+ * the days before keeping theirs (the series splits there). Returns the id of the series changed.
+ */
+export const updateBlocks = undoable('Edit repeat', function updateBlocks(seriesId: string, patch: Partial<Pick<SeriesRecord, 'label' | 'time' | 'durationMs' | 'repeat' | 'from' | 'zone' | 'tag'>>, fromToday = false): string {
+  const series = entities.getGroup(seriesId)
+  if (!series || !isBlockSeries(series)) return seriesId
+  const today = dateKey(nowTime(), seriesZone(series))
+  if (fromToday && series.from < today) {
+    const [old, next] = splitSeries(series, today, {})
+    entities.putGroup(old)
+    entities.putGroup({ ...next, ...patch })
+    return next.id
+  }
+  const next = { ...series, ...patch }
+  if ('tag' in patch && !patch.tag) delete next.tag
+  entities.putGroup(next)
+  return seriesId
+}, { merge: (id: string, patch: object, fromToday?: boolean) => `blocks:${id}:${fromToday ? 'today' : 'all'}:${Object.keys(patch).join()}` })
+
+/** The emoji a repeating block has (its colour is the emoji's), or none. */
+export const setBlockTag = undoable('Emoji', function setBlockTag(seriesId: string, tag: string | undefined) {
+  updateBlocks(seriesId, { tag })
+  if (tag) entities.touchTag(tag, nowTime())
+})
+
+/** The colour an emoji's time gives the sky (`TagRecord.sky`), or none. */
+export const setTagSky = undoable('Sky color', function setTagSky(tag: string, color: string | null) {
+  const now = nowTime()
+  const { sky: _s, ...rec } = (useEntities.getState().tags ?? []).find(t => t.id === tag) ?? { id: tag, usedAt: now, createdAt: now }
+  void _s
+  entities.putTag(color ? { ...rec, sky: color } : rec)
+}, { merge: tag => `sky:${tag}` })
+
 /** Ends a series now: its occurrences ahead go (those that passed stay as history). */
 export const endSeries = undoable('End series', function endSeries(seriesId: string) {
   const series = entities.getGroup(seriesId)
@@ -2996,7 +3119,7 @@ export function exportBackup(date = new Date(), opts: { collections?: ReadonlySe
   const all = { instants, spans, groups: groups ?? [], collections: mine, todos: todos ?? [], tags: tags ?? [] }
   const picked = collections ? dataForCollections(all, collections) : all
   // A group's file carries the tags its instants and todos use.
-  const used = new Set([...picked.instants.map(i => i.tag), ...picked.todos.map(t => t.tag), ...picked.groups.map(g => g.todo?.tag)].filter(Boolean))
+  const used = new Set([...picked.instants.map(i => i.tag), ...picked.todos.map(t => t.tag), ...picked.groups.map(g => seriesTag(g))].filter(Boolean))
   const data = collections ? { ...picked, tags: picked.tags.filter(t => used.has(t.id)) } : picked
   return {
     format: BACKUP_FORMAT,

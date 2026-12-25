@@ -2182,3 +2182,53 @@
   border-color: color-mix(in srgb, var(--accent) 70%, transparent);
   box-shadow: 0 0 calc(6px * var(--glow, 1)) var(--accent);
 }
+
+/* Repeating blocks (RepeatBlocks; docs/prd_week.md): a ribbon along the axis, on the chips' side and
+   under every chip, its emoji and name along it. A day off is empty and dashed. */
+.tl-block {
+  --block-c: var(--c-axis-glow);
+  --ink-c: color-mix(in srgb, var(--block-c) 45%, #fff);
+  position: absolute;
+  z-index: var(--z-lines);
+  left: 0;
+  top: calc(var(--tl-axis) + 2px);
+  height: 13px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 0 4px 4px;
+  background: color-mix(in srgb, var(--block-c) 55%, transparent);
+  box-shadow: inset 0 -1.5px 0 var(--ink-c), 0 0 calc(5px * var(--glow)) color-mix(in srgb, var(--block-c) 60%, transparent);
+  color: var(--ink-c);
+  font: 700 10px/13px var(--font-ui);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  will-change: transform;
+}
+/* A finger's width to hit, past the ribbon on both sides. */
+.tl-block::after { content: ''; position: absolute; inset: -6px 0 -8px; }
+.tl-block__text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 4px; overflow: hidden; white-space: nowrap; }
+.tl-block[data-room='none'] .tl-block__text, .tl-block[data-room='emoji'] .tl-block__name { display: none; }
+.tl-block.is-off { background: none; box-shadow: none; border: 1px dashed color-mix(in srgb, var(--ink-c) 55%, transparent); border-top: 0; opacity: 0.75; }
+.tl-block:hover, .tl-block.is-open { filter: brightness(1.35); }
+.timeline[data-orientation='vertical'] .tl-block {
+  left: calc(var(--tl-axis) + 2px);
+  top: 0;
+  width: 13px;
+  height: 0;
+  border-radius: 0 4px 4px 0;
+  box-shadow: inset -1.5px 0 0 var(--ink-c), 0 0 calc(5px * var(--glow)) color-mix(in srgb, var(--block-c) 60%, transparent);
+}
+.timeline[data-orientation='vertical'] .tl-block.is-off { box-shadow: none; border: 1px dashed color-mix(in srgb, var(--ink-c) 55%, transparent); border-left: 0; }
+.timeline[data-orientation='vertical'] .tl-block::after { inset: 0 -8px 0 -6px; }
+.timeline[data-orientation='vertical'] .tl-block__text { writing-mode: vertical-rl; }
+/* Its menu: beside it, over everything. */
+.tl-block-menu { position: absolute; z-index: var(--z-popovers); left: 0; top: calc(var(--tl-axis) + 20px); width: 0; height: 0; }
+.tl-block-menu > .menu { top: 0; left: 0; width: max-content; transform: translateX(-50%); }
+.timeline[data-orientation='vertical'] .tl-block-menu { left: calc(var(--tl-axis) + 22px); top: 0; }
+.timeline[data-orientation='vertical'] .tl-block-menu > .menu { top: 0; transform: translateY(-50%); }
+.tl-block-menu__head { display: flex; flex-direction: column; gap: 3px; padding: 6px 10px 8px; font: 600 12px/1.2 var(--font-ui); color: var(--ink-dim); }
+.tl-block-menu__head > b { font-size: 14px; color: var(--ink); }
+.tl-block-menu .menu__item { color: var(--ink); }
+.tl-block-menu .menu__item.is-danger { color: var(--c-danger); }
+.repeat-menu.repeat-menu--span { box-sizing: border-box; padding: 10px; width: min(340px, calc(100vw - 20px)); max-width: none; }
+.repeat-menu__note { max-width: 280px; white-space: normal; }

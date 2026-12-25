@@ -26,7 +26,7 @@ export type TagMenu = 'now' | 'cursor'
 export interface PlusMorph { id: string; phase: 'in' }
 
 /** A part of Settings that can be opened from elsewhere (its section gets `data-settings="<name>"`). */
-export type SettingsSection = 'sounds' | 'places' | 'data'
+export type SettingsSection = 'sounds' | 'places' | 'data' | 'work'
 
 // The app remounts on a new timeline zone (ZonedApp). What was open opens again at once, with no
 // opening animation (the drawer sliding in, Settings popping in): nothing moves but the times.
@@ -71,6 +71,8 @@ export interface UiState {
   helpOpen: boolean
   /** Settings was asked to open at this section (SettingsPanel opens it and clears this). */
   settingsRequest: SettingsSection | null
+  /** The repeating block tapped (its key: domain/repeatBlocks), its menu open. */
+  blockOpen: string | null
   /** Where Settings was scrolled when it asked to open again (a zone's remount): it opens there, not at the section. */
   settingsScrollTop: number | null
   plusMorph: PlusMorph | null
@@ -160,6 +162,7 @@ export const useUi = create<UiState>(() => ({
   alarmEditSeries: null,
   helpOpen: false,
   settingsRequest: null,
+  blockOpen: null,
   settingsScrollTop: null,
   plusMorph: null,
   plusHidden: false,
@@ -244,6 +247,7 @@ export const ui = {
   closeHelp: () => useUi.setState({ helpOpen: false }),
   /** Opens Settings at `section`, opening the Agenda drawer first when the gear is in it. */
   openSettings: (section: SettingsSection, scrollTop: number | null = null) => useUi.setState({ settingsRequest: section, settingsScrollTop: scrollTop, agendaOpen: true }),
+  openBlock: (blockOpen: string | null) => useUi.setState({ blockOpen }),
   clearSettingsRequest: () => useUi.setState({ settingsRequest: null, settingsScrollTop: null }),
   toggleHelp: () => useUi.setState(s => ({ helpOpen: !s.helpOpen })),
   markDropped(id: string) {

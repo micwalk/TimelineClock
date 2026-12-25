@@ -293,7 +293,9 @@ charts them by day, week or month, and reads numbers in their names ("⚖️" na
   keeps their name unless yours is given. `"kind": "tag"` (optional) is for an emoji that only marks
   things (🎄 on anything Christmas), not a habit to keep up: it is listed under Tags, apart from the
   habits; leave it out for a habit. `order` (optional, a number) is its place in the Habits tab
-  once the user orders them by hand; leave it out and theirs stay as they are.
+  once the user orders them by hand; leave it out and theirs stay as they are. `"sky": "#a4623a"`
+  (optional) colors the sky while the emoji's repeating blocks and spans last (the user's work week,
+  on 💼); leave it out unless they ask for it.
 
 ```json
 {
@@ -339,7 +341,9 @@ going as days pass. **Write only the series, never its occurrences.**
     { "id": "g_water", "kind": "series", "label": "Drink water", "time": "09:00", "zone": "America/New_York",
       "repeat": { "kind": "minutes", "every": 120, "end": "21:00", "days": [1, 2, 3, 4, 5] }, "alarms": [0], "sound": "chime2", "from": "2026-12-01" },
     { "id": "g_roast", "kind": "series", "label": "Baste the turkey", "time": "14:00", "zone": "America/New_York",
-      "repeat": { "kind": "minutes", "every": 30 }, "alarms": [0], "sound": "chime", "from": "2026-12-24", "untilTs": 1798153200000 }
+      "repeat": { "kind": "minutes", "every": 30 }, "alarms": [0], "sound": "chime", "from": "2026-12-24", "untilTs": 1798153200000 },
+    { "id": "g_work", "kind": "series", "label": "Work", "time": "09:00", "zone": "America/New_York",
+      "repeat": { "kind": "weekly", "days": [1, 2, 3, 4, 5] }, "alarms": [], "durationMs": 28800000, "from": "2026-11-30", "skips": ["2026-12-25"], "tag": "💼" }
   ]
 }
 ```
@@ -361,6 +365,7 @@ going as days pass. **Write only the series, never its occurrences.**
 | `paused` | boolean | optional | `true`: no occurrences are made. |
 | `collectionId` | string | optional | The group of its occurrences. |
 | `tag` | string | optional | One emoji: its habit, on every occurrence (see Habits). A repeating todo puts it in `todo` instead. |
+| `durationMs` | integer | optional | Makes it a repeating **block**: something with a length on each of its days (work, 9 to 5: `"time": "09:00", "durationMs": 28800000`), at most 7 days long. It draws as a bar along the axis and makes no instants, so give it `"alarms": []` and no `todo`; days off go in `skips`. Not on a `minutes` repeat. |
 | `todo` | object | optional | Makes it a repeating todo: `{}`, or `{ "durationMs": … }` for an estimate, `"tag"` for its habit. Each occurrence gets its own todo record, made by the app. Add `"after": "done"` when the next one should come one repeat after the last was done (an air filter every 3 months) rather than on the schedule (the bins every Tuesday, the default): only one is open at a time. |
 
 Leave out `sun` (sunrise and sunset series need the user's location, so make those in the app) and `endsBy` (the app keeps there what its Ends options said; `until` or `untilTs` is enough).
@@ -477,7 +482,7 @@ The times, in the example's zone (EST, UTC−5):
 ignore it.*
 
 This file describes what the app's import accepts: backup format version 1, checked against app
-version 0.15.0. Update it in the same change as anything that alters a backup:
+version 0.16.0. Update it in the same change as anything that alters a backup:
 
 - the envelope (src/domain/backup.ts);
 - the sanitizers that read each record (src/domain/entities.ts for instants, alarms and spans;

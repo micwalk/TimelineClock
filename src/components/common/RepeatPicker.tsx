@@ -57,7 +57,7 @@ const defaultEnd = (time: string) => (minutesOfDay(time) < 22 * 60 ? '22:00' : '
 /** Interval's first pick: every hour (often enough to be an interval, not so often it chimes). */
 const FIRST_INTERVAL: MinutesRepeat = { kind: 'minutes', every: 60 }
 
-export function RepeatPicker({ value, onChange, allowOnce = false, anchor = dateKey(Date.now()), time, onTime, ends, onEnds, start, from, zone }: {
+export function RepeatPicker({ value, onChange, allowOnce = false, anchor = dateKey(Date.now()), time, onTime, ends, onEnds, start, from, zone, daysOnly = false }: {
   /** null: once (no repeat). */
   value: Repeat | null
   onChange: (r: Repeat | null) => void
@@ -78,6 +78,8 @@ export function RepeatPicker({ value, onChange, allowOnce = false, anchor = date
   from?: string
   /** The series' zone (fixed, or 'local'). */
   zone?: string
+  /** No minutes or hours: something with a length of its own repeats (a block). */
+  daysOnly?: boolean
 }) {
   const [ay, am, ad] = parse(anchor)
   const pick = (r: Repeat) => onChange(anchorRepeat(r, anchor))
@@ -96,7 +98,8 @@ export function RepeatPicker({ value, onChange, allowOnce = false, anchor = date
     if (m === 'once') { onChange(null); return }
     // To Calendar: daily, or the days a window ran on.
     if (m === 'calendar') { pick({ kind: 'weekly', days: minutes?.end && minutes.days ? [...minutes.days] : [...EVERY_DAY] }); return }
-    onChange(FIRST_INTERVAL)
+    if (daysOnly) pick({ kind: 'interval', every: 2 })
+    else onChange(FIRST_INTERVAL)
   }
 
   // --- Calendar -----------------------------------------------------------------------------
@@ -201,7 +204,7 @@ export function RepeatPicker({ value, onChange, allowOnce = false, anchor = date
               : <button type="button" className="repeat-every repeat-every--tap mono" aria-live="polite" aria-label={`${count}: type a number`} onClick={() => setTyping(true)}>{count}</button>}
             <button type="button" className="repeat-step" aria-label="More" onClick={() => step(1)}>+</button>
             <span className="repeat-units" role="group" aria-label="Unit">
-              {UNITS.map(u => (
+              {UNITS.filter(u => !daysOnly || u.unit === 'days').map(u => (
                 <button key={u.unit} type="button" className={`repeat-unit${unit === u.unit ? ' is-on' : ''}`} aria-pressed={unit === u.unit}
                   onClick={() => pickUnit(u.unit)}>{u.label}</button>
               ))}

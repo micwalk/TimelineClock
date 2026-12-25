@@ -32,7 +32,16 @@ export interface TagRecord {
   kind?: 'tag'
   /** Its place in the Habits tab once you order them by hand (domain/habitTags); absent = by last used. */
   order?: number
+  /**
+   * The colour ("#rrggbb") its time gives the sky (docs/prd_week.md): repeating blocks and saved spans
+   * with this emoji drain the sky from the sunset before them to the sunset after (domain/workSky).
+   * Absent: the sky is left alone.
+   */
+  sky?: string
 }
+
+/** A colour as stored ("#a4623a"), or undefined. */
+export const sanitizeHex = (v: unknown): string | undefined => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined)
 
 /** Starter emoji offered while there are few tags (the picker's Suggestions). */
 export const TAG_SUGGESTIONS = ['💊', '🏋️', '🏃', '🧘', '⚖️', '😊', '☕', '🍕', '🥗', '💧', '🛏️', '⏰', '🚿', '📖', '🎸', '🧹'] as const
@@ -97,7 +106,7 @@ export function sanitizeTagRecords(data: unknown): TagRecord[] {
     // A name of "" is a name on purpose (left blank): the habit is its emoji alone, never "unnamed".
     const name = typeof r.name === 'string' ? r.name.trim().slice(0, 80) : undefined
     byId.set(id, { id, ...(name !== undefined ? { name } : {}), usedAt: num(r.usedAt), createdAt: num(r.createdAt), ...(r.archived === true ? { archived: true as const } : {}), ...(r.kind === 'tag' ? { kind: 'tag' as const } : {}),
-      ...(typeof r.order === 'number' && Number.isFinite(r.order) ? { order: r.order } : {}) })
+      ...(typeof r.order === 'number' && Number.isFinite(r.order) ? { order: r.order } : {}), ...(sanitizeHex(r.sky) ? { sky: sanitizeHex(r.sky) } : {}) })
   }
   return [...byId.values()]
 }

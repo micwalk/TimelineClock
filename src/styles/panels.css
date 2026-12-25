@@ -1822,3 +1822,17 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .agenda-row.is-open .agenda-row__head:hover { background: transparent; }
 .agenda-row__head .row-edit__name { width: 100%; font-weight: 650; }
 .agenda-row.is-open .agenda-row__line { align-items: center; }
+
+/* Settings › Work week (WorkSettings; docs/prd_week.md). */
+.work-block { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 12px; }
+.work-block .settings__row { padding: 0; }
+.work-block__hours, .work-block__colors, .work-block__off { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.work-block__hours { flex-wrap: nowrap; grid-column: 2 / 4; }
+.work-block__hours > input { width: 104px; min-width: 0; padding: 0 4px; }
+.work-block .alarm-link { align-self: flex-start; }
+.work-block .sky-settings__note { margin: 0; }
+.work-swatch { position: relative; width: 30px; height: 30px; border-radius: 8px; border: 1.5px solid color-mix(in srgb, var(--ink) 25%, transparent); cursor: pointer; }
+.work-swatch.is-on { border-color: #fff; box-shadow: 0 0 0 1.5px #fff, 0 0 calc(8px * var(--glow)) #fff; }
+.work-swatch--other { overflow: hidden; background: conic-gradient(#f55, #fb3, #5d5, #3cc, #56f, #d4d, #f55); }
+.work-swatch--other > input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.work-swatch:focus-visible, .work-swatch:focus-within { outline: 2px solid var(--c-cursor); outline-offset: 2px; }

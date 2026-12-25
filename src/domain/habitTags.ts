@@ -69,6 +69,7 @@ export function retag(lists: TaggedLists, from: string, to: string): TaggedLists
       ...(into.name === undefined && old.name !== undefined ? { name: old.name } : {}),
       usedAt: Math.max(into.usedAt, old.usedAt),
       createdAt: Math.min(into.createdAt, old.createdAt) || into.createdAt,
+      ...(!into.sky && old.sky ? { sky: old.sky } : {}),
       ...(into.order === undefined && old.order !== undefined ? { order: old.order } : {}),
     }
     tags = lists.tags.filter(t => t.id !== from).map(t => (t.id === to ? merged : t))

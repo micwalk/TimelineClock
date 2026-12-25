@@ -23,6 +23,7 @@ import { useLayout } from '../../store/layout.ts'
 import { GEOMETRY, GEOMETRY_VERTICAL, geometryStyleFor, liveBandPush } from './geometry.ts'
 import { ContextHeader } from './ContextHeader.tsx'
 import { SkyLayer } from './SkyLayer.tsx'
+import { BlockMenu, RepeatBlocks } from './RepeatBlocks.tsx'
 
 const INTERACTIVE = 'button, input, textarea, a, [role="button"], [role="menu"], [role="menuitem"], [role="dialog"], [data-no-pan]'
 
@@ -88,6 +89,7 @@ export function Timeline() {
       <ContextHeader />
       <ZonePill />
       <div className="tl-axis" />
+      <RepeatBlocks />
       <SavedInstantColumns lineEnds={lineEnds} />
       <NowTag />
       <CursorTag />
@@ -95,6 +97,7 @@ export function Timeline() {
       {orientation === 'vertical' && <NowFlags lanes={lanes} />}
       <RotateButton />
       <PlusMorphLayer />
+      <BlockMenu />
       <Toast />
       <PlaceModal />
     </section>

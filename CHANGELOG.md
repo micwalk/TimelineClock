@@ -7,6 +7,23 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.16.0 — 2026-12-25
+
+**Android app:** web only.
+
+- **The week**: work drains the sky. Set your work week (Settings › **Work week** › Add work: Mon–Fri, 9–5)
+  and the sky turns rust from the sunset before a run of work days to the sunset after it, weekday
+  evenings and nights too. Weekends and days off keep the normal sky, so a Monday off shows as a 3-day
+  weekend. Zoomed out until days blur, it becomes flat colours, work and free: weekends stay visible as
+  long as there is room, then only the longer breaks do.
+- **Repeating blocks**: a span can repeat. **⟳** on a selected span picks its days, and it becomes a
+  bar along the axis on each of them (past ones from its first day on too), with no instants or chips a day.
+- **Days off**: tap a day's bar, **Day off**. It stays as a dashed outline: tap it to put the day back,
+  any time later (or Undo). The same menu ends the repeat from a day on.
+- The color is the emoji's (💼 for work), so a one-off span whose start has it colors the sky too. Pick
+  rust, slate, plum, magenta, moss, any other color, or none, in Settings › Work week, along with the hours,
+  days, start date and whether a change applies to all of it or from today on.
+
 ## 0.15.0 — 2026-12-23
 
 **Android app:** install again (picking a chime's sound, the Done sound). The rest is web only.

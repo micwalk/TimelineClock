@@ -18,6 +18,8 @@ import { DataSettings } from './DataSettings.tsx'
 import { SkyHelp, SkySettings } from './SkySettings.tsx'
 import { sanitizeAgendaSetting } from '../../domain/layoutMode.ts'
 import { PlacesHelp, PlacesSettings } from './PlacesSettings.tsx'
+import { WorkSettings } from './WorkSettings.tsx'
+import { BLOCK_UI } from '../../config/labels.ts'
 import { InfoTip } from '../common/InfoTip.tsx'
 import { panelPosition } from './panelPosition.ts'
 import { useBackHandler } from '../../hooks/useBackHandler.ts'
@@ -181,6 +183,11 @@ export function SettingsPanel() {
           <section className="settings__group">
             <h3>Sky <InfoTip label="About the sky">{<SkyHelp />}</InfoTip></h3>
             <SkySettings />
+          </section>
+
+          <section className="settings__group" data-settings="work">
+            <h3>{BLOCK_UI.section}</h3>
+            <WorkSettings />
           </section>
 
           <section className="settings__group" data-settings="places">

@@ -128,7 +128,19 @@ export interface SeriesRecord {
    * `todo.tag` instead (its ✓s count, not its plans).
    */
   tag?: string
+  /**
+   * It repeats a length, not a moment (docs/prd_week.md): "Work", Mon–Fri 9–5. Its occurrences are
+   * blocks (domain/repeatBlocks), computed from the rule for the past and ahead alike, never stored
+   * as instants: no chips, no Agenda rows, no alarms.
+   */
+  durationMs?: number
 }
+
+/** The longest a repeating block may be. */
+export const MAX_BLOCK_MS = 7 * DAY
+
+/** A repeat of a length (blocks, domain/repeatBlocks), not of an instant. */
+export const isBlockSeries = (s: Pick<SeriesRecord, 'durationMs'>): boolean => s.durationMs !== undefined
 
 /**
  * A repeating todo's template. `after`, when its next one comes (owner 2026-12-12): absent, on the
@@ -512,7 +524,7 @@ export function virtualOccurrences(groups: readonly GroupRecord[], instants: rea
   const ids = new Set(instants.map(i => i.id))
   const out: InstantRecord[] = []
   for (const s of groups) {
-    if (s.kind !== 'series' || s.paused) continue
+    if (s.kind !== 'series' || s.paused || isBlockSeries(s)) continue
     const proj = nextAfterDone(s) ? projectedFrom(s, instants) : null
     // After done with nothing made yet (or none left to make): nothing to count from.
     if (nextAfterDone(s) && !proj) continue
@@ -608,7 +620,7 @@ export function planOccurrences(
   const out: InstantRecord[] = []
   for (const s of groups) {
     // After done: its next one is made when the last is done (restartAfterDone), never ahead.
-    if (s.kind !== 'series' || s.paused || nextAfterDone(s)) continue
+    if (s.kind !== 'series' || s.paused || nextAfterDone(s) || isBlockSeries(s)) continue
     const sub = s.repeat.kind === 'minutes'
     const to = sub ? Math.min(until, now + SUBDAILY_HORIZON_MS) : until
     for (const { key } of occurrencesBetween(s, now, to, sub ? SUBDAILY_MAX_STORED : Infinity)) {
@@ -648,7 +660,7 @@ export function backfillOccurrences(
   instants: readonly InstantRecord[],
   ids: { instant: () => string; alarm: () => string },
 ): InstantRecord[] {
-  if (s.paused || s.todo || !(start < now)) return []
+  if (s.paused || s.todo || isBlockSeries(s) || !(start < now)) return []
   const have = new Set(instants.filter(i => i.seriesId === s.id).map(i => i.occurrence))
   const slots = [...occurrencesBetween(s, Math.max(start, now - backfillSpan(s)), now)].filter(o => !have.has(o.key)).slice(-BACKFILL_MAX)
   return slots.map(({ key }) => {
@@ -1184,6 +1196,9 @@ export function sanitizeGroups(data: unknown, defaultZone: string = displayZone(
     const untilTs = ms(r.untilTs)
     const fromTs = ms(r.fromTs)
     const endsBy = sanitizeEndsBy(r.endsBy)
+    // A block's length: days only (blocks every few minutes would run into each other).
+    const length = ms(r.durationMs)
+    const durationMs = repeat.kind !== 'minutes' && length !== undefined && length > 0 ? Math.min(MAX_BLOCK_MS, Math.max(MINUTE, Math.round(length))) : undefined
     return [{
       id: r.id,
       kind: 'series',
@@ -1204,6 +1219,7 @@ export function sanitizeGroups(data: unknown, defaultZone: string = displayZone(
       ...(typeof r.collectionId === 'string' && r.collectionId && r.collectionId !== 'default' ? { collectionId: r.collectionId } : {}),
       ...(r.todo && typeof r.todo === 'object' ? { todo: sanitizeSeriesTodo(r.todo as Record<string, unknown>) } : {}),
       ...(sanitizeTag(r.tag) ? { tag: sanitizeTag(r.tag) } : {}),
+      ...(durationMs !== undefined ? { durationMs } : {}),
     }]
   })
 }

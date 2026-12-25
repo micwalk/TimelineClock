@@ -9,7 +9,7 @@
 // same rows. Sun and series rows have an adjust button that opens their zoom strip (#10: Label,
 // Mark or Hidden by zoom).
 import { CollectionRows } from './CollectionRows.tsx'
-import { MARKS } from '../../config/labels.ts'
+import { BLOCK_UI, MARKS } from '../../config/labels.ts'
 import { useMemo } from 'react'
 import { AdjustmentsHorizontalIcon, BellSlashIcon, ClockIcon, GlobeAmericasIcon, PencilIcon, PlusIcon, SunIcon } from '@heroicons/react/20/solid'
 import { GroupZoomStrip } from './ZoomStrip.tsx'
@@ -20,7 +20,8 @@ import { LiveText } from '../../engine/LiveText.tsx'
 import { alarmList, repeatList } from '../../domain/alarmList.ts'
 import type { SeriesRecord } from '../../domain/series.ts'
 import type { AlarmAnswer, InstantRecord } from '../../domain/entities.ts'
-import { LOCAL_ZONE, describeRepeat, endsText, occurrenceTs, seriesZone } from '../../domain/series.ts'
+import { currentOrNextBlock } from '../../domain/repeatBlocks.ts'
+import { LOCAL_ZONE, isBlockSeries, describeRepeat, endsText, occurrenceTs, seriesZone } from '../../domain/series.ts'
 import type { Place } from '../../domain/places.ts'
 import { zoneShort } from '../../domain/places.ts'
 import { displayZone } from '../../domain/zones.ts'
@@ -172,6 +173,34 @@ function SeriesRow({ series, next, when, groups = false }: { series: SeriesRecor
   )
 }
 
+/** A repeating block (docs/prd_week.md): its hours, name and days, when it is next (or on now), edit (Settings › Work week) and a pause switch. */
+function BlockRow({ series, now }: { series: SeriesRecord; now: number }) {
+  const block = useMemo(() => currentOrNextBlock({ ...series, paused: false }, now), [series, now])
+  const name = displayName(series.label, BLOCK_UI.unnamed)
+  const goNext = () => {
+    if (!block) return
+    act.focusCursorAt(block.start)
+    if (useLayout.getState().agendaPlacement === 'drawer') ui.closeAgenda()
+  }
+  return (
+    <div className={`alarm-row alarm-row--series glow-box${series.paused ? ' is-paused' : ''}`} role="button" tabIndex={0} onClick={goNext} onKeyDown={e => { if (e.key === 'Enter') goNext() }}>
+      <span className="alarm-row__time mono">{formatClockCompact(occurrenceTs(series, series.from), false, seriesZone(series))}</span>
+      <span className="alarm-row__main">
+        <span className="alarm-row__name">{series.tag} {name}</span>
+        <span className="alarm-row__sub">{[describeRepeat(series.repeat, series.from, series.time), endsText(series, now)].filter(Boolean).join(', ')} · {formatDuration(series.durationMs ?? 0, { exact: true })}</span>
+      </span>
+      <span className="alarm-row__when">{series.paused ? 'Paused' : block ? <LiveText watch={bySecond} compute={f => (block.start <= f.now ? 'now' : formatRelativeShort(block.start - f.now))} /> : '—'}</span>
+      <span className="alarm-row__tools" onClick={e => e.stopPropagation()}>
+        <IconButton icon={PencilIcon} label={`Edit ${name}`} color="var(--c-alarm)" bare onClick={() => ui.openSettings('work')} />
+      </span>
+      <button type="button" role="switch" aria-checked={!series.paused} aria-label={series.paused ? `Turn ${name} on` : `Pause ${name}`}
+        className={`alarm-switch${series.paused ? '' : ' is-on'}`} onClick={e => { e.stopPropagation(); act.setSeriesPaused(series.id, !series.paused) }}>
+        <span className="alarm-switch__knob" />
+      </button>
+    </div>
+  )
+}
+
 /** The Agenda's Groups tab: the system's computed instants, your groups, then every repeating series, alarms or not. */
 export function RepeatsList() {
   const instants = storedInstants(useEntities(s => s.instants))
@@ -191,8 +220,12 @@ export function RepeatsList() {
         ? <p className="alarms-empty">Nothing repeats yet. Select any instant and use its <b>{MARKS.repeat}</b> tool, or set a repeating alarm with the <b>Alarm</b> button (L).</p>
         : rows.map(({ series, next }) => (
           <div key={series.id} className="group-row">
-            <SeriesRow series={series} next={next} when={next?.tsEpochMs ?? null} groups />
-            <StripIfOpen rowKey={series.id} groupKey={series.id} />
+            {isBlockSeries(series)
+              ? <BlockRow series={series} now={minute * 60_000} />
+              : <>
+                  <SeriesRow series={series} next={next} when={next?.tsEpochMs ?? null} groups />
+                  <StripIfOpen rowKey={series.id} groupKey={series.id} />
+                </>}
           </div>
         ))}
     </div>

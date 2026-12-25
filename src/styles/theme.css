@@ -95,6 +95,8 @@
   --sky-horizon: rgb(244 114 72 / 0.46);
   --sky-day: rgb(64 140 230 / 0.34);
   --sky-noon: rgb(96 170 245 / 0.42);
+  /* Free time between runs of work, zoomed out until the days blur (domain/workSky flatStops). */
+  --sky-free: rgb(70 146 238 / 0.4);
 
   /* Rainbow road (Settings › Sky › Colors): the same bands through the rainbow, night to noon,
      over stars, with a rainbow axis. Swapped in below by :root[data-sky='rainbow']. */

@@ -3,14 +3,18 @@ import { isFixedTime } from '../../domain/dst.ts'
 import { useLayoutEffect, useRef, useState, type ReactNode, type SVGProps } from 'react'
 import { usePopoverDismiss } from '../../hooks/usePopoverDismiss.ts'
 import { useKeepOnScreen } from '../../hooks/useKeepOnScreen.ts'
-import { ArrowsRightLeftIcon, CheckIcon, EyeIcon, EyeSlashIcon, MapPinIcon, PencilIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
+import { ArrowPathIcon, ArrowsRightLeftIcon, CheckIcon, EyeIcon, EyeSlashIcon, MapPinIcon, PencilIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import { PauseIcon, StarIcon as StarSolid, StopIcon } from '@heroicons/react/24/solid'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
 import type { LengthUnits } from '../../domain/format.ts'
-import { durationStep, formatDuration, formatDurationTo, truncateText } from '../../domain/format.ts'
+import { durationStep, formatClockCompact, formatDuration, formatDurationTo, truncateText } from '../../domain/format.ts'
+import type { Repeat } from '../../domain/series.ts'
+import { EVERY_DAY, WEEKDAYS, clockKey, dateKey } from '../../domain/series.ts'
+import { dispParts } from '../../domain/zones.ts'
+import { RepeatPicker } from '../common/RepeatPicker.tsx'
 import type { TimeBlock } from '../../domain/blocks.ts'
-import { FAVORITE_UI, MARKS, SPAN_NAMES, TODO_UI } from '../../config/labels.ts'
+import { BLOCK_UI, FAVORITE_UI, MARKS, SPAN_NAMES, TODO_UI } from '../../config/labels.ts'
 import { useEntities, useSpanNames } from '../../store/entities.ts'
 import type { SpanNames } from '../../domain/spanNames.ts'
 import { referenceName } from '../../domain/spanNames.ts'
@@ -229,13 +233,47 @@ function FavoriteLaneTool({ instantId }: { instantId: string }) {
   )
 }
 
+/** ⟳ on a saved span: which days it repeats on, then it becomes a repeating block (act.repeatSpan), its menu open. */
+function RepeatSpanTool({ spanId, start, end }: { spanId: string; start: number; end: number }) {
+  const [open, setOpen] = useState(false)
+  const [repeat, setRepeat] = useState<Repeat>({ kind: 'weekly', days: [...EVERY_DAY] })
+  const ref = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  usePopoverDismiss(ref, () => setOpen(false), open)
+  useKeepOnScreen(menuRef, open)
+  const day = dispParts(start)
+  const weekday = new Date(day.year, day.month - 1, day.day, 12).getDay()
+  // A weekday's span most likely repeats on weekdays, a weekend's on that day.
+  const onOpen = () => { setRepeat({ kind: 'weekly', days: WEEKDAYS.includes(weekday) ? [...WEEKDAYS] : [weekday] }); setOpen(o => !o) }
+  const go = () => {
+    setOpen(false)
+    const id = act.repeatSpan(spanId, repeat)
+    if (id) ui.openBlock(`${id}@${dateKey(start)}`)
+  }
+  return (
+    <div ref={ref} className="skip-tool">
+      <IconButton icon={ArrowPathIcon} label={BLOCK_UI.repeatSpan} color="var(--c-alarm)" bare pressed={open} onClick={onOpen} />
+      {open && (
+        <div ref={menuRef} className="popover popover--chip repeat-menu repeat-menu--span glow-box" role="dialog" aria-label={BLOCK_UI.repeatSpan}>
+          <div className="repeat-menu__title">{BLOCK_UI.repeatSpanTitle(`${formatClockCompact(start, false)} – ${formatClockCompact(end, false)}`)}</div>
+          <RepeatPicker value={repeat} daysOnly anchor={dateKey(start)} time={clockKey(start)} onChange={r => { if (r) setRepeat(r) }} />
+          <p className="repeat-picker__note repeat-menu__note">{BLOCK_UI.repeatSpanNote}</p>
+          <div className="repeat-menu__actions"><button type="button" className="alarm-link alarm-link--go glow-box" onClick={go}>{BLOCK_UI.repeatSpanGo}</button></div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /**
  * A saved span's tools. A favorite's span to Now has the star instead of the eye and the trash, as
  * on its instant's chip: unfavoriting stops tracking it (the lane goes, nothing is saved); the
  * chip's ■ stop ends it and keeps it.
  */
-function SavedSpanTools({ spanId, visible, onTypeLength, favoriteOf, look, reading = 'length', long = false }: {
+function SavedSpanTools({ spanId, times, visible, onTypeLength, favoriteOf, look, reading = 'length', long = false }: {
   spanId: string
+  /** Its two ends' times (between two saved instants): it may repeat. */
+  times?: { start: number; end: number }
   visible: boolean
   onTypeLength?: () => void
   favoriteOf?: InstantRecord
@@ -252,6 +290,7 @@ function SavedSpanTools({ spanId, visible, onTypeLength, favoriteOf, look, readi
       {onTypeLength && <IconButton icon={HourglassIcon} label="Type the length" color="var(--c-cursor)" bare onClick={onTypeLength} />}
       {/* Both ends move together, and whatever is chained to them (act.enterSpanMove). */}
       {look && act.canMoveSpan(spanId) && <IconButton icon={ArrowsRightLeftIcon} label="Move span" color="var(--c-cursor)" bare onClick={() => act.enterSpanMove(spanId)} />}
+      {times && act.canRepeatSpan(spanId) && <RepeatSpanTool spanId={spanId} {...times} />}
       {favoriteOf
         ? <>
             <FavoriteLaneTool instantId={favoriteOf.id} />
@@ -523,7 +562,7 @@ function SavedSpanLane({ r, laneKey, top, index, variant, controls, emphasis, li
       onBarDoubleClick={live ? undefined : () => act.activateSpan(r.span.id)}
       barLabel={live ? undefined : `${spanHeader(r) ?? `${endpointName(r.start)} → ${r.end ? endpointName(r.end) : 'Now'}`}: tap to select`}
       tools={moving ? () => ({ right: <MoveSpanTools onType={lengthTypable ? () => setTypingMove(true) : undefined} /> })
-        : controls ? () => ({ right: <SavedSpanTools spanId={r.span.id} visible={r.span.visible !== false} onTypeLength={typeLength}
+        : controls ? () => ({ right: <SavedSpanTools spanId={r.span.id} times={r.end && !live ? { start: r.start.tsEpochMs, end: r.end.tsEpochMs } : undefined} visible={r.span.visible !== false} onTypeLength={typeLength}
         favoriteOf={isFavoriteNowSpan(r) ? r.start : undefined} look={r.end && !live ? (box ? 'box' : 'line') : undefined}
         reading={r.span.reading} long={!!r.span.units || (!!r.end && Math.abs(r.end.tsEpochMs - r.start.tsEpochMs) >= WEEK)} /> }) : undefined}
       below={moveEntry ?? lengthEntry}
