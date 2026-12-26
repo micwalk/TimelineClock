@@ -55,6 +55,15 @@ Fixes:
 - A selected chip's tools, when there are more than its width holds (a repeating todo's), no longer run off a
   phone's edge.
 
+## 0.15.2 — 2026-12-26
+
+**Android app:** web only, no need to install again.
+
+- **Buttons always draw over labels**: moving an instant, the span labels drew over its 🕐 ✓ ✗, so they couldn't
+  be read or tapped. Now they are on top, and so is every other button on the timeline: a moving span's clocks,
+  Apply to all future, a selected span's tools (over a focused chip), a lane's stop, lap and pin, and the ☰,
+  rotate and time zone buttons (over the Now and Cursor tags).
+
 ## 0.15.1 — 2026-12-26
 
 **Android app:** web only, no need to install again.
