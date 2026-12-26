@@ -168,13 +168,25 @@ Thanksgiving, §1). Changing the plan was the painful part:
    time, a snooze and a ✓ all count as moves.
 2. A fixed time beats a fixed length. With Put in done, dragging Take out changes the length.
 3. A stretching span never moves anything. It shows what is left: "15m" becomes "10m".
-4. If fixed lengths form a loop, the one typed last wins and the one it contradicts stretches.
+4. A length typed where the instants are already settled (a loop, or both ends fixed) is over-defined:
+   the app says so and leaves that span stretching (see "Like a CAD sketch").
 5. **An open todo holds back what follows it.** Past its time and not done, the far end of its fixed
    length doesn't ring; it is drawn as an estimate, and lands when ✓ is tapped.
 6. A todo's ✓ is a fact at Now. For an instant's todo (Put in) it is that instant, and the cooking counts
    from there. For a todo with a length of its own (Chop, 20m) it is the end of its span: the estimate
    becomes the actual, and what starts at that end becomes active. A sequence is spans sharing instants.
 7. Moving a span moves its whole chain, stretching ones too, as now; what has happened stays.
+
+**Like a CAD sketch** (the owner's comparison, 2026-12-26: Fusion 360's parameters, over- and
+under-defined models):
+- A fixed length is a driving dimension; an ordinary span is a driven one, it only reads. A fixed time grounds.
+- On one axis no solver is needed. Instants joined by fixed lengths are one rigid piece that can only slide;
+  a fixed time in it settles it. Over-defined is a loop, or a second fixed time in one piece.
+- **Two differences.** Under-defined is healthy here: it is the slack. And being late over-defines a plan by
+  itself: an edit can be refused, what happened can't. So ask when editing, absorb when running (the
+  length gives, and says by how much).
+- A subgraph (§6) is a component with its own origin. Fusion's two pastes, linked or independent, are the
+  two answers to "placed twice".
 
 **The dinner:** each dish is Put in → (fixed: cooking) → Take out → (stretches: spare) → Dinner.
 
