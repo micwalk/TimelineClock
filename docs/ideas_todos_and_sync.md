@@ -143,47 +143,75 @@ out from another's" (an anchor and an offset).
 - Start with one anchor per instant: one thing can still hold up many. Waiting for several (the
   latest of them) can come later.
 
-### An instant defined by its span (owner's idea, 2026-12-25)
+### Fixed-length spans (owner's idea, 2026-12-26)
 
-The owner: an offset from an instant is already what a span describes. What is missing is a way to say
-that **an instant is defined by its span**, instead of the span by its instants. Also: a todo having a
-duration that isn't a span "is kinda fundamentally not what this app is about", and the end instant of a
-span often isn't useful.
+The owner's path here: an offset from an instant is already what a span describes, so an instant should
+be able to be **defined by its span**; and simplest, a span may have a **fixed length**: typing a length
+turns it on, and then moving either end moves the other to keep it. Claude filled in the rest below;
+**not decided**. (Replaces the anchor and offset above, and earlier "stretch or hold" and "set or
+measured" versions, which gave links a direction. This has none.)
 
-Claude's working-out, **not decided** (replaces the anchor and offset above, and an earlier "stretch or
-hold" version). Two kinds of span, both already familiar:
-- **Measured** (a stopwatch): two instants define it; its length is what lies between them. As now.
-- **Set** (a timer): one instant and a length define it; the other instant is computed.
+**What it is for: a dinner of many dishes, all out at the same time** (Christmas 2026 went like
+Thanksgiving, §1). Changing the plan was the painful part:
+- Push everything back an hour.
+- The food goes in 5 minutes late. Put in is a todo, so a snooze defers it, but Take out doesn't follow.
+- A second step that becomes active only once the first is cleared (a sequence); estimated against
+  actual lengths.
 
-**Rules that follow from the definition:**
-1. An instant is defined by itself (a time) or by one span, never two. So there are no conflicts, and
-   "pinned" just means defined by itself: a flight, a sunset.
-2. Changes go from what defines to what is defined. "Turkey out" moves, so what it defines moves.
-3. Dragging a computed end changes its span's set length. "Pin here" makes the end define itself, and
-   the span is measured again.
-4. What happened defines itself: a ✓ or a past instant is a fact, and its span becomes measured.
-5. A set span can compute its start instead (check in, 2h before the flight).
-6. Moving a span moves its whole chain, as now (the subgraph's block move, §6).
+**Two words, both "fixed":**
+- A span may have a **fixed length**. Any other span stretches, as now: that is the slack in a plan.
+- An instant may have a **fixed time**: what has happened, a sunset (`isFixedTime`), or one you fix (dinner
+  at 6:00). Everything else can be moved.
 
-**Quiet ends.** A computed end shows only as the box's edge: no chip, no Agenda row. It gets a chip once
-there is something to say: a name, an alarm, a note, a todo, or another span starting there. It stays
-computed by its span all the same (unlike a virtual sunset, which a change makes its own).
+**Rules:**
+1. Moving an instant carries whatever fixed lengths join to it, through a chain of them. A drag, a typed
+   time, a snooze and a ✓ all count as moves.
+2. A fixed time beats a fixed length. With Put in done, dragging Take out changes the length.
+3. A stretching span never moves anything. It shows what is left: "15m" becomes "10m".
+4. If fixed lengths form a loop, the one typed last wins and the one it contradicts stretches.
+5. **An open todo holds back what follows it.** Past its time and not done, the far end of its fixed
+   length doesn't ring; it is drawn as an estimate, and lands when ✓ is tapped.
+6. A todo's ✓ is a fact at Now. For an instant's todo (Put in) it is that instant, and the cooking counts
+   from there. For a todo with a length of its own (Chop, 20m) it is the end of its span: the estimate
+   becomes the actual, and what starts at that end becomes active. A sequence is spans sharing instants.
+7. Moving a span moves its whole chain, stretching ones too, as now; what has happened stays.
 
-**What it simplifies:**
-- A scheduled todo's length is a set span from its `at`. Today it is `TodoRecord.durationMs`, drawn by a
-  stand-in (domain/blocks `TimeBlock`, "never stored as a span"). Worked stretches stay measured spans,
-  so plan and actual are the two kinds side by side.
-- §3's gap closes: "in the oven, 30m" has an end, which can ring or be the todo "remove from oven".
-- A dependency is a set span whose computed instant is another step: no todo-only link.
-- `SeriesRecord.durationMs` (the week branch, docs/prd_week.md) is another length outside a span: there it
-  could read as "each occurrence starts a set span".
+**The dinner:** each dish is Put in → (fixed: cooking) → Take out → (stretches: spare) → Dinner.
+
+| | In | Cooks | Out | Spare before 6:00 |
+|---|---|---|---|---|
+| Roast | 3:00p | 2h 30m | 5:30p | 30m |
+| Potatoes | 4:45p | 1h | 5:45p | 15m |
+| Rolls | 5:40p | 15m | 5:55p | 5m |
+
+- **Potatoes in 5m late:** snoozed or ✓ late, they come out at 5:50p with 10m spare. Nothing else moves.
+- **Everything an hour later, at 4:00p:** dinner, potatoes and rolls move. The roast is in, so it still comes
+  out at 5:30p, and its spare reads 1h 30m: something to deal with, not hide.
+- **The roast needs 20m more:** snooze Take out. Put in has happened, so its length grows.
+
+**Entering it:** a length tool on a selected instant: type 45m, after or before, and it makes the fixed
+span and its other end, name box open. From Dinner backward: Take out 15m before, Put in 1h before that.
+
+**Ends that don't matter** stay quiet: only the box's edge, until it has a name, an alarm, a note, a todo,
+or another span there.
+
+**Todo lengths become fixed-length spans** from the todo's instant, in place of `TodoRecord.durationMs` and
+its stand-in (domain/blocks `TimeBlock`). `SeriesRecord.durationMs` (docs/prd_week.md, its branch) is the
+same question.
+
+**Steps, each useful alone:**
+1. **Move by** (+1h, −15m) for several ticked instants, beside Emoji, Group and Delete in All Instants (0.15.1).
+2. Fixed length on spans, with snooze and ✓ as moves. Take out follows Put in.
+3. Holding back what follows an open todo.
+4. Fixing an instant's time, and spare time that says when it runs short.
+5. Todo lengths as spans. Then subgraphs (§6).
 
 **Open:**
-- **An unscheduled todo's length** has no instant to start from. Either it stays an estimate until the
-  todo has a time, or a set span may exist unplaced, which is also what a saved plan (§3) is.
-  `extraMs` (time worked, not on the timeline) is the same case for a measured one.
-- **Done late:** pushing what follows works when it is computed from what was late. A plan computed
-  backward from a flight needs its own rule: show the shortfall, or push later things up to the flight.
-- **Many from one instant** ("Turkey out" has 11): offsets need a quieter look than boxes.
-- Typing a length today moves the end once. It would now make the span set.
-- Waiting for several (the latest of them).
+- Dragging one of many joined to the same instant ("Stuffing in", 15m after "Turkey out") carries them all.
+  Perhaps the toggle a repeat's move has: this one alone, or all.
+- **The app closed:** Snooze on the Android notification is handled natively, so Take out's alarm would stay put
+  until the app opens. The native side has to know the link; the reminders branch (sets a repeat's next
+  one natively) may be a start.
+- An unscheduled todo's length has no instant yet: an estimate until it has a time, or an unplaced span.
+- What goes where (which oven, which burner), and two things wanting one oven. Not designed.
+- Waiting for several.
