@@ -11,8 +11,8 @@
   --z-ticks-labels: 2;
   --z-chips: 10; /* saved chips and fold/cluster chips: +0..+9 by state */
   --z-lane-chips: 20; /* span-lane chips and tools */
-  --z-controls: 25; /* rotate, agenda and similar buttons */
   --z-tags: 30; /* Now and Cursor tags: +0..+9 by state */
+  --z-controls: 45; /* rotate, agenda and similar buttons: over every label, tags too */
   --z-popovers: 60; /* tag menus and popovers */
   --z-alarm: 300; /* ringing-alarm panel: above the drawer (150), Settings (200) and everything else */
   --agenda-width: 360px;

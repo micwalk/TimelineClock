@@ -139,12 +139,17 @@
 .tl-col--label.is-now { z-index: calc(var(--z-tags) + 2); }
 .tl-col--label.is-now.is-focused { z-index: calc(var(--z-tags) + 9); }
 .tl-col.is-moving { --accent: var(--c-cursor); --halo: var(--c-cursor); }
-.tl-col--label.is-moving { z-index: calc(var(--z-chips) + 9); }
 .tl-col.is-ghost { opacity: 0.35; pointer-events: none; }
 .tl-col--label.has-popover { z-index: var(--z-popovers); }
-/* The selected or focused instant's chip and tools draw over everything else on the timeline. */
+/* Buttons draw over labels (owner 2026-12-26): whatever has tools rises over every chip, span label
+   and tag. A focused instant's chip without tools (not selected) sits just under a selected span's. */
+.tl-col--label.is-focused:not(.is-now):not(.is-cursor) { z-index: calc(var(--z-popovers) - 3); }
 .tl-col--label.is-selected:not(.is-now):not(.is-cursor),
-.tl-col--label.is-focused:not(.is-now):not(.is-cursor) { z-index: calc(var(--z-popovers) - 1); }
+.tl-col--label.is-focused:where(:has(.tl-col__tools)):not(.is-now):not(.is-cursor) { z-index: calc(var(--z-popovers) - 1); }
+/* A moving instant's tools (is-moving stands in for is-focused). */
+.tl-col--label.is-moving { z-index: calc(var(--z-popovers) - 1); }
+/* A button beside a plain chip: a moving span's end's clock, Apply to all future. */
+.tl-col--label:has(.chip__move-time, > .tl-col__chip > .tl-col__apply):not(:has(.popover)) { z-index: calc(var(--z-popovers) - 3); }
 /* So do a selected bell's (on a chip or its own) with its tools, and any chip's open popover (sound, repeat…). */
 .tl-col--label:has(.chip-bell.is-selected) { z-index: calc(var(--z-popovers) - 1); }
 /* Its strip open (TagSlot TagStrip): over the span lanes' chips, the selection's too (it draws high, so it
@@ -868,6 +873,8 @@
 .tl-lane--lines { z-index: var(--z-lines); }
 .tl-lane--labels { z-index: var(--z-lane-chips); }
 .tl-lane--labels.is-hot { z-index: calc(var(--z-lane-chips) + 1); }
+/* A lane chip with a button in it (stop, lap, pin): over the plain lane chips and span labels. */
+.tl-lane--labels:has(.span-chip__end-btn) { z-index: calc(var(--z-lane-chips) + 1); }
 /* A selected or focused span (or a live lane with its tools open): chip, tools and arrows over everything else. */
 .tl-lane--labels.is-selected { z-index: calc(var(--z-popovers) - 2); }
 /* Endpoint arrows: on the line, centered on the span's visible ends (placed per frame). */
@@ -1764,7 +1771,7 @@
 @media (prefers-reduced-motion: reduce) { .tl-lane--planned { transition: none; } }
 /* Its todo focused (not just selected): the plan's bar draws over the chips, but under the
    selected or focused chip and its tools (owner 2026-12-03: over them it hid the chip's text). */
-.tl-lane--lines.is-over { z-index: calc(var(--z-popovers) - 2); }
+.tl-lane--lines.is-over { z-index: calc(var(--z-popovers) - 4); }
 /* A plan is a box too (docs/prd_spans.md §3), dashed and hatched: planned, not something that
    happened; a stretch worked is a solid box beside it. Its end is computed, not an instant: its
    half star has no instant line through it. Its todo focused, only its bar rises over the chips:
@@ -1790,7 +1797,7 @@
   mask-image: linear-gradient(to bottom, transparent var(--span-cap-gap), #000 var(--span-cap-gap) calc(100% - var(--span-cap-gap)), transparent calc(100% - var(--span-cap-gap)));
 }
 .tl-lane--lines.is-over.tl-lane--box { z-index: auto; }
-.tl-lane--lines.is-over.tl-lane--box .tl-lane__line { z-index: calc(var(--z-popovers) - 2); }
+.tl-lane--lines.is-over.tl-lane--box .tl-lane__line { z-index: calc(var(--z-popovers) - 4); }
 .tl-lane--lines.is-over.tl-lane--box .tl-lane__box { z-index: var(--z-lines); }
 
 /* A todo's ☐ / ✓ / ↷ / – before its name. */
