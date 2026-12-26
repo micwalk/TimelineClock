@@ -7,6 +7,15 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.15.3 — 2026-12-26
+
+**Android app:** web only, no need to install again.
+
+- **Typing how far a move goes**: the box opened under the moving instant's chip, which hid its hours, minutes
+  and seconds. It is on top now, and so is any box opened from a lane.
+- While moving, **double-tap** the distance on the left ("+15:00") to type it. A single tap no longer shows an
+  icon to tap first.
+
 ## 0.15.2 — 2026-12-26
 
 **Android app:** web only, no need to install again.

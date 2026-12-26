@@ -25,7 +25,6 @@ import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
 import { IconButton } from '../common/IconButton.tsx'
 import { HourglassIcon } from '../common/HourglassIcon.tsx'
-import { OffsetIcon } from '../common/OffsetIcon.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
 import { doneOrigin } from '../common/doneOrigin.ts'
 import type { EndTarget, LaneVariant } from './SpanLane.tsx'
@@ -533,9 +532,9 @@ function SavedSpanLane({ r, laneKey, top, index, variant, controls, emphasis, li
 
 /**
  * Move mode's lane: from where the moving instant was to the cursor, its chip how far it has gone
- * ("+20m", "−15m"). A double-tap on the chip (or its clock, after a tap) types how far instead.
+ * ("+20m", "−15m"). A double-tap on the chip types how far instead (owner 2026-12-26: no tool to tap for it).
  */
-function MoveLane({ lane, toolsOpen }: { lane: Extract<BottomLane, { kind: 'moving' }>; toolsOpen: boolean }) {
+function MoveLane({ lane }: { lane: Extract<BottomLane, { kind: 'moving' }> }) {
   const [typing, setTyping] = useState(false)
   const from = typeof lane.a === 'number' ? lane.a : 0
   const name = endpointName(lane.selected)
@@ -546,8 +545,6 @@ function MoveLane({ lane, toolsOpen }: { lane: Extract<BottomLane, { kind: 'movi
       variant="cursor"
       layoutKey={lane.key}
       live
-      toolsOpen={toolsOpen || typing}
-      onDismissTools={ui.closeLaneTools}
       a={lane.a}
       b={lane.b}
       chip={
@@ -561,9 +558,7 @@ function MoveLane({ lane, toolsOpen }: { lane: Extract<BottomLane, { kind: 'movi
         </span>
       }
       chipLabel={`How far ${name} moved: double-tap to type it`}
-      onChipClick={() => ui.toggleLaneTools(lane.key)}
       onChipDoubleClick={() => setTyping(true)}
-      tools={() => ({ left: <IconButton icon={OffsetIcon} label="Type how far to move it" color="var(--c-cursor)" bare onClick={() => setTyping(true)} /> })}
       below={typing ? (
         <TimeEntry
           title={`Move ${name} by`}
@@ -678,7 +673,7 @@ export function BottomLanes({ lanes }: { lanes: BottomLane[] }) {
       {lanes.map(lane => {
         const live = isLiveLane(lane)
         const toolsOpen = laneTools === lane.key
-        if (lane.kind === 'moving') return <MoveLane key={lane.key} lane={lane} toolsOpen={toolsOpen} />
+        if (lane.kind === 'moving') return <MoveLane key={lane.key} lane={lane} />
         if (lane.kind === 'selected-cursor') return <CursorLane key={lane.key} lane={lane} toolsOpen={toolsOpen} from={referenceName(names, lane.selected)} />
         if (lane.kind === 'selected-now') {
           // Live: a thin lane on the live side with a short chip in red, its pin on the chip.

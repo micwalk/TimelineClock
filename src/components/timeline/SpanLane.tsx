@@ -282,7 +282,7 @@ export function SpanLane(props: SpanLaneProps) {
                 className={`span-chip glow-box glow-text${chipEnd ? ' has-end' : ''}`}
                 onClick={onChipClick}
                 onDoubleClick={onChipDoubleClick}
-                onKeyDown={e => { if (e.key === 'Enter') onChipClick?.() }}
+                onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) (onChipClick ?? onChipDoubleClick)?.() }}
               >
                 {chip}
               </div>

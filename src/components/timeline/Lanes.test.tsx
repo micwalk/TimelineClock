@@ -245,7 +245,11 @@ describe('moving an instant', () => {
     act(() => { act$.enterMove(id); engine.cancelTransition() })
     const inst = entities.getInstant(id)!
     render(<BottomLanes lanes={[{ key: 'implied-move', kind: 'moving', selected: inst, a: inst.tsEpochMs, b: 'center', top: 10, index: 0 }]} />)
-    fireEvent.doubleClick(screen.getByRole('button', { name: /How far Rice moved/ }))
+    // One tap shows no tool: only a double-tap (or Enter) types it.
+    const chip = screen.getByRole('button', { name: /How far Rice moved/ })
+    fireEvent.click(chip)
+    expect(screen.getAllByRole('button')).toEqual([chip])
+    fireEvent.doubleClick(chip)
     expect(screen.getByLabelText(/Offset from where it was/)).toBeInTheDocument()
     // Typed, the cursor goes there and the move goes on; ✓ lands it.
     act(() => act$.moveInstantBy(20 * MINUTE))
