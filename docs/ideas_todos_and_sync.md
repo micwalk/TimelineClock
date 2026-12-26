@@ -258,13 +258,14 @@ its stand-in (domain/blocks `TimeBlock`). `SeriesRecord.durationMs` (docs/prd_we
 same question.
 
 **Steps, each useful alone:**
-1. Fixed length on spans, with snooze and ✓ as moves: Take out follows Put in.
-2. **Move by** (+1h, −15m) for several ticked instants, beside Emoji, Group and Delete in All Instants (0.15.1). It keeps
-   the end of any span already begun, and says so. Needs only that span, not a fixed length, so it could come first.
-3. Holding back what follows an open todo.
-4. A percent of a span.
+1. **Move by** (+1h, −15m) for several ticked instants, beside Emoji, Group and Delete in All Instants (0.15.1). It keeps
+   the end of any span already begun, and says so. Needs nothing else here.
+2. Fixed length on spans, with snooze and ✓ as moves: Take out follows Put in.
+3. Todo lengths as real spans.
+4. Holding back what follows an open todo.
 5. Buffers and expected times: dinner pushed, and the rest following it.
-6. Todo lengths as spans. Then subgraphs.
+6. A percent of a span.
+7. Subgraphs: the plan as one block with its own timeline, and saved plans.
 
 **Open:**
 - **Dragging a flip before the sprouts are in:** by the fixed-length rule it carries Sprouts in, and the whole dish.
