@@ -175,9 +175,9 @@ two passes, no solver.)
 - **A buffer** (owner 2026-12-26: explicit blocks like "wait to board", reduced first): a span that gives, down to
   a least length (0 by default; the turkey's rest is a buffer of at least 30m). It joins each dish to dinner,
   and at its least it pushes. See Buffers.
-- **A place on a span** (owner): an instant defined as a percent of a span: Stir at 50%, flips at a third
-  and two thirds. The end of a fixed-length span is its 100%. Also a length from either end (Remove foil
-  15m in; Prep glaze 20m before the end).
+- **A percent of a span** (owner): an instant defined as a percent of a span: Stir at 50%. The end of a
+  fixed-length span is its 100%. A place given as a length ("15m in", "20m before the end") is not this: it is
+  just another fixed-length span (owner 2026-12-26).
 - **Expected or fixed**: dinner is expected (it can be pushed); a flight or a sunset is fixed, and says how
   short it runs instead. What has happened is fixed.
 - Any other span only reads its length, as now, and moves nothing.
@@ -212,12 +212,14 @@ least, then the next. With none left it pushes an expected time, or a fixed one 
 - **The plan had no spans at all**, 14 todos. Its lengths were only in notes ("about 35 min") or implied (mac 47m,
   potatoes 32m, croissants 13m), so nothing could follow anything. Agents should write the cooking spans.
 - **A buffer with a least length, in the wild:** croissants "needs 30 min out before baking", planned 34m.
-- **Flips aren't thirds:** 15m and 25m into 35m. A place on a span needs lengths as much as percents.
+- **Flips aren't thirds:** 15m and 25m into 35m, so two fixed-length spans from Sprouts in, not percents.
 - **Two kinds of length:** Potatoes in is a todo of 2m (hands on), the cooking is 32m. The first is the todo's own
   span, the second hangs from it.
 - **One pair of hands:** at 9:27p three dishes come out (3m) while the ham is sliced (5m), eating at 9:30p. Overlaps of
   hands-on time could be pointed out. Not designed.
-- No glaze step was in any of the files.
+- **The glaze was missing:** the owner had added it, but not to the group, so it wasn't exported. Joined to the ham by a
+  span, it would belong to the plan without anyone assigning a group: what hangs together is the plan, and moving
+  or exporting a plan should take all of it.
 
 **Rules around it:**
 - Changes come from a move, a snooze, a typed length or a ✓, never by drifting with Now (alarms).
@@ -232,9 +234,9 @@ least, then the next. With none left it pushes an expected time, or a fixed one 
 
 **Steps within a dish** (owner's examples: the ham; mash stirred halfway; sprouts flipped twice):
 - **Next** (take out, glaze, put back in): spans sharing an instant. Late moves everything after.
-- **During** (stir, flip, remove foil): a place on the cooking span. Done late moves nothing: the oven kept
-  cooking. Dragging one slides it along its span, alone. A longer cook moves those still ahead.
-- **Ready by** (prep the glaze): a place before the end of the span it must be ready for.
+- **During** (stir, flip, remove foil): a percent of the cooking span, or a fixed-length span of its own from Put
+  in. Done late moves nothing: the oven kept cooking. A longer cook moves a percent still ahead.
+- **Ready by** (prep the glaze): a fixed-length span back from where it is needed.
 - Steps with no time (prep butter, butter the ham, add juice) are a checklist in one span (Ham prep, 20m):
   a note today, §2's subtasks later.
 - Glazing needs the ham out and the glaze ready. No logic for it: you tap ✓ once both are.
@@ -250,7 +252,8 @@ is a saved plan (§3); placed twice, linked or independent, as Fusion's two past
 **Quiet ends.** An end nobody needs is only the box's edge, until it has a name, an alarm, a note, a todo,
 or another span there.
 
-**Todo lengths become fixed-length spans** from the todo's instant, in place of `TodoRecord.durationMs` and
+**Todo lengths become real fixed-length spans** (owner, again 2026-12-26: probably why Claude's plan had lengths on
+todos and no spans) from the todo's instant, in place of `TodoRecord.durationMs` and
 its stand-in (domain/blocks `TimeBlock`). `SeriesRecord.durationMs` (docs/prd_week.md, its branch) is the
 same question.
 
@@ -259,11 +262,13 @@ same question.
 2. **Move by** (+1h, −15m) for several ticked instants, beside Emoji, Group and Delete in All Instants (0.15.1). It keeps
    the end of any span already begun, and says so. Needs only that span, not a fixed length, so it could come first.
 3. Holding back what follows an open todo.
-4. Places on a span.
+4. A percent of a span.
 5. Buffers and expected times: dinner pushed, and the rest following it.
 6. Todo lengths as spans. Then subgraphs.
 
 **Open:**
+- **Dragging a flip before the sprouts are in:** by the fixed-length rule it carries Sprouts in, and the whole dish.
+  Or should it change the flip's own length?
 - **Entering it.** Many dishes, several instants each. Perhaps a line a dish, laid out backward from dinner:
   "ham: prep 20m, in 2h, glaze 10m, in 25m".
 - **Showing it:** the links, what dinner waits for, and what just moved and why, without clutter.
