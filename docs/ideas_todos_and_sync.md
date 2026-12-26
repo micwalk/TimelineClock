@@ -142,3 +142,27 @@ out from another's" (an anchor and an offset).
   following.
 - Start with one anchor per instant: one thing can still hold up many. Waiting for several (the
   latest of them) can come later.
+
+### The link could be a span (owner's idea, 2026-12-25)
+
+The owner: moving a span already moves the spans linked to it, so extend that: instants defined as span
+ends. To figure out: how to pin, prioritize, resolve changes and propagate them.
+
+Claude's proposal, **not decided** (it replaces the separate anchor and offset above). A span either
+**stretches** (as now: move one end and its length changes) or **holds** its length, and then one of its
+ends follows the other.
+1. **One leader each.** An instant follows through at most one span. Holding a second lets the first go
+   back to stretching, so two rules never disagree.
+2. **Pinned is what follows nothing.** No setting of its own: a flight, a sunset. Pinning a follower
+   makes its span stretch.
+3. **A change goes to followers only**, never back. Moving a follower by hand changes its own span's
+   length, and its followers come along. Moving the *span* still takes the whole chain, as now: that is
+   the subgraph's block move (§6).
+4. **What happened is fixed.** A done or past instant stops following.
+5. **Late pushes, early asks.** Done late, what comes after it in time along holding spans moves later,
+   whichever way they follow, up to the next pinned instant. The last span before that one gives, and
+   says so ("1h 20m, planned 2h"). Done early moves nothing by itself; it offers to.
+
+Open: many links from one instant ("Turkey out" has 11) can't each be a box, so a link needs a quiet
+look, perhaps shown only while selected; today's chain is undirected and refuses to move when it holds
+a fixed time (`canMoveSpan`); waiting for several.
