@@ -172,9 +172,9 @@ two passes, no solver.)
 
 **What it needs, all of it on spans and instants:**
 - **A fixed length** on a span (owner): typing a length turns it on; moving either end moves the other. Cooking.
-- **A buffer** (owner 2026-12-26: explicit blocks like "wait to board", reduced first): a span that gives, down to
-  a least length (0 by default; the turkey's rest is a buffer of at least 30m). It joins each dish to dinner,
-  and at its least it pushes. See Buffers.
+- **A least and a most** (owner 2026-12-26: "a min/max length on spans as an option", not a thing called buffer): a
+  fixed length is a least equal to its most. With only a least ("30m+") a span gives, down to it, and then
+  pushes: the turkey's rest, "wait to board", what joins a dish to dinner. Below, "buffer" means that.
 - **A percent of a span** (owner): an instant defined as a percent of a span: Stir at 50%. The end of a
   fixed-length span is its 100%. A place given as a length ("15m in", "20m before the end") is not this: it is
   just another fixed-length span (owner 2026-12-26).
@@ -198,8 +198,8 @@ least, then the next. With none left it pushes an expected time, or a fixed one 
   fewest things and alarms. A least length says what a weight would: how much this one matters.
 - Airport: leave 11:00a, drive 1h, security 45m, wait to board 45m (at least 10m), board 1:30p (fixed).
   Leaving 20m late: the wait is 25m, boarding unmoved. 40m late: the wait is 5m, 5m under its least.
-- Open: a longer drive known *before* leaving. Use the buffer (the owner's "reduced first"), or leave earlier and
-  keep it for surprises?
+- A longer drive known *before* leaving is its length typed longer (owner 2026-12-26): "If begin doesn't have any other
+  spans, adjust that first", so you leave earlier; else the buffer gives.
 
 **Checked against the real Christmas files** (2026-12-25: the plan Claude wrote, the owner's export at 8:42p, Claude's
 +60m file at 8:48p; not in the repo, which is public):
@@ -277,6 +277,81 @@ same question.
   put until the app opens. The reminders branch (sets a repeat's next one natively) may be a start.
 - An unscheduled todo's length has no instant yet: an estimate until it has a time, or an unplaced span.
 - What goes where (which oven, which burner), and two things wanting one oven.
+
+### How it would be built (proposal, 2026-12-26)
+
+Checked with a throwaway prototype of `settlePlan`: it gives every time in the tables above, and on the real
+Christmas export with dinner pushed an hour, Ham out stays at 9:17p and all that hadn't started moves.
+
+**Data** (all optional; absent means as now):
+
+```ts
+SpanRecord.length?: { min?: number; max?: number }   // ms. min === max: fixed. min alone: "30m+". Absent: only reads
+InstantRecord.fixed?: true                           // its time doesn't give (a flight)
+InstantRecord.on?: { spanId: string; pct: number }   // a percent of a span
+InstantRecord.plannedTs?: number                     // where it was before the plan first moved it: "6:40p, planned 6:00p"
+```
+
+- A span with a `length` is a **link**; one without never moves anything. So old data, laps and history don't change.
+- No plan record, no root, no "expected" flag: the plan is what the links join, and anything not fixed can be pushed.
+
+**The rule**, pure, `domain/plan.ts`: `settlePlan(instants, links, moved, now)` → new times, what is short, what
+pushed what.
+- *Settled* (never moved by a plan): done or started, a past instant that isn't an open todo's, `isFixedTime`, `fixed`.
+- *Held* (keeps its timer): joined by fixed lengths to a settled start.
+- From each moved instant outward: **what comes after moves only as far as its least or most needs**; **what comes
+  before and isn't held moves the whole way**. The first is why the nearest buffer gives first, with no
+  ordering or weights; the second is why dishes not started follow dinner.
+- A settled instant that would have to move doesn't: that link is short, by how much.
+- A percent of a fixed-length span counts as a fixed length from its start. Of any other span it is worked out
+  after, and nothing can be linked to it.
+- A pass limit, and over-defined lengths refused when typed.
+
+(In the literature: a simple temporal network, repaired locally rather than solved.)
+
+**Typing a length** picks what moves, in order: the start, if it isn't settled and nothing leads into it (owner; what
+only hangs from it, a flip, comes along); else the end, buffers after it giving; and if that would push past them,
+what leads into the start goes earlier while it is still ahead of Now.
+
+**Dragging an end** of a fixed length: the other end comes along (owner), unless something else is on it; then the
+length changes. Proposed: it makes a flip move alone. It also makes Take out change the cooking time on a dish
+with flips.
+
+**In the store:**
+- One action, `moveInstants(moved)`, runs settlePlan, writes all times at once and re-arms alarms (`rearmAfterMove`). It
+  replaces the direct writes: `setInstantTime` in actions (moves, typed times, `rescheduleTodo`, so snoozes),
+  `donePlan`, `reopenTodo`. Inside `undoable`, so one step however much moved.
+- `setSpanLength` stores `length` besides moving. Timer's span gets one too.
+- `orderSpans` swaps a span's ends when they cross: not for links, which show as short instead.
+- **Done on a todo with a length** makes a separate ✓ and leaves its `at` where it was planned (`takesPlanPlace` is only
+  for those without). Potatoes in had 2m, so Take out would not have followed. On ✓, links starting at the `at`
+  move to the ✓.
+- While dragging, what is joined by fixed lengths rides the cursor (`MoveMode.riders`, constant offsets, as a span's
+  move does); the rest glides into place on landing.
+
+**Todo lengths:** scheduling a todo with a length makes a span from its `at` with a fixed `length` and a stored, unnamed
+end; unscheduling folds it back into `durationMs`, which stays only for todos without a time and as a series'
+template. Converted on load and import. `plannedBlocks`, `TimeBlock`, `planFolds` go: the dashed look comes from the
+span's todo being open. Done, the span keeps its `length` as the plan and its ends as what happened: "31m · planned
+20m".
+
+**Quiet ends** are derived, never stored: an instant that only ends a link and has no name, alarm, note, todo, tag or
+star gets no chip or Agenda row, and Previous/Next and landing skip it.
+
+**Holding back:** an alarm on an instant held by an open todo past its time isn't due (AlarmScheduler,
+`desiredNativeAlarms`).
+
+**Android with the app closed:** a snooze or Done there must move the rest. Port settlePlan to Java and send the plan's
+links with the alarms, tests sharing their cases, as the reminders branch does for repeats (`Repeats.java`). Needs
+the app installed again.
+
+**Typing it:** the length box takes "1h" (fixed), "30m+" (at least), "30m-1h" (between), and empty (only reads). Short
+reads as such: "5m, 10m+".
+
+**Also changes:** backup and sanitizers, docs/skills/timeline-clock-import.md (agents write links), Help, AGENTS.md.
+
+**Open here:** snoozing an alarm is never undone (`untracked`); should what it moved be? And how to make a "0+" link
+without typing it.
 
 ## 8. The cursor as a span (owner's idea, 2026-12-26)
 
