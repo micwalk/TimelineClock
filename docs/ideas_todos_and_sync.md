@@ -1,6 +1,6 @@
 # Ideas parked for later: todo dependencies, plans, and external sources
 
-Status: **parked** (2026-12-01). The owner's thinking after Thanksgiving 2026, logged to pick up
+Status: **parked** (2026-12-01; §6 and §7 added 2026-12-25). The owner's thinking after Thanksgiving 2026, logged to pick up
 after first-class spans (docs/prd_spans.md), which come first. Nothing here is designed in
 detail yet. The hard part is data entry and a UI that's easy to understand, not the data model.
 
@@ -101,3 +101,44 @@ zooms in on them. This is the inverse of prd_spans §3 (a short span becomes an 
 needs a rule that fits principle 7 and the current crowding rule (a crowded chip becomes a
 Mark, never "+N", owner 2026-11-26): perhaps only for a group's instants, or only past the
 Mark stage.
+
+## 6. Subgraphs: a set of instants edited on its own timeline (owner 2026-12-25)
+
+Status: **logged, not to be built yet.**
+
+**The owner's idea:** define a set of instants as a unit, like a subgraph (a node group). On the main
+timeline it is one **block** that moves as a whole. Editing it jumps to a timeline of its own, which
+**starts at zero** and shows only that set.
+
+Open questions:
+- What is zero: its start, or whichever instant the rest hang from? The travel plan (§1) hangs from its
+  end, and the turkey plan has steps before "Turkey out".
+- Moving the block shifts everything alike, which suits "dinner at 6, not 5". The turkey running an hour
+  late is different: what came before stays and only what follows moves. That needs §1's links inside it.
+- Placed twice, does an edit change both, or that one (as a repeat asks "this one / all later")?
+- Once it is running, do steps already done stay where they happened when the block moves?
+- Its relation to a parent todo (§2), a saved plan (§3) and the existing Groups (an on/off switch,
+  like a calendar). "Group" is already taken as a name.
+
+Already there to build on: ticks as offsets from Now (domain/offsetTicks), span boxes, moving a span
+with everything chained to it (domain/spans `spanChain`).
+
+## 7. Which of these is the concept? (open, 2026-12-25)
+
+The owner's goal: many features, as few new unique concepts as possible. Three candidates for
+dependencies: something only todos have (§1), subgraphs (§6), or **computed instants**. The owner on
+the last (2026-12-24): "I have a long term idea for the idea of computed instants (like a view in
+database terms). Recurrence is basically one example but so are sunsets and we could also then layer
+Todo dependency chains on that idea or like 20 min before sunset too."
+
+Claude's suggestion, **not decided**: they are layers of one concept, "this instant's time is worked
+out from another's" (an anchor and an offset).
+- **Dependencies** are that link on a todo's instant. The only todo-specific part is that Done moves
+  the anchor to when it really happened.
+- **A subgraph** is what hangs from one instant, shown as a block, with that instant as zero.
+- **A saved plan** (§3) is a subgraph with no date yet.
+- The times stay stored and are rewritten on a move, a snooze, a ✓ or a length change (as a repeat's
+  occurrences are), so alarms and the Android app see ordinary instants. What has happened stops
+  following.
+- Start with one anchor per instant: one thing can still hold up many. Waiting for several (the
+  latest of them) can come later.
