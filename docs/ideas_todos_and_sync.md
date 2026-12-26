@@ -201,6 +201,24 @@ least, then the next. With none left it pushes an expected time, or a fixed one 
 - Open: a longer drive known *before* leaving. Use the buffer (the owner's "reduced first"), or leave earlier and
   keep it for surprises?
 
+**Checked against the real Christmas files** (2026-12-25: the plan Claude wrote, the owner's export at 8:42p, Claude's
++60m file at 8:48p; not in the repo, which is public):
+- **The ham was knowable.** "Cook Ham" was a span in the export, begun 7:32p, 1h 45m long. The +60m file made it
+  2h 45m. "Never move the end of a span already begun" is enough to catch it, with nothing new stored.
+- **One instant did three jobs:** "Ham out → uncover mac, raise main oven to 375°F". The ham's part had to stay at
+  9:17p and the mac's and oven's had to move to 10:17p. "Croissants, mac and potatoes out" is the same: one late dish
+  would move the others' end. So **each dish needs its own instants**, even at one time. When a push would pull
+  a shared one two ways, the started dish keeps it, and the app says what else was on it.
+- **The plan had no spans at all**, 14 todos. Its lengths were only in notes ("about 35 min") or implied (mac 47m,
+  potatoes 32m, croissants 13m), so nothing could follow anything. Agents should write the cooking spans.
+- **A buffer with a least length, in the wild:** croissants "needs 30 min out before baking", planned 34m.
+- **Flips aren't thirds:** 15m and 25m into 35m. A place on a span needs lengths as much as percents.
+- **Two kinds of length:** Potatoes in is a todo of 2m (hands on), the cooking is 32m. The first is the todo's own
+  span, the second hangs from it.
+- **One pair of hands:** at 9:27p three dishes come out (3m) while the ham is sliced (5m), eating at 9:30p. Overlaps of
+  hands-on time could be pointed out. Not designed.
+- No glaze step was in any of the files.
+
 **Rules around it:**
 - Changes come from a move, a snooze, a typed length or a ✓, never by drifting with Now (alarms).
 - **An open todo holds back what follows it.** Past its time and not done, Take out doesn't ring; the plan
@@ -238,8 +256,8 @@ same question.
 
 **Steps, each useful alone:**
 1. Fixed length on spans, with snooze and ✓ as moves: Take out follows Put in.
-2. **Move by** (+1h, −15m) for several ticked instants, beside Emoji, Group and Delete in All Instants (0.15.1). After
-   fixed lengths, not before: without them it can't tell a Take out in progress and would repeat the ham.
+2. **Move by** (+1h, −15m) for several ticked instants, beside Emoji, Group and Delete in All Instants (0.15.1). It keeps
+   the end of any span already begun, and says so. Needs only that span, not a fixed length, so it could come first.
 3. Holding back what follows an open todo.
 4. Places on a span.
 5. Buffers and expected times: dinner pushed, and the rest following it.
@@ -253,3 +271,19 @@ same question.
   put until the app opens. The reminders branch (sets a repeat's next one natively) may be a start.
 - An unscheduled todo's length has no instant yet: an estimate until it has a time, or an unplaced span.
 - What goes where (which oven, which burner), and two things wanting one oven.
+
+## 8. The cursor as a span (owner's idea, 2026-12-26)
+
+Status: **logged, not to be built yet.** Separate from §7, and smaller.
+
+**The owner's idea:** the cursor can have a beginning and an end, to select the instants in that range together,
+then move them as a block or put them all in a group. Why: at Christmas some instants were left out of the
+group, so out of the export, because assigning groups is slow.
+
+- 0.15.1 has ticking several in All Instants (Emoji, Group, Delete). The range could be another way to tick, on
+  the timeline, ending in the same bar.
+- Perhaps no second cursor: the lane from the selected instant to the cursor is already a range with two ends.
+  It could offer "Select what's between".
+- Moving a range meets the ham again: a span that began before the range and ends in it. Same rule: its end
+  stays if it has begun, and the app says so.
+- Open: what else is in the range but unrelated (a medicine at 9:00p), and whether hidden groups count.
