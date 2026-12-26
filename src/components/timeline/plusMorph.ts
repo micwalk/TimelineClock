@@ -92,8 +92,10 @@ function at(a: Anchored, f: Frame): Anchored {
 
 const tsOf = (id: string) => useEntities.getState().instants.find(i => i.id === id)?.tsEpochMs ?? null
 
-// Chips keep out of the ＋'s way while it is out on the cursor line (savedLayout.ts).
-setPlusObstacle(() => !!plusButton && plusButton.isConnected && !useUi.getState().plusHidden)
+// Chips keep out of the ＋'s way while it is out on the cursor line (savedLayout.ts). Focused on an
+// instant it is going into that chip from the first frame on, before `plusHidden` says so (tick
+// runs after the layout): one frame as an obstacle would throw the chip aside (Move to cursor).
+setPlusObstacle(() => !!plusButton && plusButton.isConnected && !useUi.getState().plusHidden && useView.getState().viewFocusMode !== 'instant')
 
 function setPlusHidden(hidden: boolean) {
   if (useUi.getState().plusHidden !== hidden) ui.setPlusHidden(hidden)

@@ -18,6 +18,8 @@ import * as act from '../../store/actions.ts'
 import type { Habit } from '../../hooks/useHabits.ts'
 import { useHabits } from '../../hooks/useHabits.ts'
 import { useDragReorder } from '../../hooks/useDragReorder.ts'
+import { NothingFound } from './AgendaSearch.tsx'
+import { useAgendaSearch } from '../../hooks/useAgendaSearch.ts'
 import { HabitPage, RepeatPage } from './HabitPage.tsx'
 import { HabitsTime } from './HabitsTime.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
@@ -48,6 +50,7 @@ export function HabitsList() {
 
 function HabitsTab() {
   const habits = useHabits()
+  const search = useAgendaSearch()
   const open = useUi(s => s.habitOpen)
   const isRepeat = useEntities(s => !!s.groups?.some(g => g.id === repeatOfPage(open) && !!g.todo))
   const reviewOpen = useUi(s => s.tagReviewOpen)
@@ -67,6 +70,7 @@ function HabitsTab() {
   if (page) return <HabitPage key={page.tag.id} habit={page} />
   const repeat = repeatOfPage(open)
   if (repeat && isRepeat) return <RepeatPage seriesId={repeat} />
+  if (search.on) return <HabitsFound habits={[...live, ...tags, ...habits.filter(h => h.tag.archived)].filter(h => search.has(search.habit(h.tag.id), ...(h.tag.names ?? [])))} />
   const archived = habits.filter(h => h.tag.archived)
   const own = hasOwnOrder(live.map(h => h.tag))
   return (
@@ -119,6 +123,15 @@ function HabitsTab() {
           {showArchived && archived.map(h => <HabitRow key={h.tag.id} habit={h} />)}
         </>
       )}
+    </div>
+  )
+}
+
+/** What the search found: habits, then tags and archived ones, all as rows and none folded away. */
+function HabitsFound({ habits }: { habits: Habit[] }) {
+  return (
+    <div className="habits" role="tabpanel">
+      {habits.length === 0 ? <NothingFound /> : <div className="habit-list">{habits.map(h => <HabitRow key={h.tag.id} habit={h} />)}</div>}
     </div>
   )
 }

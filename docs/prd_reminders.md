@@ -1,6 +1,6 @@
 # Reminders: a better next time for repeating todos
 
-Status: **built** (all of §5: 0.15.2 to 0.17.0); the owner's answers are in §6, with what is left open. Mockups: the "Timeline
+Status: **built** (all of §5, in 0.16.0); the owner's answers are in §6, with what is left open. Mockups: the "Timeline
 Clock reminders mockup" canvas (its first screen can be tried).
 
 ## 1. The problem
@@ -169,11 +169,11 @@ called that are in it at once.
 
 1. **Any entry counts**, started or done. Brush teeth and the gym work. **Built** (0.16.0) on today's
    machinery (`countEntry`). Two repeats on one emoji: the entry's name says whose it is, else a toast asks.
-2. **Choices:** a gap for each, a Done for each on the card and the chip. The medicine works. **Built** (0.17.0).
-3. **Looking ahead:** change, move and skip forecasts; Reset. **Built** (0.17.0).
-4. **Names and the quick picker**, the habit page's filter. **Built** (0.17.0).
+2. **Choices:** a gap for each, a Done for each on the card and the chip. The medicine works. **Built** (0.16.0).
+3. **Looking ahead:** change, move and skip forecasts; Reset. **Built** (0.16.0).
+4. **Names and the quick picker**, the habit page's filter. **Built** (0.16.0).
 5. **Tidy up:** stats for ones without an emoji; ring again until done; Done on the Android notification.
-   **Built** (0.17.0; the app needs installing again).
+   **Built** (0.16.0; the app needs installing again).
 
 Each step ships on its own. Undo, backup, the import skill and Help go with the step that changes them.
 

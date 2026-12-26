@@ -7,70 +7,78 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
-## 0.17.0 — 2026-12-26
+## 0.16.0 — 2026-12-26
 
 **Android app:** install again (Done on a todo's notification, ringing again until done). The rest is web
 only.
+
+Reminders: a better next time for repeating todos, mostly those whose **Next from** is Done.
 
 - **What you did sets the next one.** A repeating todo counted from Done, every N minutes, hours or days,
   can have choices, each with its own gap: "4 then 3h, 8 then 6h", "short then 4h, long then 7h" (its
   panel, under **Next from**). Its ringing card has a **Done** for each, saying when the next would be,
   and so does the row over its chip. A choice is a word in the name ("Med A 4"); a number is also the
   entry's number, for its chart.
-- **Look ahead, and change it.** The ones after the next can be moved, or **Skipped**, before they come.
-  One you changed stays put and the rest follow on from it; **↶ Reset** puts it back. Done late, one you
-  moved gives way only if it would come too soon, and the toast says so.
-- **Quiet hours** show as a shaded band while one of that repeat is selected.
+- **Any entry counts.** Give an instant the todo's emoji (or tap the habit's ＋) and it is that todo done,
+  however early, with nothing to confirm; the next one counts from it. One logged after the fact counts
+  from when it was; one older than the last changes nothing. Change its emoji, take it off or delete it,
+  and the plan is back. With two repeats on one emoji the toast still asks.
+- **Look ahead, and change it.** The ones after the next can be moved (Move to here too), or **Skipped**,
+  before they come. One you changed stays put and the rest follow on from it; **↶ Reset** puts it back.
+  Done late, one you moved gives way only if it would come too soon, and the toast says so.
+- **Quiet hours** in place of Between, on repeats every N minutes or hours: say when *not* to ring, over
+  midnight too ("2:00a–8:00a"). One due then waits until they end, and it goes on from there. The hours
+  shown first are hints: nothing changes until both are typed. Repeats that had Between keep their hours.
+  They show as a shaded band while one of that repeat is selected.
 - **Names under an emoji:** 💊 can be Med A and Vitamin D. Add them on its habit page (it offers what you
   already wrote); after that a new 💊 offers them in one tap, and the page shows all of it or one name.
   An entry with a name counts for the todo with that name, and never for another's.
 - **Ring again until done:** a repeating todo not answered rings again every 5 minutes to an hour, never in
   its quiet hours, until you do it, ignore it or skip it.
+- **Timed ones:** a running stopwatch given the emoji is that todo started. Stop (or its Done) finishes
+  it, and the next one counts from when it ended. ⏸ stops the stopwatch too. On a todo's ringing card
+  ▶ Start leads for what you time, ✓ Done for the rest.
 - **Stats** for a repeating todo without an emoji, from its panel.
 - **Android:** a todo's notification has **Done** (one for each of two choices). The next one's alarm is set
   right away, even with the app closed.
-
-## 0.16.0 — 2026-12-26
-
-**Android app:** web only.
-
-- **Any entry counts.** A repeating todo with an emoji, its **Next from** set to Done: give an instant
-  that emoji (or tap the habit's ＋) and it is that todo done, however early, with nothing to confirm; the
-  next one counts from it. One logged after the fact counts from when it was; one older than the last
-  changes nothing. Change its emoji, take it off or delete it, and the plan is back.
-- **Timed ones:** a running stopwatch given the emoji is that todo started. Stop (or its Done) finishes
-  it, the time is its, and the next one counts from when it ended. ⏸ stops the stopwatch too.
-- With two repeats on one emoji the toast still asks, as it does for todos counted from their schedule.
-- **Which button leads on a todo's ringing card:** ▶ Start for what you time (it has a duration, or one of
-  its last five times was timed), ✓ Done for the rest.
-- Fix: a daily todo counted from done, done the day before it was due, could end up with no next one, or
-  skip a day.
-- Fix: the toast's Done on a repeating todo counted from done didn't make the next one.
-
-## 0.15.2 — 2026-12-24
-
-**Android app:** web only.
-
-- **Quiet hours** in place of Between, on repeats every N minutes or hours: say when *not* to ring, over
-  midnight too ("2:00a–8:00a"). One due then waits until they end, and it goes on from there: every
-  3 hours rings at 11p, 2a, then 8a. After done too: exactly the interval after it, or when they end.
-  Repeats that had Between keep their hours, as the quiet ones outside them.
-- The hours shown first are hints: nothing changes until both are typed (tapping one used to set it).
-- Changing how something repeats never takes away the one you're changing it on.
-- **Only on** no longer sets hours. Another interval picked on one with earlier ones still ahead leaves
-  those as they are.
+- Select several (All Instants): entries that counted for a todo give its plan back when their emoji or they
+  go, and one still to come of a repeat counted from Done is skipped, not deleted.
 - The Todos box takes hours past midnight: "water every 3 hours 8a-2a".
 
-## 0.15.1 — 2026-12-24
+Fixes:
 
-**Android app:** web only.
+- An emoji couldn't be put on a repeating todo, changed or taken off (the app went round in circles).
+- Another interval picked on one occurrence counts from that one, never takes it away, and leaves earlier
+  ones still ahead as they are. **Only on** no longer sets hours.
+- A daily todo counted from done, done the day before it was due, could end up with no next one, or skip a
+  day; the toast's Done on one didn't make the next at all.
+- A selected chip's tools, when there are more than its width holds (a repeating todo's), no longer run off a
+  phone's edge.
 
-- Fix: an emoji couldn't be put on a repeating todo, changed or taken off (the app went round in
-  circles tagging it and gave up).
-- Fix: a repeat around the clock (every N minutes or hours, All day) given another interval on one of
-  its occurrences now counts from that one: every 3 hours made every 6 on the 9:00 one goes on at
-  3:00. It counted from the repeat's first one, so the next could come too soon, or the occurrence
-  itself go.
+## 0.15.1 — 2026-12-26
+
+**Android app:** web only, no need to install again.
+
+- **Search on every Agenda tab**: one box at the top of the Agenda searches the tab you are on, and only that
+  one: Instants, Favorites, Todos (the far ones too), Spans, Alarms, Groups or Habits (tags and archived ones
+  too). Names, notes and habits count, and how a repeat repeats ("weekly"). Change tabs and the same words
+  search the next one; ✕ or Esc clears them.
+
+- **Move an instant to the cursor**: with an instant selected and the cursor somewhere else, tap the Cursor tag
+  and pick **Move (its name) to here** (or press **M**). The instant glides to the cursor and
+  takes focus, even if it was off screen; a note says how far it went, with Undo. A repeat's occurrence moves
+  alone, and Apply to all future is offered. Sunrises, sunsets, clock changes and forecasts stay where they are.
+- **Change several instants at once** (All Instants): the checklist button beside Now, or a long-press on a
+  row, turns on tick boxes. Search a word, tick everything found, a day or single rows (Shift-click for a run;
+  a new search keeps what you ticked), then:
+  - **Emoji**: put one on them all, or take theirs off. A new habit can be named right there, the searched
+    word filled in. Instants with another emoji keep it unless you say to replace it; a session's end is left
+    out when its start gets it, so nothing counts twice; a repeat or a todo gets it as a whole.
+  - **Group**: move them all.
+  - **Delete**: asks first, and says how many spans and alarms go too.
+
+  Each is one Undo.
+- The filter's **Clear filters** button is gone: the search box's ✕ and the chips themselves do it.
 
 ## 0.15.0 — 2026-12-23
 

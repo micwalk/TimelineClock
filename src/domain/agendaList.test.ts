@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InstantRecord } from './entities.ts'
-import { NO_FILTER, dayHeader, daysWords, isFiltering, matchesFilter, rowRelative, agendaEntries } from './agendaList.ts'
+import { NO_FILTER, dayHeader, daysWords, isFiltering, matchesFilter, matchesWords, rowRelative, agendaEntries } from './agendaList.ts'
 import { HOUR } from './time.ts'
 
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime()
@@ -63,5 +63,11 @@ describe('agenda list', () => {
     expect(matchesFilter(alarm, { ...NO_FILTER, alarms: true }, 'Dentist')).toBe(true)
     expect(matchesFilter(rice, { ...NO_FILTER, alarms: true }, 'Rice on')).toBe(false)
     expect(matchesFilter(rice, { ...NO_FILTER, notes: true }, 'Rice on')).toBe(true)
+  })
+
+  it('finds every word typed anywhere in what a row says', () => {
+    expect(matchesWords('', undefined)).toBe(true)
+    expect(matchesWords(' GYM  week', 'Push day', '🏋️ Gym', undefined, 'Weekly on Mon')).toBe(true)
+    expect(matchesWords('gym monthly', 'Gym', 'Weekly on Mon')).toBe(false)
   })
 })

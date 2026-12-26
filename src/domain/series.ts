@@ -115,7 +115,7 @@ export interface SeriesRecord {
    * Dec 12 4:00p"). With or without `until`.
    */
   untilTs?: number
-  /** First moment, inclusive (epoch ms): none before it (minutes repeats split before quiet hours, 0.15.2, may have one). */
+  /** First moment, inclusive (epoch ms): none before it (minutes repeats split before quiet hours, 0.16.0, may have one). */
   fromTs?: number
   /**
    * What its Ends options said, kept when Occurrences or Duration were ticked (they count from
@@ -1358,7 +1358,7 @@ function sanitizeQuiet(v: unknown): QuietHours[] {
 }
 
 /**
- * `time`, the series' or recent alarm's: before quiet hours (0.15.2) a minutes repeat had a window
+ * `time`, the series' or recent alarm's: before quiet hours (0.16.0) a minutes repeat had a window
  * from it to `end` each day, read as quiet from `end` to `time`.
  */
 export function sanitizeRepeat(raw: unknown, time?: string): Repeat | null {

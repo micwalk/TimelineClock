@@ -8,8 +8,11 @@
 // switches show or hide them on the timeline), your groups (CollectionRows), then Repeating: every series, alarms or not, with the
 // same rows. Sun and series rows have an adjust button that opens their zoom strip (#10: Label,
 // Mark or Hidden by zoom).
+import { NothingFound } from './AgendaSearch.tsx'
+import type { AgendaSearch } from '../../hooks/useAgendaSearch.ts'
+import { useAgendaSearch } from '../../hooks/useAgendaSearch.ts'
 import { CollectionRows } from './CollectionRows.tsx'
-import { MARKS } from '../../config/labels.ts'
+import { LABELS, MARKS } from '../../config/labels.ts'
 import { useMemo } from 'react'
 import { AdjustmentsHorizontalIcon, BellSlashIcon, ClockIcon, GlobeAmericasIcon, PencilIcon, PlusIcon, SunIcon } from '@heroicons/react/20/solid'
 import { GroupZoomStrip } from './ZoomStrip.tsx'
@@ -17,10 +20,11 @@ import { SUN_GROUP } from '../../domain/displayGroups.ts'
 import { useUi } from '../../store/ui.ts'
 import { useFrameValue } from '../../engine/hooks.ts'
 import { LiveText } from '../../engine/LiveText.tsx'
+import type { RepeatRow } from '../../domain/alarmList.ts'
 import { alarmList, repeatList } from '../../domain/alarmList.ts'
 import type { SeriesRecord } from '../../domain/series.ts'
 import type { AlarmAnswer, InstantRecord } from '../../domain/entities.ts'
-import { LOCAL_ZONE, describeRepeat, endsText, occurrenceTs, seriesZone } from '../../domain/series.ts'
+import { LOCAL_ZONE, describeRepeat, endsText, occurrenceTs, seriesTag, seriesZone } from '../../domain/series.ts'
 import type { Place } from '../../domain/places.ts'
 import { zoneShort } from '../../domain/places.ts'
 import { displayZone } from '../../domain/zones.ts'
@@ -59,14 +63,26 @@ const warningsText = (offsets: readonly number[]) => {
   ].filter(Boolean).join(', ')
 }
 
+const seriesName = (series: SeriesRecord) => displayName(series.label, series.alarms.length > 0 ? 'Alarm' : 'Repeat')
+/** A series' row found by its name, its habit or how it repeats ("daily", "Tue"). */
+const seriesFound = (search: AgendaSearch, series: SeriesRecord) =>
+  !search.on || search.has(seriesName(series), search.habit(seriesTag(series)), describeRepeat(series.repeat, series.from), series.sun ? sunEventName(series.sun.event) : '')
+
 export function AlarmsList() {
+  const search = useAgendaSearch()
   const names = useSpanNames()
   const instants = storedInstants(useEntities(s => s.instants))
   const groups = useEntities(s => s.groups ?? [])
   // The lists change as alarms come due; a minute is fine-grained enough (times are live below).
   const minute = useFrameValue(byMinute)
-  const list = useMemo(() => alarmList(instants, groups, minute * 60_000), [instants, groups, minute])
-  const empty = list.repeating.length === 0 && list.upcoming.length === 0 && list.recent.length === 0
+  const all = useMemo(() => alarmList(instants, groups, minute * 60_000), [instants, groups, minute])
+  const empty = all.repeating.length === 0 && all.upcoming.length === 0 && all.recent.length === 0
+  const instFound = (i: InstantRecord) => search.has(referenceName(names, i), search.habit(i.tag), i.note)
+  const list = !search.on ? all : {
+    repeating: all.repeating.filter(r => seriesFound(search, r.series)),
+    upcoming: all.upcoming.filter(r => instFound(r.inst)),
+    recent: all.recent.filter(r => instFound(r.inst)),
+  }
 
   const newAlarm = (
     <button type="button" className="alarms-new glow-box" onClick={() => ui.openAlarmEditor(null)}>
@@ -84,6 +100,7 @@ export function AlarmsList() {
   return (
     <div className="alarms-list">
       {newAlarm}
+      {list.repeating.length + list.upcoming.length + list.recent.length === 0 && <NothingFound />}
       {list.repeating.length > 0 && <h3 className="alarms-list__head">Repeating</h3>}
       {list.repeating.map(({ series, next, nextRing }) => <SeriesRow key={series.id} series={series} next={next} when={nextRing} />)}
 
@@ -145,7 +162,7 @@ function zoneNote(series: SeriesRecord, places: readonly Place[]): string {
 
 function SeriesRow({ series, next, when, groups = false }: { series: SeriesRecord; next: InstantRecord | null; when: number | null; groups?: boolean }) {
   const places = useSettings(s => s.places)
-  const name = displayName(series.label, series.alarms.length > 0 ? 'Alarm' : 'Repeat')
+  const name = seriesName(series)
   return (
     <div className={`alarm-row alarm-row--series glow-box${series.paused ? ' is-paused' : ''}`} role="button" tabIndex={0}
       onClick={() => go(next?.id)} onKeyDown={e => { if (e.key === 'Enter') go(next?.id) }}>
@@ -178,6 +195,29 @@ export function RepeatsList() {
   const groups = useEntities(s => s.groups ?? [])
   const minute = useFrameValue(byMinute)
   const rows = useMemo(() => repeatList(instants, groups, minute * 60_000), [instants, groups, minute])
+  const search = useAgendaSearch()
+  const collections = useEntities(s => s.collections)
+  const lat = useSettings(s => s.skyLocation?.lat)
+  if (search.on) {
+    const sun = SUN_EVENTS.filter(e => search.has(sunEventName(e)))
+    const dst = search.has(DST_NAME, 'clock changes saving')
+    const seasons = search.has(SEASONS_NAME, seasonName(nextSeasonEvent(minute * 60_000).kind, lat))
+    const mine = collections.filter(c => search.has(c.label || LABELS.defaultGroup))
+    const repeats = rows.filter(r => seriesFound(search, r.series))
+    if (sun.length + mine.length + repeats.length === 0 && !dst && !seasons) return <div className="alarms-list"><NothingFound /></div>
+    return (
+      <div className="alarms-list">
+        {(sun.length > 0 || dst || seasons) && <h3 className="alarms-list__head">System</h3>}
+        {sun.length > 0 && <SunRows minute={minute} events={sun} />}
+        {dst && <DstRow minute={minute} />}
+        {seasons && <SeasonsRow minute={minute} />}
+        {mine.length > 0 && <h3 className="alarms-list__head">Your groups</h3>}
+        {mine.length > 0 && <CollectionRows only={mine} />}
+        {repeats.length > 0 && <h3 className="alarms-list__head">Repeating</h3>}
+        {repeats.map(repeatRow)}
+      </div>
+    )
+  }
   return (
     <div className="alarms-list">
       <h3 className="alarms-list__head">System</h3>
@@ -189,15 +229,17 @@ export function RepeatsList() {
       <h3 className="alarms-list__head">Repeating</h3>
       {rows.length === 0
         ? <p className="alarms-empty">Nothing repeats yet. Select any instant and use its <b>{MARKS.repeat}</b> tool, or set a repeating alarm with the <b>Alarm</b> button (L).</p>
-        : rows.map(({ series, next }) => (
-          <div key={series.id} className="group-row">
-            <SeriesRow series={series} next={next} when={next?.tsEpochMs ?? null} groups />
-            <StripIfOpen rowKey={series.id} groupKey={series.id} />
-          </div>
-        ))}
+        : rows.map(repeatRow)}
     </div>
   )
 }
+
+const repeatRow = ({ series, next }: RepeatRow) => (
+  <div key={series.id} className="group-row">
+    <SeriesRow series={series} next={next} when={next?.tsEpochMs ?? null} groups />
+    <StripIfOpen rowKey={series.id} groupKey={series.id} />
+  </div>
+)
 
 /**
  * Sunrise and sunset (#11): they repeat every day by themselves. The rows follow the part of the day
@@ -205,7 +247,7 @@ export function RepeatsList() {
  * sunset and until sunrise. Each row's switch shows or hides its chips on the timeline; a tap goes
  * to its time. Without a location, one row says where to set it.
  */
-function SunRows({ minute }: { minute: number }) {
+function SunRows({ minute, events = SUN_EVENTS }: { minute: number; events?: readonly SunEvent[] }) {
   const loc = useSettings(s => s.skyLocation)
   const shown = useSettings(s => s.sunEvents)
   if (!loc) {
@@ -220,7 +262,7 @@ function SunRows({ minute }: { minute: number }) {
     )
   }
   const times = sunRowTimes(minute * 60_000, loc)
-  return <>{SUN_EVENTS.map(e => (
+  return <>{events.map(e => (
     <div key={e} className="group-row">
       <SunRow event={e} on={shown.includes(e)} at={times[e]} place={loc.name.split(',')[0]} />
       {/* Sunrise and sunset share one group (they gather together). */}
@@ -228,6 +270,9 @@ function SunRows({ minute }: { minute: number }) {
     </div>
   ))}</>
 }
+
+const DST_NAME = 'Daylight Savings Time'
+const SEASONS_NAME = 'Solstices and equinoxes'
 
 /** How far ahead the clock-change row looks for the next change (they come twice a year). */
 const DST_LOOKAHEAD_MS = 400 * 24 * 3_600_000
@@ -243,7 +288,7 @@ function DstRow({ minute }: { minute: number }) {
   const day = Math.floor(minute / 1440)
   const shifts = useMemo(() => dstShifts(day * 86_400_000, day * 86_400_000 + DST_LOOKAHEAD_MS), [day])
   const next = shifts.find(sh => sh.ts > minute * 60_000) ?? null
-  const name = 'Daylight Savings Time'
+  const name = DST_NAME
   const goNext = () => {
     if (!next) return
     act.focusCursorAt(next.ts)
@@ -287,7 +332,7 @@ function SeasonsRow({ minute }: { minute: number }) {
       onClick={goNext} onKeyDown={e => { if (e.key === 'Enter') goNext() }}>
       <span className="alarm-row__time mono">{formatMonthDay(next.ts, minute * 60_000)}</span>
       <span className="alarm-row__main">
-        <span className="alarm-row__name"><GlobeAmericasIcon className="alarm-row__dst" aria-hidden /> Solstices and equinoxes</span>
+        <span className="alarm-row__name"><GlobeAmericasIcon className="alarm-row__dst" aria-hidden /> {SEASONS_NAME}</span>
         <span className="alarm-row__sub">{seasonName(next.kind, lat)} · {formatClockCompact(next.ts, false)}</span>
       </span>
       <span className="alarm-row__when">

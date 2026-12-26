@@ -30,6 +30,8 @@ import { AlarmsList, RepeatsList } from './AlarmsList.tsx'
 import { TodosList } from './TodosList.tsx'
 import { FavoritesList, InstantsList } from './InstantList.tsx'
 import { useTodoNowCount } from '../../hooks/useTodos.ts'
+import { AgendaSearch, NothingFound } from './AgendaSearch.tsx'
+import { useAgendaSearch } from '../../hooks/useAgendaSearch.ts'
 import { HabitsList } from './HabitsList.tsx'
 
 /** Each tab's name, and a short one for a narrow Agenda (side dock, drawer: panels.css container query). */
@@ -119,6 +121,8 @@ function SpanRow({ row, focused }: { row: SpanRowData; focused: boolean }) {
 }
 
 function SpansList() {
+  const names = useSpanNames()
+  const search = useAgendaSearch()
   const instants = storedInstants(useShownInstants())
   const spans = useEntities(s => s.spans)
   const v = useView(useShallow(s => ({
@@ -149,7 +153,14 @@ function SpansList() {
   }, [instants, spans, v.selectedId, v.secondaryId, v.showNow, v.showPrev])
 
   if (rows.length === 0) return <p className="list-empty">No spans yet. Use the pin on a span to save it.</p>
-  const items: ListItem[] = rows.map(row => ({
+  // Its name, its ends', and its start's habit and note (the row shows the note).
+  const found = !search.on ? rows : rows.filter(row => {
+    const start = row.kind === 'saved' ? row.r.start : row.start
+    const end = row.kind === 'saved' ? row.r.end : row.end
+    return search.has(row.kind === 'saved' ? row.r.span.label : row.label, referenceName(names, start), end ? referenceName(names, end) : '', search.habit(start.tag), start.note)
+  })
+  if (found.length === 0) return <NothingFound />
+  const items: ListItem[] = found.map(row => ({
     key: row.key,
     render: () => <SpanRow key={row.key} row={row} focused={row.kind === 'saved' && v.mode === 'span' && v.focusedSpanId === row.r.span.id} />,
   }))
@@ -192,7 +203,6 @@ export function Agenda() {
   return (
     <section className="list-panel" aria-label="Agenda">
       <div className="list-header">
-        <span className="list-header__title" aria-hidden>Agenda</span>
         <div className="list-tabs" role="tablist">
           {TABS.map(t => (
             <button
@@ -212,6 +222,7 @@ export function Agenda() {
             </button>
           ))}
         </div>
+        <AgendaSearch />
         {move && (
           <HeaderButton
             icon={move === 'bottom' ? PanelBottomIcon : PanelLeftIcon}

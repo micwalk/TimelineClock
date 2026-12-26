@@ -4,7 +4,7 @@
 // Now, the Now tag has a ＋ of its own (the Cursor's is gone then): pinned across the axis on
 // the Now line, it never moves or merges with anything (chips may pass under it).
 import { useRef } from 'react'
-import { ClockIcon, EyeSlashIcon, LockClosedIcon, LockOpenIcon, MapPinIcon } from '@heroicons/react/20/solid'
+import { ArrowsRightLeftIcon, ClockIcon, EyeSlashIcon, LockClosedIcon, LockOpenIcon, MapPinIcon } from '@heroicons/react/20/solid'
 import { OffsetIcon } from '../common/OffsetIcon.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
 import { LiveText } from '../../engine/LiveText.tsx'
@@ -26,6 +26,8 @@ import type { TagMenuItem } from './TagMenu.tsx'
 import { ClockPopover, DurationPopover } from './TimeEntryPopover.tsx'
 import { dropFromPlus, usePlusButton } from './plusMorph.ts'
 import { captureAt, captureFlowAt } from './capture.ts'
+import { moveToCursor } from './moveToCursor.ts'
+import { MOVE_UI } from '../../config/labels.ts'
 import { cursorTagPos, liveTagSizes } from './rightSideLayout.ts'
 import type { Frame } from '../../engine/viewportEngine.ts'
 import { engine, reducedMotion } from '../../engine/viewportEngine.ts'
@@ -253,6 +255,8 @@ export function CursorTag() {
     { label: locked ? 'Unlock from Now' : 'Lock offset to Now', icon: locked ? LockClosedIcon : LockOpenIcon, onSelect: act.toggleCursorLock },
     { label: 'Save span to Now', icon: MapPinIcon, onSelect: () => act.saveSpanRefs('center', 'now') },
     ...(selected ? [{ label: `Save span to ${name}`, icon: MapPinIcon, onSelect: () => act.saveSpanRefs(selected.tsEpochMs, 'center') }] : []),
+    // The selected instant comes here (owner 2026-12-26: an item among the rest, with the chip's Move icon).
+    ...(selected && selectedAway && act.canMoveToCursor(selected.id) ? [{ label: MOVE_UI.toHere(name), icon: ArrowsRightLeftIcon, onSelect: () => moveToCursor(selected.id) }] : []),
     { label: 'Type a time…', icon: ClockIcon, onSelect: () => ui.openTimeInput({ kind: 'clock', anchor: 'cursor' }) },
     { label: 'Offset from Now…', icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'now' }) },
     ...(selected ? [{ label: `Offset from ${name}…`, icon: OffsetIcon, onSelect: () => ui.openTimeInput({ kind: 'duration', reference: 'selected' }) }] : []),

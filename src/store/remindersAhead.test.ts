@@ -336,3 +336,71 @@ describe('the ringing card', () => {
     expect([act.nextIfDone(r.id, '4'), act.nextIfDone(r.id, '8')]).toEqual([T(10, 12, 30), T(10, 15)])
   })
 })
+
+describe('with several at once and Move to cursor', () => {
+  /** A dose logged by its emoji at `ts`: it takes the open one's place. */
+  const log = (ts: number, label = '') => { const id = entities.createInstant(ts, label); act.setTag(id, '💊'); return id }
+
+  it('an emoji put on several counts the latest one, no offer', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    const ids = [T(10, 5), T(10, 8)].map(ts => entities.createInstant(ts, ''))
+    useUi.setState({ toast: null })
+    act.bulkTag(new Set(ids), '💊')
+    expect(ids.map(id => inst(id).todo?.role)).toEqual([undefined, 'done'])
+    expect(openTs(r.seriesId)).toEqual([T(10, 11)])
+  })
+
+  it('an emoji taken off an entry that counted gives the plan back, and leaves the repeat its own', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    const id = log(T(10, 8))
+    expect(openTs(r.seriesId)).toEqual([T(10, 11)])
+    expect(act.bulkTag(new Set([id]), undefined)).toBe(1)
+    expect(inst(id)).toMatchObject({ tsEpochMs: T(10, 8) })
+    expect([inst(id).tag, inst(id).todo]).toEqual([undefined, undefined])
+    expect(entities.getGroup(r.seriesId)?.todo?.tag).toBe('💊')
+    expect(openTs(r.seriesId)).toEqual([T(10, 10)])
+  })
+
+  it('entries deleted together give the plan back', () => {
+    const r = reminder('💊 Med A', T(10, 6))
+    const ids = [log(T(10, 5)), log(T(10, 8))]
+    expect(openTs(r.seriesId)).toEqual([T(10, 11)])
+    act.bulkDelete(new Set(ids))
+    expect(ids.map(id => entities.getInstant(id))).toEqual([undefined, undefined])
+    expect(openTs(r.seriesId)).toEqual([T(10, 6)])
+    act.undo()
+    expect(openTs(r.seriesId)).toEqual([T(10, 11)])
+  })
+
+  it('one ahead deleted with others is skipped: the repeat goes on from it', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    const at = atOf(r.id)!.id
+    const other = entities.createInstant(T(10, 7), 'other')
+    act.bulkDelete(new Set([at, other]))
+    expect(entities.getInstant(other)).toBeUndefined()
+    expect(entities.getTodo(r.id)?.status).toBe('dropped')
+    expect(openTs(r.seriesId)).toEqual([T(10, 13)])
+  })
+
+  it('a forecast comes to the cursor and stays there, the rest following on', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    const id = hold(r.seriesId, T(10, 13))
+    act.focusCursorAt(T(10, 14), false)
+    useView.setState({ currentSelectedInstantId: id })
+    expect(act.canMoveToCursor(id)).toBe(true)
+    expect(act.moveToCursor(id)).toBe(true)
+    expect(inst(id)).toMatchObject({ tsEpochMs: T(10, 14), seriesEdited: true })
+    expect(inst(id).virtual).toBeFalsy()
+    expect(openTs(r.seriesId)).toEqual([T(10, 10), T(10, 14)])
+    expect(forecastTs(r.seriesId)[0]).toBe(T(10, 17))
+  })
+
+  it('a ✓ brought to the cursor: the next is counted from there', () => {
+    const r = reminder('💊 Med A', T(10, 9))
+    const done = act.doneTodo(r.id)!
+    expect(openTs(r.seriesId)).toEqual([T(10, 12)])
+    act.focusCursorAt(T(10, 8), false)
+    act.moveToCursor(done)
+    expect(openTs(r.seriesId)).toEqual([T(10, 11)])
+  })
+})

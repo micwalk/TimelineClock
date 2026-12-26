@@ -12,6 +12,8 @@
 // goes to its instant on the timeline, or, unscheduled, opens its panel (the drawer stays). Copy states facts, never
 // judgements (config/labels TODO_COPY): "since 7:00a", "passed", "31m · planned 20m"; no red for
 // open todos.
+import { NothingFound } from './AgendaSearch.tsx'
+import { useAgendaSearch } from '../../hooks/useAgendaSearch.ts'
 import { TagPickRow } from '../common/TagPicker.tsx'
 import { HabitEmoji } from '../common/HabitEmoji.tsx'
 import { useTagName } from '../../hooks/useTags.ts'
@@ -578,7 +580,7 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
  * Unscheduled todos in their order, dragged by their grip to reorder: the row follows the
  * pointer and the others make room; let go and it takes that place (act.reorderTodo).
  */
-function UnscheduledRows({ rows }: { rows: TodoRow[] }) {
+function UnscheduledRows({ rows, fixed }: { rows: TodoRow[]; fixed: boolean }) {
   const listRef = useRef<HTMLDivElement>(null)
   const { dragging, start, offsetOf } = useDragReorder(listRef, '.todo-drag', (id, to) => {
     const others = rows.filter(r => r.todo.id !== id)
@@ -588,7 +590,7 @@ function UnscheduledRows({ rows }: { rows: TodoRow[] }) {
     <div ref={listRef} className="todo-list">
       {rows.map((r, k) => (
         <div key={r.todo.id} className={`todo-drag${dragging === r.todo.id ? ' is-dragging' : ''}`} style={dragging ? { transform: `translateY(${offsetOf(k)}px)` } : undefined}>
-          <TodoRowView row={r} drag={rows.length > 1 ? start(r.todo.id, k) : undefined} />
+          <TodoRowView row={r} drag={rows.length > 1 && !fixed ? start(r.todo.id, k) : undefined} />
         </div>
       ))}
     </div>
@@ -597,7 +599,13 @@ function UnscheduledRows({ rows }: { rows: TodoRow[] }) {
 
 export function TodosList() {
   const minute = useFrameValue(byMinute)
-  const s = useTodoSections(minute)
+  const all = useTodoSections(minute)
+  const search = useAgendaSearch()
+  const s = useMemo(() => {
+    if (!search.on) return all
+    const keep = (rows: TodoRow[]) => rows.filter(r => search.has(r.todo.label, search.habit(r.todo.tag), r.at?.note))
+    return { ...all, active: keep(all.active), now: keep(all.now), today: keep(all.today), upcoming: keep(all.upcoming), unscheduled: keep(all.unscheduled), done: keep(all.done) }
+  }, [all, search])
   const [showAll, setShowAll] = useState(false)
   const now = minute * 60_000
   // A todo to find (a long-press on its chip's box): unfold the far ones if it is there, then scroll its row into view.
@@ -614,12 +622,15 @@ export function TodosList() {
     return () => cancelAnimationFrame(id)
   }, [found])
   const near = s.upcoming.filter(r => (r.at?.tsEpochMs ?? 0) - now <= UPCOMING_SHOWN_MS)
-  const upcoming = showAll ? s.upcoming : near
+  // A search looks at the far ones too.
+  const upcoming = showAll || search.on ? s.upcoming : near
   const empty = s.active.length + s.now.length + s.today.length + s.upcoming.length + s.unscheduled.length + s.done.length === 0
   return (
     <div ref={listRef} className="todos-list alarms-list">
-      <AddBox takesDraft />
-      {empty && <p className="alarms-empty">No todos yet. Type one above and press Enter, or press <b>N</b> anywhere. Add a time ("3p") to be reminded, a length ("20m") to plan it.</p>}
+      {/* What was just added shows, whatever was searched. */}
+      <AddBox takesDraft onAdded={ui.clearAgendaSearch} />
+      {empty && search.on && <NothingFound />}
+      {empty && !search.on && <p className="alarms-empty">No todos yet. Type one above and press Enter, or press <b>N</b> anywhere. Add a time ("3p") to be reminded, a length ("20m") to plan it.</p>}
       {/* Counting now, then what rang and waits. */}
       {s.active.length > 0 && <h3 className="alarms-list__head">{TODO_UI.sections.active}</h3>}
       {s.active.map(r => <TodoRowView key={r.todo.id} row={r} />)}
@@ -629,13 +640,13 @@ export function TodosList() {
       {s.today.map(r => <TodoRowView key={r.todo.id} row={r} />)}
       {s.upcoming.length > 0 && <h3 className="alarms-list__head">{TODO_UI.sections.upcoming}</h3>}
       {upcoming.map(r => <TodoRowView key={r.todo.id} row={r} />)}
-      {s.upcoming.length > near.length && (
+      {!search.on && s.upcoming.length > near.length && (
         <button type="button" className="alarm-link todo-more-btn" onClick={() => setShowAll(v => !v)}>
           {showAll ? TODO_UI.fewer : TODO_UI.laterCount(s.upcoming.length - near.length)}
         </button>
       )}
       {s.unscheduled.length > 0 && <h3 className="alarms-list__head">{TODO_UI.sections.unscheduled}</h3>}
-      {s.unscheduled.length > 0 && <UnscheduledRows rows={s.unscheduled} />}
+      {s.unscheduled.length > 0 && <UnscheduledRows rows={s.unscheduled} fixed={search.on} />}
       {s.done.length > 0 && <h3 className="alarms-list__head">{TODO_UI.sections.done}{s.doneToday > 0 ? ` · ${TODO_COPY.doneToday(s.doneToday)}` : ''}</h3>}
       {s.done.map(r => <TodoRowView key={r.todo.id} row={r} />)}
     </div>

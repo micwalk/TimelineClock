@@ -1,7 +1,7 @@
 // Saved instant markers: a line (in the shared lines layer, InstantLines) plus one compact chip,
 // placed along the time axis each frame with its animated layout offsets (chipPlacement).
 import { CHOICE_UI, HABIT_UI, MARKS, MOVE_UI, NOTE_UI, SPAN_NAMES, TODO_COPY, TODO_UI } from '../../config/labels.ts'
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { StarIcon as StarOutline, BellIcon as BellOutline } from '@heroicons/react/24/outline'
@@ -137,7 +137,7 @@ interface ChipProps {
 /** A chip's sizes against its room (vertical, with a note): measured by the chip, the room from its placement (SavedMarker). */
 interface ChipFitRef { sizes: ChipSizes | null; room: number; refit: () => void }
 
-function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded, doneFolded, planFolded, spanFolded, selected, focused, editing, moving, fineSeconds, leaving, belowRef, moveTimeRef, way, fitRef }: ChipProps & { belowRef: React.RefObject<HTMLDivElement | null>; moveTimeRef: React.RefObject<HTMLSpanElement | null>; way: ChipFitWay; fitRef: React.RefObject<ChipFitRef> }) {
+function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded, doneFolded, planFolded, spanFolded, selected, focused, editing, moving, fineSeconds, leaving, belowRef, moveTimeRef, way, fitRef }: ChipProps & { belowRef: React.RefCallback<HTMLDivElement>; moveTimeRef: React.RefObject<HTMLSpanElement | null>; way: ChipFitWay; fitRef: React.RefObject<ChipFitRef> }) {
   const ts = inst.tsEpochMs
   // A todo's `at` leads with its state (☐ open, ✓ done, ↷ passed, – won't do: config/labels).
   // A repeating todo's computed one (past what is stored, or after done past its next) has no record yet: an open box, only drawn.
@@ -308,7 +308,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       {!fixed && <IconButton icon={ArrowsRightLeftIcon} label="Move instant" color="var(--c-cursor)" bare onClick={() => act.enterMove(inst.id)} />}
       {/* A sunrise or sunset already shows every day: repeating one only means something with an alarm on it. */}
       {canRepeat(inst) && <RepeatTool inst={inst} />}
-      {resettable && <ResetTool inst={inst} />}
+      {resettable && <ResetTool inst={inst} bare />}
       {/* The eye: how far out it stays (chip, mark, gone), or hidden everywhere. */}
       <VisibilityTool inst={inst} />
       {/* A sunrise or sunset isn't deleted (the sun still sets): a computed one is pinned (📌), a saved one goes back to computed (↶).
@@ -728,8 +728,9 @@ function SkipTool({ inst }: { inst: InstantRecord }) {
   return <button type="button" className="chip-forecast-head glow-box" title={CHOICE_UI.skipTitle} onClick={() => act.skipOccurrence(inst.id)}>{CHOICE_UI.skip}</button>
 }
 
-/** ↶ Reset: one changed or skipped by hand is worked out again. */
-function ResetTool({ inst }: { inst: InstantRecord }) {
+/** ↶ Reset: one changed or skipped by hand is worked out again. Among all the tools its icon alone, so the row fits a phone. */
+function ResetTool({ inst, bare }: { inst: InstantRecord; bare?: boolean }) {
+  if (bare) return <IconButton icon={ArrowUturnLeftIcon} label={`${CHOICE_UI.reset}: ${CHOICE_UI.resetTitle.toLowerCase()}`} color="var(--c-todo)" bare onClick={() => act.resetOccurrence(inst.id)} />
   return (
     <button type="button" className="chip-forecast-head glow-box" title={CHOICE_UI.resetTitle} onClick={() => act.resetOccurrence(inst.id)}>
       <ArrowUturnLeftIcon aria-hidden />{CHOICE_UI.reset}
@@ -933,7 +934,7 @@ const BellMarker = memo(function BellMarker({ inst, alarm, siblings, past, selec
   return (
     <>
       <div ref={linkRef} className={`tl-bell-link${past ? ' is-past' : ''}`} aria-hidden />
-      <div ref={ref} className={`tl-col tl-col--label tl-bell${selected ? ' is-selected' : ''}${past ? ' is-past' : ''}${dragging ? ' is-dragging' : ''}${inst.virtual ? ' is-virtual' : ''}`} role="group" aria-label={label}>
+      <div ref={ref} className={`tl-col tl-col--label tl-bell${selected ? ' is-selected' : ''}${past ? ' is-past' : ''}${dragging ? ' is-dragging' : ''}${inst.virtual ? ' is-virtual' : ''}`} role="group" aria-label={label} data-bell-of={inst.id}>
         <div className="tl-col__chip" style={vertical ? ({ left: GEOMETRY_VERTICAL.chipStart } as CSSProperties) : undefined}>
           <div ref={stubRef} className="tl-bell__stub" aria-hidden />
           <button type="button" data-no-pan={(!past && bellDraggable) || undefined} className={`chip-bell glow-box${ringing ? ' is-ringing' : ''}${selected ? ' is-selected' : ''}`}
@@ -978,7 +979,18 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
   const morphTarget = useUi(s => s.plusMorph?.id === inst.id && s.plusMorph.phase === 'in')
   const stateClass = `${moving ? 'is-moving' : focused ? 'is-focused' : captured ? 'is-capture' : selected ? 'is-selected' : spanEnd ? spanEndClass(spanEnd) : secondary ? 'is-secondary' : ''}${dropped ? ' is-dropped' : ''}${morphTarget ? ' is-morph-target' : ''}`
   const ref = useRef<HTMLDivElement>(null)
-  const belowRef = useRef<HTMLDivElement>(null)
+  // The row of tools under the chip, and its width (a ResizeObserver's): many tools (a repeating
+  // todo's) make it wider than the chip, and it is pulled back on screen by its own end.
+  const belowEl = useRef<HTMLDivElement>(null)
+  const belowWidth = useRef(0)
+  const repull = useRef(() => {})
+  const belowRef = useCallback((el: HTMLDivElement | null) => {
+    belowEl.current = el
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const seen = new ResizeObserver(entries => { belowWidth.current = Math.ceil(entries?.[0]?.borderBoxSize?.[0]?.inlineSize ?? el.offsetWidth); repull.current() })
+    seen.observe(el)
+    return () => { seen.disconnect(); belowEl.current = null; belowWidth.current = 0 }
+  }, [])
   const moveTimeRef = useRef<HTMLSpanElement>(null)
   const vertical = useLayout(s => s.orientation === 'vertical')
   // Vertical: a chip wider than the room runs off the right edge; pull its tools row back on screen.
@@ -997,8 +1009,8 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
   // The last placement, so a change of width alone (its tools or clock appearing, its text growing) re-pulls them.
   const lastPlaced = useRef<{ f: Frame; target: ChipOffsets } | null>(null)
   useLayoutEffect(() => {
-    const p = lastPlaced.current
-    if (p) pullTools(engine.getFrame(), p.target)
+    repull.current = () => { const p = lastPlaced.current; if (p) pullTools(engine.getFrame(), p.target) }
+    repull.current()
   })
   const onPlaced = (f: Frame, target: ChipOffsets, current: ChipOffsets) => {
     lastPlaced.current = { f, target }
@@ -1038,11 +1050,11 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
       const px = Math.floor(f.crossSize - TOOLS_EDGE - GEOMETRY_VERTICAL.chipStart)
       if (fitRef.current.room !== px) { fitRef.current.room = px; fitRef.current.refit() }
     }
-    const el = belowRef.current
+    const el = belowEl.current
     if (!el) return
     // A bell's tools and a moving chip's start at the chip's left edge, so they never need pulling back.
     const pull = f.orientation === 'vertical' && chipWidth && !el.classList.contains('tl-col__below--bell') && !el.classList.contains('tl-col__below--start') && !el.classList.contains('tl-col__below--card')
-      ?Math.max(0, GEOMETRY_VERTICAL.chipStart + target.cross + chipWidth - (f.crossSize - TOOLS_EDGE)) : 0
+      ? Math.max(0, GEOMETRY_VERTICAL.chipStart + target.cross + Math.max(chipWidth, belowWidth.current) - (f.crossSize - TOOLS_EDGE)) : 0
     const transform = pull > 0 ? `translateX(${-pull}px)` : ''
     if (el.style.transform !== transform) el.style.transform = transform
   }

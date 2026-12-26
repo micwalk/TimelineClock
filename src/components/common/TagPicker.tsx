@@ -91,7 +91,7 @@ export function TagPicker({ current, onPick, onClose, className = '', mode = 'ta
   const picker = (
     <div ref={ref} className={`popover tag-picker glow-box ${sheet ? 'tag-picker--sheet' : className}`} role="dialog" aria-label={title} data-no-pan
       style={sheet && area ? { top: area.top + 10, maxHeight: area.height - 20 } : undefined}
-      onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') onClose() }}>
+      onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
       {mode !== 'tag' && <h3 className="tag-picker__title">{title}</h3>}
       <input ref={box} className="tag-picker__box" value={q} placeholder={HABIT_UI.search} aria-label={HABIT_UI.search}
         onChange={e => setQ(e.target.value)}
@@ -137,7 +137,11 @@ export function TagPicker({ current, onPick, onClose, className = '', mode = 'ta
  * A habit picked in a panel (a todo's, an Agenda row's: docs/prd_habits.md §2.5): the recent tags
  * on one line (its own lit: a tap takes it off) and ⋯ for the picker.
  */
-export function TagPickRow({ id, current, onSet }: { id: string; current?: string; onSet: (tag: string | undefined) => void }) {
+export function TagPickRow({ id, current, onSet, onName = act.renameTag }: {
+  id: string; current?: string; onSet: (tag: string | undefined) => void
+  /** A name typed with a new one ("🧘 Yoga"): named at once, unless the caller keeps it for later. */
+  onName?: (tag: string, name: string) => void
+}) {
   const [picker, setPicker] = useState(false)
   const sheet = useSheet()
   const recents = useRecentTags()
@@ -159,7 +163,7 @@ export function TagPickRow({ id, current, onSet }: { id: string; current?: strin
           </button>
           {picker && (
             <TagPicker current={current} className="tag-picker--panel" sheet={sheet}
-              onPick={(tag, name) => { onSet(tag); if (tag && name) act.renameTag(tag, name); setPicker(false) }}
+              onPick={(tag, name) => { onSet(tag); if (tag && name) onName(tag, name); setPicker(false) }}
               onClose={() => setPicker(false)} />
           )}
         </span>
