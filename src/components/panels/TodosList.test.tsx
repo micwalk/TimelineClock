@@ -156,6 +156,7 @@ describe('the Todos tab', () => {
     useEntities.setState({ todos: [{ id: 't1', label: 'Dishes', createdAt: 0, status: 'done', order: 0, closedAt: Date.now() }] })
     render(<TodosList />)
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Time worked/ }))
     fireEvent.click(screen.getByRole('button', { name: '+15m' }))
     const box = screen.getByRole('textbox', { name: 'Worked' })
     fireEvent.change(box, { target: { value: '10m' } })
@@ -211,8 +212,8 @@ describe('a todo ringing', () => {
     })
     useAlarms.setState({ ringing: [{ instantId: 'i1', alarmId: 'a1', label: 'Feed cats', tsEpochMs: now - MINUTE, triggeredAt: now }] })
     render(<RingingAlarms />)
-    for (const name of [/^Start$/, /✓ Done$/, /^Done earlier…$/, /Snooze 5m/, /^Ignore$/, /^Unschedule$/, /Won't do/]) expect(screen.getByRole('button', { name })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /^Move/ })).toBeNull()
+    for (const name of [/^Start$/, /✓ Done$/, /Snooze 5m/, /^Ignore$/, /^Unschedule$/, /Won't do/]) expect(screen.getByRole('button', { name })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Move|^Done earlier/ })).toBeNull()
     // A time reads "until"; the todo moves there.
     const box = screen.getByRole('textbox', { name: 'Snooze for' })
     fireEvent.change(box, { target: { value: '11:59pm' } })
@@ -298,13 +299,15 @@ describe('Start and finding a todo', () => {
 })
 
 describe('a todo’s Repeat section (owner 2026-12-03)', () => {
-  it('says how it repeats under Duration, the picker under that line, Once picked while it doesn\'t repeat', () => {
+  it('is one line until opened: how it repeats, then the picker, Once picked while it doesn\'t repeat', () => {
     actions.addTodo('Water plants 11:59pm 15m')
     const { container } = render(<TodosList />)
     const repeatSection = () => container.querySelector('.todo-repeat-pick') as HTMLElement
     fireEvent.click(screen.getByRole('button', { name: 'Move and more' }))
     const section = repeatSection()
     expect(section).toHaveTextContent('Doesn’t repeat')
+    expect(screen.queryByRole('button', { name: 'Once' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Repeat/ }))
     expect(screen.getByRole('button', { name: 'Once' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Calendar' }))
     expect(repeatSection()).toHaveTextContent('Daily at 11:59p')

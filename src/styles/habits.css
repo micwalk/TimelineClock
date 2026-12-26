@@ -433,14 +433,6 @@ button.habit-stack-key__row:hover { background: var(--box-bg-raised); }
 /* All Instants says the timeline is filtered (§3.4). */
 .agenda-timeline-filter { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 10px 6px; padding: 5px 6px 5px 10px; border-radius: 9px;
   font: 600 12.5px/1.2 var(--font-ui); color: var(--ink); border: 1px solid var(--c-tag); background: color-mix(in srgb, var(--c-tag) 14%, transparent); }
-/* Done at a past time (§2.7): its time or 15m / 30m / 1h ago, each with its clock under it, then a typed box. */
-.done-at { --accent: var(--c-ok); display: grid; gap: 6px; margin-top: 8px; }
-.done-at__title { font: 700 11px/1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-dim); }
-.done-at__choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 6px; }
-.done-at__choice { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 4px; border-radius: 9px; white-space: nowrap;
-  font: 600 12px/1.1 var(--font-ui); color: var(--ink); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); }
-.done-at__choice small { font-size: 10.5px; color: var(--ink-dim); }
-.done-at__choice:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 /* Narrow (a drawer, a phone): the week goes under the name, so the name keeps its room; the day letters line up over it. */
 @container (max-width: 400px) {
   .habit-row__name { grid-column: 2 / span 2; }

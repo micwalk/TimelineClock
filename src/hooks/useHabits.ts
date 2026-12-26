@@ -58,12 +58,9 @@ export function plannedOfFor(groups: readonly { id: string }[]): (t: TodoRecord)
   }
 }
 
-/** Every choice of a habit's repeats. */
-const gapsFor = (tag: string, groups: readonly GroupRecord[]) => groups.flatMap(g => (g.kind === 'series' && (seriesTag(g) === tag || repeatPageId(g.id) === tag) ? g.todo?.gaps ?? [] : []))
-
 /** One habit's entries and stats. */
 export function habitOf(tag: TagRecord, instants: readonly InstantRecord[], todos: readonly TodoRecord[], groups: readonly { id: string }[], now: number, gapH: number, spans: readonly SpanRecord[] = [], breakDays?: number): Habit {
-  const { actuals, plans } = habitEntries(instants, todos, tag.id, now, plannedOfFor(groups), spans, gapsFor(tag.id, groups as readonly GroupRecord[]))
+  const { actuals, plans } = habitEntries(instants, todos, tag.id, now, plannedOfFor(groups), spans)
   const mine = instants.filter(i => i.tag === tag.id)
   const todo = todoStats(plans, now)
   const numbers = numberStats(actuals, now, 30, breakDays)

@@ -61,7 +61,7 @@ deleting and undo then need no rules of their own.
 
 A one-off todo stays a todo. A plain repeating alarm stays a repeat.
 
-### 2.1 Names under an emoji (sub-names)
+### 2.1 Names under an emoji (called subcategories in the app, owner 2026-12-26)
 
 The emoji stays the habit's key. An entry and a reminder may carry a **name under it**: 💊 *Med A*,
 💊 *Vitamin D*, 🏋️ *Legs*. One level, never nested. A reminder follows its own name, so Vitamin D

@@ -39,11 +39,14 @@ export function frequencyText(actuals: readonly HabitEntry[], now: number, break
   return `every ${gapText(f.avgGapMs)}`
 }
 
-/** "avg 183.1 · ↓1.8 in 30d". */
+/** A number with its unit, when there is one: "5 mg", "40%". */
+export const withUnit = (text: string, unit?: string) => (!unit ? text : unit === '%' ? `${text}%` : `${text}\u00a0${unit}`)
+
+/** "avg 183.1 lb · ↓1.8 in 30d". */
 export function numbersText(n: NumberStats): string {
   const fmt = (x: number) => (Math.abs(x) >= 100 ? x.toFixed(1) : Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2)).replace(/\.?0+$/, '')
   const change = n.change === undefined || n.change === 0 ? '' : ` · ${n.change > 0 ? '↑' : '↓'}${fmt(Math.abs(n.change))} in 30d`
-  return `avg ${fmt(n.avg)}${change}`
+  return `avg ${withUnit(fmt(n.avg), n.unit)}${change}`
 }
 
 /** "1h 5m a time · last 52m". */

@@ -2708,11 +2708,12 @@ export const makeInstantTodo = undoable('Make a todo', function makeInstantTodo(
  * and no span is made. Its alarms answered or cancelled; done before its time, a plan that never
  * rang is let go. The record is done, and it is celebrated (glow, confetti, a ding): at `origin`,
  * the box that was tapped, when given. `at`: when it was done (a charged tap's moment), else Now.
+ * `then`: done when it was due (doneThen), one passed since too.
  */
-export const doneTodo = undoable('Done', function doneTodo(tapped: string, opts: { at?: number; origin?: DoneOrigin; instantId?: string; typed?: boolean; entry?: boolean; choice?: string } = {}): string | undefined {
+export const doneTodo = undoable('Done', function doneTodo(tapped: string, opts: { at?: number; origin?: DoneOrigin; instantId?: string; then?: boolean; entry?: boolean; choice?: string } = {}): string | undefined {
   const todoId = dueFirst(tapped)
   const todo = entities.getTodo(todoId)
-  if (!todo || todo.status !== 'open') return
+  if (!todo || (todo.status !== 'open' && !(opts.then && todo.status === 'passed'))) return
   // An instant that was already dropped for it (a tag matching it, docs/prd_habits.md §2.6) is its ✓, where it is.
   const own = opts.instantId ? entities.getInstant(opts.instantId) : undefined
   const now = own ? own.tsEpochMs : opts.at ?? nowTime()
@@ -2761,7 +2762,7 @@ export const doneTodo = undoable('Done', function doneTodo(tapped: string, opts:
   ui.markDropped(doneId)
   ui.celebrate(doneId, todoId, opts.origin)
   // Recorded late (done at 9 but tapped at 11): one tap puts it where it was planned.
-  const was = plan && !own && !opts.typed && now - plan.tsEpochMs >= getTunables().lateShiftMin * MINUTE ? plan.tsEpochMs : undefined
+  const was = plan && !own && !opts.then && now - plan.tsEpochMs >= getTunables().lateShiftMin * MINUTE ? plan.tsEpochMs : undefined
   const itWasAt = was !== undefined ? { label: TODO_UI.itWasAt(formatClockCompact(was, false)), run: () => setInstantAt(doneId, was) } : undefined
   // With choices and none said (its box, a widget): which one, a tap each; until then the next comes after the repeat's own gap.
   const which = gaps && !opts.entry && !choiceIn(name, gaps) ? gaps.map(g => ({ label: g.choice, run: () => setChoice(doneId, g.choice) })) : []
@@ -2859,16 +2860,17 @@ export function setDoneTravel(fn: DoneTravel | null) { doneTravel = fn }
  * A tap on a todo's Done box (its Todos row, its selected chip, its lane's ✓): the box charges
  * for the `doneChargeMs` tunable (domain/doneBurst: motes rush in, it fills and greens), then
  * pops, and only then is the todo done (doneTodo), dated at the tap. With reduced motion, no
- * charge, or no box to charge, it is done at once.
+ * charge, or no box to charge, it is done at once. `then`: done at that time instead (doneThen).
  */
-export function completeTodo(tapped: string, origin?: DoneOrigin, choice?: string) {
+export function completeTodo(tapped: string, origin?: DoneOrigin, choice?: string, then?: number) {
   const todoId = dueFirst(tapped)
   if (charging.has(todoId)) return
   const todo = entities.getTodo(todoId)
-  if (!todo || todo.status !== 'open') return
+  if (!todo || (todo.status !== 'open' && !(then !== undefined && todo.status === 'passed'))) return
   const ms = getTunables().doneChargeMs
+  const past = then !== undefined ? { at: then, then: true } : {}
   if (!origin || !origin.box || ms <= 0 || reducedMotion()) {
-    doneTodo(todoId, { origin, choice })
+    doneTodo(todoId, { origin, choice, ...past })
     return
   }
   const at = nowTime()
@@ -2887,8 +2889,17 @@ export function completeTodo(tapped: string, origin?: DoneOrigin, choice?: strin
   ui.charge(todoId, origin)
   charging.set(todoId, setTimeout(() => {
     charging.delete(todoId)
-    if (!doneTodo(todoId, { at, origin, choice })) ui.endCharge(todoId)
+    if (!doneTodo(todoId, { at, origin, choice, ...past })) ui.endCharge(todoId)
   }, ms))
+}
+
+/**
+ * A todo whose time is gone by, done when it was due and only recorded now (owner 2026-12-26; its
+ * Todos row's Done then): its ✓ is at its time. One passed since (its repeat's next one came) too.
+ */
+export function doneThen(todoId: string, origin?: DoneOrigin) {
+  const at = todoAt(todoInstants(todoId))
+  if (at && at.tsEpochMs <= nowTime()) completeTodo(todoId, origin, undefined, at.tsEpochMs)
 }
 
 /** Won't do: the record is dropped; it stops counting (nothing saved) and alarms still to ring are cancelled. */
@@ -3887,16 +3898,6 @@ export function doneTodoWith(todoId: string, instantId: string) {
   const plan = todoAt(todoInstants(todoId))
   const done = doneTodo(todoId, { instantId })
   if (done) offerLateShift(todoId, plan?.tsEpochMs, entities.getInstant(done)?.tsEpochMs)
-}
-
-/**
- * A todo done at a time gone by (Done at: §2.7): its ✓ there, everything else as Done does (the
- * next one counts from then). Late on a schedule, offers to move the next one.
- */
-export function doneTodoAt(todoId: string, at: number) {
-  const plan = todoAt(todoInstants(todoId))
-  const done = doneTodo(todoId, { at: Math.min(at, nowTime()), typed: true })
-  if (done) offerLateShift(todoId, plan?.tsEpochMs, at)
 }
 
 /** A repeating todo done more than `lateShiftMin` late on its schedule: move only the next one as late, or count from done from now on. */

@@ -280,7 +280,8 @@ In this example:
 ## Habits
 
 A habit is an emoji. An instant with a `tag` is one time it happened: the Habits tab counts them,
-charts them by day, week or month, and reads numbers in their names ("⚖️" named `"182.4"`).
+charts them by day, week or month, and reads the first number in their names ("⚖️" named `"182.4"`, "💊" named `"Med A 5 mg"`), with its
+unit when they agree on one.
 
 - Put the emoji in `tag`, **not in the name**. The name is what's left: `"182.4"`, `"legs"`, or
   `""` (an unnamed instant then reads as the habit's name).
@@ -294,7 +295,7 @@ charts them by day, week or month, and reads numbers in their names ("⚖️" na
   things (🎄 on anything Christmas), not a habit to keep up: it is listed under Tags, apart from the
   habits; leave it out for a habit. `order` (optional, a number) is its place in the Habits tab
   once the user orders them by hand; leave it out and theirs stay as they are. `"names": ["Med A", "Vitamin D"]`
-  (optional) are names under one emoji: an instant or todo is one of them when its name says so (`"Med A 4"`),
+  (optional) are its subcategories: an instant or todo is one of them when its name says so (`"Med A 4"`),
   so nothing else is needed on it.
 
 ```json

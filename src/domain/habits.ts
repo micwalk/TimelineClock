@@ -9,8 +9,7 @@ import type { TodoRecord } from './todos.ts'
 import { todoActual } from './todos.ts'
 import { dispDayStart, dispParts, dispTime } from './zones.ts'
 import { MARKS } from '../config/labels.ts'
-import type { GapChoice } from './choices.ts'
-import { choiceIn, choiceNumber, cleanNames, nameIn } from './choices.ts'
+import { cleanNames, nameIn } from './choices.ts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -159,22 +158,46 @@ export function emojisInName(label: string): EmojiInName[] {
   return out
 }
 
-/** A name's leading number ("182.4", "182.4 lb", "4 - good day", "3,5"), or undefined. */
+/** The first number in a name: not part of a word ("B12") or a time ("7:30", "9 pm"), and the short unit after it. */
+const NUMBER = /(?<![\p{L}\d:.,])([-+]?(?:[1-9]\d{0,2}(?:,\d{3})+|\d+(?:[.,]\d+)?))(?![\d:]|[.,]\d|\s?[ap]m\b)(?:\s?(\p{L}{1,3}(?![\p{L}\d])|%))?/iu
+
+/** The number a name says, wherever it is ("182.4", "182.4 lb", "Med A 5 mg": 5, "3,5", "10,000 steps"), or undefined. The first, when it has more ("120/80": 120). */
 export function readNumber(label: string | undefined): number | undefined {
   const text = numberText(label)
   if (text === undefined) return undefined
-  const n = Number(text.replace(',', '.'))
+  const n = Number(/^[-+]?[1-9]\d{0,2}(,\d{3})+$/.test(text) ? text.replace(/,/g, '') : text.replace(',', '.'))
   return Number.isFinite(n) ? n : undefined
 }
 
-/** A name's leading number as it was typed ("182.4"), for a zoomed-out emoji to show beside it. */
+/** A name's number as it was typed ("182.40"), for a zoomed-out emoji to show beside it. */
 export function numberText(label: string | undefined): string | undefined {
-  return /^\s*([-+]?\d+(?:[.,]\d+)?)(?![\d:])/.exec(label ?? '')?.[1]
+  return NUMBER.exec(label ?? '')?.[1]
 }
 
-/** The number a zoomed-out emoji shows beside it: the one its name starts with, else its repeat's choice ("Med A 4": 4). */
-export const emojiNumber = (label: string | undefined, gaps?: readonly GapChoice[]): string | undefined =>
-  numberText(label) ?? (choiceNumber(label, gaps) !== undefined ? choiceIn(label, gaps)!.choice : undefined)
+/** The word right after a name's number, when it is short enough to be a unit ("5 mg": "mg"; "4 with food": none). */
+export const unitAfter = (label: string | undefined): string | undefined => NUMBER.exec(label ?? '')?.[2]
+
+/**
+ * The unit an emoji's numbers are in, from what its entries write after them: the one at least half
+ * of the numbers have (twice or more), as it is mostly written. Undefined when they don't agree.
+ */
+export function unitOf(labels: readonly string[]): string | undefined {
+  const count = new Map<string, Map<string, number>>()
+  let numbers = 0
+  for (const label of labels) {
+    if (numberText(label) === undefined) continue
+    numbers++
+    const unit = unitAfter(label)
+    if (!unit) continue
+    const as = count.get(unit.toLowerCase()) ?? new Map<string, number>()
+    as.set(unit, (as.get(unit) ?? 0) + 1)
+    count.set(unit.toLowerCase(), as)
+  }
+  const total = (as: Map<string, number>) => [...as.values()].reduce((a, b) => a + b, 0)
+  const best = [...count.values()].sort((a, b) => total(b) - total(a))[0]
+  if (!best || total(best) < 2 || total(best) * 2 < numbers) return undefined
+  return [...best].sort((a, b) => b[1] - a[1])[0][0]
+}
 
 /** How wide a zoomed-out emoji's number is, px, at `fontPx` (tabular digits; the layout keeps chips clear of it). */
 export const numberWidthPx = (text: string, fontPx: number): number => Math.ceil(text.length * fontPx * 0.62) + 6
@@ -322,15 +345,15 @@ export function repeatAsHabit(instants: readonly InstantRecord[], todos: readonl
   }
 }
 
-/** The habit's actuals (oldest first) and its todos' plans. `plannedOf` gives an occurrence's slot time when known; `spans` give how long each lasted; `gaps`: its repeats' choices, a number of which ("Med A 4") counts as one. */
-export function habitEntries(instants: readonly InstantRecord[], todos: readonly TodoRecord[], tag: string, now: number, plannedOf?: (t: TodoRecord) => number | undefined, spans: readonly SpanRecord[] = [], gaps?: readonly GapChoice[]): { actuals: HabitEntry[]; plans: HabitPlan[] } {
+/** The habit's actuals (oldest first) and its todos' plans. `plannedOf` gives an occurrence's slot time when known; `spans` give how long each lasted. */
+export function habitEntries(instants: readonly InstantRecord[], todos: readonly TodoRecord[], tag: string, now: number, plannedOf?: (t: TodoRecord) => number | undefined, spans: readonly SpanRecord[] = []): { actuals: HabitEntry[]; plans: HabitPlan[] } {
   const actuals: HabitEntry[] = []
   const tagged = new Set(todos.filter(t => t.tag === tag).map(t => t.id))
   const byTodo = new Map<string, { at?: number; was: number[]; done?: number }>()
   for (const i of instants) {
     if (i.virtual) continue
     if (i.tag === tag && i.tsEpochMs <= now) {
-      const value = readNumber(i.label) ?? choiceNumber(i.label, gaps)
+      const value = readNumber(i.label)
       actuals.push({ id: i.id, ts: i.tsEpochMs, label: i.label, ...(value !== undefined ? { value } : {}) })
     }
     if (i.todo && tagged.has(i.todo.id)) {
@@ -570,6 +593,8 @@ export interface NumberStats {
   latest: number
   min: number
   max: number
+  /** What they are in, when the entries agree (unitOf: "mg"). */
+  unit?: string
   /** Latest minus the average of the 30 days before (`changeDays`); undefined without enough. */
   change?: number
 }
@@ -585,8 +610,10 @@ export function numberStats(actuals: readonly HabitEntry[], now: number, changeD
   const recent = withValue.map(a => a.value!)
   const earlier = withValue.filter(a => a.ts <= now - changeDays * DAY)
   const ref = earlier.length ? earlier[earlier.length - 1].value! : withValue[0].ts < now - DAY ? recent[0] : undefined
+  const unit = unitOf(all.map(a => a.label))
   return {
     count: vs.length,
+    ...(unit ? { unit } : {}),
     avg: recent.reduce((a, b) => a + b, 0) / recent.length,
     latest, min: Math.min(...vs), max: Math.max(...vs),
     ...(ref !== undefined && withValue.length > 1 ? { change: latest - ref } : {}),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { choiceIn, choiceNumber, cleanGaps, cleanNames, nameIn, suggestNames, withChoice, withName } from './choices.ts'
+import { choiceIn, cleanGaps, cleanNames, nameIn, suggestNames, withChoice, withName } from './choices.ts'
 import { HOUR } from './time.ts'
 
 const gaps = [{ choice: '4', ms: 3 * HOUR }, { choice: '8', ms: 6 * HOUR }]
@@ -27,9 +27,11 @@ describe('which choice a name says', () => {
     expect(withChoice('4 with food', gaps, '8')).toBe('with food 8')
     expect(withChoice('Med A 8', gaps, null)).toBe('Med A')
   })
-  it('counts as the entry’s number', () => {
-    expect(choiceNumber('Med A 8', gaps)).toBe(8)
-    expect(choiceNumber('Med A', gaps)).toBeUndefined()
+  it('with its unit or without, however it is written', () => {
+    const mg = [{ choice: '4 mg', ms: 3 * HOUR }, { choice: '8 mg', ms: 6 * HOUR }]
+    for (const label of ['Med A 8 mg', 'Med A 8mg', 'Med A 8', '8 MG with food']) expect(said(label, mg)).toBe('8 mg')
+    expect(said('Med A 18 mg', mg)).toBeUndefined()
+    expect(withChoice('Med A 4mg', mg, '8 mg')).toBe('Med A 8 mg')
   })
 })
 

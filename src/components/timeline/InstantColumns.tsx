@@ -35,7 +35,7 @@ import { HourglassIcon } from '../common/HourglassIcon.tsx'
 import { OffsetIcon } from '../common/OffsetIcon.tsx'
 import { doneOrigin } from '../common/doneOrigin.ts'
 import { doneEndsStretch, hasStretches, stripDoneMark } from '../../domain/todos.ts'
-import { emojiNumber, emojiNumberPx } from '../../domain/habits.ts'
+import { emojiNumberPx, numberText } from '../../domain/habits.ts'
 import { useLongPress } from '../../hooks/useLongPress.ts'
 import { GEOMETRY, GEOMETRY_VERTICAL } from './geometry.ts'
 import { usePopoverDismiss } from '../../hooks/usePopoverDismiss.ts'
@@ -1101,11 +1101,10 @@ const EmojiMarker = memo(function EmojiMarker({ inst, leaving }: { inst: Instant
     el.toggleAttribute('data-pinned', on)
     if (on) { el.style.setProperty('--pin-rot', `${rot.toFixed(1)}deg`); el.style.setProperty('--pin-x', `${(-cur.shift).toFixed(1)}px`) }
   })
-  const gaps = useEntities(s => (inst.seriesId ? s.groups?.find(g => g.id === inst.seriesId)?.todo?.gaps : undefined))
   if (!shown) return null
   const label = [shown.tag, inst.label || name].filter(Boolean).join(' ')
   // Its number ("⚖️ 182.4"), and what it is besides: a todo's plan (☐) and an alarm still to ring (🔔), so they read zoomed out too.
-  const num = emojiNumber(inst.label, gaps)
+  const num = numberText(inst.label)
   const bell = inst.alarms?.some(a => !a.answered)
   const face = (
     <>

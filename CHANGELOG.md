@@ -30,14 +30,19 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
   midnight too ("2:00a–8:00a"). One due then waits until they end, and it goes on from there. The hours
   shown first are hints: nothing changes until both are typed. Repeats that had Between keep their hours.
   They show as a shaded band while one of that repeat is selected.
-- **Names under an emoji:** 💊 can be Med A and Vitamin D. Add them on its habit page (it offers what you
-  already wrote); after that a new 💊 offers them in one tap, and the page shows all of it or one name.
-  An entry with a name counts for the todo with that name, and never for another's.
+- **Subcategories of an emoji:** 💊 can be Med A and Vitamin D. Add them on its habit page (it offers what you
+  already wrote); after that a new 💊 offers them in one tap, and the page shows all of it or just one.
+  An entry of one counts for the todo of that one, and never for another's.
 - **Ring again until done:** a repeating todo not answered rings again every 5 minutes to an hour, never in
   its quiet hours, until you do it, ignore it or skip it.
 - **Timed ones:** a running stopwatch given the emoji is that todo started. Stop (or its Done) finishes
   it, and the next one counts from when it ended. ⏸ stops the stopwatch too. On a todo's ringing card
   ▶ Start leads for what you time, ✓ Done for the rest.
+- **Done then:** a todo whose time went by has it beside "since 9:00a" in the Todos tab: done when it was due.
+  Its box is still done now. It replaces Done earlier… on the ringing card and Done at in the panel.
+- **A calmer todo panel:** Repeat (all of it) and Time worked are one line each, with an arrow that opens them.
+- **Numbers** in entries' names are read wherever they are: "5 mg", "5mg" and "Med A 5 mg" are 5, "10,000 steps"
+  10,000. When the entries agree on a unit, the Numbers tile and chart show it. Choices can have one too ("4 mg").
 - **Stats** for a repeating todo without an emoji, from its panel.
 - **Android:** a todo's notification has **Done** (one for each of two choices). The next one's alarm is set
   right away, even with the app closed.
@@ -48,6 +53,7 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
 Fixes:
 
 - An emoji couldn't be put on a repeating todo, changed or taken off (the app went round in circles).
+- An entry logged late, whose next one was already due, no longer ends the repeat: that one waits to be done.
 - Another interval picked on one occurrence counts from that one, never takes it away, and leaves earlier
   ones still ahead as they are. **Only on** no longer sets hours.
 - A daily todo counted from done, done the day before it was due, could end up with no next one, or skip a

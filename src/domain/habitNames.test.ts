@@ -3,9 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import type { InstantRecord } from './entities.ts'
 import type { TodoRecord } from './todos.ts'
-import { emojiNumber, habitEntries, onlyNamed, repeatAsHabit, repeatOfPage, repeatPageId } from './habits.ts'
+import { habitEntries, onlyNamed, repeatAsHabit, repeatOfPage, repeatPageId } from './habits.ts'
 
-const GAPS = [{ choice: '4', ms: 1 }, { choice: 'half', ms: 1 }]
 const inst = (id: string, ts: number, label: string, over: Partial<InstantRecord> = {}) => ({ id, tsEpochMs: ts, label, createdAt: 0, ...over }) as InstantRecord
 const todo = (id: string, label: string, over: Partial<TodoRecord> = {}) => ({ id, label, status: 'done', order: 0, createdAt: 0, ...over }) as TodoRecord
 
@@ -14,16 +13,10 @@ describe('a habit by one of its names', () => {
   const todos = [todo('t', 'Med A', { tag: '💊' }), todo('u', 'Vitamin D', { tag: '💊' })]
   it('has only its entries and todos', () => {
     const r = onlyNamed(instants, todos, '💊', ['Med A', 'Vitamin D'], 'Med A')
-    const h = habitEntries(r.instants, r.todos, '💊', 10, undefined, [], GAPS)
+    const h = habitEntries(r.instants, r.todos, '💊', 10)
     expect(h.actuals.map(a => [a.id, a.value])).toEqual([['a', 4]])
     expect(h.plans.map(p => p.todoId)).toEqual(['t'])
     expect(r.instants.some(i => i.id === 'd')).toBe(true)
-  })
-  it('a choice that is a number is one, beside its emoji too', () => {
-    expect(emojiNumber('Med A 4', GAPS)).toBe('4')
-    expect(emojiNumber('Med A half', GAPS)).toBeUndefined()
-    expect(emojiNumber('Med A 4')).toBeUndefined()
-    expect(emojiNumber('182.4 lb', GAPS)).toBe('182.4')
   })
 })
 

@@ -1,13 +1,13 @@
 // The Agenda's Todos tab (docs/prd_todos.md §6; domain/todos todoSections):
 //   [ Add a todo… (laundry 4p 20m) ]
 //   Now:          rang and not done: the counting one first ("25m", ✓), then waiting ones
-//                 ("since 7:00a", Done, Later).
+//                 ("since 7:00a", and Done then: done at that time, not now).
 //   Today:        scheduled later today, in time order (time, length, ⟳ for repeats).
 //   Upcoming:     after today (folded past a week, as the Alarms tab's are).
 //   Unscheduled:  drag to reorder; Schedule on each.
 //   Done:         the last day's done, won't do and passed, newest first, "4 done today".
 // An open row has a green ▶ Start and its stopwatch button (its panel: Schedule or Move on top, then
-// its Duration, stretches, Unschedule, Won't do, Delete; while it is open a ✎ Rename unfolds left of ▶); a long-press on a todo chip's box
+// its Duration, Repeat and Time worked each folded to a line, stretches, Unschedule, Won't do, Delete; while it is open a ✎ Rename unfolds left of ▶); a long-press on a todo chip's box
 // finds its row here. A row's box is its Done (a done one's box opens it again); a tap on the row
 // goes to its instant on the timeline, or, unscheduled, opens its panel (the drawer stays). Copy states facts, never
 // judgements (config/labels TODO_COPY): "since 7:00a", "passed", "31m · planned 20m"; no red for
@@ -17,10 +17,9 @@ import { useAgendaSearch } from '../../hooks/useAgendaSearch.ts'
 import { TagPickRow } from '../common/TagPicker.tsx'
 import { HabitEmoji } from '../common/HabitEmoji.tsx'
 import { useTagName } from '../../hooks/useTags.ts'
-import { DoneAtBox } from '../common/DoneAtBox.tsx'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { ArrowPathIcon, Bars2Icon, CalendarDaysIcon, ChartBarIcon, ClockIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
+import { ArrowPathIcon, Bars2Icon, CalendarDaysIcon, ChartBarIcon, ChevronDownIcon, ClockIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
 import { CHOICE_UI, HABIT_UI, MARKS, TODO_COPY, TODO_UI } from '../../config/labels.ts'
@@ -30,13 +29,14 @@ import { doneOrigin } from '../common/doneOrigin.ts'
 import { TODO_DURATIONS_MIN, instantsOf, parsePlaceTime, parseWhen, quickChoices, todoActual, todoReading, todoStretches, todoEndsText, hasStretches } from '../../domain/todos.ts'
 import { genieKeyframes, genieMs } from '../../domain/genie.ts'
 import { todoIndex, useTodoSections } from '../../hooks/useTodos.ts'
+import type { SeriesRecord } from '../../domain/series.ts'
 import { clockKey, dateKey, describeRepeat, describeRepeatShort, endsOf, endsText, nextAfterDone } from '../../domain/series.ts'
 import { RepeatPicker } from '../common/RepeatPicker.tsx'
 import { formatClockCompact, formatDuration, formatDurationShort, formatMonthDay } from '../../domain/format.ts'
 import { parseTimerInput } from '../../domain/quickCreate.ts'
 import { DAY, MINUTE } from '../../domain/time.ts'
 import { useEntities } from '../../store/entities.ts'
-import { getTodoTimes } from '../../store/settings.ts'
+import { getTodoTimes, getTunables } from '../../store/settings.ts'
 import { useLayout } from '../../store/layout.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
@@ -305,6 +305,24 @@ const WORKED_MIN = [5, 15, 30, 60] as const
 const cursorMinute = (f: { center: number }) => Math.floor(f.center / 60_000)
 
 /**
+ * A section folded away to one line until asked for (owner 2026-12-26: the panel had far too much in
+ * it): its title, what it is set to, and an arrow that turns as it opens.
+ */
+function Fold({ icon, title, now, className = '', open: startOpen = false, children }: { icon: ReactNode; title: string; now: ReactNode; className?: string; open?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(startOpen)
+  return (
+    <div className={`todo-dur-pick todo-fold${open ? ' is-open' : ''} ${className}`.trim()} role="group" aria-label={title}>
+      <button type="button" className="todo-fold__btn" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+        <span className="todo-dur-pick__label">{icon}{title}</span>
+        <span className="todo-fold__now">{now}</span>
+        <ChevronDownIcon className="todo-fold__chev" aria-hidden />
+      </button>
+      {open && <div className="todo-fold__body">{children}</div>}
+    </div>
+  )
+}
+
+/**
  * Time worked that isn't on the timeline (owner 2026-11-25): +5m … +1h and "Worked [25m]" add to
  * it, said without when; it counts in what the todo took. Once there is some: "25m not on the
  * timeline" (× clears it), then put it on the timeline as a stretch: Ending at cursor, or from a
@@ -316,8 +334,8 @@ function WorkedPick({ todoId, extraMs }: { todoId: string; extraMs: number }) {
   const leave = () => { if (useLayout.getState().agendaPlacement === 'drawer') ui.closeAgenda() }
   const place = (at: { start: number } | { end: number }) => { if (act.placeTodoExtra(todoId, at)) { setPicking(false); leave() } }
   return (
-    <div className="todo-dur-pick todo-worked-pick" role="group" aria-labelledby={`worked-${todoId}`}>
-      <span className="todo-dur-pick__label" id={`worked-${todoId}`}><HourglassIcon aria-hidden className="todo-dur__icon" />{TODO_UI.workedHead}</span>
+    <Fold icon={<HourglassIcon aria-hidden className="todo-dur__icon" />} title={TODO_UI.workedHead} className="todo-worked-pick" open={extraMs > 0}
+      now={extraMs > 0 ? `${formatDuration(extraMs, { exact: true })} ${TODO_UI.extra}` : ''}>
       <div className="todo-when__line">
         {WORKED_MIN.map(min => (
           <button key={min} type="button" className="alarm-link glow-box" title={TODO_UI.workedAddTitle(length(min * MINUTE))}
@@ -372,13 +390,20 @@ function WorkedPick({ todoId, extraMs }: { todoId: string; extraMs: number }) {
           )}
         </div>
       )}
-    </div>
+    </Fold>
   )
 }
 
+/** "Daily at 7:00a", "Every 3 hours · from done": a gap in minutes or hours from when it was done has no time of its own. */
+function repeatLine(series: SeriesRecord, when: string) {
+  const after = nextAfterDone(series)
+  const how = [describeRepeat(series.repeat, series.from), endsText(series, Date.now())].filter(Boolean).join(', ')
+  return [after && series.repeat.kind === 'minutes' ? how : TODO_UI.repeatsLine(how, when), after ? TODO_UI.afterDoneLine : '', series.paused ? TODO_UI.paused : ''].filter(Boolean).join(' · ')
+}
+
 /**
- * How it repeats (owner 2026-12-03): a section like Duration, its line saying how ("Daily at
- * 7:00a", "Doesn't repeat") and Edit opening the picker under it, as a chip's ⟳ tool does: its
+ * How it repeats (owner 2026-12-03), folded away (owner 2026-12-26): its line says how ("Daily at
+ * 7:00a", "Doesn't repeat"), and opens the picker under it, as a chip's ⟳ tool does: its
  * `at` repeats (a repeating todo, each occurrence a todo of its own), or, on an occurrence, its
  * series changes from now on (Once stops it after this one), pauses or ends.
  */
@@ -386,15 +411,9 @@ function RepeatPick({ at }: { at: InstantRecord }) {
   const series = useEntities(s => (at.seriesId ? s.groups?.find(g => g.id === at.seriesId) : undefined))
   const when = clock(at.tsEpochMs)
   return (
-    <div className="todo-dur-pick todo-repeat-pick" role="group" aria-labelledby={`repeat-${at.id}`}>
-      <span className="todo-dur-pick__head">
-        <span className="todo-dur-pick__label" id={`repeat-${at.id}`}><ArrowPathIcon aria-hidden className="todo-dur__icon" />{TODO_UI.repeat}</span>
-      </span>
-      <span className="todo-repeat-pick__now">
-        {series ? TODO_UI.repeatsLine([describeRepeat(series.repeat, series.from), endsText(series, Date.now())].filter(Boolean).join(', '), when)
-          + (nextAfterDone(series) ? ` · ${TODO_UI.afterDoneLine}` : '') + (series.paused ? ` · ${TODO_UI.paused}` : '') : TODO_UI.noRepeat}
-      </span>
-      {/* The picker itself, Once | Calendar | Interval, no Edit to open it (owner 2026-12-11). Todos
+    <Fold icon={<ArrowPathIcon aria-hidden className="todo-dur__icon" />} title={TODO_UI.repeat} className="todo-repeat-pick"
+      now={series ? repeatLine(series, when) : TODO_UI.noRepeat}>
+      {/* The picker itself, Once | Calendar | Interval (owner 2026-12-11). Todos
           repeat like everything else (owner 2026-12-10): every N minutes or hours too. */}
       <RepeatPicker value={series?.repeat ?? null} allowOnce anchor={dateKey(at.tsEpochMs)} onChange={r => (r ? act.repeatInstant(at.id, r) : act.stopRepeating(at.id))}
         time={series?.time ?? clockKey(at.tsEpochMs)}
@@ -428,7 +447,7 @@ function RepeatPick({ at }: { at: InstantRecord }) {
           <button type="button" className="alarm-link alarm-link--all glow-box" onClick={() => act.endSeries(series.id)}>{TODO_UI.endSeries}</button>
         </div>
       )}
-    </div>
+    </Fold>
   )
 }
 
@@ -443,8 +462,6 @@ function TodoPanel({ row, verb, onClose }: { row: TodoRow; verb: 'schedule' | 'r
   return (
     <div className="todo-when" onClick={e => e.stopPropagation()}>
       {verb && <WhenPick todoId={id} verb={verb} onClose={onClose} />}
-      {/* Done at a past time (docs/prd_habits.md §2.7): taken earlier, never tapped. */}
-      {open && <DoneAtBox todoId={id} plannedTs={row.at?.tsEpochMs} onDone={onClose} />}
       {open && <LengthPick todoId={id} current={row.todo.durationMs ?? null} repeats={!!row.todo.seriesId} onClose={onClose} />}
       <TagPick todoId={id} current={row.todo.tag} />
       {at && <RepeatPick at={at} />}
@@ -504,8 +521,14 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
   // Made from an unnamed instant: it reads as its time, as the instant does.
   const name = todo.label || (at ? clock(at.tsEpochMs) : '')
   const dur = todo.durationMs ? <Duration ms={todo.durationMs} /> : null
+  // Its time went by a while ago (or it passed): Done then, at that time; its box is done now, or opens it again.
+  const then = at && ((state === 'waiting' && Date.now() - at.tsEpochMs >= getTunables().lateShiftMin * MINUTE) || todo.status === 'passed') ? (
+    <button type="button" className="todo-row__then" title={TODO_UI.doneThenTitle(whenText(at.tsEpochMs, Date.now()))} aria-label={`${name}: ${TODO_UI.doneThenTitle(whenText(at.tsEpochMs, Date.now()))}`}
+      onClick={e => { e.stopPropagation(); act.doneThen(todo.id, checkRef.current ? doneOrigin(checkRef.current) : undefined) }}>{TODO_UI.doneThen}</button>
+  ) : null
   const sub: ReactNode = (() => {
-    if (state === 'waiting' && at) return dotted([TODO_COPY.since(clock(at.tsEpochMs)), dur])
+    if (state === 'waiting' && at) return <>{dotted([TODO_COPY.since(clock(at.tsEpochMs)), dur])}{then}</>
+    if (todo.status === 'passed' && at) return <>{dotted([TODO_COPY.passed, whenText(at.tsEpochMs, Date.now())])}{then}</>
     if (state === 'paused') return dotted([TODO_COPY.soFar(length(todoActual(mine, spans, Date.now(), undefined, todo.extraMs).ms)), todo.durationMs ? TODO_COPY.planned(length(todo.durationMs)) : ''])
     if (state === 'scheduled' && at) return dotted([whenText(at.tsEpochMs, Date.now()), dur, series ? `${MARKS.repeat} ${describeRepeatShort(series.repeat)}` : ''])
     if (state === 'unscheduled') return todo.extraMs ? dotted([TODO_COPY.soFar(length(todo.extraMs)), dur]) : (dur ?? '')

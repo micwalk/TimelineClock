@@ -331,31 +331,6 @@ export function parsePlaceTime(text: string, extraMs: number, now: number): { st
 }
 
 /**
- * When a todo was done, typed in its Done at box (docs/prd_habits.md §2.7): a length with a unit or
- * "ago" ("40m ago", "1h30") is that long before `now`; else a clock time ("8:30a", "830") is the
- * latest such time at or before `now`; a bare number that isn't a clock time is minutes ago.
- * Never after `now`. Null when it doesn't read.
- */
-export function parseDoneAt(text: string, now: number): number | null {
-  const t = text.trim().toLowerCase().replace(/^(at|done)\b\s*/, '')
-  if (!t) return null
-  const ago = /\s*ago$/.test(t)
-  const body = t.replace(/\s*ago$/, '')
-  const asLength = () => { const ms = parseTimerInput(body); return ms !== null && ms > 0 ? now - ms : null }
-  if (ago || /^\d+(\.\d+)?\s*(h|hrs?|hours?|m|mins?|minutes?|s|secs?|seconds?)(\s*\d+\s*(m|mins?|minutes?|s)?)?$/.test(body)) return asLength()
-  const time = parseAlarmTime(body)
-  if (time) {
-    const latest = (pm: boolean) => {
-      const d = dispParts(now)
-      const at = dispTime(d.year, d.month, d.day, hour24(time, pm), time.m)
-      return at <= now ? at : dispTime(d.year, d.month, d.day - 1, hour24(time, pm), time.m)
-    }
-    return isAmbiguous(time) ? Math.max(latest(false), latest(true)) : latest(false)
-  }
-  return asLength()
-}
-
-/**
  * How it went, in words: "31m", "31m in 2 stretches", "31m · planned 20m", "done · planned 20m"
  * (done straight away), "passed", "won't do". `length` formats a length ("31m").
  */
@@ -507,7 +482,10 @@ function occurrenceTimes(todos: readonly TodoRecord[], instants: readonly Instan
 /** When an open repeating todo's next occurrence arrives (it is passed then), or undefined. */
 function nextArrival(todo: TodoRecord, times: Map<string, { date: string; ts: number }[]>): number | undefined {
   if (todo.status !== 'open' || !todo.seriesId || !todo.occurrence) return undefined
-  return times.get(todo.seriesId)?.find(o => o.date > todo.occurrence!)?.ts
+  const list = times.get(todo.seriesId)
+  // Only one that comes after it: one done early (an entry logged for hours ago) keeps its later slot.
+  const own = list?.find(o => o.date === todo.occurrence)?.ts ?? -Infinity
+  return list?.find(o => o.date > todo.occurrence! && o.ts > own)?.ts
 }
 
 /** Open repeating todos whose series' next occurrence has arrived: they are passed. */

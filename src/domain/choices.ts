@@ -1,5 +1,5 @@
 // What was done, read from a name (docs/prd_reminders.md §2.1, §2.2). Two things an entry's name can
-// say, so that nothing else has to be stored: which of an emoji's names it is ("Med A" under 💊), and
+// say, so that nothing else has to be stored: which of an emoji's subcategories it is ("Med A" under 💊), and
 // which of its repeat's choices ("8"), each with its own gap to the next. "Med A 8" says both. Pure.
 
 /** One thing you may do, and how long until the next one after it. */
@@ -17,7 +17,6 @@ const MAX_GAP = 366 * 24 * 60 * 60_000
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
-const isNumber = (s: string) => /^\d+(?:[.,]\d+)?$/.test(s)
 
 /** Choices from untrusted input: words or numbers, each once, with a gap; undefined when none are left. */
 export function cleanGaps(raw: unknown): GapChoice[] | undefined {
@@ -44,20 +43,29 @@ export function cleanNames(raw: unknown): string[] | undefined {
   return out.length > 0 ? out : undefined
 }
 
-/** Where a word (or, for a number, it and a short unit: "8 mg") ends or begins a name. */
-function choiceAt(label: string, choice: string): { start: number; end: number } | null {
-  const word = escaped(choice) + (isNumber(choice) ? '(?:\\s?\\p{L}{1,3})?' : '')
-  const end = new RegExp(`(?:^|\\s)(${word})\\s*$`, 'iu').exec(label)
+/** A choice that starts with a number ("5", "5 mg"): the number, and the rest. */
+const numbered = (s: string) => /^(\d+(?:[.,]\d+)?)(?:\s?\p{L}{1,3})?$/u.exec(s)?.[1]
+
+/** Where a word ends or begins a name (`pattern`: a regular expression's source). */
+function wordAt(label: string, pattern: string): { start: number; end: number } | null {
+  const end = new RegExp(`(?:^|\\s)(${pattern})\\s*$`, 'iu').exec(label)
   if (end) return { start: end.index + end[0].indexOf(end[1]), end: label.length }
-  const start = new RegExp(`^\\s*(${word})(?=\\s|$)`, 'iu').exec(label)
+  const start = new RegExp(`^\\s*(${pattern})(?=\\s|$)`, 'iu').exec(label)
   return start ? { start: 0, end: start[0].length } : null
 }
 
 function findChoice(label: string, gaps: readonly GapChoice[] | undefined) {
   if (!label.trim() || !gaps) return null
   // The longest first: "half" never hides "one and a half".
-  for (const g of [...gaps].sort((a, b) => b.choice.length - a.choice.length)) {
-    const at = choiceAt(label, g.choice)
+  const list = [...gaps].sort((a, b) => b.choice.length - a.choice.length)
+  for (const g of list) {
+    const at = wordAt(label, escaped(g.choice))
+    if (at) return { gap: g, ...at }
+  }
+  // A number goes with or without its short unit: "5", "5mg" and "5 mg" are all the choice "5 mg" (or "5").
+  for (const g of list) {
+    const n = numbered(g.choice)
+    const at = n && wordAt(label, `${escaped(n)}(?:\\s?\\p{L}{1,3})?`)
     if (at) return { gap: g, ...at }
   }
   return null
@@ -72,12 +80,6 @@ export function withChoice(label: string, gaps: readonly GapChoice[] | undefined
   const had = findChoice(label, gaps)
   const rest = had ? `${label.slice(0, had.start)} ${label.slice(had.end)}` : label
   return [rest, choice ?? ''].join(' ').replace(/\s+/g, ' ').trim()
-}
-
-/** The number an entry's name says as its choice ("Med A 8": 8), for the habit's Numbers chart. */
-export function choiceNumber(label: string | undefined, gaps: readonly GapChoice[] | undefined): number | undefined {
-  const c = choiceIn(label, gaps)?.choice
-  return c && isNumber(c) ? Number(c.replace(',', '.')) : undefined
 }
 
 /** Where a name is in a label, as whole words. */

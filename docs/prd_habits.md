@@ -205,6 +205,10 @@ stays a plain 💊 actual and the todo stays open.
 
 ### 2.7 Done at a past time (owner: "I took it 30 min ago, the todo was an hour ago, I never tapped it")
 
+**Replaced in 0.16.0 (owner 2026-12-26):** Done earlier… and the Done at box are gone from the
+ringing card and the panel. A Todos row whose time is gone by has **Done then** beside "since
+9:00a": done when it was due (`act.doneThen`); its box is done now. What follows is history.
+
 Two ways in, both ending in `doneTodo(todoId, { at })`, which already takes the time:
 
 - **From the timeline:** move the cursor back to when you took it, then ＋, 💊. §2.6's toast makes

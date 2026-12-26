@@ -10,7 +10,7 @@ import { HABIT_UI, MARKS, TODO_UI } from '../../config/labels.ts'
 import type { DurationStats, HabitBucket, HabitChart, HabitPeriod } from '../../domain/habits.ts'
 import type { DoneBucket, SnoozeBucket } from '../../domain/habits.ts'
 import { HABIT_RANGES, buckets, maxChartBack, doneByBucket, spentByBucket, usualSpent, frequencyStats, gapText, snoozesByBucket, timesByBucket, trend, usualTimes } from '../../domain/habits.ts'
-import { minuteClock, usualText } from '../../domain/habitLines.ts'
+import { minuteClock, usualText, withUnit } from '../../domain/habitLines.ts'
 import { formatClockCompact, formatDurationShort, formatRelativeShort } from '../../domain/format.ts'
 import { zoneFmt } from '../../domain/zones.ts'
 import { entities, useEntities } from '../../store/entities.ts'
@@ -172,7 +172,7 @@ function Page({ habit: h, names }: { habit: Habit; names?: ReactNode }) {
         {view === 'frequency' && <CountChart buckets={ext} win={win} period={period} />}
         {view === 'time' && <TimeChart buckets={ext} win={win} times={dayTimes} period={period} />}
         {view === 'spent' && <SpentChart buckets={ext} win={win} period={period} now={now} durations={h.durations} />}
-        {view === 'numbers' && <NumbersChart buckets={ext} win={win} period={period} />}
+        {view === 'numbers' && <NumbersChart buckets={ext} win={win} period={period} unit={h.numbers?.unit} />}
         {view === 'todo' && <DoneChart buckets={ext} win={win} done={done} period={period} />}
         {view === 'snoozes' && <SnoozeChart buckets={ext} win={win} snoozed={snoozed} period={period} />}
       </div>
@@ -203,7 +203,7 @@ function Page({ habit: h, names }: { habit: Habit; names?: ReactNode }) {
           ['In all', formatDurationShort(h.durations.totalMs)],
           ...(spentTrend !== undefined ? [['Trend', `${spentTrend >= 0 ? '↑' : '↓'} ${Math.round(Math.abs(spentTrend) * 100)}%`] as [string, string]] : []),
         ]} />}
-        {h.numbers && <Tile {...tile('numbers')} title={HABIT_UI.numbers} rows={[
+        {h.numbers && <Tile {...tile('numbers')} title={HABIT_UI.numbersIn(h.numbers.unit)} rows={[
           ['Average', fmt(h.numbers.avg)], ['Latest', fmt(h.numbers.latest)],
           ...(h.numbers.change !== undefined ? [['30 days', `${h.numbers.change >= 0 ? '↑' : '↓'}${fmt(Math.abs(h.numbers.change))}`] as [string, string]] : []),
           ['Low', fmt(h.numbers.min)], ['High', fmt(h.numbers.max)],
@@ -308,7 +308,7 @@ function CountChart({ buckets: bs, win, period }: { buckets: HabitBucket[]; win:
 }
 
 /** Numbers found in names: the average per period as a line, its low–high as a whisker. On its own scale, its own chart. */
-function NumbersChart({ buckets: bs, win, period }: { buckets: HabitBucket[]; win: Win; period: HabitPeriod }) {
+function NumbersChart({ buckets: bs, win, period, unit }: { buckets: HabitBucket[]; win: Win; period: HabitPeriod; unit?: string }) {
   const [hit, setHit] = useState<number | null>(null)
   const left = PAD.l + 14
   const vis = shownRange(win)
@@ -328,7 +328,7 @@ function NumbersChart({ buckets: bs, win, period }: { buckets: HabitBucket[]; wi
   const shown = pts[si]
   return (
     <figure className="habit-chart habit-chart--numbers">
-      <figcaption className="habit-chart__read"><b>{bucketLabel(bs[si], period)}</b> {shown ? `avg ${fmt(shown.avg)}${shown.min !== shown.max ? ` (${fmt(shown.min)}–${fmt(shown.max)})` : ''}` : '—'}</figcaption>
+      <figcaption className="habit-chart__read"><b>{bucketLabel(bs[si], period)}</b> {shown ? `avg ${withUnit(fmt(shown.avg), unit)}${shown.min !== shown.max ? ` (${fmt(shown.min)}–${fmt(shown.max)})` : ''}` : '—'}</figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} className="habit-chart__svg" role="img" aria-label={line.filter(p => vis.includes(p.i)).map(p => `${bucketLabel(bs[p.i], period)}: ${fmt(p.avg)}`).join(', ')}>
         <line x1={left} x2={W - PAD.r} y1={y(lo)} y2={y(lo)} className="habit-chart__grid" />
         <line x1={left} x2={W - PAD.r} y1={y(hi)} y2={y(hi)} className="habit-chart__grid" />

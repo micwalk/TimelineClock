@@ -404,3 +404,13 @@ describe('with several at once and Move to cursor', () => {
     expect(openTs(r.seriesId)).toEqual([T(10, 11)])
   })
 })
+
+describe('an entry logged late', () => {
+  it('whose next one is already due leaves that one to do, not passed', () => {
+    const { seriesId } = reminder('💊 Med A', T(10, 10))
+    const entry = entities.createInstant(T(10, 1), 'Med A 4')
+    act.setTag(entry, '💊')
+    act.passTodos()
+    expect(openTs(seriesId)).toEqual([T(10, 4)])
+  })
+})

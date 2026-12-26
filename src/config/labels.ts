@@ -85,6 +85,9 @@ export const TODO_UI = {
   pause: 'Pause',
   done: 'Done',
   doneAlready: 'Done already',
+  /** Beside "since 9:00a" on a row whose time is gone by: done at that time (its box is done now). */
+  doneThen: 'Done then',
+  doneThenTitle: (at: string) => `Done when it was due, at ${at}. Its box is done now.`,
   /** A todo's ringing card: answer it without starting (it waits in Now). */
   ignore: 'Ignore',
   wontDo: "Won't do",
@@ -563,12 +566,12 @@ export const CHOICE_UI = {
   nag: 'Ring again until done',
   nagHint: 'Not answered, it rings again after this long, until you do it, ignore it or skip it. Never in quiet hours.',
   nagOff: 'Off',
-  /** An emoji's names (its page, the strip over a chip). */
-  names: 'Names',
+  /** What an emoji's entries are of: 💊 Med A, Vitamin D (its page, the strip over a chip; owner 2026-12-26: "subcategories"; `names` in code). */
+  names: 'Subcategories',
   namesAll: 'All',
-  addName: 'Add a name',
-  namePlaceholder: 'Name',
-  removeName: (name: string) => `Take ${name} off the names (entries keep it)`,
+  addName: 'Add a subcategory',
+  namePlaceholder: 'Subcategory',
+  removeName: (name: string) => `Take ${name} off the subcategories (its entries stay as they are)`,
   suggested: 'You also wrote',
   pickName: (name: string) => `Call it ${name}`,
   /** A repeating todo's own page. */
@@ -695,17 +698,12 @@ export const HABIT_UI = {
   only: (emojis: string) => `only ${emojis}`,
   filterOn: (emojis: string) => `Timeline shows only ${emojis}`,
   showAll: 'Show all',
-  /** Done at a past time (§2.7). */
-  doneEarlier: 'Done earlier…',
-  doneAt: 'Done at',
-  atItsTime: 'Its time',
-  ago: (m: string) => `${m} ago`,
-  doneAtBox: '8:30a, 40m ago',
   /** Stats. */
   periods: { day: 'Day', week: 'Week', month: 'Month' },
   frequency: 'Frequency',
   timeOfDay: 'Time of day',
-  numbers: 'Numbers',
+  /** Its numbers' tile, with their unit when the entries agree on one ("Numbers · mg"). */
+  numbersIn: (unit?: string) => (unit ? `Numbers · ${unit}` : 'Numbers'),
   /** How long it lasts: the spans its entries start (a stopwatch tagged gym). */
   timeSpent: 'Duration',
   /** The Duration chart's key: bars the time spent in all, dots the average session. */
