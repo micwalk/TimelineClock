@@ -9,10 +9,10 @@ import { findAdjacent, stepFocusHistory } from '../domain/navigation.ts'
 import { panCenterByPixels, resolveViewTarget, widthToShow, zoomToFitRange } from '../domain/viewport.ts'
 import type { TimeRef } from '../domain/spans.ts'
 import { flipTimeMode } from '../domain/spanReading.ts'
-import { resolveTimeRef, spanChain } from '../domain/spans.ts'
+import { endpointName, resolveTimeRef, spanChain } from '../domain/spans.ts'
 import { DAY, MINUTE, SECOND, TIME_INCREMENT_OPTIONS, incrementOption } from '../domain/time.ts'
 import type { LengthUnits } from '../domain/format.ts'
-import { atClockTimeOnDay, formatClockCompact, parseDurationInput, to24h } from '../domain/format.ts'
+import { atClockTimeOnDay, formatClockCompact, formatDurationShort, parseDurationInput, to24h, truncateText } from '../domain/format.ts'
 import { entities, shownInstants, useEntities } from './entities.ts'
 import type { EntitiesState } from './entities.ts'
 import { initialViewState, useView, view } from './view.ts'
@@ -49,6 +49,7 @@ import {
 } from '../domain/series.ts'
 import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
+import { pickedInstants, planDelete, planTag } from '../domain/bulkEdit.ts'
 import type { AlarmRecord, InstantRecord, SpanReadingKind } from '../domain/entities.ts'
 import type { TodoEnds, TodoRecord } from '../domain/todos.ts'
 import type { ImportRow } from '../domain/todoImport.ts'
@@ -56,7 +57,7 @@ import type { DoneOrigin } from '../domain/doneBurst.ts'
 import {
   addExtra, countingInstant, doneLabel, isDoneNameOf, keepRingTimes, takesPlanPlace, todoEnds, windowFirst, todoStretches, hasStretches, firstOrder, makeTodo, newTodoId, nextOrder, parseTodoInput, passedTodos, thisAndLater, todoAt, todoInputAt, todoOccurrences, todoSnoozed, typedSnoozeMoves,
 } from '../domain/todos.ts'
-import { HABIT_UI, HISTORY_COPY, TODO_COPY, TODO_UI } from '../config/labels.ts'
+import { HABIT_UI, HISTORY_COPY, MOVE_UI, TODO_COPY, TODO_UI } from '../config/labels.ts'
 import type { RingingChoices, SnoozeLanding } from '../domain/alarms.ts'
 import { pickerOffsets, relativeEnds } from '../domain/alarmPicker.ts'
 import type { SunEvent } from '../domain/sun.ts'
@@ -536,7 +537,8 @@ export function clearSelection() {
 
 export function escape() {
   const s = v()
-  if (s.moveMode) cancelMove()
+  if (useUi.getState().agendaPicked) ui.setAgendaPicked(null)
+  else if (s.moveMode) cancelMove()
   else {
     // A move still gliding in doesn't start.
     if (s.movePending) { moveSeq++; view.setMovePending(false) }
@@ -561,6 +563,7 @@ export function back(): boolean {
     if (u.listTab === 'habits' && u.tagReviewOpen) { ui.setTagReviewOpen(false); return true }
     if (u.listTab === 'habits' && u.habitOpen) { ui.openHabit(null); return true }
     if (u.rowOpen) { ui.openRow(null); return true }
+    if (u.listTab === 'instants' && u.agendaPicked) { ui.setAgendaPicked(null); return true }
   }
   if (drawer && u.agendaOpen) { ui.closeAgenda(); return true }
   if (u.timeInput) { ui.closeTimeInput(); return true }
@@ -955,22 +958,81 @@ export const setInstantNote = undoable('Note', function setInstantNote(id: strin
   entities.patchInstant(id, () => ({ note }))
 })
 
-export const deleteInstant = undoable('Delete instant', function deleteInstant(id: string) {
-  const inst = entities.getInstant(id)
-  // An occurrence deleted on its own: its date is skipped, so the series doesn't make it again.
-  const series = inst?.occurrence ? entities.getGroup(inst.seriesId) : undefined
-  if (series && inst?.occurrence) entities.putGroup({ ...series, skips: [...(series.skips ?? []), inst.occurrence] })
-  const wasFocused = v().viewFocusMode === 'instant' && v().focusedInstantId === id
-  dismissInstant(id)
+export const deleteInstant = undoable('Delete instant', (id: string) => deleteInstantsNow([id]))
+
+/** Deletes instants, their spans and alarms, saving once. A focused one leaves the cursor where it was. */
+function deleteInstantsNow(ids: readonly string[]) {
+  const s = v()
+  const focused = s.viewFocusMode === 'instant' && !!s.focusedInstantId && ids.includes(s.focusedInstantId) ? s.focusedInstantId : null
+  const at = focused ? entities.getInstant(focused)?.tsEpochMs : undefined
+  for (const id of ids) {
+    const inst = entities.getInstant(id)
+    // An occurrence deleted on its own: its date is skipped, so the series doesn't make it again.
+    const series = inst?.occurrence ? entities.getGroup(inst.seriesId) : undefined
+    if (series && inst?.occurrence) entities.putGroup({ ...series, skips: [...(series.skips ?? []), inst.occurrence] })
+    dismissInstant(id)
+  }
+  const gone = new Set(ids)
   for (const sp of useEntities.getState().spans) {
-    if (sp.startInstantId === id || sp.endInstantId === id) forgetSpan(sp.id)
+    if (gone.has(sp.startInstantId) || gone.has(sp.endInstantId)) forgetSpan(sp.id)
   }
-  view.forgetInstant(id)
-  entities.deleteInstant(id)
-  if (wasFocused) {
-    if (inst) focusCursorAt(inst.tsEpochMs)
-    else focusNow()
+  for (const id of ids) view.forgetInstant(id)
+  entities.deleteInstants(ids)
+  if (!focused) return
+  if (at !== undefined) focusCursorAt(at)
+  else focusNow()
+}
+
+// ---------------------------------------------------------------------------
+// Several instants at once (the Agenda's select mode; domain/bulkEdit says what each touches)
+
+/**
+ * Puts one emoji on every picked thing, or takes theirs off (undefined): a repeat or a todo as a
+ * whole. Others' emoji stay unless `replace`. `name` names a habit that has no name yet. Returns
+ * how many got it.
+ */
+export const bulkTag = undoable('Set emoji', function bulkTag(picked: ReadonlySet<string>, tag: string | undefined, opts: { replace?: boolean; name?: string } = {}): number {
+  const now = nowTime()
+  const plan = planTag(picked, tag, useEntities.getState(), opts.replace)
+  if (plan.count === 0) return 0
+  if (tag) {
+    entities.touchTag(tag, now)
+    // Named before a repeat would name it after itself (tagSeries).
+    const name = opts.name?.trim()
+    if (name && useEntities.getState().tags.find(t => t.id === tag)?.name === undefined) renameTag(tag, name)
   }
+  for (const id of plan.series) { const g = entities.getGroup(id); if (g) tagSeries(g, tag) }
+  for (const id of plan.todos) setTodoTagNow(id, tag)
+  const plain = new Set(plan.instants)
+  const before = useEntities.getState().instants.filter(i => plain.has(i.id))
+  useEntities.setState(st => ({
+    instants: st.instants.map(i => {
+      if (!plain.has(i.id)) return i
+      const { tag: _old, ...rest } = i
+      void _old
+      return tag ? { ...rest, tag } : rest
+    }),
+  }))
+  if (tag) before.forEach(stopwatchTakesHabit)
+  return plan.count
+})
+
+/** Moves every picked instant to a group (a repeat's occurrence takes its series, a todo's instant its todo). */
+export const bulkMoveToGroup = undoable('Move to group', function bulkMoveToGroup(picked: ReadonlySet<string>, collectionId: string) {
+  const done = new Set<string>()
+  for (const i of pickedInstants(picked, useEntities.getState().instants)) {
+    const whole = i.seriesId ?? i.todo?.id
+    if (whole && done.has(whole)) continue
+    if (whole) done.add(whole)
+    setInstantCollection(i.id, collectionId)
+  }
+})
+
+/** Deletes every picked instant; an open todo's schedule goes instead (the todo is back on the list). */
+export const bulkDelete = undoable('Delete instants', function bulkDelete(picked: ReadonlySet<string>) {
+  const plan = planDelete(picked, useEntities.getState())
+  for (const id of plan.todos) backToList(id)
+  deleteInstantsNow(plan.instants)
 })
 
 /** One of a repeat's ones past the next, after done (domain/series projectedFrom): a forecast, with no tools that would change it. */
@@ -1137,6 +1199,36 @@ export function enterMove(id: string) {
   const which = series ? (isIntervalRepeat(series.repeat) ? 'future' : 'one') : undefined
   startMoveAfterGlide(inst.tsEpochMs, { instantId: id, originalCenter: frame().center, ...(which ? { series: which, ...(which === 'future' ? blockRiders(inst) : {}) } : {}) })
 }
+
+/**
+ * Whether the selected instant can be brought to the cursor: a free cursor in sight, and an instant
+ * that moves (not a sunrise, sunset or clock change, nor a forecast).
+ */
+export function canMoveToCursor(id: string): boolean {
+  const inst = entities.getInstant(id)
+  const s = v()
+  return !!inst && !isFixedTime(inst) && !isProjection(inst) && s.viewFocusMode === 'cursor' && !s.moveMode && !s.movePending && !useUi.getState().cursorHidden
+}
+
+/**
+ * Move to cursor (owner 2026-12-25): the instant comes to where the cursor is, in one go, instead
+ * of the view going to the instant (enterMove). It lands as a move does: focused, alarms ahead
+ * again re-armed, a repeat's occurrence changed on its own (Apply to all future is offered).
+ */
+export const moveToCursor = undoable('Move to cursor', function moveToCursor(id: string): boolean {
+  const inst = entities.getInstant(id)
+  if (!inst || !canMoveToCursor(id)) return false
+  const ts = viewTargetCenter()
+  const by = ts - inst.tsEpochMs
+  if (by === 0) return false
+  const name = truncateText(endpointName(inst), 22)
+  ui.closeLaneTools()
+  setInstantTime(id, ts)
+  touchOccurrence(id)
+  focusInstant(id)
+  ui.showToast(MOVE_UI.moved(name, formatDurationShort(Math.abs(by)), by < 0), { label: HISTORY_COPY.undo, run: undo })
+  return true
+})
 
 /** How far past a moving occurrence its computed later ones ride along at least (they are computed for the view only). */
 const BLOCK_REACH_MS = 30 * DAY

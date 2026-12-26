@@ -7,9 +7,10 @@
 // repeat, note, visibility and delete (with Undo), and Show on timeline; docked beside the
 // timeline, the tap focuses it there too. Favorites read as countdowns and count-ups, each with where its lane shows (On the
 // timeline: by zoom, or List only; domain/laneZoom). A filter bar over both: words in names and
-// notes, Named, Alarms, Notes.
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+// notes, Named, Alarms, Notes. Instants has a select mode (its button by Now, or a long-press on a
+// row): rows, days and everything found tick, and one change goes to all of them (BulkBar).
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { MouseEvent as ReactMouseEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { StarIcon as StarOutline, BellIcon as BellOutline } from '@heroicons/react/24/outline'
 import { StarIcon as StarSolid } from '@heroicons/react/24/solid'
@@ -25,7 +26,7 @@ import { WindowedList } from '../common/WindowedList.tsx'
 import type { ListItem } from '../common/WindowedList.tsx'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
-import { reducedMotion } from '../../engine/viewportEngine.ts'
+import { engine, reducedMotion } from '../../engine/viewportEngine.ts'
 import type { InstantRecord } from '../../domain/entities.ts'
 import { displayName, storedInstants } from '../../domain/entities.ts'
 import { openAlarms } from '../../domain/alarms.ts'
@@ -34,7 +35,7 @@ import { notePreview } from '../../domain/notes.ts'
 import { formatClockCompact, formatDayLabel, formatDurationShort, truncateText } from '../../domain/format.ts'
 import type { AgendaFilter } from '../../domain/agendaList.ts'
 import type { AgendaMark } from '../../domain/agendaList.ts'
-import { NO_FILTER, agendaEntries, dayHeader, isFiltering, matchesFilter, rowRelative } from '../../domain/agendaList.ts'
+import { agendaEntries, dayHeader, isFiltering, matchesFilter, rowRelative } from '../../domain/agendaList.ts'
 import { describeLaneZoom } from '../../domain/laneZoom.ts'
 import { dispDayStart } from '../../domain/zones.ts'
 import type { SpanNames } from '../../domain/spanNames.ts'
@@ -46,7 +47,11 @@ import type { RowPart } from '../../store/ui.ts'
 import { useLayout } from '../../store/layout.ts'
 import { useSettings } from '../../store/settings.ts'
 import * as act from '../../store/actions.ts'
-import { AGENDA_UI, ALARM_ROW_UI, FAVORITE_UI, HABIT_UI, HISTORY_COPY, MARKS, NOTE_UI, TODO_COPY, TODO_UI } from '../../config/labels.ts'
+import { AGENDA_UI, ALARM_ROW_UI, BULK_UI, FAVORITE_UI, HABIT_UI, HISTORY_COPY, MARKS, NOTE_UI, TODO_COPY, TODO_UI } from '../../config/labels.ts'
+import { pickRange, pickState, pickedInstants, togglePicks } from '../../domain/bulkEdit.ts'
+import { PickBox, PickMark } from '../common/PickBox.tsx'
+import { SelectIcon } from '../common/SelectIcon.tsx'
+import { BulkBar } from './BulkBar.tsx'
 import { VisibilityEditor } from './VisibilityEditor.tsx'
 import { FavoriteLaneEditor } from './LaneZoomStrip.tsx'
 import { RowAlarms } from './RowAlarms.tsx'
@@ -133,7 +138,25 @@ const searchText = (names: SpanNames, inst: InstantRecord, habit: (tag: string) 
 // ---------------------------------------------------------------------------
 // The filter bar (over both tabs; the Agenda puts it above the scrolling list)
 
-export function AgendaFilterBar({ shown, total, onNow }: { shown: number; total: number; onNow?: () => void }) {
+/** Select mode in the filter's place: a box for everything found, how many are ticked, and Done. */
+function PickHead({ picked, found }: { picked: ReadonlySet<string>; found: readonly string[] }) {
+  const total = useEntities(s => pickedInstants(picked, s.instants).length)
+  const here = found.reduce((n, id) => n + (picked.has(id) ? 1 : 0), 0)
+  return (
+    <div className="agenda-filter__row">
+      <PickBox state={found.length === 0 ? 'none' : pickState(found, picked)} label={BULK_UI.all} onToggle={() => ui.setAgendaPicked(togglePicks(picked, found))} />
+      <span className="agenda-filter__picked" aria-live="polite">
+        {BULK_UI.selected(total)}<span className="agenda-filter__found">{BULK_UI.found(found.length)}{total > here ? BULK_UI.notShown(total - here) : ''}</span>
+      </span>
+      <button type="button" className="agenda-chip" onClick={() => ui.setAgendaPicked(null)}>{BULK_UI.done}</button>
+    </div>
+  )
+}
+
+/** `select`: select mode for this list (what is found, and what is ticked or null when off). */
+export function AgendaFilterBar({ shown, total, onNow, select }: {
+  shown: number; total: number; onNow?: () => void; select?: { picked: ReadonlySet<string> | null; found: readonly string[] }
+}) {
   const f = useUi(s => s.agendaFilter)
   const chip = (key: 'named' | 'alarms' | 'notes', label: string) => (
     <button type="button" className={`agenda-chip${f[key] ? ' is-on' : ''}`} aria-pressed={f[key]}
@@ -149,13 +172,16 @@ export function AgendaFilterBar({ shown, total, onNow }: { shown: number; total:
         {f.q && <IconButton icon={XMarkIcon} label="Clear" color="var(--ink-dim)" bare className="agenda-search__clear" onClick={() => ui.setAgendaFilter({ q: '' })} />}
       </label>
       {onNow && <button type="button" className="agenda-chip agenda-chip--now" onClick={onNow} title="Scroll to Now">{AGENDA_UI.toNow}</button>}
-      <div className="agenda-filter__row">
+      {select && (
+        <button type="button" className={`agenda-select${select.picked ? ' is-on' : ''}`} aria-pressed={!!select.picked} aria-label={BULK_UI.select} title={BULK_UI.select}
+          onClick={() => ui.setAgendaPicked(select.picked ? null : new Set())}><SelectIcon aria-hidden /></button>
+      )}
+      {select?.picked ? <PickHead picked={select.picked} found={select.found} /> : <div className="agenda-filter__row">
         {chip('named', AGENDA_UI.named)}
         {chip('alarms', AGENDA_UI.alarms)}
         {chip('notes', AGENDA_UI.notes)}
         <span className="agenda-filter__count" aria-live="polite">{AGENDA_UI.count(shown, total)}</span>
-        {isFiltering(f) && <button type="button" className="agenda-chip agenda-chip--clear" onClick={() => ui.setAgendaFilter(NO_FILTER)}>{AGENDA_UI.clear}</button>}
-      </div>
+      </div>}
     </div>
   )
 }
@@ -380,11 +406,15 @@ const InstantRow = memo(function InstantRow({ inst, past, focused, selected, ope
 }) {
   const names = useSpanNames()
   const name = useRowName(names, inst)
+  // A long-press starts select mode with this one ticked (not one on a row's own button: its box, its emoji).
+  const press = useLongPress(() => { if (!open) ui.setAgendaPicked(new Set([inst.id])) }, () => tapRow(inst, open))
   return (
     <div data-key={inst.id} data-focused={focused}
       className={`agenda-row${past ? ' is-past' : ' is-future'}${focused ? ' is-focused' : selected ? ' is-selected' : ''}${open ? ' is-open glow-box' : ''}`}>
       <div className="agenda-row__head" role="button" tabIndex={0} aria-expanded={open}
-        onClick={() => tapRow(inst, open)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapRow(inst, open) } }}>
+        {...press} onPointerDown={e => { if (!open && !(e.target as Element).closest('button')) press.onPointerDown() }}
+        onContextMenu={e => { if (!open) press.onContextMenu(e) }}
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapRow(inst, open) } }}>
         <span className="agenda-row__time mono">{formatClockCompact(inst.tsEpochMs, false)}</span>
         <span className="agenda-row__main">
           <span className="agenda-row__line">
@@ -401,9 +431,43 @@ const InstantRow = memo(function InstantRow({ inst, past, focused, selected, ope
   )
 })
 
-function DayHeader({ dayTs, carried }: { dayTs: number; carried?: boolean }) {
+/** A row in select mode: the whole of it ticks (Shift: every row since the last one ticked). */
+const PickRow = memo(function PickRow({ inst, past, on, onPick }: { inst: InstantRecord; past: boolean; on: boolean; onPick: (id: string, range: boolean) => void }) {
+  const names = useSpanNames()
+  const name = useRowName(names, inst)
+  // The click that ends the long-press that started select mode is not a tick: only one pressed here is.
+  const pressed = useRef(false)
+  const tap = (e: ReactMouseEvent) => {
+    if (e.detail > 0 && !pressed.current) return
+    pressed.current = false
+    onPick(inst.id, e.shiftKey)
+  }
   return (
-    <div data-key={carried ? undefined : `day:${dayTs}`} className={`agenda-day${carried ? ' is-carried' : ''}`} role="heading" aria-level={3}>
+    <div data-key={inst.id} className={`agenda-row agenda-row--pick${past ? ' is-past' : ' is-future'}${on ? ' is-picked' : ''}`}>
+      <div className="agenda-row__head" role="checkbox" aria-checked={on} tabIndex={0} onPointerDown={() => { pressed.current = true }}
+        onClick={tap} onContextMenu={e => e.preventDefault()}
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(inst.id, e.shiftKey) } }}>
+        <PickMark state={on ? 'all' : 'none'} />
+        <span className="agenda-row__time mono">{formatClockCompact(inst.tsEpochMs, false)}</span>
+        <span className="agenda-row__main">
+          <span className="agenda-row__line">
+            {name.shown && <span className={`agenda-row__tag${name.shown.planned ? ' is-planned' : ''}`}>{name.shown.tag}</span>}
+            <span className={`agenda-row__name is-${name.kind}`}>{name.text}<Badges inst={inst} /></span>
+          </span>
+          {inst.note && name.kind !== 'note' && <span className="agenda-row__note">{notePreview(inst.note, 12, 90)}</span>}
+        </span>
+        <LiveText className="agenda-row__rel" watch={bySecond} compute={f => rowRelative(inst.tsEpochMs, f.now)} />
+      </div>
+    </div>
+  )
+})
+
+/** `pick`: in select mode, its day's rows and what is ticked. */
+function DayHeader({ dayTs, carried, pick }: { dayTs: number; carried?: boolean; pick?: { ids: readonly string[]; picked: ReadonlySet<string> } }) {
+  const title = dayHeader(dayTs, engine.getFrame().now).title
+  return (
+    <div data-key={carried ? undefined : `day:${dayTs}`} className={`agenda-day${carried ? ' is-carried' : ''}${pick ? ' has-pick' : ''}`} role="heading" aria-level={3}>
+      {pick && pick.ids.length > 0 && <PickBox state={pickState(pick.ids, pick.picked)} label={BULK_UI.day(title)} onToggle={() => ui.setAgendaPicked(togglePicks(pick.picked, pick.ids))} />}
       <LiveText className="agenda-day__text" watch={byMinute} compute={f => {
         const h = dayHeader(dayTs, f.now)
         return `${h.title} · ${h.aside}`
@@ -473,34 +537,55 @@ export function InstantsList() {
   const nowDay = useFrameValue(f => dispDayStart(f.now))
   const cursorDay = useFrameValue(f => (v.mode === 'cursor' ? dispDayStart(f.center) : 0))
 
+  const picked = useUi(s => s.agendaPicked)
+  const found = useMemo(() => sorted.map(i => i.id), [sorted])
+  // Where a Shift-click's run starts: the last row ticked.
+  const last = useRef<string | null>(null)
+  const pick = useCallback((id: string, range: boolean) => {
+    const now = useUi.getState().agendaPicked
+    if (!now) return
+    ui.setAgendaPicked(range ? pickRange(now, found, last.current, id) : togglePicks(now, [id]))
+    last.current = id
+  }, [found])
+
   const items = useMemo(() => {
+    const byDay = new Map<number, string[]>()
+    if (picked) {
+      for (const i of sorted) {
+        const day = dispDayStart(i.tsEpochMs)
+        const list = byDay.get(day)
+        if (list) list.push(i.id); else byDay.set(day, [i.id])
+      }
+    }
     const marks: AgendaMark[] = [{ key: 'now', index: pastCount, dayTs: nowDay }]
     if (cursorIdx >= 0) marks.push({ key: 'cursor', index: cursorIdx, dayTs: cursorDay })
     marks.sort((a, b) => a.index - b.index || a.dayTs - b.dayTs)
     return agendaEntries(sorted, marks).map((e): ListItem => {
       if (e.kind === 'day') {
-        return { key: e.key, render: () => <DayHeader key={e.key} dayTs={e.dayTs} />, carry: () => <DayHeader key={`carry:${e.key}`} dayTs={e.dayTs} carried /> }
+        const day = picked ? { ids: byDay.get(e.dayTs) ?? [], picked } : undefined
+        return { key: e.key, render: () => <DayHeader key={e.key} dayTs={e.dayTs} pick={day} />, carry: () => <DayHeader key={`carry:${e.key}`} dayTs={e.dayTs} pick={day} carried /> }
       }
       if (e.kind === 'mark') return { key: e.key, render: () => <NowLine key={e.key} kind={e.key} /> }
       const { inst, index } = e
       return {
         key: inst.id,
-        render: () => <InstantRow key={inst.id} inst={inst} past={index < pastCount} open={openId === inst.id}
+        render: () => picked ? <PickRow key={inst.id} inst={inst} past={index < pastCount} on={picked.has(inst.id)} onPick={pick} /> : <InstantRow key={inst.id} inst={inst} past={index < pastCount} open={openId === inst.id}
           focused={v.mode === 'instant' && v.focusedId === inst.id} selected={v.selectedId === inst.id} />,
       }
     })
-  }, [sorted, pastCount, cursorIdx, nowDay, cursorDay, openId, v])
+  }, [sorted, pastCount, cursorIdx, nowDay, cursorDay, openId, v, picked, pick])
 
   const focusKey = v.mode === 'instant' ? v.focusedId : v.mode === 'now' ? 'now' : v.mode === 'cursor' ? 'cursor' : null
   return (
     <>
-      <AgendaFilterBar shown={sorted.length} total={total} onNow={() => ui.jumpAgendaTo('now')} />
+      <AgendaFilterBar shown={sorted.length} total={total} onNow={() => ui.jumpAgendaTo('now')} select={{ picked, found }} />
       <TimelineFilterNote />
       <div className="list-scroll agenda-scroll" role="tabpanel">
         {sorted.length === 0
           ? <p className="list-empty">{isFiltering(filter) ? AGENDA_UI.nothingFound : 'No instants yet.'}</p>
           : <WindowedList items={items} focusKey={focusKey} jump={jump} className="list-rows agenda-rows" stickyTop={DAY_HEADER_PX} />}
       </div>
+      {picked && <BulkBar picked={picked} />}
     </>
   )
 }

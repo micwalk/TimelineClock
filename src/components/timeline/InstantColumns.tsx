@@ -902,7 +902,7 @@ const BellMarker = memo(function BellMarker({ inst, alarm, siblings, past, selec
   return (
     <>
       <div ref={linkRef} className={`tl-bell-link${past ? ' is-past' : ''}`} aria-hidden />
-      <div ref={ref} className={`tl-col tl-col--label tl-bell${selected ? ' is-selected' : ''}${past ? ' is-past' : ''}${dragging ? ' is-dragging' : ''}${inst.virtual ? ' is-virtual' : ''}`} role="group" aria-label={label}>
+      <div ref={ref} className={`tl-col tl-col--label tl-bell${selected ? ' is-selected' : ''}${past ? ' is-past' : ''}${dragging ? ' is-dragging' : ''}${inst.virtual ? ' is-virtual' : ''}`} role="group" aria-label={label} data-bell-of={inst.id}>
         <div className="tl-col__chip" style={vertical ? ({ left: GEOMETRY_VERTICAL.chipStart } as CSSProperties) : undefined}>
           <div ref={stubRef} className="tl-bell__stub" aria-hidden />
           <button type="button" data-no-pan={(!past && bellDraggable) || undefined} className={`chip-bell glow-box${ringing ? ' is-ringing' : ''}${selected ? ' is-selected' : ''}`}

@@ -1,6 +1,7 @@
 // Global keyboard shortcuts (same bindings as the original canvas app).
 import { useEffect } from 'react'
 import * as act from '../store/actions.ts'
+import { moveToCursor } from '../components/timeline/moveToCursor.ts'
 import { useView } from '../store/view.ts'
 import { ui, useUi } from '../store/ui.ts'
 
@@ -46,6 +47,11 @@ export function useHotkeys() {
         case 'u': return run(e.shiftKey ? act.redo : act.undo)
         case 'q': return run(() => act.navigateFocusHistory(-1))
         case 'e': return run(() => act.navigateFocusHistory(1))
+        // The selected instant comes to the cursor (the button on their lane).
+        case 'm': {
+          const id = useView.getState().currentSelectedInstantId
+          return id && act.canMoveToCursor(id) ? run(() => moveToCursor(id)) : undefined
+        }
         // The selected instant's family, previous and next (docs/prd_habits.md §3.2): ‹ › on its chip.
         case '[': case ']': {
           const id = useView.getState().currentSelectedInstantId

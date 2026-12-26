@@ -141,8 +141,54 @@ describe('Agenda drawer', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search names and notes' }), { target: { value: 'cof' } })
     expect(screen.queryByText('Rice')).toBeNull()
     expect(screen.getByText('Coffee')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
     expect(screen.getByText('Rice')).toBeTruthy()
+  })
+})
+
+describe('select mode', () => {
+  const scene = () => {
+    const now = Date.now()
+    const ids = [1, 2, 3].map(k => entities.createInstant(now - k * 60_000, k === 3 ? 'Rice' : `gym ${k}`))
+    act(() => { useUi.setState({ listTab: 'instants', rowOpen: null, agendaPicked: null, agendaFilter: { q: '', named: false, alarms: false, notes: false } }) })
+    return ids
+  }
+  const search = (q: string) => fireEvent.change(screen.getByRole('searchbox', { name: 'Search names and notes' }), { target: { value: q } })
+  const row = (name: string) => screen.getByText(name).closest('[role="checkbox"]') as HTMLElement
+
+  it('find a word, tick all it found, delete them; ticks outlive a new search', () => {
+    const [a, b, rice] = scene()
+    setLayout('bottom')
+    render(<Agenda />)
+    fireEvent.click(screen.getByRole('button', { name: 'Select several' }))
+    search('gym')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select everything found' }))
+    fireEvent.click(row('gym 1'))
+    expect(screen.getByRole('checkbox', { name: 'Select everything found' }).getAttribute('aria-checked')).toBe('mixed')
+    search('rice')
+    fireEvent.click(row('Rice'))
+    expect(useUi.getState().agendaPicked).toEqual(new Set([b, rice]))
+    expect(screen.getByText(/of 1 found · 1 not shown/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(screen.getByText('Delete 2 instants?')).toBeTruthy()
+    expect(entities.getInstant(b)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete 2' }))
+    expect(useEntities.getState().instants.map(i => i.id)).toEqual([a])
+    expect(useUi.getState().agendaPicked).toBeNull()
+    act(() => useUi.getState().toast?.action?.run())
+    expect(useEntities.getState().instants.length).toBe(3)
+  })
+
+  it('Esc leaves select mode before it closes the drawer', () => {
+    scene()
+    setLayout('drawer')
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Agenda' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Select several' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(useUi.getState()).toMatchObject({ agendaPicked: null, agendaOpen: true })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(useUi.getState().agendaOpen).toBe(false)
   })
 })
 

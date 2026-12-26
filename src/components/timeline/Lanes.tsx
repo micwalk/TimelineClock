@@ -10,7 +10,7 @@ import { useFrameValue } from '../../engine/hooks.ts'
 import type { LengthUnits } from '../../domain/format.ts'
 import { durationStep, formatDuration, formatDurationTo, truncateText } from '../../domain/format.ts'
 import type { TimeBlock } from '../../domain/blocks.ts'
-import { FAVORITE_UI, MARKS, SPAN_NAMES, TODO_UI } from '../../config/labels.ts'
+import { FAVORITE_UI, MARKS, MOVE_UI, SPAN_NAMES, TODO_UI } from '../../config/labels.ts'
 import { useEntities, useSpanNames } from '../../store/entities.ts'
 import type { SpanNames } from '../../domain/spanNames.ts'
 import { referenceName } from '../../domain/spanNames.ts'
@@ -31,6 +31,7 @@ import { doneOrigin } from '../common/doneOrigin.ts'
 import type { EndTarget, LaneVariant } from './SpanLane.tsx'
 import { SpanLane } from './SpanLane.tsx'
 import { TimeEntry } from './TimeEntryPopover.tsx'
+import { moveToCursor } from './moveToCursor.ts'
 import { SpanReading } from './SpanReading.tsx'
 import { useSpanLabel } from './useSpanLabel.ts'
 import type { BottomLane } from './useBottomLanes.ts'
@@ -109,6 +110,22 @@ function PinInChip({ a, b }: { a: TimeRef; b: TimeRef }) {
       onClick={e => { e.stopPropagation(); act.saveSpanRefs(a, b) }}
       onDoubleClick={e => e.stopPropagation()}>
       <MapPinIcon className="span-chip__stop" aria-hidden />
+    </button>
+  )
+}
+
+/** The button: its arrow runs to a line, the way the instant will go (up, down, left or right). */
+function MoveToCursor({ inst }: { inst: InstantRecord }) {
+  const turn = useFrameValue(f => {
+    const back = f.pos(inst.tsEpochMs) > f.mainSize / 2
+    return f.orientation === 'vertical' ? (back ? 0 : 180) : back ? -90 : 90
+  })
+  return (
+    <button type="button" className="lane-move glow-box" title={`${MOVE_UI.toCursor} (M)`} onClick={() => moveToCursor(inst.id)}>
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M3 3.5h14M10 17V7.5M6 11l4-4 4 4" transform={`rotate(${turn} 10 10)`} />
+      </svg>
+      {MOVE_UI.toCursor}
     </button>
   )
 }
@@ -615,6 +632,9 @@ function CursorLane({ lane, toolsOpen, from }: { lane: Extract<BottomLane, { kin
           offset={{ initialMs: engine.getFrame().center - s.tsEpochMs, from, onSubmit: ms => { setTyping(false); act.applyOffset(ms, 'selected') } }}
           onCancel={() => setTyping(false)}
         />
+      ) : toolsOpen && !isFixedTime(s) && !act.isProjection(s) ? (
+        // The instant comes to the cursor (owner 2026-12-25): here, not on its chip, which may be off screen.
+        <MoveToCursor inst={s} />
       ) : undefined}
     />
   )

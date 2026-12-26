@@ -20,7 +20,9 @@ function Drawer() {
       // Esc closes the Settings popover or Help first, if one is open.
       if (e.key === 'Escape' && !document.querySelector('.settings__panel') && !useUi.getState().helpOpen) {
         e.preventDefault()
-        ui.closeAgenda()
+        // Out of select mode first, the drawer staying.
+        if (useUi.getState().agendaPicked) ui.setAgendaPicked(null)
+        else ui.closeAgenda()
       } else if (e.key === 'Tab' && el && !useUi.getState().helpOpen) {
         const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE))
         if (items.length === 0) return

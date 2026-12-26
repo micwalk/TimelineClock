@@ -265,6 +265,8 @@ describe('live lane tools', () => {
     expect(screen.queryByRole('button', { name: 'Focus endpoint' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /Salad to the cursor/ }))
     expect(screen.getByRole('button', { name: 'Focus endpoint' })).toBeInTheDocument()
+    // The instant can come to the cursor from here.
+    expect(screen.getByRole('button', { name: 'Move to cursor' })).toBeInTheDocument()
     fireEvent.pointerDown(document.body)
     expect(useUi.getState().laneTools).toBeNull()
     expect(screen.queryByRole('button', { name: 'Focus endpoint' })).toBeNull()
