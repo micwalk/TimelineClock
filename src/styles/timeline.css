@@ -995,29 +995,6 @@
 }
 .span-chip__end-btn:hover, .span-chip__end-btn:focus-visible { background: var(--box-bg-raised); }
 
-/* The Selected → Cursor lane, tapped: the instant comes to the cursor (Lanes CursorLane). */
-.lane-move {
-  --accent: var(--c-cursor);
-  --halo: var(--c-cursor);
-  position: absolute;
-  left: 0;
-  top: calc(100% + 6px);
-  z-index: 5;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 13px 0 10px;
-  border-radius: 10px;
-  background: var(--box-bg-strong);
-  color: var(--ink);
-  font: 700 14px/1 var(--font-ui);
-  white-space: nowrap;
-  animation: tools-in 140ms ease-out;
-}
-.lane-move > svg { width: 18px; height: 18px; color: var(--accent); }
-@media (prefers-reduced-motion: reduce) { .lane-move { animation: none; } }
-
 /* A span chip with no room on its span (laneChipLayout `bare`) fades out where it was: the span
    shows its bar alone, its smaller state (as a mark is an instant's), and comes back as there is room. */
 .tl-lane__anchor.is-folded { opacity: 0; pointer-events: none; }

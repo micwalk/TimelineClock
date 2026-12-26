@@ -381,8 +381,8 @@ export const MOVE_UI = {
   allFuture: 'Moving this and all later ones: tap to move only this one',
   /** The toggle, off. */
   thisOne: 'Moving only this one: tap to move all later ones too',
-  /** The lane from the selected instant to the cursor: the instant comes here. */
-  toCursor: 'Move to cursor',
+  /** In the Cursor tag's menu: the selected instant comes to the cursor. */
+  toHere: (name: string) => `Move ${name} to here`,
   /** Its toast: "Oven on: 40m earlier". */
   moved: (name: string, by: string, earlier: boolean) => `${name}: ${by} ${earlier ? 'earlier' : 'later'}`,
 } as const

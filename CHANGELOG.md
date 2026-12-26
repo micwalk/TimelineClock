@@ -16,8 +16,8 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   too). Names, notes and habits count, and how a repeat repeats ("weekly"). Change tabs and the same words
   search the next one; ✕ or Esc clears them.
 
-- **Move to cursor**: with an instant selected and the cursor somewhere else, tap the length on the lane
-  between them and **Move to cursor** opens under it (or press **M**). The instant glides to the cursor and
+- **Move an instant to the cursor**: with an instant selected and the cursor somewhere else, tap the Cursor tag
+  and pick **Move (its name) to here** (or press **M**). The instant glides to the cursor and
   takes focus, even if it was off screen; a note says how far it went, with Undo. A repeat's occurrence moves
   alone, and Apply to all future is offered. Sunrises, sunsets, clock changes and forecasts stay where they are.
 - **Change several instants at once** (All Instants): the checklist button beside Now, or a long-press on a
