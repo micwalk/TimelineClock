@@ -3,7 +3,7 @@ import type { InstantRecord } from './entities.ts'
 import { canRepeat } from './instantTools.ts'
 import { sunEventNear } from './sun.ts'
 
-const inst = (p: Partial<InstantRecord> = {}): InstantRecord => ({ id: 'a', tsEpochMs: Date.UTC(2026, 5, 1, 12), label: '', ...p }) as InstantRecord
+const inst = (p: Partial<InstantRecord> = {}): InstantRecord => ({ id: 'a', tsEpochMs: Date.UTC(2026, 5, 1, 12), ownName: '', ...p }) as InstantRecord
 
 describe('canRepeat', () => {
   it('a plain instant and an occurrence repeat', () => {

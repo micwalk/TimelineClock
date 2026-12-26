@@ -6,7 +6,6 @@
 // length in its label box. Pure.
 import { MARKS, SPAN_NAMES } from '../config/labels.ts'
 import type { InstantRecord, SpanRecord } from './entities.ts'
-import { endpointName } from './spans.ts'
 
 /** How a saved span is drawn (SpanRecord.look); absent = the default, a box (useBottomLanes draws one longer than `spanLineScreens` screens as a line; 'box' picked keeps it a box). */
 export type SpanLook = 'box' | 'line'
@@ -19,7 +18,7 @@ export interface SpanNames {
   borrowed: ReadonlyMap<string, string>
   /** Span ids whose name a chip already says: borrowed by its start, or the start's own name repeats it. */
   carried: ReadonlySet<string>
-  /** Instant id → its name in references, for unnamed ends of named spans: "start of X", "end of X". */
+  /** Instant id → its name in references, for unnamed ends of named spans: "start of X", "end of X" (read through domain/names). */
   reference: ReadonlyMap<string, string>
   /** Ends of spans drawn as boxes: their chips take the span's colour. */
   boxEnds: ReadonlySet<string>
@@ -69,8 +68,8 @@ export function spanNames(instants: readonly InstantRecord[], spans: readonly Sp
   for (const [id, list] of starts) {
     const inst = byId.get(id)!
     const sorted = longestFirst(list)
-    if (inst.label) {
-      for (const { sp } of sorted) if (repeatsSpanName(inst.label, sp.label)) carried.add(sp.id)
+    if (inst.ownName) {
+      for (const { sp } of sorted) if (repeatsSpanName(inst.ownName, sp.label)) carried.add(sp.id)
       continue
     }
     const names: string[] = []
@@ -83,7 +82,7 @@ export function spanNames(instants: readonly InstantRecord[], spans: readonly Sp
   }
   for (const [id, list] of ends) {
     const inst = byId.get(id)!
-    if (inst.label || reference.has(id)) continue
+    if (inst.ownName || reference.has(id)) continue
     reference.set(id, SPAN_NAMES.endOf(longestFirst(list)[0].sp.label.trim()))
   }
   return { borrowed, carried, reference, boxEnds }
@@ -99,6 +98,3 @@ export function spanNamesOf(instants: readonly InstantRecord[], spans: readonly 
   if (!names) { names = spanNames(instants, spans); inner.set(instants, names) }
   return names
 }
-
-/** An instant's name in references (the Agenda, the Cursor tag, menus): its own, else the span it bounds ("end of Drive"), else its time. */
-export const referenceName = (names: SpanNames, i: InstantRecord): string => (i.label ? endpointName(i) : names.reference.get(i.id) ?? endpointName(i))

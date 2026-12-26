@@ -1,7 +1,8 @@
 // Pure span logic: label text, on-screen geometry, and which saved spans get a lane.
 import type { InstantRecord, SpanRecord } from './entities.ts'
 import type { LengthUnits } from './format.ts'
-import { chipName, durationStep, formatClockCompact, formatDuration } from './format.ts'
+import type { Names } from './names.ts'
+import { durationStep, formatDuration } from './format.ts'
 import { SECOND } from './time.ts'
 import { formatPercent, percentTicksFast } from './spanPercent.ts'
 import type { TimeMode } from './spanReading.ts'
@@ -87,10 +88,8 @@ export const canStopNowSpan = (r: ResolvedSpan, now: number) => isFavoriteNowSpa
 /** A span's name, when it has one (a favorite's span to Now too, once renamed). */
 export const spanHeader = (r: ResolvedSpan): string | undefined => r.span.label || undefined
 
-/** An instant's name wherever it is named in text (lane chips, the Agenda, menus): its name, else its compact time ("8:53a"), never "?". */
-export const endpointName = (i: InstantRecord): string => (i.label ? chipName(i.label) : formatClockCompact(i.tsEpochMs, false))
-
-export const spanEndName = (r: ResolvedSpan) => (r.span.endIsNow || !r.end ? 'Now' : endpointName(r.end))
+/** What a span's end is called beside the span itself ("Oven on → Now"; domain/names `end`). */
+export const spanEndName = (names: Pick<Names, 'end'>, r: ResolvedSpan) => (r.span.endIsNow || !r.end ? 'Now' : names.end(r.end))
 
 /** 0 = involves the focused instant, 1 = involves the selected instant, 2 = merely visible. */
 export type SpanPriority = 0 | 1 | 2

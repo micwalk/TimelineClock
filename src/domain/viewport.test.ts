@@ -15,8 +15,8 @@ const base: TargetInputs = {
   cursorLockOffsetMs: 0,
 }
 const instants: InstantRecord[] = [
-  { id: 'a', tsEpochMs: now - 2 * HOUR, label: 'A' },
-  { id: 'b', tsEpochMs: now + 2 * HOUR, label: 'B' },
+  { id: 'a', tsEpochMs: now - 2 * HOUR, ownName: 'A' },
+  { id: 'b', tsEpochMs: now + 2 * HOUR, ownName: 'B' },
 ]
 const spans: SpanRecord[] = [
   { id: 'ab', startInstantId: 'a', endInstantId: 'b', label: '' },

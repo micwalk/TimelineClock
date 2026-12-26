@@ -4,7 +4,7 @@
 // ringing notification. Decisions: domain/nativeNotifications.
 import { storedInstants } from '../../domain/entities.ts'
 import { desiredLiveNotifications } from '../../domain/nativeNotifications.ts'
-import { useEntities } from '../../store/entities.ts'
+import { namesIn, useEntities } from '../../store/entities.ts'
 import { useQuick } from '../../store/quick.ts'
 import { LiveNotifications } from './liveNotificationsPlugin.ts'
 import { timed } from './diagLog.ts'
@@ -19,7 +19,7 @@ let forceNext = false
 async function syncOnce(force: boolean) {
   const { spans } = useEntities.getState()
   const instants = storedInstants(useEntities.getState().instants)
-  const { items, nextChangeAt } = desiredLiveNotifications(instants, spans, useQuick.getState().stopwatch, Date.now())
+  const { items, nextChangeAt } = desiredLiveNotifications(instants, spans, namesIn(), useQuick.getState().stopwatch, Date.now())
 
   // A timer whose start is still ahead starts counting down then.
   if (changeTimer) clearTimeout(changeTimer)

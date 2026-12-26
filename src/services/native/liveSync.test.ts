@@ -18,7 +18,7 @@ vi.mock('./liveNotificationsPlugin.ts', () => ({
 
 const now = Date.now()
 const inst = (id: string, offsetMs: number, opts: InstantOpts = {}): InstantRecord =>
-  ({ id, tsEpochMs: now + offsetMs, label: '', ...instantFields(id, opts) })
+  ({ id, tsEpochMs: now + offsetMs, ownName: '', ...instantFields(id, opts) })
 const span = (a: string, b: string, label: string): SpanRecord =>
   ({ id: `s_${a}_${b}`, startInstantId: a, endInstantId: b, label, visible: true, endIsNow: false })
 
@@ -36,7 +36,7 @@ beforeEach(() => { fake.calls = [] })
 describe('syncLive', () => {
   it('shows a running timer', async () => {
     const { syncLive } = await load(
-      [inst('start', -MINUTE), inst('end', 12 * MINUTE, { alarm: true, label: '13m timer' })],
+      [inst('start', -MINUTE), inst('end', 12 * MINUTE, { alarm: true, ownName: '13m timer' })],
       [span('start', 'end', '13m timer')],
     )
     await syncLive()

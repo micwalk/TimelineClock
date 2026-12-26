@@ -61,7 +61,7 @@ export function virtualSunEvents(p: GeoPoint & { name?: string }, instants: read
   for (const event of events) {
     for (const ts of sunEventsBetween(from, to, p, event)) {
       if (have.has(`${event}@${ts}`) || have.has(sunVirtualId(event, ts))) continue
-      out.push({ id: sunVirtualId(event, ts), tsEpochMs: ts, label: sunEventName(event), sun: { event, lat: p.lat, lon: p.lon, ...(p.name ? { place: p.name } : {}) }, virtual: true })
+      out.push({ id: sunVirtualId(event, ts), tsEpochMs: ts, ownName: sunEventName(event), sun: { event, lat: p.lat, lon: p.lon, ...(p.name ? { place: p.name } : {}) }, virtual: true })
     }
   }
   return out.sort((a, b) => a.tsEpochMs - b.tsEpochMs)

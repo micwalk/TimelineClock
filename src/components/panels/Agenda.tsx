@@ -11,8 +11,7 @@ import type { InstantRecord } from '../../domain/entities.ts'
 import { displayName, storedInstants } from '../../domain/entities.ts'
 import type { ResolvedSpan } from '../../domain/spans.ts'
 import { isFavoriteNowSpan, resolveSpan, spanEndName } from '../../domain/spans.ts'
-import { useEntities, useShownInstants, useSpanNames } from '../../store/entities.ts'
-import { referenceName } from '../../domain/spanNames.ts'
+import { useEntities, useNames, useShownInstants } from '../../store/entities.ts'
 import { useView, view } from '../../store/view.ts'
 import type { ListTab } from '../../store/ui.ts'
 import { ui, useUi } from '../../store/ui.ts'
@@ -61,10 +60,10 @@ type SpanRowData =
 function SpanRow({ row, focused }: { row: SpanRowData; focused: boolean }) {
   // Local edit state: the timeline lane has its own editor bound to the store.
   const [editing, setEditing] = useState(false)
-  const names = useSpanNames()
+  const names = useNames()
   const start = row.kind === 'saved' ? row.r.start : row.start
   const end = row.kind === 'saved' ? row.r.end ?? null : row.end
-  const endName = row.kind === 'saved' ? spanEndName(row.r) : end ? referenceName(names, end) : 'Now'
+  const endName = row.kind === 'saved' ? spanEndName(names, row.r) : end ? names.of(end) : 'Now'
   const visible = row.kind === 'saved' ? row.r.span.visible !== false : row.visible
   const unnamed = row.kind === 'saved' && !row.r.span.label && !isFavoriteNowSpan(row.r)
   const name = row.kind === 'saved' ? displayName(row.r.span.label, isFavoriteNowSpan(row.r) ? '★ Favorite' : 'Unnamed') : row.label
@@ -100,7 +99,7 @@ function SpanRow({ row, focused }: { row: SpanRowData; focused: boolean }) {
           <span className={unnamed ? 'is-empty' : ''}>{name}</span>
         )}
       </div>
-      <div className="list-row__sname">{referenceName(names, start)}</div>
+      <div className="list-row__sname">{names.of(start)}</div>
       <div className="list-row__dt mono">{formatDateTime(start.tsEpochMs)}</div>
       <LiveText className="list-row__dur mono" compute={f => formatDurationCoarse((end ? end.tsEpochMs : f.now) - start.tsEpochMs, row.kind === 'saved' ? row.r.span.units : undefined)} />
       {end ? (
@@ -121,7 +120,7 @@ function SpanRow({ row, focused }: { row: SpanRowData; focused: boolean }) {
 }
 
 function SpansList() {
-  const names = useSpanNames()
+  const names = useNames()
   const search = useAgendaSearch()
   const instants = storedInstants(useShownInstants())
   const spans = useEntities(s => s.spans)
@@ -157,7 +156,7 @@ function SpansList() {
   const found = !search.on ? rows : rows.filter(row => {
     const start = row.kind === 'saved' ? row.r.start : row.start
     const end = row.kind === 'saved' ? row.r.end : row.end
-    return search.has(row.kind === 'saved' ? row.r.span.label : row.label, referenceName(names, start), end ? referenceName(names, end) : '', search.habit(start.tag), start.note)
+    return search.has(row.kind === 'saved' ? row.r.span.label : row.label, names.of(start), end ? names.of(end) : '', search.habit(start.tag), start.note)
   })
   if (found.length === 0) return <NothingFound />
   const items: ListItem[] = found.map(row => ({

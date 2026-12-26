@@ -43,10 +43,10 @@ it('an old Unnamed group setting is dropped', () => {
 })
 
 it('recurringGroupOf: a series or the computed sun, never a one-off (named or not)', () => {
-  expect(recurringGroupOf({ id: 'a', tsEpochMs: 0, label: '', seriesId: 'g1' })).toBe('g1')
-  expect(recurringGroupOf({ id: 'a', tsEpochMs: 0, label: 'Sunset', virtual: true, sun: { event: 'sunset', lat: 0, lon: 0 } })).toBe(SUN_GROUP)
-  expect(recurringGroupOf({ id: 'a', tsEpochMs: 0, label: '' })).toBeNull()
-  expect(recurringGroupOf({ id: 'a', tsEpochMs: 0, label: 'Tea' })).toBeNull()
+  expect(recurringGroupOf({ id: 'a', tsEpochMs: 0, ownName: '', seriesId: 'g1' })).toBe('g1')
+  expect(recurringGroupOf({ id: 'a', tsEpochMs: 0, ownName: 'Sunset', virtual: true, sun: { event: 'sunset', lat: 0, lon: 0 } })).toBe(SUN_GROUP)
+  expect(recurringGroupOf({ id: 'a', tsEpochMs: 0, ownName: '' })).toBeNull()
+  expect(recurringGroupOf({ id: 'a', tsEpochMs: 0, ownName: 'Tea' })).toBeNull()
 })
 
 describe('the strip', () => {

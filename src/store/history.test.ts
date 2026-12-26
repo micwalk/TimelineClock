@@ -92,14 +92,14 @@ describe('undo and redo', () => {
     expect(entities.getInstant(a)).toBeUndefined()
     expect(entities.getSpan(sp)).toBeUndefined()
     act.undo()
-    expect(entities.getInstant(a)).toMatchObject({ label: 'Pasta', favorite: true })
+    expect(entities.getInstant(a)).toMatchObject({ ownName: 'Pasta', favorite: true })
     expect(entities.getSpan(sp)).toMatchObject({ label: 'Simmer' })
     expect(entities.nowSpanOf(a)).toBeDefined()
     act.undo()
     expect(entities.getInstant(a)?.favorite).toBe(false)
     expect(entities.nowSpanOf(a)).toBeUndefined()
     act.undo()
-    expect(entities.getInstant(a)?.label).toBe('Rice')
+    expect(entities.getInstant(a)?.ownName).toBe('Rice')
   })
 
   it('lets go of a selection on what an undo takes away', () => {

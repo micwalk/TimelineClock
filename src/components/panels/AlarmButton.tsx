@@ -78,7 +78,7 @@ function firstRing(time: string, repeat: Repeat | null, now: number, sun: { even
     return onceAt(h, m, now, date)
   }
   // A monthly or yearly one may start on a picked date.
-  return nextOccurrence({ id: '', kind: 'series', label: '', time, ...(zone ? { zone } : {}), repeat, alarms: [], from: date ?? dateKey(now, zone && zone !== LOCAL_ZONE ? zone : displayZone()), ...(anchor ? { sun: anchor } : {}) }, now)?.ts ?? null
+  return nextOccurrence({ id: '', kind: 'series', ownName: '', time, ...(zone ? { zone } : {}), repeat, alarms: [], from: date ?? dateKey(now, zone && zone !== LOCAL_ZONE ? zone : displayZone()), ...(anchor ? { sun: anchor } : {}) }, now)?.ts ?? null
 }
 
 const recentText = (r: RecentAlarm) => {
@@ -147,7 +147,8 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
   if (open && seeded.current !== seedKey) {
     seeded.current = seedKey
     if (editing) {
-      fill({ ...editing, warnings: editing.alarms.filter(o => o !== 0), onTime: editing.alarms.includes(0), sun: editing.sun?.event, ends: endsOf(editing) })
+      // eslint-disable-next-line no-restricted-syntax -- the form edits the typed name
+      fill({ ...editing, label: editing.ownName, warnings: editing.alarms.filter(o => o !== 0), onTime: editing.alarms.includes(0), sun: editing.sun?.event, ends: endsOf(editing) })
     } else {
       setWarnings(ringDefaults.warnings)
       setOnTime(ringDefaults.onTime)
@@ -204,7 +205,7 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
   // Where it ends, as it would be set now (the first of the Ends options reached, counted from its first one).
   const endZone = zone ?? editing?.zone ?? displayZone()
   const endsNow = shown && time && ring !== null && hasEnds(ends)
-    ? endsFrom({ id: '', kind: 'series', label: '', time, zone: endZone, repeat: shown, alarms: [], from: startFrom ?? editing?.from ?? dateKey(ring, seriesZone({ zone: endZone })) }, ends, ring)
+    ? endsFrom({ id: '', kind: 'series', ownName: '', time, zone: endZone, repeat: shown, alarms: [], from: startFrom ?? editing?.from ?? dateKey(ring, seriesZone({ zone: endZone })) }, ends, ring)
     : {}
   const sound = picked ?? (editing?.sound ?? defaultSoundFor(shown ?? editing?.repeat, ringDefaults))
   const when = ring !== null ? `${dayText(ring, now)} ${formatClockCompact(ring, false)}` : ''
@@ -222,7 +223,7 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
     const sunPlace = loc ? loc.name : editing?.sun?.place
     const anchor = sun ? { event: sun.event, lat: sun.loc.lat, lon: sun.loc.lon, ...(sunPlace ? { place: sunPlace } : {}) } : undefined
     if (editing) {
-      act.updateSeries(editing.id, { label: label.trim(), time, repeat: repeat ?? editing.repeat, alarms: rings, sun: anchor, sound, todo: todoPart, ...(zone ? { zone } : {}) })
+      act.updateSeries(editing.id, { ownName: label.trim(), time, repeat: repeat ?? editing.repeat, alarms: rings, sun: anchor, sound, todo: todoPart, ...(zone ? { zone } : {}) })
       if (JSON.stringify(ends) !== JSON.stringify(endsOf(editing))) act.setSeriesEnds(editing.id, ends, editing.endsBy?.since ?? ring)
     } else {
       act.setAlarm({

@@ -7,7 +7,7 @@ import doc from '../../docs/skills/timeline-clock-import.md?raw'
 import { TODO_COPY } from '../config/labels.ts'
 import { BACKUP_FORMAT, BACKUP_VERSION, parseBackup } from './backup.ts'
 import { DEFAULT_COLLECTION } from './collections.ts'
-import { NOW_SENTINEL, syncFavorites } from './entities.ts'
+import { NOW_SENTINEL, syncFavorites, toStored } from './entities.ts'
 
 /** The fields the skill lets an agent write (instants and spans keep unknown fields, so they are checked by name). */
 const INSTANT_KEYS = ['id', 'tsEpochMs', 'label', 'createdAt', 'favorite', 'alarms', 'collectionId', 'visibility', 'todo', 'hidden', 'note', 'tag']
@@ -42,10 +42,11 @@ describe('the import skill', () => {
       expect(parsed.ok).toBe(true)
       if (!parsed.ok) return
       const data = parsed.backup.data!
-      expect(data.instants).toEqual(raw.instants ?? [])
+      // Files say `label` where the app holds `ownName` (domain/entities toStored).
+      expect(data.instants.map(toStored)).toEqual(raw.instants ?? [])
       expect(data.spans).toEqual(raw.spans ?? [])
-      expect(data.todos ?? []).toEqual(raw.todos ?? [])
-      expect(data.groups ?? []).toEqual(raw.groups ?? [])
+      expect((data.todos ?? []).map(toStored)).toEqual(raw.todos ?? [])
+      expect((data.groups ?? []).map(toStored)).toEqual(raw.groups ?? [])
       expect(data.tags ?? []).toEqual(raw.tags ?? [])
       expect((data.collections ?? []).filter(c => c.id !== DEFAULT_COLLECTION)).toEqual(raw.collections ?? [])
       // It already keeps the favorite rule: the repair on import changes nothing.

@@ -6,13 +6,14 @@ import {
 import { findAdjacent, pushFocusHistory, stepFocusHistory } from './navigation.ts'
 import type { AlarmRecord, InstantRecord } from './entities.ts'
 import { legacyAlarmId, sanitizeInstants } from './entities.ts'
+import { namesFor } from '../test/fixtures.ts'
 import { HOUR as HOUR_MS, MINUTE, SECOND } from './time.ts'
 
 const now = 1_800_000_000_000
 /** An instant `offsetMs` from now with one alarm at it (none when `alarm` is false); its ring key is its id. */
 const inst = (id: string, offsetMs: number, alarm = true): InstantRecord =>
-  ({ id, tsEpochMs: now + offsetMs, label: id, ...(alarm ? { alarms: [{ id: legacyAlarmId(id), offsetMs: 0 }] } : {}) })
-const withAlarms = (id: string, offsetMs: number, alarms: AlarmRecord[], label = id): InstantRecord => ({ id, tsEpochMs: now + offsetMs, label, alarms })
+  ({ id, tsEpochMs: now + offsetMs, ownName: id, ...(alarm ? { alarms: [{ id: legacyAlarmId(id), offsetMs: 0 }] } : {}) })
+const withAlarms = (id: string, offsetMs: number, alarms: AlarmRecord[], label = id): InstantRecord => ({ id, tsEpochMs: now + offsetMs, ownName: label, alarms })
 
 describe('findDueAlarms', () => {
   const list = [inst('past', -1000), inst('stale', -10 * MINUTE), inst('future', 1000), inst('off', -500, false)]
@@ -58,10 +59,10 @@ describe('ring keys', () => {
 describe('alarm labels', () => {
   it('say how long is left for an alarm before its instant; unnamed instants read as their time', () => {
     const wake = withAlarms('wake', 0, [], 'Wake up')
-    expect(alarmLabel(wake, { id: 'a', offsetMs: 0 })).toBe('Wake up')
-    expect(alarmLabel(wake, { id: 'a', offsetMs: 15 * MINUTE })).toBe('Wake up in 15m')
-    expect(alarmLabel(wake, { id: 'a', offsetMs: -5 * MINUTE, snoozeOf: 'b' })).toBe('Wake up (snoozed)')
-    expect(alarmLabel({ ...wake, label: '' }, { id: 'a', offsetMs: 90 * MINUTE })).toMatch(/^\d.* in 1h 30m$/)
+    expect(alarmLabel(namesFor(), wake, { id: 'a', offsetMs: 0 })).toBe('Wake up')
+    expect(alarmLabel(namesFor(), wake, { id: 'a', offsetMs: 15 * MINUTE })).toBe('Wake up in 15m')
+    expect(alarmLabel(namesFor(), wake, { id: 'a', offsetMs: -5 * MINUTE, snoozeOf: 'b' })).toBe('Wake up (snoozed)')
+    expect(alarmLabel(namesFor(), { ...wake, ownName: '' }, { id: 'a', offsetMs: 90 * MINUTE })).toMatch(/^\d.* in 1h 30m$/)
   })
 })
 
@@ -84,9 +85,9 @@ describe('alarm visibility', () => {
 describe('stored alarms', () => {
   it('turn an old `alarm: true` into one alarm at the instant, with a stable id', () => {
     const [a] = sanitizeInstants([{ id: 'i_1', tsEpochMs: 5, label: 'x', alarm: true }])
-    expect(a).toEqual({ id: 'i_1', tsEpochMs: 5, label: 'x', alarms: [{ id: legacyAlarmId('i_1'), offsetMs: 0 }] })
+    expect(a).toEqual({ id: 'i_1', tsEpochMs: 5, ownName: 'x', alarms: [{ id: legacyAlarmId('i_1'), offsetMs: 0 }] })
     const [b] = sanitizeInstants([{ id: 'i_2', tsEpochMs: 5, label: 'x', alarm: false }])
-    expect(b).toEqual({ id: 'i_2', tsEpochMs: 5, label: 'x' })
+    expect(b).toEqual({ id: 'i_2', tsEpochMs: 5, ownName: 'x' })
   })
   it('keep well-formed alarms only, with distinct ids; any may ring after its instant', () => {
     const [a] = sanitizeInstants([{ id: 'i', tsEpochMs: 5, label: '', alarms: [

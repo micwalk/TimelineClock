@@ -15,7 +15,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-16T12:00:00') })
   const now = Date.now()
   // One a day for 40 days: more than the 14 days a chart shows.
-  const instants = Array.from({ length: 40 }, (_, k) => ({ id: `p${k}`, tsEpochMs: now - k * DAY - 3_600_000, label: '', tag: '💊' }))
+  const instants = Array.from({ length: 40 }, (_, k) => ({ id: `p${k}`, tsEpochMs: now - k * DAY - 3_600_000, ownName: '', tag: '💊' }))
   useEntities.setState({ instants, spans: [], groups: [], todos: [], tags: [{ id: '💊', name: 'Meds', usedAt: now, createdAt: now - 40 * DAY }] })
   useView.setState(initialViewState())
   useSettings.setState({ habitCharts: {} })
@@ -66,7 +66,7 @@ describe('Delete habit', () => {
 
 describe('Section grouping: Habits or Tags', () => {
   it('picked Tags, it moves there, out of the habits, and back', () => {
-    useEntities.setState(s => ({ instants: [...s.instants, { id: 'x', tsEpochMs: Date.now() - DAY, label: 'Tree up', tag: '🎄' }], tags: [...s.tags, { id: '🎄', name: 'Christmas', usedAt: 1, createdAt: 1, order: 3 }] }))
+    useEntities.setState(s => ({ instants: [...s.instants, { id: 'x', tsEpochMs: Date.now() - DAY, ownName: 'Tree up', tag: '🎄' }], tags: [...s.tags, { id: '🎄', name: 'Christmas', usedAt: 1, createdAt: 1, order: 3 }] }))
     ui.openHabit('🎄')
     const { container } = render(<HabitsList />)
     fireEvent.click(screen.getByRole('radio', { name: HABIT_UI.lists.tag }))
@@ -106,7 +106,7 @@ describe('the Habits tab', () => {
   it('the Time overview shows once a habit has time, its key reading out a period', () => {
     const now = Date.now()
     useEntities.setState({
-      instants: [{ id: 'a', tsEpochMs: now - 7_200_000, label: '', createdAt: now, tag: '🏋️' }, { id: 'b', tsEpochMs: now - 3_600_000, label: '', createdAt: now }],
+      instants: [{ id: 'a', tsEpochMs: now - 7_200_000, ownName: '', createdAt: now, tag: '🏋️' }, { id: 'b', tsEpochMs: now - 3_600_000, ownName: '', createdAt: now }],
       spans: [{ id: 's', startInstantId: 'a', endInstantId: 'b', label: '' }],
       tags: [{ id: '🏋️', name: 'Gym', usedAt: now, createdAt: now }],
     })
@@ -121,9 +121,9 @@ describe('the Habits tab', () => {
     const now = Date.now()
     useEntities.setState({
       instants: [
-        { id: 'a', tsEpochMs: now - 60_000, label: '', createdAt: now, tag: '💊' },
-        { id: 'b', tsEpochMs: now - 120_000, label: '', createdAt: now, tag: '💊' },
-        { id: 'c', tsEpochMs: now - 180_000, label: '', createdAt: now, tag: '🚶' },
+        { id: 'a', tsEpochMs: now - 60_000, ownName: '', createdAt: now, tag: '💊' },
+        { id: 'b', tsEpochMs: now - 120_000, ownName: '', createdAt: now, tag: '💊' },
+        { id: 'c', tsEpochMs: now - 180_000, ownName: '', createdAt: now, tag: '🚶' },
       ],
       spans: [],
       tags: [{ id: '💊', name: 'Meds', usedAt: now, createdAt: now }, { id: '🚶', name: 'Walk', usedAt: now, createdAt: now }],
@@ -143,7 +143,7 @@ describe('the Habits tab', () => {
 describe('the habit page remembers its chart', () => {
   it('the tile last picked is shown again on that habit, and only that habit', () => {
     const now = Date.now()
-    useEntities.setState(s => ({ instants: [...s.instants, { id: 'w', tsEpochMs: now - 3_600_000, label: '', tag: '🚶' }], tags: [...s.tags, { id: '🚶', name: 'Walk', usedAt: now, createdAt: now }] }))
+    useEntities.setState(s => ({ instants: [...s.instants, { id: 'w', tsEpochMs: now - 3_600_000, ownName: '', tag: '🚶' }], tags: [...s.tags, { id: '🚶', name: 'Walk', usedAt: now, createdAt: now }] }))
     const timeTile = () => screen.getByRole('radio', { name: new RegExp(HABIT_UI.timeOfDay) })
     const { unmount } = render(<HabitsList />)
     expect(timeTile().getAttribute('aria-checked')).toBe('false')

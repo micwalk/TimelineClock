@@ -3,7 +3,7 @@ import { alarmCount, confirmsReset, dataCounts } from './reset.ts'
 import type { InstantRecord } from './entities.ts'
 import { defaultCollection } from './collections.ts'
 
-const inst = (id: string, extra: Partial<InstantRecord> = {}): InstantRecord => ({ id, label: '', time: 0, ...extra } as InstantRecord)
+const inst = (id: string, extra: Partial<InstantRecord> = {}): InstantRecord => ({ id, ownName: '', time: 0, ...extra } as InstantRecord)
 
 describe('Start over', () => {
   it('takes only the word reset, any case', () => {

@@ -8,7 +8,7 @@ import { getTunables, useSettings } from './settings.ts'
 import { DEFAULT_RING_DEFAULTS } from '../domain/alarmPicker.ts'
 import { ringKey } from '../domain/alarms.ts'
 import { instantsByTodo, todoSections, todoState } from '../domain/todos.ts'
-import { parseBackup } from '../domain/backup.ts'
+import { backupText, parseBackup } from '../domain/backup.ts'
 import * as act from './actions.ts'
 import { engine } from '../engine/viewportEngine.ts'
 import { DAY, HOUR, MINUTE, SECOND } from '../domain/time.ts'
@@ -43,7 +43,7 @@ describe('adding todos', () => {
   it('a name alone is an unscheduled todo: nothing in time, nothing else changes', () => {
     const before = useView.getState()
     const id = act.addTodo('Book appointment')!
-    expect(todos()).toMatchObject([{ id, label: 'Book appointment', status: 'open' }])
+    expect(todos()).toMatchObject([{ id, ownName: 'Book appointment', status: 'open' }])
     expect(useEntities.getState().instants).toEqual([])
     expect(stateOf(id)).toBe('unscheduled')
     expect(useView.getState()).toEqual(before)
@@ -51,9 +51,9 @@ describe('adding todos', () => {
 
   it('a time schedules it: an `at` instant named for it, with an alarm at its time', () => {
     const id = act.addTodo('laundry 11:59pm 20m')!
-    expect(entities.getTodo(id)).toMatchObject({ label: 'laundry', durationMs: 20 * MINUTE })
+    expect(entities.getTodo(id)).toMatchObject({ ownName: 'laundry', durationMs: 20 * MINUTE })
     const at = atOf(id)!
-    expect(at).toMatchObject({ label: 'laundry', alarms: [{ offsetMs: 0 }] })
+    expect(at).toMatchObject({ ownName: 'laundry', alarms: [{ offsetMs: 0 }] })
     expect(new Date(at.tsEpochMs).getHours()).toBe(23)
     expect(stateOf(id)).toBe('scheduled')
   })
@@ -61,7 +61,7 @@ describe('adding todos', () => {
   it('a repeat makes a repeating todo: each occurrence a todo of its own', () => {
     act.addTodo('feed cats 7a daily 5m')
     const series = useEntities.getState().groups[0]
-    expect(series).toMatchObject({ label: 'feed cats', time: '07:00', todo: { durationMs: 5 * MINUTE } })
+    expect(series).toMatchObject({ ownName: 'feed cats', time: '07:00', todo: { durationMs: 5 * MINUTE } })
     const occurrences = useEntities.getState().instants.filter(i => i.seriesId === series.id)
     expect(occurrences.length).toBeGreaterThan(10)
     expect(occurrences.every(i => i.todo?.role === 'at')).toBe(true)
@@ -72,7 +72,7 @@ describe('adding todos', () => {
   it('the Todos tab shows a repeating todo once: its next occurrence', () => {
     act.addTodo('feed cats 7a daily 5m')
     const s = todoSections(todos(), instantsByTodo(useEntities.getState().instants), Date.now())
-    expect([...s.today, ...s.upcoming, ...s.now].filter(r => r.todo.label === 'feed cats')).toHaveLength(1)
+    expect([...s.today, ...s.upcoming, ...s.now].filter(r => r.todo.ownName === 'feed cats')).toHaveLength(1)
   })
 
   it("a repeating todo's length: this one alone, or the later ones (and those still to be made) too", () => {
@@ -142,7 +142,7 @@ describe('when its alarm rings', () => {
     const planned = entities.getInstant(atId)!.tsEpochMs
     act.startTodo(id)
     const start = instantsOf(id).find(i => i.todo?.role === 'start')!
-    expect(start).toMatchObject({ label: '▶ Laundry', favorite: true })
+    expect(start).toMatchObject({ ownName: '▶ Laundry', favorite: true })
     expect(Math.abs(start.tsEpochMs - Date.now())).toBeLessThan(1000)
     expect(entities.getInstant(atId)!.tsEpochMs).toBe(planned)
     expect(stateOf(id)).toBe('counting')
@@ -270,7 +270,7 @@ describe('when its alarm rings', () => {
     const spanId = entities.nowSpanOf(atId)!.id
     act.stopNowSpan(atId)
     const done = instantsOf(id).find(i => i.todo?.role === 'done')!
-    expect(done.label).toBe('✅ Feed cats')
+    expect(done.ownName).toBe('✅ Feed cats')
     expect(entities.getSpan(spanId)).toMatchObject({ startInstantId: atId, endInstantId: done.id, endIsNow: false, label: 'Feed cats' })
     expect(entities.getInstant(atId)!.favorite).toBe(false)
     expect(entities.getTodo(id)).toMatchObject({ status: 'done' })
@@ -325,7 +325,7 @@ describe('when its alarm rings', () => {
     expect(instantsOf(id).map(i => [i.id, i.todo!.role])).toEqual([[atId, 'done']])
     const done = entities.getInstant(atId)!
     expect(done.tsEpochMs).toBeGreaterThan(planned + 20 * MINUTE)
-    expect(done.label).toBe('Take pills')
+    expect(done.ownName).toBe('Take pills')
     expect(done.alarms!.map(a => done.tsEpochMs - a.offsetMs)).toEqual([planned])
     expect(entities.getTodo(id)!.plannedTs).toBe(planned)
     // Recorded late: the toast puts it where it was planned.
@@ -335,7 +335,7 @@ describe('when its alarm rings', () => {
     expect(entities.getInstant(atId)!.alarms!.map(a => planned - a.offsetMs)).toEqual([planned])
     // Opened again, it is the plan again, where it was planned.
     act.reopenTodo(id)
-    expect(entities.getInstant(atId)).toMatchObject({ tsEpochMs: planned, label: 'Take pills', todo: { id, role: 'at' } })
+    expect(entities.getInstant(atId)).toMatchObject({ tsEpochMs: planned, ownName: 'Take pills', todo: { id, role: 'at' } })
     expect(entities.getTodo(id)!.plannedTs).toBeUndefined()
   })
 
@@ -343,7 +343,7 @@ describe('when its alarm rings', () => {
     const id = act.addTodo('Call mom')!
     act.doneTodo(id)
     const [done] = instantsOf(id)
-    expect(done).toMatchObject({ label: 'Call mom', todo: { id, role: 'done' } })
+    expect(done).toMatchObject({ ownName: 'Call mom', todo: { id, role: 'done' } })
     expect(useEntities.getState().spans).toEqual([])
   })
 
@@ -429,24 +429,24 @@ describe('not now', () => {
   it('renaming its at renames the todo', () => {
     const id = act.addTodo('Laundry 11:59pm')!
     act.renameInstant(atOf(id)!.id, 'Fold laundry')
-    expect(entities.getTodo(id)!.label).toBe('Fold laundry')
+    expect(entities.getTodo(id)!.ownName).toBe('Fold laundry')
   })
 })
 
 describe('repeating todos pass', () => {
   it('an open occurrence is passed when the next one arrives, and stops counting', () => {
     const now = Date.now()
-    const series = { id: 'g1', kind: 'series' as const, label: 'Feed cats', time: '07:00', repeat: { kind: 'interval' as const, every: 1 }, alarms: [0], from: dateKey(now - 2 * DAY), todo: {} }
+    const series = { id: 'g1', kind: 'series' as const, ownName: 'Feed cats', time: '07:00', repeat: { kind: 'interval' as const, every: 1 }, alarms: [0], from: dateKey(now - 2 * DAY), todo: {} }
     useEntities.setState({
       groups: [series],
       instants: [
-        { id: 'o1', tsEpochMs: now - 2 * HOUR, label: 'Feed cats', seriesId: 'g1', occurrence: dateKey(now - DAY), todo: { id: 't1', role: 'at' }, favorite: true },
-        { id: 'o2', tsEpochMs: now - HOUR, label: 'Feed cats', seriesId: 'g1', occurrence: dateKey(now), todo: { id: 't2', role: 'at' } },
+        { id: 'o1', tsEpochMs: now - 2 * HOUR, ownName: 'Feed cats', seriesId: 'g1', occurrence: dateKey(now - DAY), todo: { id: 't1', role: 'at' }, favorite: true },
+        { id: 'o2', tsEpochMs: now - HOUR, ownName: 'Feed cats', seriesId: 'g1', occurrence: dateKey(now), todo: { id: 't2', role: 'at' } },
       ],
       spans: [{ id: 's1', startInstantId: 'o1', endInstantId: '__NOW__', label: '', visible: true, endIsNow: true }],
       todos: [
-        { id: 't1', label: 'Feed cats', createdAt: 0, status: 'open', order: 0, seriesId: 'g1', occurrence: dateKey(now - DAY) },
-        { id: 't2', label: 'Feed cats', createdAt: 0, status: 'open', order: 0, seriesId: 'g1', occurrence: dateKey(now) },
+        { id: 't1', ownName: 'Feed cats', createdAt: 0, status: 'open', order: 0, seriesId: 'g1', occurrence: dateKey(now - DAY) },
+        { id: 't2', ownName: 'Feed cats', createdAt: 0, status: 'open', order: 0, seriesId: 'g1', occurrence: dateKey(now) },
       ],
     })
     act.passTodos()
@@ -460,9 +460,9 @@ describe('repeating todos pass', () => {
 describe('backups', () => {
   it('todos travel in data.todos and come back', () => {
     const id = act.addTodo('laundry 11:59pm 20m')!
-    const file = JSON.stringify(act.exportBackup())
+    const file = backupText(act.exportBackup())
     const parsed = parseBackup(file)
-    expect(parsed.ok && parsed.backup.data?.todos).toMatchObject([{ id, label: 'laundry', durationMs: 20 * MINUTE }])
+    expect(parsed.ok && parsed.backup.data?.todos).toMatchObject([{ id, ownName: 'laundry', durationMs: 20 * MINUTE }])
     useEntities.setState({ instants: [], spans: [], groups: [], todos: [] })
     if (parsed.ok) act.importBackup(parsed.backup, { settings: false, data: true, mode: 'replace' })
     expect(entities.getTodo(id)).toBeDefined()
@@ -474,7 +474,7 @@ describe('making an instant a todo', () => {
   it('an instant ahead becomes its `at`, named for it, with an alarm at its time', () => {
     const iid = entities.createInstant(Date.now() + HOUR, 'Water plants')
     const id = act.makeInstantTodo(iid)!
-    expect(entities.getTodo(id)).toMatchObject({ label: 'Water plants', status: 'open' })
+    expect(entities.getTodo(id)).toMatchObject({ ownName: 'Water plants', status: 'open' })
     expect(entities.getInstant(iid)).toMatchObject({ todo: { id, role: 'at' }, alarms: [{ offsetMs: 0 }] })
     expect(stateOf(id)).toBe('scheduled')
     expect(act.makeInstantTodo(iid)).toBeUndefined()
@@ -504,7 +504,7 @@ describe('making an instant a todo', () => {
     const id = act.makeInstantTodo(iid, { name: true })!
     expect(useView.getState().editingInstantId).toBe(iid)
     act.renameInstant(iid, 'Stretch')
-    expect(entities.getTodo(id)!.label).toBe('Stretch')
+    expect(entities.getTodo(id)!.ownName).toBe('Stretch')
   })
 
   it("an occurrence makes its series a repeating todo: each occurrence ahead a todo of its own", () => {
@@ -521,7 +521,7 @@ describe('making an instant a todo', () => {
   it('a fixed time (a sunrise, a clock change, a season) never becomes one', () => {
     const season = nextSeasonEvent(Date.now())
     const id = seasonVirtualId(season.kind, season.ts)
-    useEntities.setState({ instants: [{ id, tsEpochMs: season.ts, label: 'Solstice', favorite: false }] })
+    useEntities.setState({ instants: [{ id, tsEpochMs: season.ts, ownName: 'Solstice', favorite: false }] })
     expect(act.makeInstantTodo(id)).toBeUndefined()
   })
 })
@@ -555,7 +555,7 @@ describe('not a todo (un-todo)', () => {
     expect(entities.getTodo(id)).toBeUndefined()
     const inst = entities.getInstant(iid)!
     expect(inst.todo).toBeUndefined()
-    expect(inst).toMatchObject({ label: 'Water plants', alarms: [{ offsetMs: 0 }] })
+    expect(inst).toMatchObject({ ownName: 'Water plants', alarms: [{ offsetMs: 0 }] })
   })
 
   it('on an occurrence, its series stops being a repeating todo, and its occurrences ahead become plain', () => {
@@ -593,7 +593,7 @@ describe('stretches: pause, a hidden lane, opening one again', () => {
     act.startTodo(id, { fromAlarm: true })
     act.pauseTodo(id)
     const pause = instantsOf(id).find(i => i.todo?.role === 'pause')!
-    expect(pause.label).toBe('⏸ Feed cats')
+    expect(pause.ownName).toBe('⏸ Feed cats')
     expect(stretchSpans(id)).toMatchObject([{ startInstantId: atId, endInstantId: pause.id }])
     expect(entities.getInstant(atId)!.favorite).toBe(false)
     expect(entities.getTodo(id)).toMatchObject({ status: 'open' })
@@ -679,8 +679,8 @@ describe('time worked off the timeline (extra time)', () => {
     const span = useEntities.getState().spans.find(s => s.id === spanId)!
     const a = entities.getInstant(span.startInstantId)!
     const b = entities.getInstant(span.endInstantId)!
-    expect(a).toMatchObject({ tsEpochMs: end - 30 * MINUTE, label: '▶ Taxes', todo: { id, role: 'start' } })
-    expect(b).toMatchObject({ tsEpochMs: end, label: '⏸ Taxes', todo: { id, role: 'pause' } })
+    expect(a).toMatchObject({ tsEpochMs: end - 30 * MINUTE, ownName: '▶ Taxes', todo: { id, role: 'start' } })
+    expect(b).toMatchObject({ tsEpochMs: end, ownName: '⏸ Taxes', todo: { id, role: 'pause' } })
     expect(entities.getTodo(id)!.extraMs).toBeUndefined()
     expect(entities.getTodo(id)!.status).toBe('done')
     expect(useView.getState()).toMatchObject({ viewFocusMode: 'span', focusedSpanId: spanId })

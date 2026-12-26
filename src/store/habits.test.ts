@@ -8,7 +8,7 @@ import { useUi } from './ui.ts'
 import { useSettings } from './settings.ts'
 import { DEFAULT_RING_DEFAULTS } from '../domain/alarmPicker.ts'
 import { emojiInNames } from '../domain/habits.ts'
-import { parseBackup } from '../domain/backup.ts'
+import { backupText, parseBackup } from '../domain/backup.ts'
 import * as act from './actions.ts'
 import { engine } from '../engine/viewportEngine.ts'
 import { HOUR, MINUTE } from '../domain/time.ts'
@@ -38,18 +38,18 @@ describe('a stopwatch tagged as a habit', () => {
   it('drops its default name from the start and the run, so both read as the habit; a name typed stays', () => {
     act.startStopwatch()
     act.stopStopwatch()
-    const start = instants().find(i => i.label === 'Stopwatch')!
+    const start = instants().find(i => i.ownName === 'Stopwatch')!
     act.setTag(start.id, '🏋️')
-    expect(entities.getInstant(start.id)).toMatchObject({ tag: '🏋️', label: '' })
+    expect(entities.getInstant(start.id)).toMatchObject({ tag: '🏋️', ownName: '' })
     expect(useEntities.getState().spans.filter(sp => sp.startInstantId === start.id).map(sp => sp.label)).toEqual([''])
     act.resetStopwatch()
     const named = entities.createInstant(Date.now(), 'Leg day')
     act.setTag(named, '🏋️')
-    expect(entities.getInstant(named)?.label).toBe('Leg day')
+    expect(entities.getInstant(named)?.ownName).toBe('Leg day')
   })
   it('tagged while running, the run it saves has no "Stopwatch" name', () => {
     act.startStopwatch()
-    const start = instants().find(i => i.label === 'Stopwatch')!
+    const start = instants().find(i => i.ownName === 'Stopwatch')!
     act.setTag(start.id, '🏋️')
     act.lapStopwatch()
     act.stopStopwatch()
@@ -63,7 +63,7 @@ describe('tags typed and picked', () => {
   it('a leading emoji typed in a name is its tag, the rest its name', () => {
     const id = entities.createInstant(Date.now(), '')
     act.renameInstant(id, '⚖️ 182.4')
-    expect(entities.getInstant(id)).toMatchObject({ tag: '⚖️', label: '182.4' })
+    expect(entities.getInstant(id)).toMatchObject({ tag: '⚖️', ownName: '182.4' })
     expect(tagRec('⚖️')).toBeTruthy()
   })
 
@@ -77,7 +77,7 @@ describe('tags typed and picked', () => {
 
   it('a todo typed with an emoji is tagged; its ✓ takes the tag', () => {
     const id = act.addTodo('💊 Take meds')!
-    expect(entities.getTodo(id)).toMatchObject({ tag: '💊', label: 'Take meds' })
+    expect(entities.getTodo(id)).toMatchObject({ tag: '💊', ownName: 'Take meds' })
     act.doneTodo(id)
     const done = instants().find(i => i.todo?.id === id && i.todo.role === 'done')
     expect(done?.tag).toBe('💊')
@@ -132,12 +132,12 @@ describe('the review (§2.3)', () => {
     expect(rows.map(r => r.id).sort()).toEqual([a, b].sort())
     const n = act.applyTagReview(rows.map(r => ({ row: r, option: 0, ticked: r.ticked })))
     expect(n).toBe(1)
-    expect(entities.getInstant(a)).toMatchObject({ tag: '🍕', label: 'lunch' })
+    expect(entities.getInstant(a)).toMatchObject({ tag: '🍕', ownName: 'lunch' })
     expect(entities.getInstant(b)?.tag).toBeUndefined()
     expect(useSettings.getState().tagReviewed).toEqual(expect.arrayContaining([a, b]))
     expect(emojiInNames(instants(), [], new Set(useSettings.getState().tagReviewed))).toHaveLength(0)
     act.undo()
-    expect(entities.getInstant(a)).toMatchObject({ label: '🍕 lunch' })
+    expect(entities.getInstant(a)).toMatchObject({ ownName: '🍕 lunch' })
     expect(entities.getInstant(a)?.tag).toBeUndefined()
   })
 })
@@ -161,7 +161,7 @@ describe('backup', () => {
     const i = entities.createInstant(Date.now(), '')
     act.setTag(i, '🧘')
     act.renameTag('🧘', 'Yoga')
-    const text = JSON.stringify(act.exportBackup())
+    const text = backupText(act.exportBackup())
     const parsed = parseBackup(text)
     expect(parsed.ok).toBe(true)
     if (!parsed.ok) return

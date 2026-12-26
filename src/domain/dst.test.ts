@@ -54,7 +54,7 @@ describe('the header names the zone around a change, so the hour that happens tw
 describe('clock changes as virtual instants', () => {
   it('one per change, named, with an id that says what it is; a kept one leaves the computed one out', () => {
     const list = virtualDstShifts([], FALL_BACK - DAY, FALL_BACK + DAY, LA)
-    expect(list).toEqual([{ id: dstVirtualId(FALL_BACK), tsEpochMs: FALL_BACK, label: LABELS.dstEnds, virtual: true }])
+    expect(list).toEqual([{ id: dstVirtualId(FALL_BACK), tsEpochMs: FALL_BACK, ownName: LABELS.dstEnds, virtual: true }])
     expect(parseDstVirtualId(list[0].id)).toBe(FALL_BACK)
     expect(isAtDstShift(list[0], LA)).toBe(true)
     expect(isAtDstShift({ id: 'abc', tsEpochMs: FALL_BACK }, LA)).toBe(false)

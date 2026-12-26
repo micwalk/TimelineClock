@@ -5,7 +5,7 @@ import { shallowArrayEqual, useFrameValue } from '../../engine/hooks.ts'
 import type { Frame } from '../../engine/viewportEngine.ts'
 import type { InstantRecord } from '../../domain/entities.ts'
 import type { LaneSpan, ResolvedSpan, TimeRef } from '../../domain/spans.ts'
-import { endpointName, resolveSpan, resolveTimeRef, savedSpanLanes, spanEndName, spanGeometry, spanHeader } from '../../domain/spans.ts'
+import { resolveSpan, resolveTimeRef, savedSpanLanes, spanGeometry } from '../../domain/spans.ts'
 import { useEntities, useShownInstants } from '../../store/entities.ts'
 import { useView } from '../../store/view.ts'
 import { useUi } from '../../store/ui.ts'
@@ -254,11 +254,3 @@ export function savedLaneVariant(r: LaneSpan): 'span' | 'focused' | 'selected' {
  */
 export const laneHasControls = (lane: BottomLane, selectedSpanId: string | null): boolean =>
   lane.kind === 'block' ? false : lane.kind !== 'saved' || lane.span.focused || selectedSpanId === lane.span.span.id
-
-/** What a lane is called where its own chip isn't shown (an "N spans" chip's list). */
-export function laneName(lane: BottomLane): string {
-  if (lane.kind === 'block') return lane.block.label
-  if (lane.kind === 'saved') return spanHeader(lane.span) ?? `${endpointName(lane.span.start)} → ${spanEndName(lane.span)}`
-  if (lane.kind === 'secondary') return `${endpointName(lane.secondary)} → ${endpointName(lane.selected)}`
-  return endpointName(lane.selected)
-}

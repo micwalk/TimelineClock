@@ -61,7 +61,7 @@ describe('live and saved lanes', () => {
     const at = entities.createInstant(now + 10 * MINUTE, 'Laundry')
     useEntities.setState(st => ({
       instants: st.instants.map(i => (i.id === at ? { ...i, todo: { id: 't1', role: 'at' } } : i)),
-      todos: [{ id: 't1', label: 'Laundry', createdAt: now, status: 'open', order: 0, durationMs: 20 * MINUTE }],
+      todos: [{ id: 't1', ownName: 'Laundry', createdAt: now, status: 'open', order: 0, durationMs: 20 * MINUTE }],
     }))
     useView.setState({ moveMode: { instantId: at, originalCenter: now } })
     const { result } = renderHook(() => useVisibleLanes())
@@ -170,7 +170,7 @@ describe('live and saved lanes', () => {
 })
 
 describe('live lane placement', () => {
-  const inst = { id: 'i', tsEpochMs: 0, label: '' }
+  const inst = { id: 'i', tsEpochMs: 0, ownName: '' }
   const cursorLane = (i: number): BottomLane => ({ key: `c${i}`, kind: 'selected-cursor', selected: inst, a: 1, b: 'center', top: 0, index: 0 })
   const secondaryLane: BottomLane = { key: 's', kind: 'secondary', selected: inst, secondary: inst, a: 1, b: 2, top: 0, index: 0 }
 

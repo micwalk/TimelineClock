@@ -11,7 +11,7 @@ import { setViewZone } from './zones.ts'
 // Monday 2026-10-12, local time.
 const at = (d: number, h = 0, m = 0) => new Date(2026, 9, d, h, m).getTime()
 const series = (o: Partial<SeriesRecord> = {}): SeriesRecord => ({
-  id: 'g', kind: 'series', label: 'Wake up', time: '07:00', repeat: { kind: 'weekly', days: WEEKDAYS }, alarms: [0, 15 * MINUTE], from: '2026-10-12', ...o,
+  id: 'g', kind: 'series', ownName: 'Wake up', time: '07:00', repeat: { kind: 'weekly', days: WEEKDAYS }, alarms: [0, 15 * MINUTE], from: '2026-10-12', ...o,
 })
 let n = 0
 const ids = { instant: () => `i${++n}`, alarm: () => `a${++n}` }
@@ -51,11 +51,11 @@ describe('planOccurrences', () => {
   it('makes the missing occurrences from now to the horizon, with the series’ alarms', () => {
     const made = planOccurrences([series()], [], at(12, 8), at(12, 8) + 7 * DAY, ids)
     expect(made.map(i => i.occurrence)).toEqual(['2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16', '2026-10-19'])
-    expect(made[0]).toMatchObject({ tsEpochMs: at(13, 7), label: 'Wake up', seriesId: 'g' })
+    expect(made[0]).toMatchObject({ tsEpochMs: at(13, 7), ownName: 'Wake up', seriesId: 'g' })
     expect(made[0].alarms?.map(a => a.offsetMs)).toEqual([0, 15 * MINUTE])
   })
   it('never makes one twice, nor back-fills the past, nor for a paused series', () => {
-    const have: InstantRecord = { id: 'x', tsEpochMs: at(13, 7), label: 'Wake up', seriesId: 'g', occurrence: '2026-10-13' }
+    const have: InstantRecord = { id: 'x', tsEpochMs: at(13, 7), ownName: 'Wake up', seriesId: 'g', occurrence: '2026-10-13' }
     expect(planOccurrences([series()], [have], at(12, 8), at(13, 23), ids)).toEqual([])
     expect(planOccurrences([series()], [], at(12, 8), at(12, 23), ids)).toEqual([]) // today's 7:00 has passed
     expect(planOccurrences([series({ paused: true })], [], at(12, 8), at(20), ids)).toEqual([])
@@ -66,26 +66,26 @@ describe('remaking after a rule change', () => {
   it('remakes only occurrences ahead, never edited, with no alarm answered', () => {
     const now = at(13, 12)
     const list: InstantRecord[] = [
-      { id: 'past', tsEpochMs: at(13, 7), label: '', seriesId: 'g', occurrence: '2026-10-13' },
-      { id: 'plain', tsEpochMs: at(14, 7), label: '', seriesId: 'g', occurrence: '2026-10-14' },
-      { id: 'edited', tsEpochMs: at(15, 7), label: '', seriesId: 'g', occurrence: '2026-10-15', seriesEdited: true },
-      { id: 'answered', tsEpochMs: at(16, 7), label: '', seriesId: 'g', occurrence: '2026-10-16', alarms: [{ id: 'a', offsetMs: 2 * DAY, answered: 'dismissed' }] },
-      { id: 'other', tsEpochMs: at(14, 7), label: '', seriesId: 'h', occurrence: '2026-10-14' },
+      { id: 'past', tsEpochMs: at(13, 7), ownName: '', seriesId: 'g', occurrence: '2026-10-13' },
+      { id: 'plain', tsEpochMs: at(14, 7), ownName: '', seriesId: 'g', occurrence: '2026-10-14' },
+      { id: 'edited', tsEpochMs: at(15, 7), ownName: '', seriesId: 'g', occurrence: '2026-10-15', seriesEdited: true },
+      { id: 'answered', tsEpochMs: at(16, 7), ownName: '', seriesId: 'g', occurrence: '2026-10-16', alarms: [{ id: 'a', offsetMs: 2 * DAY, answered: 'dismissed' }] },
+      { id: 'other', tsEpochMs: at(14, 7), ownName: '', seriesId: 'h', occurrence: '2026-10-14' },
     ]
     expect(remakeable(series(), list, now).map(i => i.id)).toEqual(['plain'])
   })
   it('takes the rule from an occurrence: name, time of day, alarms (not snoozes)', () => {
-    const inst: InstantRecord = { id: 'i', tsEpochMs: at(14, 6, 30), label: 'Up!', alarms: [
+    const inst: InstantRecord = { id: 'i', tsEpochMs: at(14, 6, 30), ownName: 'Up!', alarms: [
       { id: 'a', offsetMs: 0 }, { id: 'b', offsetMs: 10 * MINUTE }, { id: 'c', offsetMs: -5 * MINUTE, snoozeOf: 'a' },
     ] }
-    expect(ruleFromOccurrence(inst)).toEqual({ label: 'Up!', time: '06:30', alarms: [10 * MINUTE, 0] })
+    expect(ruleFromOccurrence(inst)).toEqual({ ownName: 'Up!', time: '06:30', alarms: [10 * MINUTE, 0] })
     expect(seriesFromInstant(inst, { kind: 'weekly', days: WEEKENDS }, 'g2')).toMatchObject({ id: 'g2', from: '2026-10-14', time: '06:30' })
   })
 })
 
 describe('computed occurrences (past the horizon)', () => {
   it('are computed for the window, never where an instant exists, never in the past, and are marked virtual', () => {
-    const have: InstantRecord = { id: 'x', tsEpochMs: at(14, 7), label: 'Wake up', seriesId: 'g', occurrence: '2026-10-14' }
+    const have: InstantRecord = { id: 'x', tsEpochMs: at(14, 7), ownName: 'Wake up', seriesId: 'g', occurrence: '2026-10-14' }
     const out = virtualOccurrences([series(), series({ id: 'p', paused: true })], [have], at(13, 8), at(12), at(16, 23))
     expect(out.map(i => i.occurrence)).toEqual(['2026-10-15', '2026-10-16'])
     expect(out[0]).toMatchObject({ id: 'v:g@2026-10-15', virtual: true, seriesId: 'g', tsEpochMs: at(15, 7) })
@@ -96,11 +96,11 @@ describe('computed occurrences (past the horizon)', () => {
 })
 
 describe('refreshOccurrence', () => {
-  const inst: InstantRecord = { id: 'o', tsEpochMs: at(14, 7), label: 'Wake up', seriesId: 'g', occurrence: '2026-10-14',
+  const inst: InstantRecord = { id: 'o', tsEpochMs: at(14, 7), ownName: 'Wake up', seriesId: 'g', occurrence: '2026-10-14',
     alarms: [{ id: 'keep', offsetMs: 0 }, { id: 'drop', offsetMs: 15 * MINUTE }] }
   it('takes the new time, name and alarms in place, keeping alarm ids at offsets it had', () => {
-    const next = refreshOccurrence(series({ time: '06:30', label: 'Up', alarms: [0, 5 * MINUTE] }), inst, at(13), () => 'new')
-    expect(next).toMatchObject({ id: 'o', tsEpochMs: at(14, 6, 30), label: 'Up', alarms: [{ id: 'keep', offsetMs: 0 }, { id: 'new', offsetMs: 5 * MINUTE }] })
+    const next = refreshOccurrence(series({ time: '06:30', ownName: 'Up', alarms: [0, 5 * MINUTE] }), inst, at(13), () => 'new')
+    expect(next).toMatchObject({ id: 'o', tsEpochMs: at(14, 6, 30), ownName: 'Up', alarms: [{ id: 'keep', offsetMs: 0 }, { id: 'new', offsetMs: 5 * MINUTE }] })
   })
   it('goes when the rule no longer runs that day, the series is paused, or its new time has passed', () => {
     expect(refreshOccurrence(series({ repeat: { kind: 'weekly', days: [1] } }), inst, at(13), () => 'n')).toBeNull()
@@ -169,7 +169,7 @@ describe('zones (#9)', () => {
   })
 
   it('a series from an instant takes the zone it is made in', () => {
-    const inst = { id: 'x', tsEpochMs: Date.UTC(2026, 11, 7, 15, 0), label: 'Standup' }
+    const inst = { id: 'x', tsEpochMs: Date.UTC(2026, 11, 7, 15, 0), ownName: 'Standup' }
     const s = seriesFromInstant(inst, { kind: 'weekly', days: WEEKDAYS }, 'g1', NY)
     expect(s).toMatchObject({ zone: NY, time: '10:00', from: '2026-12-07' })
     expect(seriesFromInstant(inst, { kind: 'weekly', days: WEEKDAYS }, 'g2', LA)).toMatchObject({ zone: LA, time: '07:00' })
@@ -185,10 +185,10 @@ describe('splitting a series ("apply to all future" while earlier ones are ahead
 
   it('ends the old part the day before; the new part runs from that date with the new rule', () => {
     const s = series({ skips: ['2026-10-13', '2026-10-20'], until: '2026-12-31' })
-    const [old, next] = splitSeries(s, '2026-10-15', { label: 'Up', time: '06:30', alarms: [0] }, 'g2')
+    const [old, next] = splitSeries(s, '2026-10-15', { ownName: 'Up', time: '06:30', alarms: [0] }, 'g2')
     expect(prevDateKey('2026-11-01')).toBe('2026-10-31')
-    expect(old).toMatchObject({ id: 'g', label: 'Wake up', time: '07:00', until: '2026-10-14', skips: ['2026-10-13'] })
-    expect(next).toMatchObject({ id: 'g2', label: 'Up', time: '06:30', alarms: [0], from: '2026-10-15', until: '2026-12-31', skips: ['2026-10-20'] })
+    expect(old).toMatchObject({ id: 'g', ownName: 'Wake up', time: '07:00', until: '2026-10-14', skips: ['2026-10-13'] })
+    expect(next).toMatchObject({ id: 'g2', ownName: 'Up', time: '06:30', alarms: [0], from: '2026-10-15', until: '2026-12-31', skips: ['2026-10-20'] })
     expect(occursOn(next, '2026-10-14')).toBe(false)
     expect(occursOn(next, '2026-10-16')).toBe(true)
   })
@@ -196,7 +196,7 @@ describe('splitting a series ("apply to all future" while earlier ones are ahead
 
 describe('duplicateOccurrences', () => {
   it('drops spare untouched copies of a series date, keeping the edited one', () => {
-    const occ = (id: string, o: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: at(13, 7), label: 'x', seriesId: 'g', occurrence: '2026-10-13', ...o })
+    const occ = (id: string, o: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: at(13, 7), ownName: 'x', seriesId: 'g', occurrence: '2026-10-13', ...o })
     expect(duplicateOccurrences([occ('a'), occ('b', { seriesEdited: true }), occ('c'), occ('d', { occurrence: '2026-10-14' })])).toEqual(['a', 'c'])
     expect(duplicateOccurrences([occ('a', { alarms: [{ id: 'r', offsetMs: 0, answered: 'dismissed' }] }), occ('b', { seriesEdited: true })])).toEqual([])
   })
@@ -309,7 +309,7 @@ describe('backfillOccurrences (a repeat made on an instant gone by)', () => {
   })
   it('skips dates it has, and none for an instant ahead, a paused series or a repeating todo', () => {
     const s = series({ from: '2026-10-08', repeat: { kind: 'interval', every: 1 } })
-    const have: InstantRecord = { id: 'x', tsEpochMs: at(10, 7), label: 'Wake up', seriesId: 'g', occurrence: '2026-10-10' }
+    const have: InstantRecord = { id: 'x', tsEpochMs: at(10, 7), ownName: 'Wake up', seriesId: 'g', occurrence: '2026-10-10' }
     expect(backfillOccurrences(s, at(8, 7), at(11, 8), [have], ids).map(i => i.occurrence)).toEqual(['2026-10-09', '2026-10-11'])
     expect(backfillOccurrences(s, at(13, 7), at(12, 8), [], ids)).toEqual([])
     expect(backfillOccurrences({ ...s, paused: true }, at(8, 7), at(12, 8), [], ids)).toEqual([])
@@ -322,7 +322,7 @@ describe('backfillOccurrences (a repeat made on an instant gone by)', () => {
     expect(made.at(-1)!.tsEpochMs).toBe(at(12, 8))
   })
   it('staleFills: untouched filled ones in the stretch, not the kept one nor touched ones', () => {
-    const f = (id: string, h: number, more: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: at(12, h), label: '', seriesId: 'g', occurrence: `o${id}`, filled: true, ...more })
+    const f = (id: string, h: number, more: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: at(12, h), ownName: '', seriesId: 'g', occurrence: `o${id}`, filled: true, ...more })
     const list = [f('a', 1), f('b', 2), f('c', 3, { note: 'x' }), f('d', 4), f('e', 5, { filled: undefined }), f('k', 6), f('z', 9)]
     expect(staleFills('g', list, at(12, 1), at(12, 8), new Set(['d']), 'k')).toEqual(['b'])
   })
@@ -353,7 +353,7 @@ describe('restartAfterDone (a repeating todo after done, owner 2026-12-12)', () 
   })
   it('after done, the timeline still shows the ones after the next, as if each is done on time (owner 2026-12-14)', () => {
     const s = series({ time: '09:00', repeat: { kind: 'minutes', every: 360 }, todo: { after: 'done' } })
-    const next = { id: 'n', tsEpochMs: at(12, 15), label: 'Meds', seriesId: s.id, occurrence: '2026-10-12T15:00', todo: { id: 't', role: 'at' as const } }
+    const next = { id: 'n', tsEpochMs: at(12, 15), ownName: 'Meds', seriesId: s.id, occurrence: '2026-10-12T15:00', todo: { id: 't', role: 'at' as const } }
     const v = virtualOccurrences([s], [next], at(12, 11), at(12), at(13, 12))
     expect(v.map(i => i.tsEpochMs)).toEqual([at(12, 21), at(13, 3), at(13, 9)])
     expect(v.every(i => i.virtual)).toBe(true)

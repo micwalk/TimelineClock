@@ -9,11 +9,11 @@ import { findAdjacent, stepFocusHistory } from '../domain/navigation.ts'
 import { panCenterByPixels, resolveViewTarget, widthToShow, zoomToFitRange } from '../domain/viewport.ts'
 import type { TimeRef } from '../domain/spans.ts'
 import { flipTimeMode } from '../domain/spanReading.ts'
-import { endpointName, resolveTimeRef, spanChain } from '../domain/spans.ts'
+import { resolveTimeRef, spanChain } from '../domain/spans.ts'
 import { DAY, MINUTE, SECOND, TIME_INCREMENT_OPTIONS, incrementOption } from '../domain/time.ts'
 import type { LengthUnits } from '../domain/format.ts'
 import { atClockTimeOnDay, formatClockCompact, formatDurationShort, parseDurationInput, to24h, truncateText } from '../domain/format.ts'
-import { entities, shownInstants, useEntities } from './entities.ts'
+import { entities, namesIn, shownInstants, useEntities } from './entities.ts'
 import type { EntitiesState } from './entities.ts'
 import { initialViewState, useView, view } from './view.ts'
 import type { MoveMode } from './view.ts'
@@ -943,12 +943,12 @@ export const renameInstant = undoable('Rename', function renameInstant(id: strin
   if (split.tag && inst && !isFixedTime(inst)) {
     setTag(id, split.tag)
     // A todo's plan keeps its todo's name when only the emoji was typed.
-    label = split.name || (inst.todo?.role === 'at' ? inst.label : '')
+    label = split.name || (inst.todo?.role === 'at' ? inst.ownName : '')
   }
-  if (inst?.label !== label) touchOccurrence(id)
+  if (inst?.ownName !== label) touchOccurrence(id)
   entities.setInstantLabel(id, label)
   // A todo's `at` carries its name: renaming one renames the other.
-  if (inst?.todo?.role === 'at' && label) entities.patchTodo(inst.todo.id, { label })
+  if (inst?.todo?.role === 'at' && label) entities.patchTodo(inst.todo.id, { ownName: label })
   view.editInstant(null)
 })
 
@@ -1222,7 +1222,7 @@ export const moveToCursor = undoable('Move to cursor', function moveToCursor(id:
   const ts = viewTargetCenter()
   const by = ts - inst.tsEpochMs
   if (by === 0) return false
-  const name = truncateText(endpointName(inst), 22)
+  const name = truncateText(namesIn().of(inst), 22)
   ui.closeLaneTools()
   setInstantTime(id, ts)
   touchOccurrence(id)
@@ -1743,12 +1743,12 @@ export const materializeOccurrence = undoable('Save occurrence', function materi
   if (shiftTs !== null) {
     const shift = dstShifts(shiftTs - MINUTE, shiftTs + MINUTE).find(s => s.ts === shiftTs)
     if (!shift) return
-    entities.addInstants([{ id, tsEpochMs: shiftTs, label: describeShift(shift), favorite: false }])
+    entities.addInstants([{ id, tsEpochMs: shiftTs, ownName: describeShift(shift), favorite: false }])
     return id
   }
   const season = parseSeasonVirtualId(id)
   if (season) {
-    entities.addInstants([{ id, tsEpochMs: season.ts, label: seasonName(season.kind, useSettings.getState().skyLocation?.lat), favorite: false }])
+    entities.addInstants([{ id, tsEpochMs: season.ts, ownName: seasonName(season.kind, useSettings.getState().skyLocation?.lat), favorite: false }])
     return id
   }
   const v = parseVirtualId(id)
@@ -1778,7 +1778,7 @@ function materializeSunEvent(id: string, event: SunEvent, ts: number): string | 
   // time that isn't one here.
   const sun = { event, lat: loc.lat, lon: loc.lon, ...(loc.name ? { place: loc.name } : {}) }
   if (!isAtSun({ tsEpochMs: ts, sun })) return
-  entities.addInstants([{ id, tsEpochMs: ts, label: sunEventName(event), favorite: false, sun }])
+  entities.addInstants([{ id, tsEpochMs: ts, ownName: sunEventName(event), favorite: false, sun }])
   return id
 }
 
@@ -1978,7 +1978,7 @@ export const setAlarm = undoable('Set alarm', function setAlarm(a: {
     return id
   }
   const made: SeriesRecord = {
-    id: newGroupId(), kind: 'series', label, time: a.time, repeat: a.repeat, alarms: offsets, zone: a.zone ?? displayZone(), from: a.from ?? dateKey(Date.now(), seriesZone({ zone: a.zone ?? displayZone() })), ...(sun ? { sun } : {}), ...sound,
+    id: newGroupId(), kind: 'series', ownName: label, time: a.time, repeat: a.repeat, alarms: offsets, zone: a.zone ?? displayZone(), from: a.from ?? dateKey(Date.now(), seriesZone({ zone: a.zone ?? displayZone() })), ...(sun ? { sun } : {}), ...sound,
     ...(a.todo ? { todo: a.todo.durationMs ? { durationMs: a.todo.durationMs } : {} } : {}),
   }
   // Sun times are daily: a repeat every N minutes or hours runs on the clock.
@@ -1998,7 +1998,7 @@ export const setAlarm = undoable('Set alarm', function setAlarm(a: {
  * occurrences ahead take the change in place (refreshSeries); ones changed on their own keep
  * theirs.
  */
-export const updateSeries = undoable('Edit series', function updateSeries(seriesId: string, patch: Partial<Pick<SeriesRecord, 'label' | 'time' | 'repeat' | 'alarms' | 'sun' | 'sound' | 'todo' | 'zone'>>) {
+export const updateSeries = undoable('Edit series', function updateSeries(seriesId: string, patch: Partial<Pick<SeriesRecord, 'ownName' | 'time' | 'repeat' | 'alarms' | 'sun' | 'sound' | 'todo' | 'zone'>>) {
   const series = entities.getGroup(seriesId)
   if (!series) return
   const next = { ...series, ...patch }
@@ -2220,9 +2220,14 @@ function todoAlarms(ts: number, now: number): AlarmRecord[] {
   return offsets.filter(o => o === 0 || ts - o > now).map(offsetMs => ({ id: newAlarmId(), offsetMs }))
 }
 
+/** What a todo is called (domain/names): its name, its habit's, else its `at`'s time; '' when nothing says. */
+const todoName = (todo: TodoRecord, at?: InstantRecord): string => namesIn().todo(todo, at).text
+/** Its name or its habit's in words, '' when it has neither (a ✓ beside its emoji doesn't repeat the emoji). */
+const saidName = (todo: TodoRecord): string => { const n = namesIn().todo(todo); return n.kind === 'emoji' ? '' : n.text }
+
 /** A todo's `at` at `ts`, with its alarms, in its group. Returns its id. */
 function createTodoAt(todo: TodoRecord, ts: number): string {
-  const id = entities.createInstant(ts, todo.label)
+  const id = entities.createInstant(ts, todo.ownName)
   const alarms = todoAlarms(ts, nowTime())
   entities.patchInstant(id, () => ({
     todo: { id: todo.id, role: 'at' as const }, ...(alarms.length > 0 ? { alarms } : {}), ...(todo.collectionId ? { collectionId: todo.collectionId } : {}),
@@ -2264,7 +2269,7 @@ function addTodoFrom(typed: { label: string; durationMs?: number; repeat?: Repea
     const made: SeriesRecord = {
       // A monthly, yearly or every-N repeat goes from its first date (domain/series anchorRepeat).
       // Within hours of the day, its time is the window's start (`at` is its first one from now).
-      id: newGroupId(), kind: 'series', label: input.label, time: input.startClock ?? clockKey(at, zone), zone, repeat: anchorRepeat(input.repeat, dateKey(at, zone)),
+      id: newGroupId(), kind: 'series', ownName: input.label, time: input.startClock ?? clockKey(at, zone), zone, repeat: anchorRepeat(input.repeat, dateKey(at, zone)),
       alarms: pickerOffsets(alarmRings.warnings, alarmRings.onTime), from, todo: { ...(input.durationMs ? { durationMs: input.durationMs } : {}), ...(tag ? { tag } : {}) },
       ...(isFrequent(input.repeat) ? { sound: alarmRings.frequentSound } : {}),
     }
@@ -2366,8 +2371,9 @@ export const deleteTodoSchedule = undoable('Unschedule', function deleteTodoSche
   if (!todo || todo.status !== 'open') return
   const at = todoAt(todoInstants(todoId))
   if (!at) return
+  const name = todoName(todo, at)
   backToList(todoId)
-  ui.showToast(TODO_COPY.backOnList(todo.label || formatClockCompact(at.tsEpochMs, false)), {
+  ui.showToast(TODO_COPY.backOnList(name), {
     label: TODO_COPY.deleteTodo, danger: true, run: () => deleteTodo(todoId),
   })
 })
@@ -2394,7 +2400,7 @@ export const makeInstantTodo = undoable('Make a todo', function makeInstantTodo(
   let todoId = inst.todo?.id
   if (!todoId) {
     const todo = makeTodo({
-      label: inst.label ?? '', collectionId: inst.collectionId, tag: inst.tag,
+      label: inst.ownName ?? '', collectionId: inst.collectionId, tag: inst.tag,
       ...(series && inst.occurrence ? { seriesId: series.id, occurrence: inst.occurrence } : {}),
     }, newTodoId(), now, nextOrder(useEntities.getState().todos ?? []))
     entities.putTodo(todo)
@@ -2411,7 +2417,7 @@ export const makeInstantTodo = undoable('Make a todo', function makeInstantTodo(
   // A series tagged while plain: its emoji is its todos' now (their ✓s count, the plans only show it).
   const became = series && !series.todo && series.tag ? entities.getGroup(series.id) : undefined
   if (became && series?.tag) tagSeries(became, series.tag)
-  if (opts.name && !made.label) view.editInstant(id)
+  if (opts.name && !made.ownName) view.editInstant(id)
   return todoId
 })
 
@@ -2431,6 +2437,7 @@ export const doneTodo = undoable('Done', function doneTodo(todoId: string, opts:
   const now = own ? own.tsEpochMs : opts.at ?? nowTime()
   const mine = todoInstants(todoId)
   const at = todoAt(mine)
+  const called = todoName(todo, at)
   const counting = countingInstant(mine, now, todo.startedId)
   endNaming()
   ui.closeLaneTools()
@@ -2439,14 +2446,14 @@ export const doneTodo = undoable('Done', function doneTodo(todoId: string, opts:
   // No length and never worked on: the ✓ takes its plan's place (owner 2026-12-14), only what happened is kept.
   const plan = at && takesPlanPlace(todo, mine, useEntities.getState().spans, now) ? at : undefined
   // Ending a stretch it reads "✅ Laundry"; done with nothing worked it keeps the todo's name, its chip the checked box.
-  const name = doneLabel(todo.label, !!counting)
+  const name = doneLabel(counting ? saidName(todo) : todo.ownName, !!counting)
   const doneId = plan ? donePlan(plan, own, now) : own ? own.id : entities.createInstant(now, name)
   // The ✓ is the actual: it holds the todo's tag (its plans only show it).
   entities.patchInstant(doneId, i => ({ todo: { id: todoId, role: 'done' as const }, ...(todo.collectionId ? { collectionId: todo.collectionId } : {}),
-    ...(todo.tag && !i.tag ? { tag: todo.tag } : {}), ...((plan && !own) || (own && !own.label.trim()) ? { label: name } : {}) }))
+    ...(todo.tag && !i.tag ? { tag: todo.tag } : {}), ...((plan && !own) || (own && !own.ownName.trim()) ? { ownName: name } : {}) }))
   if (plan) entities.patchTodo(todoId, { plannedTs: plan.tsEpochMs })
   if (todo.tag) entities.touchTag(todo.tag, now)
-  if (counting) endStretch(todoId, counting, doneId, todo.label)
+  if (counting) endStretch(todoId, counting, doneId, todo.ownName)
   const after = at && !plan ? entities.getInstant(at.id) : undefined
   if (after && !counting) {
     if (after.tsEpochMs > now && !hasRung(after, now)) {
@@ -2462,7 +2469,7 @@ export const doneTodo = undoable('Done', function doneTodo(todoId: string, opts:
   // Recorded late (done at 9 but tapped at 11): one tap puts it where it was planned.
   if (plan && !own && !opts.typed && now - plan.tsEpochMs >= getTunables().lateShiftMin * MINUTE) {
     const was = plan.tsEpochMs
-    ui.showToast(`${TODO_COPY.doneName(todo.label)} ${formatClockCompact(now, false)}`,
+    ui.showToast(`${TODO_COPY.doneName(called)} ${formatClockCompact(now, false)}`,
       { label: TODO_UI.itWasAt(formatClockCompact(was, false)), run: () => setInstantAt(doneId, was) }, undefined, 10_000)
   }
   return doneId
@@ -2586,13 +2593,13 @@ export const startTodo = undoable('Start todo', function startTodo(todoId: strin
       id = at.id
     } else if (opts.fromAlarm) id = at.id
     else {
-      id = entities.createInstant(now, TODO_COPY.startName(todo.label || formatClockCompact(at.tsEpochMs, false)))
+      id = entities.createInstant(now, TODO_COPY.startName(todoName(todo, at)))
       entities.patchInstant(id, () => ({ todo: { id: todoId, role: 'start' as const }, ...(todo.collectionId ? { collectionId: todo.collectionId } : {}) }))
     }
   } else {
     // Back on the list: a paused one (it has stretches) goes on from a ▶ instant; a new one's `at` is at Now.
     const resumed = todoInstants(todoId).length > 0
-    id = entities.createInstant(now, resumed ? TODO_COPY.startName(todo.label) : todo.label)
+    id = entities.createInstant(now, resumed ? TODO_COPY.startName(todoName(todo)) : todo.ownName)
     entities.patchInstant(id, () => ({ todo: { id: todoId, role: resumed ? 'start' as const : 'at' as const }, ...(todo.collectionId ? { collectionId: todo.collectionId } : {}) }))
   }
   setFavorite(id, true)
@@ -2615,9 +2622,9 @@ export const pauseTodo = undoable('Pause todo', function pauseTodo(todoId: strin
   if (!counting) return
   endNaming()
   ui.closeLaneTools()
-  const id = entities.createInstant(now, TODO_COPY.pauseName(todo.label || formatClockCompact(counting.tsEpochMs, false)))
+  const id = entities.createInstant(now, TODO_COPY.pauseName(todoName(todo, todoAt(todoInstants(todoId))) || formatClockCompact(counting.tsEpochMs, false)))
   entities.patchInstant(id, () => ({ todo: { id: todoId, role: 'pause' as const }, ...(todo.collectionId ? { collectionId: todo.collectionId } : {}) }))
-  endStretch(todoId, counting, id, todo.label)
+  endStretch(todoId, counting, id, todo.ownName)
   const at = todoAt(todoInstants(todoId))
   if (at) {
     quietTodoAlarms(at.id)
@@ -2733,7 +2740,7 @@ export const reopenTodo = undoable('Open again', function reopenTodo(todoId: str
     const at = todo.plannedTs
     entities.patchInstant(done.id, i => ({
       tsEpochMs: at, todo: { id: todoId, role: 'at' as const }, alarms: keepRingTimes(i.alarms, at - i.tsEpochMs),
-      ...(isDoneNameOf(i.label, todo.label) ? { label: todo.label } : {}), ...(i.tag === todo.tag ? { tag: undefined } : {}),
+      ...(isDoneNameOf(i.ownName, todo.ownName) || isDoneNameOf(i.ownName, saidName(todo)) ? { ownName: todo.ownName } : {}), ...(i.tag === todo.tag ? { tag: undefined } : {}),
     }))
   }
   // After done: the next one made when it closed goes again (made anew when it is done again).
@@ -2852,9 +2859,9 @@ export const renameTodo = undoable('Rename todo', function renameTodo(todoId: st
   if (split.tag) setTodoTagNow(todoId, split.tag)
   const name = split.tag ? split.name : label.trim()
   if (!name) return
-  entities.patchTodo(todoId, { label: name })
+  entities.patchTodo(todoId, { ownName: name })
   const at = todoAt(todoInstants(todoId))
-  if (at && at.label !== name) { entities.setInstantLabel(at.id, name); touchOccurrence(at.id) }
+  if (at && at.ownName !== name) { entities.setInstantLabel(at.id, name); touchOccurrence(at.id) }
 })
 
 /**
@@ -2907,13 +2914,13 @@ export const placeTodoExtra = undoable('Time worked on the timeline', function p
   if (!todo || ms <= 0) return null
   const start = 'start' in at ? at.start : at.end - ms
   if (!Number.isFinite(start)) return null
-  const name = todo.label || formatClockCompact(start, false)
+  const name = todoName(todo) || formatClockCompact(start, false)
   const group = todo.collectionId ? { collectionId: todo.collectionId } : {}
   const a = entities.createInstant(start, TODO_COPY.startName(name))
   entities.patchInstant(a, () => ({ todo: { id: todoId, role: 'start' as const }, ...group }))
   const b = entities.createInstant(start + ms, TODO_COPY.pauseName(name))
   entities.patchInstant(b, () => ({ todo: { id: todoId, role: 'pause' as const }, ...group }))
-  const spanId = entities.createSpan(a, b, todo.label, { visible: true })
+  const spanId = entities.createSpan(a, b, todo.ownName, { visible: true })
   entities.patchTodo(todoId, { extraMs: undefined })
   if (spanId) showStretch(spanId)
   return spanId ?? null
@@ -3240,7 +3247,7 @@ export const setTag = undoable('Tag', function setTag(instantId: string, tag: st
  * says its habit's name; its span lends it, useSpanLabel). A name typed over it stays.
  */
 function stopwatchTakesHabit(inst: InstantRecord) {
-  if (inst.label !== stopwatchStartLabel) return
+  if (inst.ownName !== stopwatchStartLabel) return
   entities.setInstantLabel(inst.id, '')
   for (const sp of useEntities.getState().spans) {
     if (sp.startInstantId === inst.id && sp.label === stopwatchStartLabel) entities.setSpanLabel(sp.id, '')
@@ -3307,7 +3314,7 @@ function tagSeries(series: GroupRecord, tag: string | undefined) {
     entities.touchTag(tag, now)
     // A new habit takes the repeat's name ("Take meds"), unless it has one (or was left blank on purpose).
     const rec = useEntities.getState().tags.find(t => t.id === tag)
-    const name = splitLeadingTag(series.label).name.trim()
+    const name = splitLeadingTag(series.ownName).name.trim()
     if (rec && rec.name === undefined && name) entities.putTag({ ...rec, name: name.slice(0, 80) })
   }
 }
@@ -3330,7 +3337,7 @@ function offerDoneMatch(instantId: string) {
   if (!m) return
   const todo = entities.getTodo(m.todoId)
   if (!todo) return
-  ui.showToast(`${inst.tag} ${HABIT_UI.doneMatch(todo.label, m.atTs !== undefined ? formatClockCompact(m.atTs, false) : TODO_COPY.now)}`,
+  ui.showToast(`${inst.tag} ${HABIT_UI.doneMatch(todoName(todo), m.atTs !== undefined ? formatClockCompact(m.atTs, false) : TODO_COPY.now)}`,
     { label: HABIT_UI.doneMatchAction, run: () => doneTodoWith(m.todoId, instantId) }, undefined, 10_000)
 }
 
@@ -3368,7 +3375,7 @@ function offerLateShift(todoId: string, plannedTs: number | undefined, doneTs: n
   if (!next?.todo) return
   const nextTodo = next.todo.id
   const to = doneTs + (next.tsEpochMs - plannedTs)
-  ui.showToast(HABIT_UI.doneLate(todo.label, formatClockCompact(doneTs, false), formatClockCompact(next.tsEpochMs, false)),
+  ui.showToast(HABIT_UI.doneLate(todoName(todo, next), formatClockCompact(doneTs, false), formatClockCompact(next.tsEpochMs, false)),
     { label: HABIT_UI.moveNext(formatClockCompact(to, false)), run: () => rescheduleTodo(nextTodo, to) },
     [{ label: HABIT_UI.fromDone, run: () => setTodoRepeatAfter(series.id, 'done') }], 12_000)
 }
@@ -3523,18 +3530,18 @@ export const applyTagReview = undoable('Tag names', function applyTagReview(choi
       if (series) {
         // An occurrence: its whole series, and the name it repeats loses the emoji everywhere.
         tagSeries(series, o.tag)
-        const old = inst.label
+        const old = inst.ownName
         const g = entities.getGroup(series.id)
-        if (g && g.label === old) entities.putGroup({ ...g, label: o.name })
-        useEntities.setState(st => ({ instants: st.instants.map(i => (i.seriesId === series.id && i.label === old ? { ...i, label: o.name } : i)) }))
+        if (g && g.ownName === old) entities.putGroup({ ...g, ownName: o.name })
+        useEntities.setState(st => ({ instants: st.instants.map(i => (i.seriesId === series.id && i.ownName === old ? { ...i, ownName: o.name } : i)) }))
       } else {
-        entities.patchInstant(inst.id, () => ({ tag: o.tag, label: o.name }))
+        entities.patchInstant(inst.id, () => ({ tag: o.tag, ownName: o.name }))
       }
       entities.touchTag(o.tag, Math.max(now - 1, inst.tsEpochMs))
     } else {
       const todo = entities.getTodo(c.row.id)
       if (!todo || todo.tag) continue
-      entities.patchTodo(todo.id, { tag: o.tag, ...(o.name.trim() ? { label: o.name } : {}) })
+      entities.patchTodo(todo.id, { tag: o.tag, ...(o.name.trim() ? { ownName: o.name } : {}) })
       const at = todoAt(todoInstants(todo.id))
       if (at && o.name.trim()) entities.setInstantLabel(at.id, o.name)
       entities.touchTag(o.tag, now)

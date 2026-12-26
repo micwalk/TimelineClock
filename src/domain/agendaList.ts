@@ -26,10 +26,10 @@ export const isFiltering = (f: AgendaFilter): boolean => f.q.trim() !== '' || f.
 
 /** Whether `inst` passes the filter; `name` is what its row says (borrowed names count). */
 export function matchesFilter(inst: InstantRecord, f: AgendaFilter, name: string): boolean {
-  if (f.named && !inst.label) return false
+  if (f.named && !inst.ownName) return false
   if (f.alarms && openAlarms(inst).length === 0) return false
   if (f.notes && !inst.note) return false
-  return matchesWords(f.q, name, inst.label, inst.note)
+  return matchesWords(f.q, name, inst.ownName, inst.note)
 }
 
 /** Whether every word of `q` is somewhere in `says` (what a row says), case ignored; an empty search finds everything. */

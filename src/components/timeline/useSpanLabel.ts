@@ -1,10 +1,10 @@
 // The name a saved span's label says, once (docs/prd_spans.md §2): see useSpanLabel.
 import { useFrameValue } from '../../engine/hooks.ts'
-import { chipName } from '../../domain/format.ts'
-import { endpointName, type ResolvedSpan } from '../../domain/spans.ts'
+import { formatClockCompact } from '../../domain/format.ts'
+import type { ResolvedSpan } from '../../domain/spans.ts'
 import { SPAN_NAMES } from '../../config/labels.ts'
 import { savedLayoutAt } from './savedLayout.ts'
-import { useEntities } from '../../store/entities.ts'
+import { namesIn, useEntities } from '../../store/entities.ts'
 
 /**
  * The name a saved span's label says (docs/prd_spans.md §2). Said once: while its start's chip
@@ -23,10 +23,9 @@ export function useSpanLabel(r: ResolvedSpan, carried: boolean): { name: string;
     const l = savedLayoutAt(f)
     return !l.marks[id] && (l.visibleIds.length === 0 || l.visibleIds.includes(id))
   })
-  const tag = r.start.label ? undefined : r.start.tag
-  const habit = useEntities(s => (tag ? s.tags?.find(t => t.id === tag)?.name : undefined))
+  const tag = r.start.tag
+  const start = useEntities(s => { const n = namesIn(s).name(r.start); return n.kind === 'time' || n.kind === 'span' ? null : n.kind === 'habit' && tag ? `${tag} ${n.text}` : n.text })
   if (r.span.label) return { name: carried && startShown ? '' : r.span.label, implied: false }
   if (r.span.endIsNow || startShown) return { name: '', implied: false }
-  if (tag) return { name: [tag, habit].filter(Boolean).join(' '), implied: true }
-  return { name: r.start.label ? chipName(r.start.label) : SPAN_NAMES.from(endpointName(r.start)), implied: true }
+  return { name: start ?? SPAN_NAMES.from(formatClockCompact(ts, false)), implied: true }
 }

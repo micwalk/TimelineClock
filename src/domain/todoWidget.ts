@@ -6,6 +6,7 @@
 // the page running. What a widget asks for in return (a todo ticked done, text to add, a todo to
 // open) waits in the app until the page drains it (`sanitizeInbox`).
 import type { InstantRecord } from './entities.ts'
+import type { Names } from './names.ts'
 import type { TodoRecord } from './todos.ts'
 import { countingInstant, instantsOf, laterOccurrences, todoAt, todoState } from './todos.ts'
 import { DAY } from './time.ts'
@@ -45,7 +46,7 @@ const MAX_TODOS = 400
 
 /** The snapshot for the widgets: open todos, and those closed in the last two days. */
 export function widgetSnapshot(
-  todos: readonly TodoRecord[], byTodo: ReadonlyMap<string, readonly InstantRecord[]>, now: number, clock: (ts: number) => string,
+  todos: readonly TodoRecord[], byTodo: ReadonlyMap<string, readonly InstantRecord[]>, now: number, clock: (ts: number) => string, names: Pick<Names, 'todo'>,
 ): WidgetSnapshot {
   const out: WidgetTodo[] = []
   // A repeating todo's next occurrence only, as in the Todos tab.
@@ -58,7 +59,7 @@ export function widgetSnapshot(
     const at = t.status === 'open' ? todoAt(mine) : undefined
     out.push({
       id: t.id,
-      label: t.label || (at ? clock(at.tsEpochMs) : ''),
+      label: names.todo(t, at).text,
       status: t.status,
       ...(at ? { at: at.tsEpochMs, clock: clock(at.tsEpochMs) } : {}),
       ...(t.status === 'open' && countingInstant(mine, now, t.startedId) ? { counting: true } : {}),

@@ -6,7 +6,7 @@ import { ringKey } from './alarms.ts'
 import { MINUTE } from './time.ts'
 
 const now = 1_800_000_000_000
-const inst = (id: string, offsetMs: number, alarms: AlarmRecord[]): InstantRecord => ({ id, tsEpochMs: now + offsetMs, label: id, alarms })
+const inst = (id: string, offsetMs: number, alarms: AlarmRecord[]): InstantRecord => ({ id, tsEpochMs: now + offsetMs, ownName: id, alarms })
 /** 1px per minute, everything on screen. */
 const opts = (o: Partial<BellOptions> = {}): BellOptions => ({
   now, pos: ts => (ts - now) / MINUTE, lo: -Infinity, hi: Infinity,

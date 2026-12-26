@@ -9,7 +9,7 @@ import { isChime, soundOf } from '../domain/sounds.ts'
 import { MINUTE, SECOND } from '../domain/time.ts'
 import { getTunables, useSettings } from '../store/settings.ts'
 import { useAlarms } from '../store/alarms.ts'
-import { entities, useEntities } from '../store/entities.ts'
+import { entities, namesIn, useEntities } from '../store/entities.ts'
 import { useShell } from '../store/shell.ts'
 import { view } from '../store/view.ts'
 import { AlarmAudioManager } from './AlarmAudioManager.ts'
@@ -95,7 +95,7 @@ function check() {
   if (!pageRings()) chimes.length = 0
   if (rings.length > 0) {
     useAlarms.setState(s => ({
-      ringing: [...s.ringing, ...rings.map(({ inst, alarm }) => ({ instantId: inst.id, alarmId: alarm.id, label: alarmLabel(inst, alarm), tsEpochMs: inst.tsEpochMs, triggeredAt: now }))],
+      ringing: [...s.ringing, ...rings.map(({ inst, alarm }) => ({ instantId: inst.id, alarmId: alarm.id, label: alarmLabel(namesIn(), inst, alarm), tsEpochMs: inst.tsEpochMs, triggeredAt: now }))],
     }))
     setMuted(false)
     updateSound()
@@ -106,7 +106,7 @@ function check() {
     const instantId = inst.id
     const chime = chimes.some(c => c.alarm === alarm)
     if (chime) { answer(ringKey(instantId, alarm.id), 'chimed'); showChime(ringKey(instantId, alarm.id)) }
-    void notifications.notifyAlarm(alarmLabel(inst, alarm), { instantId, key: ringKey(instantId, alarm.id), onClick: () => onNotificationClick(instantId) }, chime)
+    void notifications.notifyAlarm(alarmLabel(namesIn(), inst, alarm), { instantId, key: ringKey(instantId, alarm.id), onClick: () => onNotificationClick(instantId) }, chime)
   }
   schedule()
 }
@@ -168,7 +168,7 @@ function showChime(key: string) {
   const at = ringTime(inst, alarm)
   const { chimes, autoDismissMs } = useAlarms.getState()
   if (Date.now() - at > autoDismissMs || chimes.some(c => c.instantId === instantId && c.alarmId === alarmId)) return
-  useAlarms.setState({ chimes: [...chimes, { instantId, alarmId, label: alarmLabel(inst, alarm), tsEpochMs: inst.tsEpochMs, triggeredAt: at }] })
+  useAlarms.setState({ chimes: [...chimes, { instantId, alarmId, label: alarmLabel(namesIn(), inst, alarm), tsEpochMs: inst.tsEpochMs, triggeredAt: at }] })
   schedule()
 }
 

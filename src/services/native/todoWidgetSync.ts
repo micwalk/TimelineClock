@@ -7,7 +7,7 @@ import { splitSpoken } from '../../domain/todoImport.ts'
 import { sanitizeInbox, widgetSnapshot } from '../../domain/todoWidget.ts'
 import { formatClockCompact } from '../../domain/format.ts'
 import { isList } from '../../domain/todoImport.ts'
-import { entities, useEntities } from '../../store/entities.ts'
+import { entities, namesIn, useEntities } from '../../store/entities.ts'
 import { ui } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
 import { TodoWidget } from './todoWidgetPlugin.ts'
@@ -18,7 +18,7 @@ let last = ''
 /** Writes the todos for the widgets (skipped when nothing they show changed). */
 export async function syncTodoWidget() {
   const { todos, instants } = useEntities.getState()
-  const snap = widgetSnapshot(todos ?? [], instantsByTodo(instants), Date.now(), ts => formatClockCompact(ts, false))
+  const snap = widgetSnapshot(todos ?? [], instantsByTodo(instants), Date.now(), ts => formatClockCompact(ts, false), namesIn())
   const json = JSON.stringify({ ...snap, written: 0 })
   if (json === last) return
   last = json

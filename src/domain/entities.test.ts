@@ -4,7 +4,7 @@ import { NOW_SENTINEL, orderSpans, sanitizeInstants, sanitizeSpans, syncFavorite
 import type { InstantOpts } from '../test/fixtures.ts'
 import { instantFields } from '../test/fixtures.ts'
 
-const inst = (id: string, extra: InstantOpts = {}): InstantRecord => ({ id, tsEpochMs: 0, label: '', ...instantFields(id, extra) })
+const inst = (id: string, extra: InstantOpts = {}): InstantRecord => ({ id, tsEpochMs: 0, ownName: '', ...instantFields(id, extra) })
 const toNow = (id: string, startInstantId: string, visible = true): SpanRecord =>
   ({ id, startInstantId, endInstantId: NOW_SENTINEL, label: '', visible, endIsNow: true })
 const between = (id: string, a: string, b: string): SpanRecord => ({ id, startInstantId: a, endInstantId: b, label: '', visible: true })

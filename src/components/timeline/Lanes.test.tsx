@@ -328,7 +328,7 @@ describe('a todo’s plan', () => {
     const { fireEvent } = await import('@testing-library/react')
     const now = engine.getFrame().now
     const at = entities.createInstant(now + 10 * MINUTE, 'Laundry')
-    render(<BottomLanes lanes={[{ key: 'plan:t1', kind: 'block', block: { key: 'plan:t1', start: now + 10 * MINUTE, end: now + 30 * MINUTE, label: 'Laundry', look: 'planned', instantId: at }, a: now + 10 * MINUTE, b: now + 30 * MINUTE, top: 200, index: 0 }]} />)
+    render(<BottomLanes lanes={[{ key: 'plan:t1', kind: 'block', block: { key: 'plan:t1', start: now + 10 * MINUTE, end: now + 30 * MINUTE, look: 'planned', instantId: at }, a: now + 10 * MINUTE, b: now + 30 * MINUTE, top: 200, index: 0 }]} />)
     fireEvent.doubleClick(screen.getByRole('button', { name: /Planned: Laundry, 20m/ }))
     expect(screen.getByRole('dialog', { name: 'How long Laundry takes' })).toBeInTheDocument()
   })

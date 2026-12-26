@@ -15,6 +15,9 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
   and seconds. It is on top now, and so is any box opened from a lane.
 - While moving, **double-tap** the distance on the left ("+15:00") to type it. A single tap no longer shows an
   icon to tap first.
+- **Alarms say the name you see**: an unnamed todo or instant with a habit's emoji rang as its time ("3:40p")
+  while its chip said "Adderall". The alarm card says the habit's name now, and so does everything else that names
+  it: notifications, the widget, lanes, the Alarms, Todos and All Spans lists, search and messages.
 
 ## 0.15.2 — 2026-12-26
 

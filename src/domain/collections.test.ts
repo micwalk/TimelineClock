@@ -7,9 +7,9 @@ import {
   mapImport, sanitizeCollections, seriesGroupLookup,
 } from './collections.ts'
 
-const inst = (id: string, extra: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: 0, label: id, ...extra })
+const inst = (id: string, extra: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: 0, ownName: id, ...extra })
 const series = (id: string, collectionId?: string): SeriesRecord => ({
-  id, kind: 'series', label: id, time: '07:00', repeat: { kind: 'interval', every: 1 }, alarms: [], from: '2026-10-01', ...(collectionId ? { collectionId } : {}),
+  id, kind: 'series', ownName: id, time: '07:00', repeat: { kind: 'interval', every: 1 }, alarms: [], from: '2026-10-01', ...(collectionId ? { collectionId } : {}),
 })
 const span = (id: string, a: string, b: string): SpanRecord => ({ id, startInstantId: a, endInstantId: b, label: '', visible: true })
 const toNow = (id: string, a: string): SpanRecord => ({ id, startInstantId: a, endInstantId: NOW_SENTINEL, label: '', visible: true, endIsNow: true })

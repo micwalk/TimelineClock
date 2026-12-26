@@ -30,8 +30,8 @@ export const UNNAMED_REACH_MS = DAY
 export interface ReachOptions { now: number; countdown: boolean; longestSpanMs: number; unnamedReachMs?: number }
 
 /** An instant's reach (ms of time on screen), from the rules above. */
-export function autoReach(i: Pick<InstantRecord, 'tsEpochMs' | 'createdAt' | 'label'>, o: ReachOptions): number {
-  let reach = i.label.trim() ? MIN_REACH_MS : (o.unnamedReachMs ?? UNNAMED_REACH_MS)
+export function autoReach(i: Pick<InstantRecord, 'tsEpochMs' | 'createdAt' | 'ownName'>, o: ReachOptions): number {
+  let reach = i.ownName.trim() ? MIN_REACH_MS : (o.unnamedReachMs ?? UNNAMED_REACH_MS)
   if (i.createdAt !== undefined) reach = Math.max(reach, LEAD_FACTOR * Math.abs(i.tsEpochMs - i.createdAt))
   if (o.countdown) reach = Math.max(reach, COUNTDOWN_FACTOR * Math.abs(i.tsEpochMs - o.now))
   if (o.longestSpanMs > 0) reach = Math.max(reach, SPAN_FACTOR * o.longestSpanMs)

@@ -14,8 +14,7 @@ import { RELATIVE, readsRelative, timelineZone, zoneShort } from '../../domain/p
 import type { CursorUnit } from '../../domain/cursorPrecision.ts'
 import { cursorClock, cursorCoarseDate, cursorOffset, cursorRound, cursorSeconds, cursorUnit, nowName, showsClock } from '../../domain/cursorPrecision.ts'
 import { getTunables, useSettings } from '../../store/settings.ts'
-import { useEntities, useFavoriteUnits, useSpanNames } from '../../store/entities.ts'
-import { referenceName } from '../../domain/spanNames.ts'
+import { useEntities, useFavoriteUnits, useNames } from '../../store/entities.ts'
 import { useView } from '../../store/view.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
@@ -166,7 +165,7 @@ export function CursorTag() {
   const locked = useView(s => s.cursorLocked)
   const selectedId = useView(s => s.currentSelectedInstantId)
   const selected = useEntities(s => s.instants.find(i => i.id === selectedId))
-  const names = useSpanNames()
+  const names = useNames()
   const menuOpen = useUi(s => s.tagMenu === 'cursor')
   const timeInput = useUi(s => s.timeInput)
   /** The time the tag shows: where the cursor would land (an instant it is about to land on), else the cursor's. */
@@ -245,7 +244,7 @@ export function CursorTag() {
   }
   if (!visible) return null
 
-  const name = selected ? shortName(referenceName(names, selected)) : ''
+  const name = selected ? shortName(names.of(selected)) : ''
   const onInstant = !freeCursor && focusedInst ? focusedInst : null
   const items: TagMenuItem[] = onInstant ? [
     { label: 'Save span to Now', icon: MapPinIcon, onSelect: () => act.saveSpanRefs(onInstant.tsEpochMs, 'now') },

@@ -105,7 +105,7 @@ export function virtualDstShifts(instants: readonly InstantRecord[], from: numbe
   const ids = new Set(instants.map(i => i.id))
   return dstShifts(from, to, timeZone)
     .filter(s => !ids.has(dstVirtualId(s.ts)))
-    .map(s => ({ id: dstVirtualId(s.ts), tsEpochMs: s.ts, label: describeShift(s), virtual: true as const }))
+    .map(s => ({ id: dstVirtualId(s.ts), tsEpochMs: s.ts, ownName: describeShift(s), virtual: true as const }))
 }
 
 /**
