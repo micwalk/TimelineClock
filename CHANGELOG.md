@@ -7,6 +7,31 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.15.1 — 2026-12-26
+
+**Android app:** web only, no need to install again.
+
+- **Search on every Agenda tab**: one box at the top of the Agenda searches the tab you are on, and only that
+  one: Instants, Favorites, Todos (the far ones too), Spans, Alarms, Groups or Habits (tags and archived ones
+  too). Names, notes and habits count, and how a repeat repeats ("weekly"). Change tabs and the same words
+  search the next one; ✕ or Esc clears them.
+
+- **Move an instant to the cursor**: with an instant selected and the cursor somewhere else, tap the Cursor tag
+  and pick **Move (its name) to here** (or press **M**). The instant glides to the cursor and
+  takes focus, even if it was off screen; a note says how far it went, with Undo. A repeat's occurrence moves
+  alone, and Apply to all future is offered. Sunrises, sunsets, clock changes and forecasts stay where they are.
+- **Change several instants at once** (All Instants): the checklist button beside Now, or a long-press on a
+  row, turns on tick boxes. Search a word, tick everything found, a day or single rows (Shift-click for a run;
+  a new search keeps what you ticked), then:
+  - **Emoji**: put one on them all, or take theirs off. A new habit can be named right there, the searched
+    word filled in. Instants with another emoji keep it unless you say to replace it; a session's end is left
+    out when its start gets it, so nothing counts twice; a repeat or a todo gets it as a whole.
+  - **Group**: move them all.
+  - **Delete**: asks first, and says how many spans and alarms go too.
+
+  Each is one Undo.
+- The filter's **Clear filters** button is gone: the search box's ✕ and the chips themselves do it.
+
 ## 0.15.0 — 2026-12-23
 
 **Android app:** install again (picking a chime's sound, the Done sound). The rest is web only.

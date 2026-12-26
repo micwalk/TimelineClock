@@ -381,6 +381,55 @@ export const MOVE_UI = {
   allFuture: 'Moving this and all later ones: tap to move only this one',
   /** The toggle, off. */
   thisOne: 'Moving only this one: tap to move all later ones too',
+  /** In the Cursor tag's menu: the selected instant comes to the cursor. */
+  toHere: (name: string) => `Move ${name} to here`,
+  /** Its toast: "Oven on: 40m earlier". */
+  moved: (name: string, by: string, earlier: boolean) => `${name}: ${by} ${earlier ? 'earlier' : 'later'}`,
+} as const
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** Several instants at once: the Instants tab's select mode (components/panels/BulkBar). */
+export const BULK_UI = {
+  select: 'Select several',
+  done: 'Done',
+  all: 'Select everything found',
+  day: (day: string) => `Select ${day}`,
+  bar: 'Edit the selected instants',
+  /** "7 selected of 9 found · 3 not shown". */
+  selected: (n: number) => `${n} selected`,
+  found: (n: number) => ` of ${n} found`,
+  notShown: (n: number) => ` · ${n} not shown`,
+  emoji: 'Emoji',
+  group: 'Group',
+  delete: 'Delete',
+  back: 'Back',
+  noEmoji: 'No emoji',
+  pickOne: 'Pick an emoji',
+  name: 'Name it',
+  replace: (n: number) => `Replace the emoji ${n === 1 ? 'one has' : `${n} have`} already`,
+  put: (tag: string, n: number) => (n === 0 ? `None to put ${tag} on` : `Put ${tag} on ${n}`),
+  takeOff: (n: number) => (n === 0 ? 'None has an emoji' : `Take it off ${n}`),
+  repeats: (n: number) => `${n === 1 ? 'A repeat gets' : `${n} repeats get`} it as a whole, every occurrence`,
+  repeatsOff: (n: number) => `${n === 1 ? 'A repeat loses' : `${n} repeats lose`} it as a whole, every occurrence`,
+  ends: (n: number) => `${n === 1 ? 'The end of a span is' : `The ends of ${n} spans are`} left out: the start counts it`,
+  others: (n: number) => `${count(n, 'other emoji', 'other emoji')} stay${n === 1 ? 's' : ''}`,
+  tagged: (tag: string, n: number) => `${tag} on ${n}`,
+  untagged: (n: number) => `Emoji taken off ${n}`,
+  /** They are all in that one already. */
+  pickGroup: (group: string) => `Already in ${group}`,
+  move: (n: number, group: string) => `Move ${n} to ${group}`,
+  moved: (n: number, group: string) => `${n} moved to ${group}`,
+  wholeRepeats: 'Repeats and todos move as a whole',
+  ask: (n: number) => (n === 0 ? 'Nothing here can be deleted' : `Delete ${count(n, 'instant')}?`),
+  goes: (spans: number, alarms: number) => {
+    const list = [spans > 0 ? count(spans, 'span') : '', alarms > 0 ? count(alarms, 'alarm') + ' to ring' : ''].filter(Boolean)
+    return list.length > 0 ? `${list.join(' and ')} ${spans + alarms === 1 ? 'goes' : 'go'} too` : ''
+  },
+  todos: (n: number) => `${count(n, 'todo')} ${n === 1 ? 'loses its' : 'lose their'} time and ${n === 1 ? 'goes' : 'go'} back to the list`,
+  fixed: (n: number) => `${count(n, 'time')} set by the sun or the clocks stay${n === 1 ? 's' : ''}`,
+  deleteN: (n: number) => `Delete ${n}`,
+  deleted: (n: number) => `Deleted ${count(n, 'instant')}`,
 } as const
 
 /** Favorites' words: their lane on the timeline (domain/laneZoom), the Favorites tab. */
@@ -404,7 +453,17 @@ export const FAVORITE_UI = {
 
 /** The Agenda's instant lists (components/panels/InstantList): filters, day headers, a row opened to edit. */
 export const AGENDA_UI = {
-  search: 'Search names and notes',
+  /** The box at the top: it searches the open tab only, and says so. */
+  search: {
+    instants: 'Search instants',
+    favorites: 'Search favorites',
+    todos: 'Search todos',
+    spans: 'Search spans',
+    alarms: 'Search alarms',
+    groups: 'Search groups',
+    habits: 'Search habits',
+  },
+  clearSearch: 'Clear search',
   named: 'Named',
   alarms: 'Alarms',
   /** An open row's bell: its alarms. */
@@ -435,7 +494,6 @@ export const AGENDA_UI = {
   /** A sunrise, sunset or clock change: where the world puts it. */
   fixed: 'Set by the sun or the clocks: it doesn’t move',
   nothingFound: 'Nothing matches.',
-  clear: 'Clear filters',
   count: (shown: number, all: number) => (shown === all ? `${all}` : `${shown} of ${all}`),
 } as const
 

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { BottomLanes } from './Lanes.tsx'
+import { CursorTag } from './LiveTags.tsx'
 import { isLiveLane, liveLaneVariant, partitionLanes, placeLanes, useVisibleLanes } from './useBottomLanes.ts'
 import type { BottomLane } from './useBottomLanes.ts'
 import { GEOMETRY, LIVE_LANES, geometryStyleFor, lanesTop, liveBandHeight, liveBandPush, verticalLiveLaneX } from './geometry.ts'
@@ -279,5 +280,29 @@ describe('live lane tools', () => {
     act(() => ui.toggleLaneTools(lane.key))
     expect(screen.getByRole('button', { name: 'Delete span' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Rename span' })).toBeInTheDocument()
+  })
+})
+
+describe('the Cursor tag’s menu', () => {
+  const item = () => screen.queryByRole('menuitem', { name: 'Move Salad to here' })
+
+  it('moves the selected instant to the cursor, and only offers it with one selected that can move', () => {
+    scene()
+    const id = useView.getState().currentSelectedInstantId!
+    const { rerender } = render(<CursorTag />)
+    act(() => { useUi.setState({ tagMenu: 'cursor' }) })
+    const target = useView.getState().timeCenter
+    fireEvent.click(item()!)
+    expect(entities.getInstant(id)?.tsEpochMs).toBe(target)
+    expect(useUi.getState().tagMenu).toBeNull()
+    // On it now: nothing left to move.
+    act(() => { useUi.setState({ tagMenu: 'cursor' }) })
+    rerender(<CursorTag />)
+    expect(item()).toBeNull()
+    act(() => { useUi.setState({ tagMenu: null, toast: null }); useView.setState({ ...initialViewState(), viewFocusMode: 'cursor', timeCenter: target + MINUTE }) })
+    act(() => { useUi.setState({ tagMenu: 'cursor' }) })
+    expect(screen.getByRole('menu', { name: 'Cursor tools' })).toBeInTheDocument()
+    expect(item()).toBeNull()
+    act(() => { useUi.setState({ tagMenu: null }) })
   })
 })

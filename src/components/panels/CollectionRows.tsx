@@ -18,8 +18,10 @@ const CONFIRM_MS = 4000
 
 const instantsWord = (n: number) => `${n} instant${n === 1 ? '' : 's'}`
 
-export function CollectionRows() {
-  const collections = useEntities(s => s.collections)
+/** `only`: the ones a search found (no New group then). */
+export function CollectionRows({ only }: { only?: readonly CollectionRecord[] }) {
+  const all = useEntities(s => s.collections)
+  const collections = only ?? all
   const instants = useEntities(s => s.instants)
   const series = useEntities(s => s.groups)
   const counts = useMemo(() => collectionCounts(storedInstants(instants), series ?? []), [instants, series])
@@ -27,7 +29,7 @@ export function CollectionRows() {
   return (
     <div className="collection-rows">
       {collections.map(c => <CollectionRow key={c.id} c={c} count={counts.get(c.id) ?? 0} />)}
-      {adding
+      {only ? null : adding
         ? <InlineInput initial="" placeholder="Group name" ariaLabel="New group name" className="collection-rows__new chip-input glow-box"
             onCommit={name => { setAdding(false); if (name.trim()) act.createCollection(name) }} onCancel={() => setAdding(false)} />
         : <button type="button" className="alarm-link glow-box collection-rows__add" onClick={() => setAdding(true)}><PlusIcon aria-hidden /> New group</button>}

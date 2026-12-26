@@ -362,20 +362,15 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 }
 .list-tabs::-webkit-scrollbar { display: none; }
 .list-header > :not(.list-tabs) { flex: none; }
-.list-tab__short, .list-header__title { display: none; }
-/* A narrow Agenda (side dock, drawer, a phone): the buttons get a row of their own (with a
-   title) and the tabs, with short names, the full width under it. */
+.list-tab__short { display: none; }
+/* The search box is on every tab: between the tabs and the buttons, or beside the buttons over the tabs. */
+.list-header > .agenda-search { flex: 0 1 260px; margin: 4px 0; }
+/* A narrow Agenda (side dock, drawer, a phone): the search box and the buttons get a row of
+   their own and the tabs, with short names, the full width under it. */
 .list-panel { container-type: inline-size; }
 @container (max-width: 560px) {
   .list-header { flex-wrap: wrap; row-gap: 0; padding-top: 6px; }
-  .list-header > .list-header__title {
-    display: block;
-    flex: 1 1 auto;
-    color: var(--ink-faint);
-    font: 700 11px/1 var(--font-ui);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
+  .list-header > .agenda-search { flex: 1 1 0; }
   .list-tabs { order: 1; flex: 1 0 100%; gap: 8px; justify-content: space-between; }
   .list-tab { font-size: 13.5px; }
   .list-tab__long { display: none; }
@@ -1591,7 +1586,6 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
    (wrapping) and, near Now only, how far it is. */
 .agenda-filter { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 4px 4px; }
 .agenda-search {
-  flex: 1 1 180px;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -1608,6 +1602,14 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .agenda-search input::-webkit-search-cancel-button { display: none; }
 .agenda-filter__row { flex: 1 1 100%; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .agenda-filter__count { margin-left: auto; color: var(--ink-faint); font: 600 12px/1 var(--font-mono); white-space: nowrap; }
+/* Narrow: no room for the count beside the buttons, so it has a line of its own, only while some are left out. */
+@container (max-width: 560px) {
+  .agenda-filter__row { flex-wrap: wrap; }
+  .agenda-filter__row > .agenda-chip { padding: 0 9px; }
+  .agenda-filter__row > .agenda-chip--now { margin-left: auto; }
+  .agenda-filter__count { display: none; }
+  .agenda-filter__count.is-some { display: block; order: 1; flex: 1 0 100%; margin: 0; padding-left: 4px; }
+}
 .agenda-chip {
   flex: none;
   height: 28px;
@@ -1620,9 +1622,75 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
   white-space: nowrap;
 }
 .agenda-chip.is-on { color: #fff; border-color: var(--c-cursor); background: color-mix(in srgb, var(--c-cursor) 28%, transparent); box-shadow: 0 0 calc(6px * var(--glow) * var(--glow-soft, 0.6)) var(--c-cursor); }
-.agenda-chip--clear { border-style: dashed; }
-.agenda-chip--now { height: 36px; padding: 0 14px; border-radius: 10px; color: var(--c-now); border-color: color-mix(in srgb, var(--c-now) 60%, transparent); }
+.agenda-chip--now { color: var(--c-now); border-color: color-mix(in srgb, var(--c-now) 60%, transparent); }
 .agenda-chip.is-danger { color: #fff; border-color: var(--c-danger); background: color-mix(in srgb, var(--c-danger) 25%, transparent); }
+
+/* Select mode (Instants): its button, the tick boxes, and the bar under the list (BulkBar). */
+.agenda-select {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--c-cursor) 60%, transparent);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--c-cursor);
+}
+.agenda-select > svg { width: 20px; height: 20px; }
+.agenda-select.is-on { color: #fff; border-color: var(--c-cursor); background: color-mix(in srgb, var(--c-cursor) 28%, transparent); box-shadow: 0 0 calc(6px * var(--glow)) var(--c-cursor); }
+.agenda-filter__picked { flex: 1; min-width: 0; color: var(--ink); font: 650 14px/1.2 var(--font-ui); }
+.agenda-filter__found { color: var(--ink-dim); font-weight: 500; }
+.pick-box { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid var(--ink-faint); border-radius: 6px; transition: background 120ms ease, border-color 120ms ease; }
+.pick-box > svg { width: 18px; height: 18px; color: #001018; }
+.pick-box.is-all { border-color: var(--c-cursor); background: var(--c-cursor); box-shadow: 0 0 calc(8px * var(--glow)) color-mix(in srgb, var(--c-cursor) 60%, transparent); }
+.pick-box.is-some { border-color: var(--c-cursor); }
+.pick-box.is-some::after { content: ''; width: 10px; height: 2.5px; border-radius: 2px; background: var(--c-cursor); }
+/* The box is the row's (10px in), its tap area wider. */
+.pick-box__btn { flex: none; display: grid; place-items: center; width: 42px; height: 32px; margin: 0 -10px; padding: 0; }
+.agenda-filter__row > .pick-box__btn { margin-left: 0; }
+.agenda-day.has-pick { align-items: center; gap: 10px; padding-bottom: 0; }
+.agenda-day .pick-box { width: 18px; height: 18px; border-radius: 5px; }
+.agenda-day .pick-box > svg { width: 15px; height: 15px; }
+.agenda-row--pick .agenda-row__head { grid-template-columns: 22px 52px minmax(0, 1fr) auto; align-items: center; }
+.agenda-row.is-picked .agenda-row__head { background: color-mix(in srgb, var(--c-cursor) 13%, transparent); }
+.agenda-row--pick .agenda-row__time { line-height: 1.4; }
+.agenda-row--pick .agenda-row__tag { cursor: inherit; }
+.bulk-bar {
+  --accent: var(--c-cursor);
+  --halo: var(--c-cursor);
+  flex: none;
+  margin: 6px 0 0;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--box-bg-strong);
+  color: var(--ink);
+  font: 600 14px/1.35 var(--font-ui);
+  animation: bulk-bar-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes bulk-bar-in { from { opacity: 0; translate: 0 16px; } }
+.bulk-bar__acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.bulk-bar__act { --c: var(--c-cursor); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; height: 52px; border: 1.5px solid color-mix(in srgb, var(--c) 55%, transparent); border-radius: 9px; font: 700 13px/1 var(--font-ui); }
+.bulk-bar__act.is-emoji { --c: var(--c-tag); }
+.bulk-bar__act.is-delete { --c: var(--c-danger); }
+.bulk-bar__act > svg { width: 19px; height: 19px; color: var(--c); }
+.bulk-bar__act:hover { background: color-mix(in srgb, var(--c) 16%, transparent); }
+.bulk-bar button:disabled { opacity: 0.45; cursor: default; }
+.bulk-bar__part { display: flex; flex-direction: column; gap: 12px; padding: 6px; }
+.bulk-bar .todo-dur-pick { padding-top: 0; border-top: 0; }
+.bulk-bar__off { align-self: flex-start; }
+.bulk-bar__row { display: flex; align-items: center; gap: 10px; }
+.bulk-bar__name { flex: 1; min-width: 0; }
+.bulk-bar__check > input { width: 20px; height: 20px; margin: 0; accent-color: var(--c-cursor); }
+.bulk-bar__ask { margin: 0; font-size: 16px; font-weight: 700; }
+.bulk-bar__notes { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; color: var(--ink-dim); font: 500 13px/1.35 var(--font-ui); }
+.bulk-bar__back, .bulk-bar__go { height: 44px; border-radius: 10px; }
+.bulk-bar__back { padding: 0 16px; border: 1.5px solid var(--ink-faint); color: var(--ink-dim); font: 700 14px/1 var(--font-ui); }
+.bulk-bar__go { --c: var(--c-cursor); flex: 1; border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 30%, transparent); color: #fff; font: 750 15px/1 var(--font-ui); box-shadow: 0 0 calc(9px * var(--glow)) color-mix(in srgb, var(--c) 50%, transparent); }
+.bulk-bar__go.is-danger { --c: var(--c-danger); }
+/* A toast still up (the last change's Undo) sits over the bar, not on its buttons. */
+.agenda-drawer:has(.bulk-bar) .toast { bottom: 96px; }
+@media (prefers-reduced-motion: reduce) { .bulk-bar { animation: none; } }
 
 .agenda-scroll { padding-top: 0; }
 .agenda-rows { --list-gap: 0px; --day-h: 30px; }
@@ -1813,10 +1881,10 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 
 /* Wider: the row's time and its day's date fit side by side with room to spare. */
 @container (min-width: 561px) {
-  .agenda-filter__row { flex: 0 1 auto; }
   .row-edit__move { align-self: flex-start; }
   .agenda-row__head .row-edit__name { max-width: 560px; }
   .agenda-row__head { grid-template-columns: 72px minmax(0, 1fr) auto; }
+  .agenda-row--pick .agenda-row__head { grid-template-columns: 22px 72px minmax(0, 1fr) auto; }
 }
 .agenda-row.is-open .agenda-row__head { align-items: center; cursor: default; }
 .agenda-row.is-open .agenda-row__head:hover { background: transparent; }

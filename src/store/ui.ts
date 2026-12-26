@@ -49,6 +49,8 @@ export interface UiState {
   agendaJump: { key: string; n: number } | null
   /** The Instants and Favorites tabs' filter (this session). */
   agendaFilter: AgendaFilter
+  /** The Instants tab's select mode: the ticked instants (they stay ticked through a new search), or null when off. */
+  agendaPicked: ReadonlySet<string> | null
   timeInput: TimeInputTarget | null
   tagMenu: TagMenu | null
   /** The live lane (by key) whose chip was tapped: its tools show until the next outside tap. */
@@ -148,6 +150,7 @@ export const useUi = create<UiState>(() => ({
   rowPart: null,
   agendaJump: null,
   agendaFilter: NO_FILTER,
+  agendaPicked: null,
   timeInput: null,
   tagMenu: null,
   laneTools: null,
@@ -222,7 +225,9 @@ useView.subscribe((s, prev) => {
 })
 
 export const ui = {
-  setListTab: (listTab: ListTab) => useUi.setState({ listTab }),
+  setListTab: (listTab: ListTab) => useUi.setState(s => ({ listTab, agendaPicked: listTab === 'instants' ? s.agendaPicked : null })),
+  /** Select mode with these ticked (an open row closes), or null: out of it. */
+  setAgendaPicked: (agendaPicked: ReadonlySet<string> | null) => useUi.setState(agendaPicked ? { agendaPicked, rowOpen: null, rowPart: null } : { agendaPicked }),
   /** The tag strip over a chip: opened by its slot, or folded away. */
   setTagStrip: (id: string, open: boolean) => useUi.setState({ tagStrip: { id, open } }),
   openTagPicker: (tagPicker: string | null) => useUi.setState({ tagPicker }),
@@ -234,12 +239,14 @@ export const ui = {
   openRow: (rowOpen: string | null, rowPart: UiState['rowPart'] = null) => useUi.setState({ rowOpen, rowPart }),
   setRowPart: (rowPart: UiState['rowPart']) => useUi.setState({ rowPart }),
   jumpAgendaTo: (key: string) => useUi.setState(s => ({ agendaJump: { key, n: (s.agendaJump?.n ?? 0) + 1 } })),
+  /** Empties the search box (the Agenda is opened to show something a search could hide). */
+  clearAgendaSearch: () => useUi.setState(s => (s.agendaFilter.q ? { agendaFilter: { ...s.agendaFilter, q: '' } } : s)),
   setAgendaFilter: (patch: Partial<AgendaFilter>) => useUi.setState(s => ({ agendaFilter: { ...s.agendaFilter, ...patch } })),
   openTimeInput: (timeInput: TimeInputTarget) => useUi.setState({ timeInput, tagMenu: null }),
   closeTimeInput: () => useUi.setState({ timeInput: null }),
   toggleTagMenu: (which: TagMenu) => useUi.setState(s => ({ tagMenu: s.tagMenu === which ? null : which, timeInput: null })),
   openAgenda: () => useUi.setState({ agendaOpen: true }),
-  closeAgenda: () => useUi.setState({ agendaOpen: false }),
+  closeAgenda: () => useUi.setState({ agendaOpen: false, agendaPicked: null }),
   openHelp: () => useUi.setState({ helpOpen: true }),
   closeHelp: () => useUi.setState({ helpOpen: false }),
   /** Opens Settings at `section`, opening the Agenda drawer first when the gear is in it. */
