@@ -143,26 +143,47 @@ out from another's" (an anchor and an offset).
 - Start with one anchor per instant: one thing can still hold up many. Waiting for several (the
   latest of them) can come later.
 
-### The link could be a span (owner's idea, 2026-12-25)
+### An instant defined by its span (owner's idea, 2026-12-25)
 
-The owner: moving a span already moves the spans linked to it, so extend that: instants defined as span
-ends. To figure out: how to pin, prioritize, resolve changes and propagate them.
+The owner: an offset from an instant is already what a span describes. What is missing is a way to say
+that **an instant is defined by its span**, instead of the span by its instants. Also: a todo having a
+duration that isn't a span "is kinda fundamentally not what this app is about", and the end instant of a
+span often isn't useful.
 
-Claude's proposal, **not decided** (it replaces the separate anchor and offset above). A span either
-**stretches** (as now: move one end and its length changes) or **holds** its length, and then one of its
-ends follows the other.
-1. **One leader each.** An instant follows through at most one span. Holding a second lets the first go
-   back to stretching, so two rules never disagree.
-2. **Pinned is what follows nothing.** No setting of its own: a flight, a sunset. Pinning a follower
-   makes its span stretch.
-3. **A change goes to followers only**, never back. Moving a follower by hand changes its own span's
-   length, and its followers come along. Moving the *span* still takes the whole chain, as now: that is
-   the subgraph's block move (§6).
-4. **What happened is fixed.** A done or past instant stops following.
-5. **Late pushes, early asks.** Done late, what comes after it in time along holding spans moves later,
-   whichever way they follow, up to the next pinned instant. The last span before that one gives, and
-   says so ("1h 20m, planned 2h"). Done early moves nothing by itself; it offers to.
+Claude's working-out, **not decided** (replaces the anchor and offset above, and an earlier "stretch or
+hold" version). Two kinds of span, both already familiar:
+- **Measured** (a stopwatch): two instants define it; its length is what lies between them. As now.
+- **Set** (a timer): one instant and a length define it; the other instant is computed.
 
-Open: many links from one instant ("Turkey out" has 11) can't each be a box, so a link needs a quiet
-look, perhaps shown only while selected; today's chain is undirected and refuses to move when it holds
-a fixed time (`canMoveSpan`); waiting for several.
+**Rules that follow from the definition:**
+1. An instant is defined by itself (a time) or by one span, never two. So there are no conflicts, and
+   "pinned" just means defined by itself: a flight, a sunset.
+2. Changes go from what defines to what is defined. "Turkey out" moves, so what it defines moves.
+3. Dragging a computed end changes its span's set length. "Pin here" makes the end define itself, and
+   the span is measured again.
+4. What happened defines itself: a ✓ or a past instant is a fact, and its span becomes measured.
+5. A set span can compute its start instead (check in, 2h before the flight).
+6. Moving a span moves its whole chain, as now (the subgraph's block move, §6).
+
+**Quiet ends.** A computed end shows only as the box's edge: no chip, no Agenda row. It gets a chip once
+there is something to say: a name, an alarm, a note, a todo, or another span starting there. It stays
+computed by its span all the same (unlike a virtual sunset, which a change makes its own).
+
+**What it simplifies:**
+- A scheduled todo's length is a set span from its `at`. Today it is `TodoRecord.durationMs`, drawn by a
+  stand-in (domain/blocks `TimeBlock`, "never stored as a span"). Worked stretches stay measured spans,
+  so plan and actual are the two kinds side by side.
+- §3's gap closes: "in the oven, 30m" has an end, which can ring or be the todo "remove from oven".
+- A dependency is a set span whose computed instant is another step: no todo-only link.
+- `SeriesRecord.durationMs` (the week branch, docs/prd_week.md) is another length outside a span: there it
+  could read as "each occurrence starts a set span".
+
+**Open:**
+- **An unscheduled todo's length** has no instant to start from. Either it stays an estimate until the
+  todo has a time, or a set span may exist unplaced, which is also what a saved plan (§3) is.
+  `extraMs` (time worked, not on the timeline) is the same case for a measured one.
+- **Done late:** pushing what follows works when it is computed from what was late. A plan computed
+  backward from a flight needs its own rule: show the shortfall, or push later things up to the flight.
+- **Many from one instant** ("Turkey out" has 11): offsets need a quieter look than boxes.
+- Typing a length today moves the end once. It would now make the span set.
+- Waiting for several (the latest of them).
