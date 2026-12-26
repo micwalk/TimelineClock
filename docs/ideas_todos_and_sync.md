@@ -143,96 +143,76 @@ out from another's" (an anchor and an offset).
 - Start with one anchor per instant: one thing can still hold up many. Waiting for several (the
   latest of them) can come later.
 
-### Fixed-length spans (owner's idea, 2026-12-26)
+### Plans: a tree under an expected time (owner, 2026-12-26)
 
-The owner's path here: an offset from an instant is already what a span describes, so an instant should
-be able to be **defined by its span**; and simplest, a span may have a **fixed length**: typing a length
-turns it on, and then moving either end moves the other to keep it. Claude filled in the rest below;
-**not decided**. (Replaces the anchor and offset above, and earlier "stretch or hold" and "set or
-measured" versions, which gave links a direction. This has none.)
+Status: worked out in conversation, **not decided, not to be built yet**. Replaces the earlier versions
+(anchor and offset; stretch or hold; set or measured; dinner moved by hand).
 
-**What it is for: a dinner of many dishes, all out at the same time** (Christmas 2026 went like
-Thanksgiving, §1). Changing the plan was the painful part:
-- Push everything back an hour.
-- The food goes in 5 minutes late. Put in is a todo, so a snooze defers it, but Take out doesn't follow.
-- A second step that becomes active only once the first is cleared (a sequence); estimated against
-  actual lengths.
+**What it is for.** A dinner of many dishes (Thanksgiving, §1; Christmas 2026 went the same way). In the
+owner's words: "the root time that you start planning from is an expected dinner time. And then you plan
+all the dishes backwards from there". It is not a fixed time: "the turkey needs to cook however long it
+needs to cook", and that "needs to push dinner backwards because you can't have dinner before things are
+done cooking. But then all the things that haven't been put into the oven yet, those should automatically
+push backwards too". So it is a tree, not a chain, and changes flow both ways in time.
 
-**Two words, both "fixed":**
-- A span may have a **fixed length**. Any other span stretches, as now: that is the slack in a plan.
-- An instant may have a **fixed time**: what has happened, a sunset (`isFixedTime`), or one you fix (dinner
-  at 6:00). Everything else can be moved.
+**The rule: what has started pushes dinner; what hasn't follows dinner.** On each change:
+1. Forward: what has happened, plus its lengths, says when each started dish can be ready.
+2. Dinner is the latest of its expected time and those. It says what it waits for ("6:40p · Turkey").
+3. Back: everything not started moves as far as dinner moved. What has started stays where it is, and the
+   time it will wait grows.
 
-**Rules:**
-1. Moving an instant carries whatever fixed lengths join to it, through a chain of them. A drag, a typed
-   time, a snooze and a ✓ all count as moves.
-2. A fixed time beats a fixed length. With Put in done, dragging Take out changes the length.
-3. A stretching span never moves anything. It shows what is left: "15m" becomes "10m".
-4. A length typed where the instants are already settled (a loop, or both ends fixed) is over-defined:
-   the app says so and leaves that span stretching (see "Like a CAD sketch").
-5. **An open todo holds back what follows it.** Past its time and not done, the far end of its fixed
-   length doesn't ring; it is drawn as an estimate, and lands when ✓ is tapped.
-6. A todo's ✓ is a fact at Now. For an instant's todo (Put in) it is that instant, and the cooking counts
-   from there. For a todo with a length of its own (Chop, 20m) it is the end of its span: the estimate
-   becomes the actual, and what starts at that end becomes active. A sequence is spans sharing instants.
-7. Moving a span moves its whole chain, stretching ones too, as now; what has happened stays.
+(Project planners call this the critical path, scheduled as late as possible. A tree on one axis needs
+two passes, no solver.)
 
-**Like a CAD sketch** (the owner's comparison, 2026-12-26: Fusion 360's parameters, over- and
-under-defined models):
-- A fixed length is a driving dimension; an ordinary span is a driven one, it only reads. A fixed time grounds.
-- On one axis no solver is needed. Instants joined by fixed lengths are one rigid piece that can only slide;
-  a fixed time in it settles it. Over-defined is a loop, or a second fixed time in one piece.
-- **Two differences.** Under-defined is healthy here: it is the slack. And being late over-defines a plan by
-  itself: an edit can be refused, what happened can't. So ask when editing, absorb when running (the
-  length gives, and says by how much).
-- A subgraph (§6) is a component with its own origin. Fusion's two pastes, linked or independent, are the
-  two answers to "placed twice".
+**What it needs, all of it on spans and instants:**
+- **A fixed length** on a span (owner): typing a length turns it on; moving either end moves the other. Cooking.
+- **At least**: a span that may grow but not go below a length ("30m+": the turkey's rest; 0 by default).
+  It joins each dish to dinner. It is what lets a dish push dinner, and it is where the slack is.
+- **A place on a span** (owner): an instant defined as a percent of a span: Stir at 50%, flips at a third
+  and two thirds. The end of a fixed-length span is its 100%. Also a length from either end (Remove foil
+  15m in; Prep glaze 20m before the end).
+- **Expected or fixed**: dinner is expected (it can be pushed); a flight or a sunset is fixed, and says how
+  short it runs instead. What has happened is fixed.
+- Any other span only reads its length, as now, and moves nothing.
 
-**The dinner:** each dish is Put in → (fixed: cooking) → Take out → (stretches: spare) → Dinner.
+**Example.** Dinner 6:00p. Turkey in 1:30p, 4h, out 5:30p, rest 30m+. Potatoes in 4:45p, 1h, out 5:45p.
+Sprouts in 5:20p, 30m, out 5:50p, flipped at a third and two thirds. Set the table 20m before dinner.
 
-| | In | Cooks | Out | Spare before 6:00 |
+| What happens | Dinner | Potatoes (in since 4:45p) | Sprouts in | Table |
 |---|---|---|---|---|
-| Roast | 3:00p | 2h 30m | 5:30p | 30m |
-| Potatoes | 4:45p | 1h | 5:45p | 15m |
-| Rolls | 5:40p | 15m | 5:55p | 5m |
+| At 5:00p the turkey needs 40m more | 6:40p | out 5:45p, wait 55m | 6:00p | 6:20p |
+| Sprouts go in 5m late | 6:00p | no change | 5:25p | 5:40p |
+| Sprouts forgotten until 5:35p | 6:05p | out 5:45p, wait 20m | 5:35p | 5:45p |
 
-- **Potatoes in 5m late:** snoozed or ✓ late, they come out at 5:50p with 10m spare. Nothing else moves.
-- **Everything an hour later, at 4:00p:** dinner, potatoes and rolls move. The roast is in, so it still comes
-  out at 5:30p, and its spare reads 1h 30m: something to deal with, not hide.
-- **The roast needs 20m more:** snooze Take out. Put in has happened, so its length grows.
+**Rules around it:**
+- Changes come from a move, a snooze, a typed length or a ✓, never by drifting with Now (alarms).
+- **An open todo holds back what follows it.** Past its time and not done, Take out doesn't ring; the plan
+  shows what putting it in now would do ("in now: dinner 6:05p").
+- A todo's ✓ is a fact at Now: on Put in, the cooking counts from there; on a todo with a length of its
+  own (Chop, 20m) it is the end of its span, and the next step becomes active (a sequence).
+- **Late pushes, early asks.** Dinner keeps its expected time and doesn't come earlier by itself: things not
+  started may no longer make it.
+- Moving dinner by hand moves what hasn't started. Moving a span still moves its whole chain, as now.
+- Two lengths that can't both hold: ask when editing, absorb when running (below).
 
-**Dishes with several steps** (owner's examples, 2026-12-26: the ham; mash stirred halfway; Brussels sprouts
-flipped twice). Steps relate in three ways, all made of the same spans:
+**Steps within a dish** (owner's examples: the ham; mash stirred halfway; sprouts flipped twice):
+- **Next** (take out, glaze, put back in): spans sharing an instant. Late moves everything after.
+- **During** (stir, flip, remove foil): a place on the cooking span. Done late moves nothing: the oven kept
+  cooking. Dragging one slides it along its span, alone. A longer cook moves those still ahead.
+- **Ready by** (prep the glaze): a place before the end of the span it must be ready for.
+- Steps with no time (prep butter, butter the ham, add juice) are a checklist in one span (Ham prep, 20m):
+  a note today, §2's subtasks later.
+- Glazing needs the ham out and the glaze ready. No logic for it: you tap ✓ once both are.
 
-| | Example | Made of | Done late |
-|---|---|---|---|
-| **Next** | take out, glaze, put back in | spans sharing an instant | everything after moves |
-| **During** | stir, flip, remove foil | a fixed length from Put in | nothing else moves: the oven kept cooking |
-| **Ready by** | prep the glaze | a fixed length back from where it is needed | that step waits for you |
+**Like a CAD sketch** (owner's comparison: Fusion 360, over- and under-defined models): a fixed length is a
+driving dimension, an ordinary span a driven one, a fixed time grounds. Two differences: under-defined is
+healthy (it is the slack), and being late over-defines a plan by itself. An edit can be refused; what
+happened can't.
 
-The test between the first two: does the cooking clock keep running while you do it?
+**The plan is the subgraph** (§6): the tree under dinner, dinner as its zero, one block to move. Undated, it
+is a saved plan (§3); placed twice, linked or independent, as Fusion's two pastes.
 
-The ham (times made up): prep 20m, in 3:00p, 2h, out 5:00p, glaze 10m, back in 5:10p, 25m, out 5:35p, spare 25m,
-dinner 6:00p. Prep glaze hangs 20m before the first Out (4:40p); Remove foil 10m after Back in (5:20p).
-- Prep runs 10m over: every step above moves 10m, Prep glaze and Remove foil too; spare 15m.
-- Glazing takes 15m, not 10m: Back in, Remove foil and the last Out move 5m; spare 20m.
-- Foil comes off 5m late: nothing moves.
-
-What this adds:
-- **Not every step has a time.** Prep butter, butter the ham, add juice are a checklist inside one span (Ham
-  prep, 20m) that ends at Put in, not three instants with alarms. A note does today; ticked steps, each ✓
-  leaving an instant as history, would be §2's subtasks.
-- **Waiting for several needs no logic.** Glazing needs the ham out and the glaze ready, but you tap ✓, and
-  you won't until both are so. What follows counts from that ✓.
-- **Halfway** and **twice**: typed as such, worked out as lengths (30m: 15m; 10m and 20m). Open: whether they
-  follow when the cooking time changes, as a percent would.
-- **Dragging a During step should move it alone**, changing its length. Carrying Put in with it would move the
-  whole dish. An exception to rule 1.
-
-**Entering it:** a length tool on a selected instant: type 45m, after or before, and it makes the fixed
-span and its other end, name box open. From Dinner backward: Take out 15m before, Put in 1h before that.
-
-**Ends that don't matter** stay quiet: only the box's edge, until it has a name, an alarm, a note, a todo,
+**Quiet ends.** An end nobody needs is only the box's edge, until it has a name, an alarm, a note, a todo,
 or another span there.
 
 **Todo lengths become fixed-length spans** from the todo's instant, in place of `TodoRecord.durationMs` and
@@ -241,16 +221,18 @@ same question.
 
 **Steps, each useful alone:**
 1. **Move by** (+1h, −15m) for several ticked instants, beside Emoji, Group and Delete in All Instants (0.15.1).
-2. Fixed length on spans, with snooze and ✓ as moves. Take out follows Put in.
+2. Fixed length on spans, with snooze and ✓ as moves: Take out follows Put in.
 3. Holding back what follows an open todo.
-4. Fixing an instant's time, and spare time that says when it runs short.
-5. Todo lengths as spans. Then subgraphs (§6).
+4. Places on a span.
+5. At least and expected times: dinner pushed, and the rest following it.
+6. Todo lengths as spans. Then subgraphs.
 
 **Open:**
-- Dragging one of many joined to the same instant ("Stuffing in", 15m after "Turkey out") carries them all.
-  Perhaps the toggle a repeat's move has: this one alone, or all.
-- **The app closed:** Snooze on the Android notification is handled natively, so Take out's alarm would stay put
-  until the app opens. The native side has to know the link; the reminders branch (sets a repeat's next
-  one natively) may be a start.
+- **Entering it.** Many dishes, several instants each. Perhaps a line a dish, laid out backward from dinner:
+  "ham: prep 20m, in 2h, glaze 10m, in 25m".
+- **Showing it:** the links, what dinner waits for, and what just moved and why, without clutter.
+- **Food already in when dinner moves:** it will sit. Only say so, or offer to take it out later?
+- **The app closed:** Snooze on the Android notification is handled natively, so the rest of the plan would stay
+  put until the app opens. The reminders branch (sets a repeat's next one natively) may be a start.
 - An unscheduled todo's length has no instant yet: an estimate until it has a time, or an unplaced span.
-- What goes where (which oven, which burner), and two things wanting one oven. Not designed.
+- What goes where (which oven, which burner), and two things wanting one oven.
