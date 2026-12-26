@@ -370,14 +370,17 @@ export interface TodoSections {
   doneToday: number
 }
 
-/** The Todos tab's sections (a repeating todo's next occurrence only). Day boundaries are local (the device's calendar). */
-export function todoSections(todos: readonly TodoRecord[], byTodo: ReadonlyMap<string, readonly InstantRecord[]>, now: number): TodoSections {
+/**
+ * The Todos tab's sections (a repeating todo's next occurrence only). Day boundaries are local (the
+ * device's calendar). `keep`: one looked for, shown whatever would leave it out (a later occurrence, one done long ago).
+ */
+export function todoSections(todos: readonly TodoRecord[], byTodo: ReadonlyMap<string, readonly InstantRecord[]>, now: number, keep?: string): TodoSections {
   const out: TodoSections = { active: [], now: [], today: [], upcoming: [], unscheduled: [], done: [], doneToday: 0 }
   const today = dateKey(now, displayZone())
   // A repeating todo shows one occurrence at a time.
   const later = laterOccurrences(todos)
   for (const todo of todos) {
-    if (later.has(todo.id)) continue
+    if (later.has(todo.id) && todo.id !== keep) continue
     const mine = instantsOf(byTodo, todo.id)
     const state = todoState(todo, mine, now)
     const at = todoAt(mine)
@@ -388,7 +391,7 @@ export function todoSections(todos: readonly TodoRecord[], byTodo: ReadonlyMap<s
     else if (state === 'unscheduled' || state === 'paused') out.unscheduled.push(row)
     else {
       const closed = todo.closedAt ?? todo.createdAt
-      if (closed >= now - DAY) out.done.push(row)
+      if (closed >= now - DAY || todo.id === keep) out.done.push(row)
       if (state === 'done' && dateKey(closed, displayZone()) === today) out.doneToday++
     }
   }

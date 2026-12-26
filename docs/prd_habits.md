@@ -351,7 +351,9 @@ spread, earliest, latest. **Entries are clustered on the clock face first**: a g
 and 8:35p", not "2:28a". Each cluster gets its own usual time, and the list row shows up to two. A
 small strip of each entry's time of day over the range shows drift.
 
-**Numbers** (when names hold them): average, latest, change over 30 days, min, max, trend.
+**Numbers** (when names hold them): average, latest, change over 30 days, min, max, trend. Or added
+up (owner 2026-12-26; a switch over the chart, Total | Average, kept per habit; until picked, Total for
+what usually comes several times a day): this period, average a period, average each, latest, in all.
 
 **Todo** (when the habit has todos), from what the data already holds:
 - done of scheduled ("13 of 14", and the rate);

@@ -470,7 +470,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
           })}
           className="chip__main"
         >
-            {todoStatus && !(selected && openTodo && !moving) && <TodoBoxIcon className="chip__todo" state={doneFolded && todoStatus === 'done' ? 'done' : todoStatus} role="img" aria-label={TODO_STATUS_TEXT[todoStatus]} />}
+            {todoStatus && !(selected && openTodo && !moving) && <TodoBoxMark inst={inst} status={todoStatus} />}
             {editing ? (
               <InlineInput
                 initial={inst.label}
@@ -590,12 +590,25 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   )
 }
 
+/**
+ * A todo's box where it isn't its Done (not selected, closed, or a repeat's computed one): a tap is
+ * the chip's, a long-press shows it in the Todos tab, as a hold on the emoji beside it does its habit.
+ */
+function TodoBoxMark({ inst, status }: { inst: InstantRecord; status: keyof typeof TODO_STATUS_TEXT }) {
+  const press = useLongPress(() => { const id = act.boxTodoId(inst); if (id) act.findTodo(id) }, () => {})
+  return (
+    <span className="chip__todo-hold" data-no-pan {...press}>
+      <TodoBoxIcon className="chip__todo" state={status} role="img" aria-label={TODO_STATUS_TEXT[status]} />
+    </span>
+  )
+}
+
 /** A selected open todo's box: a tap is Done; a long-press opens the Todos tab at its row (act.findTodo). */
 function TodoBoxButton({ todoId, name }: { todoId: string; name: string }) {
   const ref = useRef<HTMLButtonElement>(null)
   const press = useLongPress(() => act.findTodo(todoId), () => act.completeTodo(todoId, ref.current ? doneOrigin(ref.current) : undefined))
   return (
-    <button ref={ref} type="button" className="chip__todo-btn" aria-label={`${TODO_UI.done}: ${name} (long-press: show it in the Todos tab)`} title={`${TODO_UI.done} (long-press: show it in the Todos tab)`}
+    <button ref={ref} type="button" className="chip__todo-btn" data-no-pan aria-label={`${TODO_UI.done}: ${name} (long-press: show it in the Todos tab)`} title={`${TODO_UI.done} (long-press: show it in the Todos tab)`}
       {...press}><TodoBoxIcon aria-hidden /></button>
   )
 }

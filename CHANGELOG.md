@@ -45,6 +45,11 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
   panel is open.
 - **Numbers** in entries' names are read wherever they are: "5 mg", "5mg" and "Med A 5 mg" are 5, "10,000 steps"
   10,000. When the entries agree on a unit, the Numbers tile and chart show it. Choices can have one too ("4 mg").
+- **Numbers added up:** a habit's Numbers can be a **Total** (bars: mg a day, steps a week) or an **Average**, a
+  switch over their chart. Usually several a day starts on Total, else on Average (a weight); what you pick is
+  remembered, and the habit's row says it too ("8 mg today · avg 12 a day").
+- **Hold Zoom and slide:** hold the Zoom button and its slider opens with your finger on the handle; slide left
+  or right, let go and it is gone.
 - **Stats** for a repeating todo without an emoji, from its panel.
 - **Android:** a todo's notification has **Done** (one for each of two choices). The next one's alarm is set
   right away, even with the app closed.
@@ -54,6 +59,8 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
 
 Fixes:
 
+- Holding a todo's box opens its details again: a finger that moved a little lost it, on an Agenda row the list
+  closed as you let go, and a repeat's later one had no row to go to. It works on any todo's box now, selected or not.
 - An emoji couldn't be put on a repeating todo, changed or taken off (the app went round in circles).
 - An entry logged late, whose next one was already due, no longer ends the repeat: that one waits to be done.
 - Another interval picked on one occurrence counts from that one, never takes it away, and leaves earlier

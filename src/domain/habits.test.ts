@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { InstantRecord } from './entities.ts'
 import type { TodoRecord } from './todos.ts'
 import {
-  buckets, canonicalTag, emojiInNames, emojisInName, frequencyStats, habitEntries, isTagEmoji, matchDueTodo, numberStats, periodStart,
+  buckets, canonicalTag, emojiInNames, emojisInName, frequencyStats, habitEntries, isTagEmoji, matchDueTodo, numberStats, sanitizeHabitNumbers, sumByBucket, periodStart,
   doneByBucket, durationStats, numberText, spentByBucket, readNumber, unitOf, recentTags, reviewGroups, sanitizeTag, sanitizeTagRecords, settlePlanTags, snoozeStats, snoozesByBucket, timesByBucket, splitLeadingTag, syncTags, tagShown, todoStats, touchTag, trend, usualTimes,
   maxChartBack, periodView, periodsBetween, resistChartShift, settleChartShift, sanitizeHabitCharts } from './habits.ts'
-import { durationText, habitLines } from './habitLines.ts'
+import { durationText, habitLines, numbersText } from './habitLines.ts'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -156,6 +156,18 @@ describe('entries and stats', () => {
     expect(s.avg).toBeCloseTo(182)
     expect(s.change).toBe(-1)
     expect(numberStats([{ id: 'x', ts: now, label: '2 sets', value: 2 }, { id: 'y', ts: now, label: 'legs' }, { id: 'z', ts: now, label: 'arms' }], now)).toBeUndefined()
+  })
+  it('adds up numbers that come several a day, averages the rest', () => {
+    const day0 = at(2026, 1, 10, 0, 0)
+    const e = (d: number, h: number, value: number) => ({ id: `${d}:${h}`, ts: day0 + d * DAY + h * 3_600_000, label: `${value} mg`, value })
+    const doses = [e(0, 8, 4), e(0, 14, 8), e(1, 8, 4), e(1, 14, 4), e(2, 8, 8), e(2, 9, 4)]
+    const s = numberStats(doses, day0 + 2 * DAY + 10 * 3_600_000)!
+    expect(s).toMatchObject({ as: 'sum', total: 32, today: 12, perDay: 10, unit: 'mg' })
+    expect(numbersText(s)).toBe('12\u00a0mg today · avg 10 a day')
+    expect(numbersText(s, 'avg')).toMatch(/^avg 5\.33/)
+    expect(numberStats(doses.filter((_, k) => k % 2 === 0), day0 + 3 * DAY)!.as).toBe('avg')
+    expect(sumByBucket(buckets(doses, [], 'day', day0 + 2 * DAY + 10 * 3_600_000, 4))).toEqual([0, 12, 8, 12])
+    expect(sanitizeHabitNumbers({ '💊': 'sum', x: 'other' })).toEqual({ '💊': 'sum' })
   })
   it('counts snoozes from stored alarms', () => {
     const rang = [

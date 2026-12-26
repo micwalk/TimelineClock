@@ -3429,7 +3429,14 @@ export function passTodos() {
 /** Opens the todo capture box (N): a name and Enter, from anywhere. */
 export const openCapture = () => ui.setCapture(true)
 
-/** Its todo in the Todos tab (a long-press on a todo chip's box): the tab opens (the drawer too) and its row scrolls into view, lit. */
+/** The todo an instant's box stands for: its own, or for a repeating todo's computed one (no record yet) the series' next to do. */
+export function boxTodoId(inst: Pick<InstantRecord, 'todo' | 'seriesId'>): string | null {
+  if (inst.todo) return inst.todo.id
+  const open = (useEntities.getState().todos ?? []).filter(t => t.seriesId && t.seriesId === inst.seriesId && t.status === 'open' && t.occurrence)
+  return open.reduce<TodoRecord | null>((a, t) => (!a || t.occurrence! < a.occurrence! ? t : a), null)?.id ?? null
+}
+
+/** Its todo in the Todos tab (a long-press on its box): the tab opens (the drawer too), its row scrolls into view, lit, with its panel open. */
 export function findTodo(todoId: string) {
   ui.clearAgendaSearch()
   ui.setListTab('todos')
@@ -3968,6 +3975,8 @@ export const changeHabitEmoji = undoable('Change emoji', function changeHabitEmo
   // Its page's chart too (copied, as its zoom setting is).
   const chart = st.habitCharts[from]
   if (chart && !st.habitCharts[to]) settings.setHabitChart(to, chart)
+  const as = st.habitNumbers[from]
+  if (as && !st.habitNumbers[to]) settings.setHabitNumbers(to, as)
   if (useUi.getState().habitOpen === from) ui.openHabit(to)
 })
 

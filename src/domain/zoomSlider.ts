@@ -44,3 +44,16 @@ export function zoomSliderStep(p: number, dir: 1 | -1): number {
   const next = Math.abs(p - near) < 0.05 ? near + dir : dir > 0 ? Math.ceil(p) : Math.floor(p)
   return Math.max(0, Math.min(ZOOM_SLIDER_LAST, next))
 }
+
+/**
+ * Hold and slide (the Zoom button's long-press): where the slider goes for a finger `dx` px from
+ * where it was held, as if it had taken hold of the handle at `from`. The handle moves as far as
+ * the finger; only where the screen's edge is too near to reach the end of the slider that way
+ * (`room` px each side; the button is in the phone's corner) does it go faster, just enough.
+ */
+export function quickZoomPosition(from: number, dx: number, trackPx: number, room: { left: number; right: number }): number {
+  const steps = dx < 0 ? from : ZOOM_SLIDER_LAST - from
+  const reach = Math.max(1, dx < 0 ? room.left : room.right)
+  const perPx = Math.max(ZOOM_SLIDER_LAST / Math.max(1, trackPx), steps / reach)
+  return Math.max(0, Math.min(ZOOM_SLIDER_LAST, from + dx * perPx))
+}

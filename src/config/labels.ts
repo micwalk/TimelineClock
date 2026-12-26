@@ -323,6 +323,7 @@ export const HISTORY_COPY = {
   /** The zoom button and its slider (components/panels/ZoomButton). */
   zoom: 'Zoom',
   zoomTitle: 'Time on screen',
+  zoomHold: 'Time on screen (hold it and slide to zoom)',
 } as const
 
 /** Settings › Data › Start over (components/panels/StartOver): wiping things for a clean slate. */
@@ -704,6 +705,9 @@ export const HABIT_UI = {
   timeOfDay: 'Time of day',
   /** Its numbers' tile, with their unit when the entries agree on one ("Numbers · mg"). */
   numbersIn: (unit?: string) => (unit ? `Numbers · ${unit}` : 'Numbers'),
+  /** Its numbers added up a period, or averaged (the switch over their chart). */
+  numbersAs: { sum: 'Total', avg: 'Average' },
+  numbersAsLabel: 'Numbers as',
   /** How long it lasts: the spans its entries start (a stopwatch tagged gym). */
   timeSpent: 'Duration',
   /** The Duration chart's key: bars the time spent in all, dots the average session. */

@@ -587,7 +587,25 @@ export function usualTimes(ts: readonly number[], gapH = 3): UsualTime[] {
   }).sort((a, b) => b.count - a.count || a.minute - b.minute)
 }
 
+/** How a habit's numbers read: added up (mg, steps) or averaged (a weight). */
+export type NumbersAs = 'sum' | 'avg'
+/** Usually this many a day or more: numbers to add up (doses), until picked otherwise. */
+const SUM_PER_DAY = 1.5
+
+export const sanitizeHabitNumbers = (v: unknown): Record<string, NumbersAs> =>
+  Object.fromEntries(Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : {})
+    .flatMap(([k, as]) => (k && (as === 'sum' || as === 'avg') ? [[k, as as NumbersAs]] : [])))
+
+/** Numbers a period, added up. */
+export const sumByBucket = (bs: readonly Pick<HabitBucket, 'values'>[]): number[] => bs.map(b => b.values.reduce((a, v) => a + v, 0))
+
 export interface NumberStats {
+  /** How they read until picked (settings `habitNumbers`): added up when there are usually several a day, else averaged. */
+  as: NumbersAs
+  /** All of them, added up; today's; and a day's on average, over the whole days since the last long break. */
+  total: number
+  today: number
+  perDay?: number
   count: number
   avg: number
   latest: number
@@ -611,10 +629,19 @@ export function numberStats(actuals: readonly HabitEntry[], now: number, changeD
   const earlier = withValue.filter(a => a.ts <= now - changeDays * DAY)
   const ref = earlier.length ? earlier[earlier.length - 1].value! : withValue[0].ts < now - DAY ? recent[0] : undefined
   const unit = unitOf(all.map(a => a.label))
+  const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0)
+  const today = periodStart(now, 'day')
+  const before = withValue.filter(a => a.ts < today)
+  const days = before.length ? periodsBetween(before[0].ts, now, 'day') : 0
+  const active = new Set(withValue.map(a => periodStart(a.ts, 'day'))).size
   return {
+    as: withValue.length >= active * SUM_PER_DAY && Math.min(...vs) >= 0 ? 'sum' : 'avg',
+    total: sum(vs),
+    today: sum(all.filter(a => a.ts >= today).map(a => a.value!)),
+    ...(days > 0 ? { perDay: sum(before.map(a => a.value!)) / days } : {}),
     count: vs.length,
     ...(unit ? { unit } : {}),
-    avg: recent.reduce((a, b) => a + b, 0) / recent.length,
+    avg: sum(recent) / recent.length,
     latest, min: Math.min(...vs), max: Math.max(...vs),
     ...(ref !== undefined && withValue.length > 1 ? { change: latest - ref } : {}),
   }

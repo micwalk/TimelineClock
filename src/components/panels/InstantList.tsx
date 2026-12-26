@@ -407,7 +407,7 @@ const InstantRow = memo(function InstantRow({ inst, past, focused, selected, ope
     <div data-key={inst.id} data-focused={focused}
       className={`agenda-row${past ? ' is-past' : ' is-future'}${focused ? ' is-focused' : selected ? ' is-selected' : ''}${open ? ' is-open glow-box' : ''}`}>
       <div className="agenda-row__head" role="button" tabIndex={0} aria-expanded={open}
-        {...press} onPointerDown={e => { if (!open && !(e.target as Element).closest('button')) press.onPointerDown() }}
+        {...press} onPointerDown={e => { if (!open && !(e.target as Element).closest('button')) press.onPointerDown(e) }}
         onContextMenu={e => { if (!open) press.onContextMenu(e) }}
         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapRow(inst, open) } }}>
         <span className="agenda-row__time mono">{formatClockCompact(inst.tsEpochMs, false)}</span>

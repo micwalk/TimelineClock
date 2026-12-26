@@ -1,17 +1,21 @@
 // The control bar's one Zoom button (owner 2026-12-03, in place of Zoom out and Zoom in): it
 // opens a slider of how much time is on screen, on the visibility strips' ladder (1m … 100y,
 // domain/zoomSlider). Sliding zooms the timeline as you go; a tap on a stop's label eases there;
-// arrow keys step a stop. Closed by a press outside or Escape. Pinch, the wheel and I / O still
+// arrow keys step a stop. Closed by a press outside or Escape. Held, the button is the slider's
+// handle (owner 2026-12-26): slide left and right, let go and it is gone. Pinch, the wheel and I / O still
 // zoom too, and the handle follows them.
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
 import { MagnifyingGlassIcon } from '@heroicons/react/20/solid'
 import { HABIT_UI, HISTORY_COPY } from '../../config/labels.ts'
 import { useFrameValue } from '../../engine/hooks.ts'
+import { engine } from '../../engine/viewportEngine.ts'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { formatDurationShort } from '../../domain/format.ts'
-import { ZOOM_SLIDER_LAST, ZOOM_SLIDER_STOPS, zoomSliderPosition, zoomSliderStep, zoomSliderWidth } from '../../domain/zoomSlider.ts'
+import { ZOOM_SLIDER_LAST, ZOOM_SLIDER_STOPS, quickZoomPosition, zoomSliderPosition, zoomSliderStep, zoomSliderWidth } from '../../domain/zoomSlider.ts'
 import { useAnchoredMenu } from '../../hooks/useAnchoredMenu.ts'
+import { useLongPress } from '../../hooks/useLongPress.ts'
+import type { HeldPointer } from '../../hooks/useLongPress.ts'
 import { filterBadge, recentTags } from '../../domain/habits.ts'
 import * as act from '../../store/actions.ts'
 import { useEntities } from '../../store/entities.ts'
@@ -19,9 +23,11 @@ import { useSettings } from '../../store/settings.ts'
 import { CtlButton } from './CtlButton.tsx'
 import { HabitEmoji } from '../common/HabitEmoji.tsx'
 
+/** Kept clear at the screen's edges, px. */
+const EDGE_PX = 12
 const pct = (p: number) => `${(p / ZOOM_SLIDER_LAST) * 100}%`
 
-export function ZoomSlider() {
+export function ZoomSlider({ held = false }: { held?: boolean }) {
   const here = useFrameValue(f => Math.round(zoomSliderPosition(f.end - f.start) * 200) / 200)
   const trackRef = useRef<HTMLDivElement>(null)
   const posAt = (clientX: number) => {
@@ -43,7 +49,7 @@ export function ZoomSlider() {
     else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); go(e.key === 'Home' ? 0 : ZOOM_SLIDER_LAST, true) }
   }
   return (
-    <div className="zoom-slider" data-no-pan>
+    <div className={`zoom-slider${held ? ' is-held' : ''}`} data-no-pan>
       <div className="zoom-slider__head">
         <span className="zoom-slider__title">{HISTORY_COPY.zoomTitle}</span>
         <LiveText className="zoom-slider__value mono" compute={f => formatDurationShort(f.end - f.start)} />
@@ -94,19 +100,58 @@ export function ZoomFilter() {
 }
 
 export function ZoomButton({ style }: { style?: CSSProperties }) {
-  const [open, setOpen] = useState(false)
-  const { wrapRef, menuRef, menuStyle, above } = useAnchoredMenu(open, () => setOpen(false))
+  // Tapped: the whole menu. Held: only the slider, the finger on its handle, until it lets go.
+  const [open, setOpen] = useState<'menu' | 'held' | null>(null)
+  const { wrapRef, menuRef, placement, menuStyle, above } = useAnchoredMenu(open !== null, () => setOpen(null))
+  const letGo = useRef<(() => void) | null>(null)
+  useEffect(() => () => letGo.current?.(), [])
+  const [grab, setGrab] = useState<{ x: number; from: number } | null>(null)
+  const hold = (h: HeldPointer) => {
+    letGo.current?.()
+    const f = engine.sample()
+    const from = zoomSliderPosition(f.end - f.start)
+    const room = { left: h.x - EDGE_PX, right: window.innerWidth - h.x - EDGE_PX }
+    const onMove = (e: globalThis.PointerEvent) => {
+      const track = menuRef.current?.querySelector('.zoom-slider__track')?.clientWidth
+      if (e.pointerId === h.id && track) act.setZoom(zoomSliderWidth(quickZoomPosition(from, e.clientX - h.x, track, room)))
+    }
+    const off = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      letGo.current = null
+    }
+    const onUp = (e: globalThis.PointerEvent) => { if (e.pointerId === h.id) { off(); setOpen(null) } }
+    letGo.current = off
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    setGrab({ x: h.x, from })
+    setOpen('held')
+  }
+  const press = useLongPress(h => (h ? hold(h) : setOpen('menu')), () => setOpen(o => (o ? null : 'menu')))
+  // Held, the slider sits with its handle over the finger, as far as the screen lets it.
+  const [left, setLeft] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const menu = menuRef.current
+    const wrap = wrapRef.current
+    const track = menu?.querySelector<HTMLElement>('.zoom-slider__track')
+    if (open !== 'held' || !placement || !grab || !menu || !wrap || !track) { setLeft(null); return }
+    const inset = track.getBoundingClientRect().left - menu.getBoundingClientRect().left
+    const want = grab.x - inset - (grab.from / ZOOM_SLIDER_LAST) * track.clientWidth
+    setLeft(Math.max(EDGE_PX, Math.min(window.innerWidth - menu.offsetWidth - EDGE_PX, want)) - wrap.getBoundingClientRect().left)
+  }, [open, placement, grab, menuRef, wrapRef])
   const filter = useSettings(s => s.timelineFilter)
   const badge = filterBadge(filter)
   return (
     <div ref={wrapRef} className="ctl-anchor ctl-zoom" style={style}>
-      <CtlButton icon={MagnifyingGlassIcon} label={`${HISTORY_COPY.zoom}: ${HISTORY_COPY.zoomTitle.toLowerCase()}${badge ? `, ${HABIT_UI.filterOn(filter.join(' '))}` : ''}`} aria-expanded={open} aria-haspopup="dialog"
-        className={badge ? 'has-filter' : undefined} onClick={() => setOpen(o => !o)}>{HISTORY_COPY.zoom}</CtlButton>
+      <CtlButton icon={MagnifyingGlassIcon} label={`${HISTORY_COPY.zoom}: ${HISTORY_COPY.zoomTitle.toLowerCase()}${badge ? `, ${HABIT_UI.filterOn(filter.join(' '))}` : ''}`} title={HISTORY_COPY.zoomHold} aria-expanded={open !== null} aria-haspopup="dialog"
+        className={badge ? 'has-filter' : undefined} {...press}>{HISTORY_COPY.zoom}</CtlButton>
       {badge && <span className="ctl-zoom__badge" aria-hidden>{badge}</span>}
       {open && (
-        <div ref={menuRef} className={`menu zoom-menu glow-box${above ? ' menu--above' : ''}`} role="dialog" aria-label={HISTORY_COPY.zoom} style={menuStyle}>
-          <ZoomSlider />
-          <ZoomFilter />
+        <div ref={menuRef} className={`menu zoom-menu glow-box${above ? ' menu--above' : ''}`} role="dialog" aria-label={HISTORY_COPY.zoom} style={left === null ? menuStyle : { ...menuStyle, left }}>
+          <ZoomSlider held={open === 'held'} />
+          {open === 'menu' && <ZoomFilter />}
         </div>
       )}
     </div>

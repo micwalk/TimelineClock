@@ -321,6 +321,16 @@ describe('Start and finding a todo', () => {
     act(() => actions.findTodo('t1'))
     expect(useUi.getState().listTab).toBe('todos')
     expect(container.querySelector('.todo-row.is-found')).toBeTruthy()
+    expect(container.querySelector('.todo-item.is-open .todo-when')).toBeTruthy()
+  })
+
+  it("a repeat's later one, left out of the tab, shows once looked for", () => {
+    const o = (id: string, occurrence: string) => ({ id, label: id, createdAt: 0, status: 'open' as const, order: 0, seriesId: 's', occurrence })
+    useEntities.setState({ todos: [o('Bins one', '2030-01-01'), o('Bins two', '2030-01-02')] })
+    render(<TodosList />)
+    expect(screen.queryByTitle('Bins two')).toBeNull()
+    act(() => actions.findTodo('Bins two'))
+    expect(screen.getByTitle('Bins two')).toBeTruthy()
   })
 })
 

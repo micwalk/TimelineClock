@@ -501,7 +501,10 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
   // Its ✓ is springing out of a box drawn over this one (components/timeline/Celebration): this
   // one keeps out of it until that fades.
   const popping = useUi(s => s.celebrating?.todoId === todo.id && !!s.celebrating.origin?.box)
-  const found = useUi(s => s.foundTodo?.id === todo.id)
+  // Looked for (a long-press on its box somewhere): lit, its panel open.
+  const foundN = useUi(s => (s.foundTodo?.id === todo.id ? s.foundTodo.n : 0))
+  const found = foundN > 0
+  useEffect(() => { if (foundN > 0) setPanel(true) }, [foundN])
   const open = todo.status === 'open'
   // On the list (no time): unscheduled, or paused (back on the list with its stretches).
   const offList = state === 'unscheduled' || state === 'paused'
@@ -633,7 +636,11 @@ function UnscheduledRows({ rows, fixed }: { rows: TodoRow[]; fixed: boolean }) {
 
 export function TodosList() {
   const minute = useFrameValue(byMinute)
-  const all = useTodoSections(minute)
+  // A todo to find (a long-press on its box): it shows as long as the tab does, a repeat's later one or one done long ago too.
+  const found = useUi(st => st.foundTodo)
+  const [keep, setKeep] = useState(found?.id)
+  if (found && found.id !== keep) setKeep(found.id)
+  const all = useTodoSections(minute, keep)
   const search = useAgendaSearch()
   const s = useMemo(() => {
     if (!search.on) return all
@@ -642,8 +649,7 @@ export function TodosList() {
   }, [all, search])
   const [showAll, setShowAll] = useState(false)
   const now = minute * 60_000
-  // A todo to find (a long-press on its chip's box): unfold the far ones if it is there, then scroll its row into view.
-  const found = useUi(st => st.foundTodo)
+  // Unfold the far ones if the one to find is there, then scroll its row, and its panel under it, into view.
   const listRef = useRef<HTMLDivElement>(null)
   const foundFar = !!found && s.upcoming.some(r => r.todo.id === found.id && (r.at?.tsEpochMs ?? 0) - now > UPCOMING_SHOWN_MS)
   if (foundFar && !showAll) setShowAll(true)
@@ -651,7 +657,7 @@ export function TodosList() {
     if (!found) return
     const id = requestAnimationFrame(() => {
       const row = [...(listRef.current?.querySelectorAll<HTMLElement>('.todo-row') ?? [])].find(el => el.dataset.todo === found.id)
-      row?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
+      row?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
     })
     return () => cancelAnimationFrame(id)
   }, [found])

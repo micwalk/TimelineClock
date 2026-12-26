@@ -303,6 +303,7 @@ button.habit-name--add { padding: 0 9px; }
 .habit-seg > button { height: 30px; padding: 0 14px; border-radius: 8px; background: none; color: var(--ink-dim); }
 /* One line with its title and (?) on a narrow phone. */
 .habit-list .habit-seg > button { padding: 0 8px; }
+.habit-seg--as > button { padding: 0 9px; }
 .habit-seg > button.is-on { background: color-mix(in srgb, var(--c-selected) 40%, transparent); color: var(--ink); }
 
 /* Charts: thin marks, rounded tops, a recessive grid; text in text inks. */

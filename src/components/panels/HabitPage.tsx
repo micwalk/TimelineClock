@@ -9,8 +9,8 @@ import { ArrowLeftIcon, ChevronDownIcon, EyeIcon, FunnelIcon, PlusIcon } from '@
 import { HABIT_UI, MARKS, TODO_UI } from '../../config/labels.ts'
 import type { DurationStats, HabitBucket, HabitChart, HabitPeriod } from '../../domain/habits.ts'
 import type { DoneBucket, SnoozeBucket } from '../../domain/habits.ts'
-import { HABIT_RANGES, buckets, maxChartBack, doneByBucket, spentByBucket, usualSpent, frequencyStats, gapText, snoozesByBucket, timesByBucket, trend, usualTimes } from '../../domain/habits.ts'
-import { minuteClock, usualText, withUnit } from '../../domain/habitLines.ts'
+import { HABIT_RANGES, buckets, maxChartBack, doneByBucket, spentByBucket, usualSpent, frequencyStats, gapText, snoozesByBucket, sumByBucket, timesByBucket, trend, usualTimes } from '../../domain/habits.ts'
+import { minuteClock, numShort, numText as fmt, usualText, withUnit } from '../../domain/habitLines.ts'
 import { formatClockCompact, formatDurationShort, formatRelativeShort } from '../../domain/format.ts'
 import { zoneFmt } from '../../domain/zones.ts'
 import { entities, useEntities } from '../../store/entities.ts'
@@ -104,6 +104,10 @@ function Page({ habit: h, names }: { habit: Habit; names?: ReactNode }) {
   const spentUsual = h.durations ? usualSpent(bs, h.durations) : []
   // Whole periods only, as Frequency's trend: the time spent, the last 4 against the 4 before.
   const spentTrend = h.durations && comparable(h.durations.since) ? trend(spentUsual.slice(0, -1), 4) : undefined
+  const summed = h.numbersAs === 'sum'
+  const sums = sumByBucket(bs)
+  const sumPer = avgPerPeriod(sums, bs, now, h.recent.since)
+  const sumTrend = comparable(h.recent.since) ? trend(sums.slice(0, -1), 4) : undefined
   const tile = (v: ChartView) => ({ on: view === v, pick: () => settings.setHabitChart(tag, v === 'frequency' ? null : v) })
   // Unset, a tagged repeat's default (by how often it comes), else a named instant's by itself.
   const repeatOf = useEntities(st => st.groups?.find(g => seriesTag(g) === tag))
@@ -165,6 +169,14 @@ function Page({ habit: h, names }: { habit: Habit; names?: ReactNode }) {
             <button key={p} type="button" role="radio" aria-checked={period === p} className={period === p ? 'is-on' : ''} onClick={() => { setPeriod(p); setBack(0) }}>{HABIT_UI.periods[p]}</button>
           ))}
         </div>
+        {/* Its numbers added up (doses, steps) or averaged (a weight): remembered per habit; its tile and its row's line follow. */}
+        {view === 'numbers' && (
+          <div className="habit-seg habit-seg--as" role="radiogroup" aria-label={HABIT_UI.numbersAsLabel}>
+            {(['sum', 'avg'] as const).map(as => (
+              <button key={as} type="button" role="radio" aria-checked={h.numbersAs === as} className={h.numbersAs === as ? 'is-on' : ''} onClick={() => settings.setHabitNumbers(tag, as)}>{HABIT_UI.numbersAs[as]}</button>
+            ))}
+          </div>
+        )}
         {back > 0 && <button type="button" className="habit-chart__latest" onClick={() => pan.goTo(0)}>{HABIT_UI.latest}</button>}
       </div>
       {/* Drag sideways (or swipe, Shift+wheel, ←/→) for earlier periods; a double tap on one shows it on the timeline. */}
@@ -172,7 +184,8 @@ function Page({ habit: h, names }: { habit: Habit; names?: ReactNode }) {
         {view === 'frequency' && <CountChart buckets={ext} win={win} period={period} />}
         {view === 'time' && <TimeChart buckets={ext} win={win} times={dayTimes} period={period} />}
         {view === 'spent' && <SpentChart buckets={ext} win={win} period={period} now={now} durations={h.durations} />}
-        {view === 'numbers' && <NumbersChart buckets={ext} win={win} period={period} unit={h.numbers?.unit} />}
+        {view === 'numbers' && summed && <SumChart buckets={ext} win={win} period={period} now={now} since={h.recent.since} unit={h.numbers?.unit} />}
+        {view === 'numbers' && !summed && <NumbersChart buckets={ext} win={win} period={period} unit={h.numbers?.unit} />}
         {view === 'todo' && <DoneChart buckets={ext} win={win} done={done} period={period} />}
         {view === 'snoozes' && <SnoozeChart buckets={ext} win={win} snoozed={snoozed} period={period} />}
       </div>
@@ -203,7 +216,14 @@ function Page({ habit: h, names }: { habit: Habit; names?: ReactNode }) {
           ['In all', formatDurationShort(h.durations.totalMs)],
           ...(spentTrend !== undefined ? [['Trend', `${spentTrend >= 0 ? '↑' : '↓'} ${Math.round(Math.abs(spentTrend) * 100)}%`] as [string, string]] : []),
         ]} />}
-        {h.numbers && <Tile {...tile('numbers')} title={HABIT_UI.numbersIn(h.numbers.unit)} rows={[
+        {h.numbers && summed && <Tile {...tile('numbers')} wide title={HABIT_UI.numbersIn(h.numbers.unit)} rows={[
+          [`This ${period}`, fmt(sums[sums.length - 1] ?? 0)],
+          [`Avg a ${period}`, sumPer === undefined ? '—' : fmt(sumPer)],
+          ['Avg each', fmt(h.numbers.avg)], ['Latest', fmt(h.numbers.latest)],
+          ['In all', fmt(h.numbers.total)],
+          ...(sumTrend !== undefined ? [['Trend', `${sumTrend >= 0 ? '↑' : '↓'} ${Math.round(Math.abs(sumTrend) * 100)}%`] as [string, string]] : []),
+        ]} />}
+        {h.numbers && !summed && <Tile {...tile('numbers')} title={HABIT_UI.numbersIn(h.numbers.unit)} rows={[
           ['Average', fmt(h.numbers.avg)], ['Latest', fmt(h.numbers.latest)],
           ...(h.numbers.change !== undefined ? [['30 days', `${h.numbers.change >= 0 ? '↑' : '↓'}${fmt(Math.abs(h.numbers.change))}`] as [string, string]] : []),
           ['Low', fmt(h.numbers.min)], ['High', fmt(h.numbers.max)],
@@ -255,8 +275,6 @@ function Page({ habit: h, names }: { habit: Habit; names?: ReactNode }) {
   )
 }
 
-const fmt = (x: number) => (Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2)).replace(/\.?0+$/, '')
-
 /** A tile of readouts; picked, the chart above shows it (a light box, lit when picked). */
 function Tile({ title, rows, todo = false, wide = false, on, pick }: { title: string; rows: [string, string][]; todo?: boolean; wide?: boolean; on: boolean; pick: () => void }) {
   return (
@@ -307,6 +325,43 @@ function CountChart({ buckets: bs, win, period }: { buckets: HabitBucket[]; win:
   )
 }
 
+/** Numbers found in names, added up: a bar per period, the average a period as a dashed line. A tap reads a period out. */
+function SumChart({ buckets: bs, win, period, now, since, unit }: { buckets: HabitBucket[]; win: Win; period: HabitPeriod; now: number; since?: number; unit?: string }) {
+  const [hit, setHit] = useState<number | null>(null)
+  const left = PAD.l + 14
+  const { step, cx } = columns(win, left)
+  const plotH = H - PAD.t - PAD.b
+  const sums = useMemo(() => sumByBucket(bs), [bs])
+  const vis = shownRange(win)
+  const top = Math.max(...vis.map(i => sums[i]))
+  const max = useEased(top > 0 ? top : 1)
+  const y = (v: number) => PAD.t + plotH - (v / max) * plotH
+  const bw = Math.max(3, Math.min(18, step - 2))
+  const si = readIndex(bs, win, hit, win.first + win.n - 1)
+  const n = bs[si].values.length
+  // Over the whole periods in view, as Duration's.
+  const per = avgPerPeriod(vis.map(i => sums[i]), vis.map(i => bs[i]), now, since) ?? 0
+  return (
+    <figure className="habit-chart habit-chart--numbers">
+      <figcaption className="habit-chart__read"><b>{bucketLabel(bs[si], period)}</b> {n ? `${withUnit(fmt(sums[si]), unit)}${n > 1 ? ` in ${n} · avg ${fmt(sums[si] / n)}` : ''}` : '—'}</figcaption>
+      <svg viewBox={`0 0 ${W} ${H}`} className="habit-chart__svg" role="img" aria-label={vis.map(i => `${bucketLabel(bs[i], period)}: ${withUnit(fmt(sums[i]), unit)}`).join(', ')}>
+        <line x1={left} x2={W - PAD.r} y1={y(0)} y2={y(0)} className="habit-chart__base" />
+        <line x1={left} x2={W - PAD.r} y1={y(max)} y2={y(max)} className="habit-chart__grid" />
+        <text x={left - 4} y={y(max) + 4} className="habit-chart__tick" textAnchor="end">{numShort(max)}</text>
+        <text x={left - 4} y={y(0) + 4} className="habit-chart__tick" textAnchor="end">0</text>
+        {per > 0 && <line x1={left} x2={W - PAD.r} y1={y(per)} y2={y(per)} className="habit-chart__avg"><title>{`Avg a ${period}: ${withUnit(fmt(per), unit)}`}</title></line>}
+        <ChartColumns bs={bs} win={win} period={period} left={left} onHit={setHit}>
+          {sums.map((v, i) => v > 0 && (
+            <g key={bs[i].start} className={i === si ? 'is-hit' : undefined}>
+              <path d={barPath(cx(i) - bw / 2, y(v), bw, y(0) - y(v))} className="habit-chart__bar" />
+            </g>
+          ))}
+        </ChartColumns>
+      </svg>
+    </figure>
+  )
+}
+
 /** Numbers found in names: the average per period as a line, its low–high as a whisker. On its own scale, its own chart. */
 function NumbersChart({ buckets: bs, win, period, unit }: { buckets: HabitBucket[]; win: Win; period: HabitPeriod; unit?: string }) {
   const [hit, setHit] = useState<number | null>(null)
@@ -332,8 +387,8 @@ function NumbersChart({ buckets: bs, win, period, unit }: { buckets: HabitBucket
       <svg viewBox={`0 0 ${W} ${H}`} className="habit-chart__svg" role="img" aria-label={line.filter(p => vis.includes(p.i)).map(p => `${bucketLabel(bs[p.i], period)}: ${fmt(p.avg)}`).join(', ')}>
         <line x1={left} x2={W - PAD.r} y1={y(lo)} y2={y(lo)} className="habit-chart__grid" />
         <line x1={left} x2={W - PAD.r} y1={y(hi)} y2={y(hi)} className="habit-chart__grid" />
-        <text x={PAD.l + 10} y={y(hi) + 4} className="habit-chart__tick" textAnchor="end">{fmt(hi)}</text>
-        <text x={PAD.l + 10} y={y(lo) + 4} className="habit-chart__tick" textAnchor="end">{fmt(lo)}</text>
+        <text x={PAD.l + 10} y={y(hi) + 4} className="habit-chart__tick" textAnchor="end">{numShort(hi)}</text>
+        <text x={PAD.l + 10} y={y(lo) + 4} className="habit-chart__tick" textAnchor="end">{numShort(lo)}</text>
         <ChartColumns bs={bs} win={win} period={period} left={left} onHit={setHit}>
           {line.map(p => p.min !== p.max && <line key={`w${p.i}`} x1={p.x} x2={p.x} y1={y(p.min)} y2={y(p.max)} className="habit-chart__whisker" />)}
           <polyline points={line.map(p => `${p.x},${y(p.avg)}`).join(' ')} className="habit-chart__line" />
