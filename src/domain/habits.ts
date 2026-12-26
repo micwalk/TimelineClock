@@ -8,6 +8,8 @@ import type { TodoRecord } from './todos.ts'
 import { todoActual } from './todos.ts'
 import { dispDayStart, dispParts, dispTime } from './zones.ts'
 import { MARKS } from '../config/labels.ts'
+import type { GapChoice } from './choices.ts'
+import { choiceIn, choiceNumber, cleanNames, nameIn } from './choices.ts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -30,6 +32,11 @@ export interface TagRecord {
    * and its page are the same. Absent: a habit.
    */
   kind?: 'tag'
+  /**
+   * Its names (sub-habits, docs/prd_reminders.md §2.1: "Med A", "Vitamin D" under 💊): an entry is one of them when its own
+   * name says so (domain/choices nameIn), so nothing else is stored on it. Absent: none.
+   */
+  names?: string[]
   /** Its place in the Habits tab once you order them by hand (domain/habitTags); absent = by last used. */
   order?: number
 }
@@ -97,7 +104,7 @@ export function sanitizeTagRecords(data: unknown): TagRecord[] {
     // A name of "" is a name on purpose (left blank): the habit is its emoji alone, never "unnamed".
     const name = typeof r.name === 'string' ? r.name.trim().slice(0, 80) : undefined
     byId.set(id, { id, ...(name !== undefined ? { name } : {}), usedAt: num(r.usedAt), createdAt: num(r.createdAt), ...(r.archived === true ? { archived: true as const } : {}), ...(r.kind === 'tag' ? { kind: 'tag' as const } : {}),
-      ...(typeof r.order === 'number' && Number.isFinite(r.order) ? { order: r.order } : {}) })
+      ...(typeof r.order === 'number' && Number.isFinite(r.order) ? { order: r.order } : {}), ...(cleanNames(r.names) ? { names: cleanNames(r.names)! } : {}) })
   }
   return [...byId.values()]
 }
@@ -163,6 +170,10 @@ export function readNumber(label: string | undefined): number | undefined {
 export function numberText(label: string | undefined): string | undefined {
   return /^\s*([-+]?\d+(?:[.,]\d+)?)(?![\d:])/.exec(label ?? '')?.[1]
 }
+
+/** The number a zoomed-out emoji shows beside it: the one its name starts with, else its repeat's choice ("Med A 4": 4). */
+export const emojiNumber = (label: string | undefined, gaps?: readonly GapChoice[]): string | undefined =>
+  numberText(label) ?? (choiceNumber(label, gaps) !== undefined ? choiceIn(label, gaps)!.choice : undefined)
 
 /** How wide a zoomed-out emoji's number is, px, at `fontPx` (tabular digits; the layout keeps chips clear of it). */
 export const numberWidthPx = (text: string, fontPx: number): number => Math.ceil(text.length * fontPx * 0.62) + 6
@@ -284,15 +295,41 @@ export function entryDurations(ids: readonly string[], instants: readonly Instan
   return out
 }
 
-/** The habit's actuals (oldest first) and its todos' plans. `plannedOf` gives an occurrence's slot time when known; `spans` give how long each lasted. */
-export function habitEntries(instants: readonly InstantRecord[], todos: readonly TodoRecord[], tag: string, now: number, plannedOf?: (t: TodoRecord) => number | undefined, spans: readonly SpanRecord[] = []): { actuals: HabitEntry[]; plans: HabitPlan[] } {
+/**
+ * The records of only those of an emoji's entries and todos that go by one of its names
+ * (docs/prd_reminders.md §2.1), for its page to read as it reads the whole habit.
+ */
+export function onlyNamed(instants: readonly InstantRecord[], todos: readonly TodoRecord[], tag: string, names: readonly string[], name: string): { instants: InstantRecord[]; todos: TodoRecord[] } {
+  const is = (label: string) => nameIn(label, names) === name
+  return { instants: instants.filter(i => i.tag !== tag || is(i.label)), todos: todos.filter(t => t.tag !== tag || is(t.label)) }
+}
+
+/** What stands for the emoji of a repeating todo without one, on its own stats page (`ui.habitOpen`). */
+export const repeatPageId = (seriesId: string) => `series:${seriesId}`
+export const repeatOfPage = (page: string | null): string | null => (page?.startsWith('series:') ? page.slice(7) : null)
+
+/**
+ * A repeating todo without an emoji as if it had one (`page`), so its stats read as a habit's: its
+ * todos, and their ✓s as its entries. `seriesIds`: it, and what it was split from (the rule changed
+ * from a day on makes a second one of the same name).
+ */
+export function repeatAsHabit(instants: readonly InstantRecord[], todos: readonly TodoRecord[], seriesIds: ReadonlySet<string>, page: string): { instants: InstantRecord[]; todos: TodoRecord[] } {
+  const mine = new Set(todos.filter(t => t.seriesId && seriesIds.has(t.seriesId)).map(t => t.id))
+  return {
+    instants: instants.map(i => (i.todo?.role === 'done' && mine.has(i.todo.id) ? { ...i, tag: page } : i)),
+    todos: todos.map(t => (mine.has(t.id) ? { ...t, tag: page } : t)),
+  }
+}
+
+/** The habit's actuals (oldest first) and its todos' plans. `plannedOf` gives an occurrence's slot time when known; `spans` give how long each lasted; `gaps`: its repeats' choices, a number of which ("Med A 4") counts as one. */
+export function habitEntries(instants: readonly InstantRecord[], todos: readonly TodoRecord[], tag: string, now: number, plannedOf?: (t: TodoRecord) => number | undefined, spans: readonly SpanRecord[] = [], gaps?: readonly GapChoice[]): { actuals: HabitEntry[]; plans: HabitPlan[] } {
   const actuals: HabitEntry[] = []
   const tagged = new Set(todos.filter(t => t.tag === tag).map(t => t.id))
   const byTodo = new Map<string, { at?: number; was: number[]; done?: number }>()
   for (const i of instants) {
     if (i.virtual) continue
     if (i.tag === tag && i.tsEpochMs <= now) {
-      const value = readNumber(i.label)
+      const value = readNumber(i.label) ?? choiceNumber(i.label, gaps)
       actuals.push({ id: i.id, ts: i.tsEpochMs, label: i.label, ...(value !== undefined ? { value } : {}) })
     }
     if (i.todo && tagged.has(i.todo.id)) {

@@ -227,6 +227,8 @@ export const REPEAT_UI = {
   /** Under them, set; and with only one of the two typed. */
   quietHolds: (to: string) => `One due then waits until ${to}`,
   quietHalf: 'Type both times to set them',
+  /** On the shaded stretch behind the timeline while one of its occurrences is selected. */
+  quietBand: (from: string, to: string) => `Quiet ${from} to ${to}`,
   onlyOn: 'Only on',
   ends: 'Ends',
   /** Under Ends: they may be ticked together. */
@@ -465,6 +467,56 @@ export const ALARM_ROW_UI = {
 } as const
 
 /** Habits and emoji tags (docs/prd_habits.md; components/timeline/TagStrip, panels/HabitsList). */
+/** Choices with a gap each, one ahead skipped or put back, and ringing again (docs/prd_reminders.md). */
+export const CHOICE_UI = {
+  /** The toast after a plain Done when there are choices ("✅ Med A 2:05p · which?"), a button each. */
+  which: 'which?',
+  /** One put ahead by hand would have come too soon after a late one. */
+  movedOn: (at: string) => `the next one moves on to ${at}`,
+  /** On the ringing card: "Done 4", and under it when the next would be. */
+  done: (choice: string) => `Done ${choice}`,
+  next: (at: string) => `next ${at}`,
+  /** The row over a selected chip. */
+  row: 'Which one',
+  pick: (choice: string, gap: string) => `${choice}: the next one ${gap} after`,
+  unpick: (choice: string) => `Not ${choice}`,
+  skip: 'Skip',
+  skipTitle: 'Skip this one: the ones after it keep their times',
+  skipThis: 'Skip this one',
+  skipNote: 'the ones after it stay',
+  move: 'Move this one: it stays where you put it',
+  reset: 'Reset',
+  resetTitle: 'Put it back to where it is worked out to be',
+  /** A todo's panel. */
+  head: 'What you did sets the next one',
+  about: 'What this does',
+  edit: (choice: string) => `Change ${choice}`,
+  addOne: 'Add',
+  save: 'Change',
+  headHint: 'Say what you may do and how long until the next: 4 then 3h, 8 then 6h. Done then asks which. Without one, the next comes after the usual time.',
+  add: 'Add a choice',
+  choicePlaceholder: '4',
+  gapPlaceholder: '3h',
+  choiceLabel: 'What you do',
+  gapLabel: 'The next one after',
+  then: 'then',
+  remove: (choice: string) => `Take off ${choice}`,
+  nag: 'Ring again until done',
+  nagHint: 'Not answered, it rings again after this long, until you do it, ignore it or skip it. Never in quiet hours.',
+  nagOff: 'Off',
+  /** An emoji's names (its page, the strip over a chip). */
+  names: 'Names',
+  namesAll: 'All',
+  addName: 'Add a name',
+  namePlaceholder: 'Name',
+  removeName: (name: string) => `Take ${name} off the names (entries keep it)`,
+  suggested: 'You also wrote',
+  pickName: (name: string) => `Call it ${name}`,
+  /** A repeating todo's own page. */
+  stats: 'Stats',
+  statsTitle: (name: string) => `How often you do ${name || 'it'}`,
+} as const
+
 export const HABIT_UI = {
   /** The habit's visibility (one for all its instants, owner 2026-12-14): who it is for. */
   visibilityFor: (tag: string, name?: string) => `For every ${tag}${name ? ` ${name}` : ''}`,
@@ -500,7 +552,7 @@ export const HABIT_UI = {
   /** ‹ › on a selected chip. */
   /** A forecast's one button (a repeat after done, past its next): to the next one, which has the tools. */
   toForecastHead: 'Next due',
-  toForecastHeadTitle: 'A forecast (as if each is done on time): go to the next one due, which has its tools',
+  toForecastHeadTitle: 'A forecast (as if each is done on time): go to the next one due',
   prev: (what: string) => `Previous ${what}`,
   next: (what: string) => `Next ${what}`,
   /** The Habits tab. */

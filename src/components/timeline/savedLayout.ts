@@ -30,7 +30,8 @@ import type { TimeBlock } from '../../domain/blocks.ts'
 import type { Repeat } from '../../domain/series.ts'
 import { planFolds } from '../../domain/blocks.ts'
 import { spanNamesOf } from '../../domain/spanNames.ts'
-import { emojiNumberPx, numberText, numberWidthPx } from '../../domain/habits.ts'
+import { emojiNumber, emojiNumberPx, numberWidthPx } from '../../domain/habits.ts'
+import type { GapChoice } from '../../domain/choices.ts'
 import type { SpanRecord } from '../../domain/entities.ts'
 import { useUi } from '../../store/ui.ts'
 import { bellDragAt } from './bellDrag.ts'
@@ -335,6 +336,8 @@ export interface SavedLayoutInputs {
   todoTags?: ReadonlyMap<string, string>
   /** Repeating todos' tags by series id: their computed ones (no todo record yet) show it. Absent = none. */
   seriesTodoTags?: ReadonlyMap<string, string>
+  /** A repeat's choices, by series: a number of theirs shows beside its emoji. */
+  seriesGaps?: ReadonlyMap<string, readonly GapChoice[]>
 }
 
 /** Instants by id, per inputs (the spans' ends). */
@@ -557,7 +560,7 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
     const emojiPx = t.emojiStepPx
     for (const i of visible) {
       if (!emojiIds.has(i.id)) continue
-      const num = numberText(i.label)
+      const num = emojiNumber(i.label, i.seriesId ? c.seriesGaps?.get(i.seriesId) : undefined)
       const long = emojiPx + (num ? numberWidthPx(num, emojiNumberPx(emojiPx)) : 0)
       items.push({ id: i.id, pos: f.pos(tsOf(i)) - originPos, mainExtent: vertical ? emojiPx : long, crossExtent: vertical ? long : emojiPx, priority: 7, pinned: false })
     }
@@ -813,10 +816,11 @@ export function useSavedLayoutSource(laneCount = 0): number {
   const seriesRepeats = useMemo(() => new Map((groups ?? []).map(g => [g.id, g.repeat])), [groups])
   const todoTags = useMemo(() => new Map((todos ?? []).flatMap(t => (t.tag ? [[t.id, t.tag] as const] : []))), [todos])
   const seriesTodoTags = useMemo(() => new Map((groups ?? []).flatMap(g => (g.kind === 'series' && g.todo?.tag ? [[g.id, g.todo.tag] as const] : []))), [groups])
+  const seriesGaps = useMemo(() => new Map((groups ?? []).flatMap(g => (g.kind === 'series' && g.todo?.gaps ? [[g.id, g.todo.gaps] as const] : []))), [groups])
   useEffect(() => { useChipWidths.getState().prune(new Set(instants.map(i => i.id))) }, [instants])
   const inputs = useMemo<SavedLayoutInputs>(
-    () => ({ orientation, dir, instants, ...v, ringing, ...bellUi, widths, heights, tunables, groupVisibility, seriesRepeats, laneCount, revealIds, spans, plans, todoTags, seriesTodoTags }),
-    [orientation, dir, instants, v, ringing, bellUi, widths, heights, tunables, groupVisibility, seriesRepeats, laneCount, revealIds, spans, plans, todoTags, seriesTodoTags],
+    () => ({ orientation, dir, instants, ...v, ringing, ...bellUi, widths, heights, tunables, groupVisibility, seriesRepeats, laneCount, revealIds, spans, plans, todoTags, seriesTodoTags, seriesGaps }),
+    [orientation, dir, instants, v, ringing, bellUi, widths, heights, tunables, groupVisibility, seriesRepeats, laneCount, revealIds, spans, plans, todoTags, seriesTodoTags, seriesGaps],
   )
   // Set during render so the children rendering next (the chips) read these inputs.
   source.inputs = inputs

@@ -7,7 +7,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Bars2Icon, ChevronRightIcon, ClockIcon, PlusIcon } from '@heroicons/react/20/solid'
 import { HABIT_UI } from '../../config/labels.ts'
-import { emojiInNames, reviewGroups } from '../../domain/habits.ts'
+import { emojiInNames, repeatOfPage, reviewGroups } from '../../domain/habits.ts'
 import { HABITS_TIME, hasOwnOrder } from '../../domain/habitTags.ts'
 import { storedInstants } from '../../domain/entities.ts'
 import { dispParts } from '../../domain/zones.ts'
@@ -18,7 +18,7 @@ import * as act from '../../store/actions.ts'
 import type { Habit } from '../../hooks/useHabits.ts'
 import { useHabits } from '../../hooks/useHabits.ts'
 import { useDragReorder } from '../../hooks/useDragReorder.ts'
-import { HabitPage } from './HabitPage.tsx'
+import { HabitPage, RepeatPage } from './HabitPage.tsx'
 import { HabitsTime } from './HabitsTime.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
 import { TagPicker } from '../common/TagPicker.tsx'
@@ -49,6 +49,7 @@ export function HabitsList() {
 function HabitsTab() {
   const habits = useHabits()
   const open = useUi(s => s.habitOpen)
+  const isRepeat = useEntities(s => !!s.groups?.some(g => g.id === repeatOfPage(open) && !!g.todo))
   const reviewOpen = useUi(s => s.tagReviewOpen)
   const [showArchived, setShowArchived] = useState(false)
   const [showTags, setShowTagsState] = useState(tagsOpen)
@@ -63,7 +64,9 @@ function HabitsTab() {
   const page = open && open !== HABITS_TIME ? habits.find(h => h.tag.id === open) : undefined
   if (reviewOpen) return <TagReview />
   if (open === HABITS_TIME) return <HabitsTime habits={[...live, ...tags]} />
-  if (page) return <HabitPage habit={page} />
+  if (page) return <HabitPage key={page.tag.id} habit={page} />
+  const repeat = repeatOfPage(open)
+  if (repeat && isRepeat) return <RepeatPage seriesId={repeat} />
   const archived = habits.filter(h => h.tag.archived)
   const own = hasOwnOrder(live.map(h => h.tag))
   return (

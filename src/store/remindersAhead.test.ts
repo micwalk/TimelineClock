@@ -1,0 +1,338 @@
+// Repeats counted from done: what was done sets the next gap, looking ahead and changing one by
+// hand, and names under one emoji (docs/prd_reminders.md steps 2 to 4).
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { entities, useEntities } from './entities.ts'
+import { initialViewState, useView } from './view.ts'
+import { useAlarms } from './alarms.ts'
+import { useQuick } from './quick.ts'
+import { useUi } from './ui.ts'
+import { useSettings } from './settings.ts'
+import { history } from './history.ts'
+import { DEFAULT_RING_DEFAULTS } from '../domain/alarmPicker.ts'
+import type { Repeat } from '../domain/series.ts'
+import { virtualOccurrences } from '../domain/series.ts'
+import type { InstantRecord } from '../domain/entities.ts'
+import * as act from './actions.ts'
+import { engine } from '../engine/viewportEngine.ts'
+import { DAY, HOUR, MINUTE } from '../domain/time.ts'
+import { ringKey } from '../domain/alarms.ts'
+
+const T = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime()
+const NOW = T(10, 9)
+const GAPS = [{ choice: '4', ms: 3 * HOUR }, { choice: '8', ms: 6 * HOUR }]
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+  engine.cancelTransition()
+  useEntities.setState({ instants: [], spans: [], groups: [], todos: [], tags: [] })
+  useView.setState(initialViewState())
+  useAlarms.setState({ ringing: [], chimes: [] })
+  useQuick.setState({ stopwatch: { marks: [], stopped: false } })
+  useSettings.setState({ alarmRings: DEFAULT_RING_DEFAULTS, timelineFilter: [], tagReviewed: [], stopwatchKeepStart: true })
+  useUi.setState({ toast: null, seriesHint: null })
+  history.clear()
+})
+afterEach(() => { vi.useRealTimers() })
+
+const todos = () => useEntities.getState().todos ?? []
+const instants = () => useEntities.getState().instants
+const inst = (id: string) => entities.getInstant(id)!
+const atOf = (id: string) => instants().find(i => i.todo?.id === id && i.todo.role === 'at')
+const every = (h: number): Repeat => ({ kind: 'minutes', every: h * 60 })
+const toast = () => useUi.getState().toast
+
+function reminder(text: string, ts: number, repeat: Repeat = every(3), gaps = GAPS) {
+  const id = act.addTodo(text)!
+  act.scheduleTodo(id, ts)
+  act.repeatInstant(atOf(id)!.id, repeat)
+  const first = entities.getTodo(id)!
+  act.setTodoRepeatAfter(first.seriesId!, 'done')
+  if (gaps.length > 0) act.setSeriesGaps(first.seriesId!, gaps)
+  return { id: first.id, seriesId: first.seriesId! }
+}
+/** The open ones' times, soonest first. */
+const open = (seriesId: string) => todos().filter(t => t.seriesId === seriesId && t.status === 'open').map(t => atOf(t.id)!).sort((a, b) => a.tsEpochMs - b.tsEpochMs)
+const openTs = (seriesId: string) => open(seriesId).map(i => i.tsEpochMs)
+/** What the timeline shows ahead: what is stored and still to do, and the forecasts. */
+const forecasts = (seriesId: string, to = T(11, 9)): InstantRecord[] =>
+  virtualOccurrences(entities.getGroup(seriesId) ? [entities.getGroup(seriesId)!] : [], instants(), Date.now(), Date.now(), to, todos())
+const forecastTs = (seriesId: string, to?: number) => forecasts(seriesId, to).map(i => i.tsEpochMs)
+/** Taps a forecast at `ts`: held, as the timeline does. */
+const hold = (seriesId: string, ts: number) => { const f = forecasts(seriesId, ts + DAY).find(i => i.tsEpochMs === ts)!; act.holdVirtual(f); useView.setState({ currentSelectedInstantId: f.id }); return f.id }
+const move = (id: string, ts: number) => act.setInstantAt(id, ts)
+
+describe('what was done sets the gap', () => {
+  it('a choice tapped with Done', () => {
+    const r = reminder('💊 Med A', NOW)
+    const done = act.doneTodo(r.id, { choice: '8' })!
+    expect(inst(done).label).toBe('Med A 8')
+    expect(entities.getTodo(r.id)?.label).toBe('Med A 8')
+    expect(openTs(r.seriesId)).toEqual([T(10, 15)])
+    // The next is not an 8 by itself; those after it go by what was done last.
+    expect(open(r.seriesId)[0].label).toBe('Med A')
+    expect(forecastTs(r.seriesId)).toEqual([T(10, 21), T(11, 3), T(11, 9)])
+  })
+
+  it('a plain Done asks which, and the answer moves the next one; changing it moves it back', () => {
+    const r = reminder('💊 Med A', NOW)
+    const done = act.doneTodo(r.id)!
+    expect(openTs(r.seriesId)).toEqual([T(10, 12)])
+    const t = toast()!
+    expect([t.action!.label, ...(t.more ?? []).map(a => a.label)]).toEqual(['4', '8'])
+    t.more![0].run()
+    expect(inst(done).label).toBe('Med A 8')
+    expect(openTs(r.seriesId)).toEqual([T(10, 15)])
+    act.setChoice(done, '4')
+    expect(inst(done).label).toBe('Med A 4')
+    expect(openTs(r.seriesId)).toEqual([T(10, 12)])
+    act.renameInstant(done, 'Med A 8 with food')
+    // "8" in the middle is no choice.
+    expect(openTs(r.seriesId)).toEqual([T(10, 12)])
+    act.renameInstant(done, 'Med A 8')
+    expect(openTs(r.seriesId)).toEqual([T(10, 15)])
+    expect(todos().filter(x => x.seriesId === r.seriesId)).toHaveLength(2)
+  })
+
+  it('logged as an entry named with it, or given it after', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    const id = entities.createInstant(NOW, '')
+    act.setTag(id, '💊')
+    expect(openTs(r.seriesId)).toEqual([T(10, 12)])
+    expect(toast()).toBeNull()
+    act.setChoice(id, '8')
+    expect(inst(id).label).toBe('8')
+    expect(openTs(r.seriesId)).toEqual([T(10, 15)])
+  })
+
+  it('never in quiet hours, however long the gap', () => {
+    const r = reminder('💊 Med A', T(10, 20), { kind: 'minutes', every: 180, quiet: [{ from: '23:00', to: '08:00' }] })
+    vi.setSystemTime(T(10, 20))
+    act.doneTodo(r.id, { choice: '8' })
+    expect(openTs(r.seriesId)).toEqual([T(11, 8)])
+  })
+
+  it('planned ahead: Done takes it, and those after it go by it', () => {
+    const r = reminder('💊 Med A', NOW)
+    act.doneTodo(r.id, { choice: '4' })
+    const next = open(r.seriesId)[0]
+    act.setChoice(next.id, '8')
+    expect(inst(next.id).label).toBe('Med A 8')
+    expect(forecastTs(r.seriesId)).toEqual([T(10, 18), T(10, 21), T(11, 0), T(11, 3), T(11, 6), T(11, 9)])
+    vi.setSystemTime(T(10, 12))
+    act.doneTodo(next.todo!.id)
+    expect(toast()?.action?.label).not.toBe('4')
+    expect(openTs(r.seriesId)).toEqual([T(10, 18)])
+  })
+
+  it('setting the choices up recounts the next one', () => {
+    const r = reminder('💊 Med A', NOW, every(3), [])
+    act.doneTodo(r.id)
+    act.renameInstant(instants().find(i => i.todo?.role === 'done')!.id, 'Med A 8')
+    expect(openTs(r.seriesId)).toEqual([T(10, 12)])
+    act.setSeriesGaps(r.seriesId, GAPS)
+    expect(openTs(r.seriesId)).toEqual([T(10, 15)])
+    act.setSeriesGaps(r.seriesId, [])
+    expect(openTs(r.seriesId)).toEqual([T(10, 12)])
+    expect(entities.getGroup(r.seriesId)?.todo?.gaps).toBeUndefined()
+  })
+})
+
+describe('looking ahead', () => {
+  it('a forecast moved stays put, the rest follow it, and Done still makes the one before it', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    const id = hold(r.seriesId, T(10, 16))
+    move(id, T(10, 17))
+    expect(inst(id)).toMatchObject({ tsEpochMs: T(10, 17), seriesEdited: true, todo: { role: 'at' } })
+    expect(inst(id).virtual).toBeUndefined()
+    expect(useUi.getState().seriesHint).toBeNull()
+    expect(openTs(r.seriesId)).toEqual([T(10, 10), T(10, 17)])
+    expect(forecastTs(r.seriesId, T(10, 23))).toEqual([T(10, 13), T(10, 20), T(10, 23)])
+    vi.setSystemTime(T(10, 10))
+    act.doneTodo(r.id)
+    expect(openTs(r.seriesId)).toEqual([T(10, 13), T(10, 17)])
+    vi.setSystemTime(T(10, 13, 30))
+    act.doneTodo(open(r.seriesId)[0].todo!.id, { choice: '4' })
+    expect(openTs(r.seriesId)).toEqual([T(10, 17)])
+    expect(toast()?.text).not.toContain('moves on')
+  })
+
+  it('done late, the one put ahead moves on when it would come too soon, and says so', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    move(hold(r.seriesId, T(10, 13)), T(10, 13, 20))
+    vi.setSystemTime(T(10, 11))
+    act.doneTodo(r.id, { choice: '4' })
+    expect(openTs(r.seriesId)).toEqual([T(10, 14)])
+    expect(toast()?.text).toContain('moves on to')
+  })
+
+  it('skipped: it stays to say so, without alarms, and the next keeps its time', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    const id = hold(r.seriesId, T(10, 13))
+    act.skipOccurrence(id)
+    expect(entities.getTodo(inst(id).todo!.id)?.status).toBe('dropped')
+    expect(inst(id).alarms).toBeUndefined()
+    expect(forecastTs(r.seriesId, T(10, 19))).toEqual([T(10, 16), T(10, 19)])
+    vi.setSystemTime(T(10, 10, 5))
+    act.doneTodo(r.id)
+    expect(openTs(r.seriesId)).toEqual([T(10, 16)])
+  })
+
+  it('the next one skipped: the one after is counted from it; Reset takes that back', () => {
+    const r = reminder('💊 Med A', T(10, 9))
+    act.doneTodo(r.id)
+    const next = open(r.seriesId)[0]
+    act.deleteOccurrences(next.id, 'this')
+    expect(inst(next.id).tsEpochMs).toBe(T(10, 12))
+    expect(openTs(r.seriesId)).toEqual([T(10, 15)])
+    act.resetOccurrence(next.id)
+    expect(openTs(r.seriesId)).toEqual([T(10, 12)])
+    expect(todos().filter(t => t.seriesId === r.seriesId && t.status === 'dropped')).toHaveLength(0)
+    expect(forecastTs(r.seriesId, T(10, 15))).toEqual([T(10, 15)])
+  })
+
+  it('the first there ever was, skipped and reset, is to do again', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    const id = open(r.seriesId)[0].id
+    act.wontDoTodo(r.id)
+    expect(openTs(r.seriesId)).toEqual([T(10, 13)])
+    act.resetOccurrence(id)
+    expect(openTs(r.seriesId)).toEqual([T(10, 10)])
+    expect(inst(id).alarms).toHaveLength(1)
+  })
+
+  it('a moved one reset is a forecast again, and stays selected', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    const id = hold(r.seriesId, T(10, 13))
+    move(id, T(10, 14))
+    expect(act.canReset(inst(id))).toBe(true)
+    act.resetOccurrence(id)
+    expect(openTs(r.seriesId)).toEqual([T(10, 10)])
+    expect(todos().filter(t => t.seriesId === r.seriesId)).toHaveLength(1)
+    const sel = useView.getState().currentSelectedInstantId!
+    expect(inst(sel)).toMatchObject({ virtual: true, tsEpochMs: T(10, 13) })
+  })
+
+  it('moved before the next one, it is the next one', () => {
+    const r = reminder('💊 Med A', T(10, 12))
+    move(hold(r.seriesId, T(10, 15)), T(10, 11))
+    const [first] = open(r.seriesId)
+    expect(first.tsEpochMs).toBe(T(10, 11))
+    expect(entities.getTodo(first.todo!.id)!.occurrence! < entities.getTodo(r.id)!.occurrence!).toBe(true)
+    // Done on the later one, still ahead, does the one there is to do now.
+    act.doneTodo(r.id)
+    expect(entities.getTodo(first.todo!.id)?.status).toBe('done')
+  })
+
+  it('a skipped one coming by never passes the one still to do', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    act.skipOccurrence(hold(r.seriesId, T(10, 13)))
+    vi.setSystemTime(T(10, 13, 30))
+    act.passTodos()
+    expect(entities.getTodo(r.id)?.status).toBe('open')
+  })
+
+  it('undo takes a skip, a move or a choice back whole', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    const before = JSON.stringify(todos())
+    move(hold(r.seriesId, T(10, 13)), T(10, 14))
+    act.undo()
+    expect(JSON.stringify(todos())).toBe(before)
+    expect(openTs(r.seriesId)).toEqual([T(10, 10)])
+    act.skipOccurrence(open(r.seriesId)[0].id)
+    act.undo()
+    expect(openTs(r.seriesId)).toEqual([T(10, 10)])
+  })
+
+  it('a count of Occurrences counts the ones put ahead too', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    entities.putGroup({ ...entities.getGroup(r.seriesId)!, endsBy: { count: 3, since: T(10, 10) } })
+    expect(forecastTs(r.seriesId)).toEqual([T(10, 13), T(10, 16)])
+    move(hold(r.seriesId, T(10, 13)), T(10, 14))
+    expect(forecastTs(r.seriesId)).toEqual([T(10, 17)])
+  })
+})
+
+describe('names under one emoji', () => {
+  const log = (label = '') => { const id = entities.createInstant(Date.now(), label); act.setTag(id, '💊'); return id }
+  const two = () => ({ a: reminder('💊 Med A', T(10, 10)), b: reminder('💊 Vitamin D', T(11, 9), { kind: 'interval', every: 1 }, []) })
+
+  it('the name says which repeat an entry is for', () => {
+    const { a, b } = two()
+    const id = log('Vitamin D')
+    expect(inst(id).todo?.id).toBe(b.id)
+    expect(entities.getTodo(a.id)?.status).toBe('open')
+  })
+
+  it('picked after, for one logged without a name; picked again, it counts for the other', () => {
+    const { a, b } = two()
+    const id = log()
+    expect(inst(id).todo).toBeUndefined()
+    act.pickName(id, 'Med A')
+    expect(inst(id)).toMatchObject({ label: 'Med A', todo: { id: a.id, role: 'done' } })
+    act.setChoice(id, '8')
+    expect(inst(id).label).toBe('Med A 8')
+    expect(openTs(a.seriesId)).toEqual([T(10, 15)])
+    act.pickName(id, 'Vitamin D')
+    expect(inst(id).todo?.id).toBe(b.id)
+    expect(entities.getTodo(a.id)).toMatchObject({ status: 'open', label: 'Med A' })
+    expect(openTs(a.seriesId)).toEqual([T(10, 10)])
+  })
+
+  it('a name of its own with no repeat changes nothing', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    act.setTagNames('💊', ['Med A', 'Vitamin D'])
+    const id = log('Vitamin D')
+    expect(inst(id).todo).toBeUndefined()
+    expect(entities.getTodo(r.id)?.status).toBe('open')
+  })
+})
+
+describe('minutes apart, not the clock', () => {
+  it('one logged at 9:07 has its next at 12:07', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    vi.setSystemTime(NOW + 7 * MINUTE)
+    act.doneTodo(r.id, { choice: '4' })
+    expect(openTs(r.seriesId)).toEqual([T(10, 12, 7)])
+  })
+})
+
+describe('rings again until done', () => {
+  const ring = (id: string) => ringKey(id, inst(id).alarms!.at(-1)!.id)
+  it('another alarm, the time where it was, never in quiet hours; Done ends it', () => {
+    const r = reminder('💊 Med A', T(10, 22), { kind: 'minutes', every: 180, quiet: [{ from: '23:00', to: '08:00' }] })
+    act.setSeriesNag(r.seriesId, 15)
+    const id = open(r.seriesId)[0].id
+    vi.setSystemTime(T(10, 22, 5))
+    act.nagElsewhere(ring(id))
+    expect(inst(id).tsEpochMs).toBe(T(10, 22))
+    expect(inst(id).alarms!.map(a => [T(10, 22) - a.offsetMs, a.answered])).toEqual([[T(10, 22), 'dismissed'], [T(10, 22, 20), undefined]])
+    vi.setSystemTime(T(10, 22, 25))
+    act.nagElsewhere(ring(id))
+    vi.setSystemTime(T(10, 22, 50))
+    act.nagElsewhere(ring(id))
+    // The first and the last stay; held till morning.
+    expect(inst(id).alarms!.map(a => T(10, 22) - a.offsetMs)).toEqual([T(10, 22), T(10, 22, 40), T(11, 8)])
+    act.doneTodo(r.id)
+    expect((inst(id).alarms ?? []).some(a => !a.answered)).toBe(false)
+  })
+  it('not a plain one, nor a warning, nor with it off', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    const id = open(r.seriesId)[0].id
+    expect(act.nagElsewhere(ring(id))).toBeUndefined()
+    act.setSeriesNag(r.seriesId, 15)
+    act.addAlarmAt(id, 5 * MINUTE)
+    expect(act.nagElsewhere(ringKey(id, inst(id).alarms!.find(a => a.offsetMs > 0)!.id))).toBeUndefined()
+    act.setSeriesNag(r.seriesId, null)
+    expect(entities.getGroup(r.seriesId)?.todo?.nagMin).toBeUndefined()
+  })
+})
+
+describe('the ringing card', () => {
+  it('says when the next would be', () => {
+    const r = reminder('💊 Med A', NOW)
+    expect([act.nextIfDone(r.id), act.nextIfDone(r.id, '4'), act.nextIfDone(r.id, '8')]).toEqual([T(10, 12), T(10, 12), T(10, 15)])
+    move(hold(r.seriesId, T(10, 12)), T(10, 12, 30))
+    expect([act.nextIfDone(r.id, '4'), act.nextIfDone(r.id, '8')]).toEqual([T(10, 12, 30), T(10, 15)])
+  })
+})

@@ -6,6 +6,7 @@ import type { TodoRecord } from './todos.ts'
 import type { GroupRecord } from './series.ts'
 import type { HabitEntry, HabitPeriod, TagRecord } from './habits.ts'
 import { addPeriods, periodStart } from './habits.ts'
+import { cleanNames } from './choices.ts'
 
 // --- Order ---------------------------------------------------------------------------------
 
@@ -70,6 +71,7 @@ export function retag(lists: TaggedLists, from: string, to: string): TaggedLists
       usedAt: Math.max(into.usedAt, old.usedAt),
       createdAt: Math.min(into.createdAt, old.createdAt) || into.createdAt,
       ...(into.order === undefined && old.order !== undefined ? { order: old.order } : {}),
+      ...(old.names || into.names ? { names: cleanNames([...(into.names ?? []), ...(old.names ?? [])]) } : {}),
     }
     tags = lists.tags.filter(t => t.id !== from).map(t => (t.id === to ? merged : t))
   } else if (old) {

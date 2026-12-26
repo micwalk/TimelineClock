@@ -490,11 +490,12 @@ export function thisAndLater(todos: readonly TodoRecord[], todo: TodoRecord): To
   return todos.filter(t => t.id === todo.id || (t.status === 'open' && t.seriesId === todo.seriesId && !!t.occurrence && t.occurrence >= todo.occurrence!))
 }
 
-/** The arrival times of each series' stored occurrences, by series, in date order. */
-function occurrenceTimes(instants: readonly InstantRecord[]): Map<string, { date: string; ts: number }[]> {
+/** The arrival times of each series' stored occurrences, by series, in date order; ones skipped never arrive. */
+function occurrenceTimes(todos: readonly TodoRecord[], instants: readonly InstantRecord[]): Map<string, { date: string; ts: number }[]> {
   const out = new Map<string, { date: string; ts: number }[]>()
+  const skipped = new Set(todos.filter(t => t.status === 'dropped').map(t => t.id))
   for (const i of instants) {
-    if (!i.seriesId || !i.occurrence || i.virtual) continue
+    if (!i.seriesId || !i.occurrence || i.virtual || (i.todo?.role === 'at' && skipped.has(i.todo.id))) continue
     const list = out.get(i.seriesId)
     if (list) list.push({ date: i.occurrence, ts: i.tsEpochMs })
     else out.set(i.seriesId, [{ date: i.occurrence, ts: i.tsEpochMs }])
@@ -511,13 +512,13 @@ function nextArrival(todo: TodoRecord, times: Map<string, { date: string; ts: nu
 
 /** Open repeating todos whose series' next occurrence has arrived: they are passed. */
 export function passedTodos(todos: readonly TodoRecord[], instants: readonly InstantRecord[], now: number): string[] {
-  const times = occurrenceTimes(instants)
+  const times = occurrenceTimes(todos, instants)
   return todos.filter(t => { const ts = nextArrival(t, times); return ts !== undefined && ts <= now }).map(t => t.id)
 }
 
 /** When the next open repeating todo is passed (to check again then), or null. */
 export function nextPassTime(todos: readonly TodoRecord[], instants: readonly InstantRecord[], now: number): number | null {
-  const times = occurrenceTimes(instants)
+  const times = occurrenceTimes(todos, instants)
   let best: number | null = null
   for (const t of todos) {
     const ts = nextArrival(t, times)

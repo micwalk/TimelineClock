@@ -29,6 +29,9 @@ import { sunEventOnDay } from './sun.ts'
 import { DAY, HOUR, MINUTE } from './time.ts'
 import { displayZone, isValidZone, wallParts, wallToEpoch } from './zones.ts'
 import { sanitizeTag } from './habits.ts'
+import type { TodoRecord } from './todos.ts'
+import type { GapChoice } from './choices.ts'
+import { choiceIn, cleanGaps } from './choices.ts'
 
 /**
  * Which days a series runs on:
@@ -142,7 +145,23 @@ export interface SeriesRecord {
  * step after the last was done or dropped (an air filter every 3 months): only one at a time,
  * made when the last closes (`restartAfterDone`), none planned ahead.
  */
-export interface SeriesTodo { durationMs?: number; after?: 'done'; /** Each one made gets this tag (domain/habits). */ tag?: string }
+export interface SeriesTodo {
+  durationMs?: number
+  after?: 'done'
+  /** Each one made gets this tag (domain/habits). */
+  tag?: string
+  /**
+   * After done: what may have been done, each with its own gap to the next (domain/choices;
+   * docs/prd_reminders.md §2.2). The one a ✓'s name says is used; none: the repeat's own.
+   */
+  gaps?: GapChoice[]
+  /** Not answered, it rings again every so many minutes, until done, started or skipped (domain/reminders nags). */
+  nagMin?: number
+}
+
+/** The least and most minutes between rings of one not answered (`SeriesTodo.nagMin`). */
+export const NAG_MIN = 5
+export const NAG_MAX = 240
 
 /** A repeating todo whose next one is counted from when the last was done (none planned ahead). */
 export const nextAfterDone = (s: Pick<SeriesRecord, 'todo'>): boolean => s.todo?.after === 'done'
@@ -259,34 +278,40 @@ export function firstSlotTs(s: Pick<SeriesRecord, 'time' | 'zone' | 'from'>): nu
   return wallToEpoch(y, m, d, hh, mm, 0, 0, seriesZone(s))
 }
 
-/** Its quiet hours as moments around a time, joined where they overlap, a few days loaded at once. */
-function quietClock(quiet: readonly QuietHours[], zone: string | undefined) {
-  let lo = 1
-  let hi = 0
-  let spans: { start: number; end: number }[] = []
+/** Quiet hours as moments over [from, to] (a day more either side), joined where they overlap. */
+export function quietWindows(quiet: readonly QuietHours[], from: number, to: number, zone?: string): { start: number; end: number }[] {
   const at = (date: string, clock: string) => {
     const [y, m, d] = parseKey(date)
     const [hh, mm] = clock.split(':').map(Number)
     return wallToEpoch(y, m, d, hh, mm, 0, 0, zone)
   }
+  const all: { start: number; end: number }[] = []
+  const last = addDaysToKey(dateKey(to, zone), 2)
+  for (let date = addDaysToKey(dateKey(from, zone), -2); date <= last; date = nextDateKey(date)) {
+    for (const q of quiet) {
+      const span = { start: at(date, q.from), end: at(minutesOfDay(q.to) <= minutesOfDay(q.from) ? nextDateKey(date) : date, q.to) }
+      if (span.end > span.start) all.push(span)
+    }
+  }
+  const out: { start: number; end: number }[] = []
+  for (const x of all.sort((a, b) => a.start - b.start)) {
+    const before = out.at(-1)
+    if (before && x.start < before.end) before.end = Math.max(before.end, x.end)
+    else out.push(x)
+  }
+  return out
+}
+
+/** Its quiet hours around a time, a few days loaded at once. */
+function quietClock(quiet: readonly QuietHours[], zone: string | undefined) {
+  let lo = 1
+  let hi = 0
+  let spans: { start: number; end: number }[] = []
   const load = (ts: number) => {
     if (ts >= lo && ts <= hi) return
     lo = ts
     hi = ts + DAY
-    const all: { start: number; end: number }[] = []
-    let date = addDaysToKey(dateKey(ts, zone), -2)
-    for (let k = 0; k < 6; k++, date = nextDateKey(date)) {
-      for (const q of quiet) {
-        const span = { start: at(date, q.from), end: at(minutesOfDay(q.to) <= minutesOfDay(q.from) ? nextDateKey(date) : date, q.to) }
-        if (span.end > span.start) all.push(span)
-      }
-    }
-    spans = []
-    for (const x of all.sort((a, b) => a.start - b.start)) {
-      const last = spans.at(-1)
-      if (last && x.start < last.end) last.end = Math.max(last.end, x.end)
-      else spans.push(x)
-    }
+    spans = quietWindows(quiet, lo, hi, zone)
   }
   return {
     /** `ts`, or the end of the quiet hours it falls in. */
@@ -572,21 +597,21 @@ export function parseVirtualId(id: string): { seriesId: string; date: string } |
  * timeline: for each running series, every date it runs on whose occurrence is still ahead of
  * `now` and has no instant yet. Shown only (`virtual`); never stored unless tapped.
  */
-export function virtualOccurrences(groups: readonly GroupRecord[], instants: readonly InstantRecord[], now: number, from: number, to: number): InstantRecord[] {
+export function virtualOccurrences(groups: readonly GroupRecord[], instants: readonly InstantRecord[], now: number, from: number, to: number, todos: readonly TodoRecord[] = []): InstantRecord[] {
   const have = new Set(instants.filter(isOccurrence).map(i => `${i.seriesId}@${i.occurrence}`))
   const ids = new Set(instants.map(i => i.id))
   const out: InstantRecord[] = []
   for (const s of groups) {
     if (s.kind !== 'series' || s.paused) continue
-    const proj = nextAfterDone(s) ? projectedFrom(s, instants) : null
+    const chain = nextAfterDone(s) ? chainOf(s, instants, todos) : null
     // After done with nothing made yet (or none left to make): nothing to count from.
-    if (nextAfterDone(s) && !proj) continue
-    const rule = proj?.rule ?? s
+    if (nextAfterDone(s) && (!chain || chain.left <= 0)) continue
+    const most = Math.min(chain?.left ?? Infinity, MAX_VIRTUAL_OCCURRENCES)
     const start = out.length
     // Ahead of now, and from `from` on (inclusive); after done, past the one to do.
-    for (const { key: date, ts } of occurrencesBetween(rule, Math.max(now, from - 1, proj?.after ?? -Infinity), to)) {
-      if (proj && out.length - start >= proj.left) break
-      if (out.length - start >= MAX_VIRTUAL_OCCURRENCES) break
+    const after = Math.max(now, from - 1)
+    for (const { key: date, ts } of chain ? forecasts(s, chain, after, to) : occurrencesBetween(s, after, to)) {
+      if (out.length - start >= most) break
       if (have.has(`${s.id}@${date}`)) continue
       const id = virtualId(s.id, date)
       // A stored one keeps the id it had as a virtual one.
@@ -607,24 +632,173 @@ export function virtualOccurrences(groups: readonly GroupRecord[], instants: rea
   return out
 }
 
-/**
- * After done (owner 2026-12-14: meds every 6 hours, to see whether the dose after next falls in
- * the night), the timeline still shows the ones after the next: as if each is done on time, the
- * repeat counted again from the latest one made (restartAfterDone). Never stored and never in the
- * Todos tab; they move once one is done. `left`: how many its count of Occurrences still allows.
- */
-function projectedFrom(s: SeriesRecord, instants: readonly InstantRecord[]): { rule: SeriesRecord; after: number; left: number } | null {
-  let latest: InstantRecord | undefined
+// ---------------------------------------------------------------------------
+// After done, ahead (docs/prd_reminders.md §2.3): the next one, and those after it as if each is
+// done on time, with what was done last. One you changed (moved, its choice, skipped) is stored and
+// stays put; the rest are worked out from the one before, so they follow it.
+
+/** How long after one of a repeat the next is, about: `gap` when what was done has its own. */
+export function stepMs(r: Repeat, gap?: number): number {
+  if (gap !== undefined) return gap
+  if (r.kind === 'minutes') return Math.max(1, r.every) * MINUTE
+  return repeatEvery(r) * { interval: 1, weekly: 7, monthly: 28, yearly: 365 }[r.kind] * DAY
+}
+
+/** The kinds of repeat whose gap can depend on what was done: every N minutes, hours or days. */
+export const takesGaps = (r: Repeat | null | undefined): boolean => !!r && isIntervalRepeat(r)
+
+/** A repeat with `gap` for its interval. */
+function withGap(s: SeriesRecord, gap: number | undefined): SeriesRecord {
+  if (gap === undefined) return s
+  if (s.repeat.kind === 'minutes') return { ...s, repeat: { ...s.repeat, every: Math.max(1, Math.round(gap / MINUTE)) } }
+  if (s.repeat.kind === 'interval') return { ...s, repeat: { ...s.repeat, every: Math.max(1, Math.round(gap / DAY)) } }
+  return s
+}
+
+/** restartAfterDone with what was done setting the first gap; those after keep the repeat's own. */
+export function restartWithGap(s: SeriesRecord, doneTs: number, gap?: number): SeriesRecord {
+  const next = restartAfterDone(withGap(s, gap), doneTs)
+  return gap === undefined || !takesGaps(s.repeat) ? next : { ...next, repeat: { ...next.repeat, every: (s.repeat as MinutesRepeat).every } as Repeat }
+}
+
+/** The gap the choice in a name asks for (undefined: the repeat's own). */
+export const gapIn = (s: SeriesRecord, label: string | undefined): number | undefined =>
+  takesGaps(s.repeat) ? choiceIn(label, s.todo?.gaps)?.ms : undefined
+
+/** One stored ahead: put where it is by hand, or skipped (its todo dropped, its instant kept to say so). */
+export interface PlannedAhead {
+  inst: InstantRecord
+  skipped: boolean
+  /** Where it was forecast, before it was put anywhere (its key's time). */
+  slot: number
+}
+
+/** Where an occurrence's key says it was (a slot's wall time, whatever the beat is by now); its own time when it says nothing. */
+export function slotOf(s: SeriesRecord, inst: InstantRecord): number {
+  const key = inst.occurrence
+  if (!key) return inst.tsEpochMs
+  if (!isSlotKey(key)) { const ts = s.repeat.kind === 'minutes' ? NaN : occurrenceTs(s, key); return Number.isFinite(ts) ? ts : inst.tsEpochMs }
+  const [y, m, d] = parseKey(key.slice(0, 10))
+  const [hh, mm] = key.slice(11, 16).split(/[:~]/).map(Number)
+  return wallToEpoch(y, m, d, hh, mm, 0, 0, seriesZone(s))
+}
+
+export interface Chain {
+  /** The one to do next (else, with none open, the latest there was). */
+  head: InstantRecord
+  /** Those stored after it, in time order. */
+  ahead: PlannedAhead[]
+  /** What was done last says how far apart the forecasts are. */
+  gap?: number
+  /** How many more its count of Occurrences allows. */
+  left: number
+}
+
+/** The gap of what was done last in a repeat (its latest ✓). */
+export function lastGap(s: SeriesRecord, instants: readonly InstantRecord[], own: ReadonlySet<string>): number | undefined {
+  let last: InstantRecord | undefined
+  for (const i of instants) if (i.todo?.role === 'done' && own.has(i.todo.id) && (!last || i.tsEpochMs > last.tsEpochMs)) last = i
+  return gapIn(s, last?.label)
+}
+
+/** Where a repeat after done stands, from what is stored; null with nothing made yet. */
+export function chainOf(s: SeriesRecord, instants: readonly InstantRecord[], todos: readonly TodoRecord[]): Chain | null {
+  const status = new Map<string, TodoRecord['status']>()
+  for (const t of todos) if (t.seriesId === s.id) status.set(t.id, t.status)
   const made = new Set<string>()
+  let latest: InstantRecord | undefined
+  let latestRank = 0
+  const open: InstantRecord[] = []
+  const skipped: InstantRecord[] = []
+  const own = new Set<string>(status.keys())
   for (const i of instants) {
     if (i.seriesId !== s.id || !i.occurrence || i.virtual) continue
-    if (i.todo) made.add(i.occurrence)
-    if (!latest || i.tsEpochMs > latest.tsEpochMs) latest = i
+    if (i.todo) { made.add(i.occurrence); own.add(i.todo.id) }
+    const st = i.todo ? status.get(i.todo.id) ?? (i.todo.role === 'at' ? 'open' : 'done') : 'open'
+    // One skipped is only counted from with nothing else there.
+    const rank = st === 'dropped' ? 0 : 1
+    if (!latest || rank > latestRank || (rank === latestRank && i.tsEpochMs > latest.tsEpochMs)) { latest = i; latestRank = rank }
+    if (i.todo && i.todo.role !== 'at') continue
+    if (st === 'open') open.push(i)
+    else if (st === 'dropped') skipped.push(i)
   }
   if (!latest) return null
-  const left = s.endsBy?.count !== undefined ? s.endsBy.count - made.size : Infinity
-  if (left <= 0) return null
-  return { rule: restartAfterDone(s, latest.tsEpochMs), after: latest.tsEpochMs, left }
+  open.sort((a, b) => a.tsEpochMs - b.tsEpochMs)
+  const head = open[0] ?? latest
+  const ahead = [...open.slice(1).map(inst => ({ inst, skipped: false, slot: slotOf(s, inst) })), ...skipped.filter(i => i.tsEpochMs > head.tsEpochMs).map(inst => ({ inst, skipped: true, slot: slotOf(s, inst) }))]
+    .sort((a, b) => a.inst.tsEpochMs - b.inst.tsEpochMs)
+  return { head, ahead, gap: lastGap(s, instants, own), left: s.endsBy?.count !== undefined ? s.endsBy.count - made.size : Infinity }
+}
+
+/**
+ * Whether the stored one stands for the forecast at `first`: it was put there in its place (its
+ * slot has come), or another would come less than a step before it.
+ */
+const standsFor = (at: PlannedAhead, first: number, step: number) => first >= at.slot || first > at.inst.tsEpochMs - step
+
+/** Steps looked through between stored ones (a guard: past the last, the rule is worked out at once). */
+const MAX_CHAIN_STEPS = 2000
+
+/** The forecasts of a repeat after done with `from` < ts ≤ `to`: between the stored ones, and after them. */
+function* forecasts(s: SeriesRecord, chain: Chain, from: number, to: number): Generator<{ key: string; ts: number }> {
+  let ts = chain.head.tsEpochMs
+  let gap = gapIn(s, chain.head.label) ?? chain.gap
+  const ahead = [...chain.ahead]
+  for (let n = 0; ahead.length > 0 && n < MAX_CHAIN_STEPS; n++) {
+    const first = nextOccurrence(restartWithGap(s, ts, gap), ts)
+    if (!first || first.ts > to) return
+    const { inst: at, skipped } = ahead[0]
+    if (standsFor(ahead[0], first.ts, stepMs(s.repeat, chain.gap))) {
+      ahead.shift()
+      ts = Math.max(ts, at.tsEpochMs)
+      gap = (skipped ? undefined : gapIn(s, at.label)) ?? chain.gap
+      continue
+    }
+    if (first.ts > from) yield { key: first.date, ts: first.ts }
+    ts = first.ts
+    gap = chain.gap
+  }
+  // Past the last stored one: its gap, then on and on with what was done last.
+  const first = nextOccurrence(restartWithGap(s, ts, gap), ts)
+  if (!first || first.ts > to) return
+  if (first.ts > from) yield { key: first.date, ts: first.ts }
+  yield* occurrencesBetween(restartAfterDone(withGap(s, chain.gap), first.ts), Math.max(from, first.ts), to)
+}
+
+/** What a repeat after done does next, once one was done (or let go) at `ts`. */
+export interface NextPlan {
+  /** The series counting again from there. */
+  rule: SeriesRecord
+  /** A new one to make, at its key. */
+  make?: { date: string; ts: number }
+  /** Or the one put there by hand that is next; `to`: it would come sooner than the gap asks for, so it moves there. */
+  keep?: { inst: InstantRecord; to?: number }
+}
+
+/**
+ * The next one after `ts`, `gap` on (undefined: the repeat's own), out of quiet hours. One stored
+ * ahead that stands for it is it; one skipped passes its turn on. Null: the repeat is over.
+ */
+export function planNext(s: SeriesRecord, ts: number, gap: number | undefined, ahead: readonly PlannedAhead[], usual?: number): NextPlan | null {
+  const rest = [...ahead].sort((a, b) => a.inst.tsEpochMs - b.inst.tsEpochMs)
+  let t = ts
+  let g = gap
+  for (;;) {
+    const rule = restartWithGap(s, t, g)
+    const first = nextOccurrence(rule, t)
+    const at = rest[0]
+    if (at && (!first || standsFor(at, first.ts, stepMs(s.repeat, usual)))) {
+      if (!at.skipped) {
+        // Done late, it would come too soon: it moves as far as it must (sooner than its gap on purpose, it stays that much sooner).
+        const least = first ? first.ts + Math.min(0, at.inst.tsEpochMs - at.slot) : -Infinity
+        return { rule, keep: { inst: at.inst, ...(least > at.inst.tsEpochMs ? { to: least } : {}) } }
+      }
+      rest.shift()
+      if (at.inst.tsEpochMs > t) { t = at.inst.tsEpochMs; g = usual }
+      continue
+    }
+    return first ? { rule, make: first } : null
+  }
 }
 
 /** A series' habit emoji: a plain one's, or a repeating todo's (its template's). */
@@ -1226,6 +1400,8 @@ const sanitizeSeriesTodo = (t: Record<string, unknown>): SeriesTodo => ({
   ...(typeof t.durationMs === 'number' && Number.isFinite(t.durationMs) && t.durationMs > 0 ? { durationMs: t.durationMs } : {}),
   ...(t.after === 'done' ? { after: 'done' as const } : {}),
   ...(sanitizeTag(t.tag) ? { tag: sanitizeTag(t.tag)! } : {}),
+  ...(cleanGaps(t.gaps) ? { gaps: cleanGaps(t.gaps)! } : {}),
+  ...(typeof t.nagMin === 'number' && t.nagMin >= NAG_MIN && t.nagMin <= NAG_MAX ? { nagMin: Math.round(t.nagMin) } : {}),
 })
 
 /**
