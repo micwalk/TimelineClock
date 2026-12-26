@@ -1,9 +1,8 @@
 # Habits with reminders
 
 Status: **draft for the owner's review** (2026-12-24; the owner's answers of that day are in §6).
-Built so far: quiet hours (0.15.2). Mockups: the "Timeline
-Clock reminders mockup" canvas (its first screen can be tried). Its Ringing and Reminder settings screens
-are out of date: they are the todo's own card and panel now (§3).
+Built so far: quiet hours (0.15.2); step 1, any entry counts, and which button leads (0.16.0). Mockups: the "Timeline
+Clock reminders mockup" canvas (its first screen can be tried).
 
 ## 1. The problem
 
@@ -101,13 +100,13 @@ its card, row or chip counts on its lane; ✓ Done ends it, saves the span, and 
 
 - **Starting takes the next one's place**, as an entry does: it stops ringing, and nothing rings for it
   while it runs. **Done sets the next**, from when it ended.
-- **Started some other way counts the same:** a stopwatch given 🏋️, or a 🏋️ dropped and tracked, is that
-  todo started. (Today the popup offers to make the stopwatch's start its *Done*, while it is still
-  running: wrong for a timed one.)
+- **Started some other way counts the same:** a running stopwatch given 🏋️ is that todo started. A star
+  alone isn't: it also tracks the time *since* something. (Before 0.16.0 a toast offered to make the
+  stopwatch's start its *Done*, while it was still running.)
 - **Forgot to start:** Done, then its time in the Todos panel (Time worked), as now.
 - **Paused:** still open and not done, so no next one yet, as now.
-- **No setting for it.** ▶ Start leads on the card when the todo has a Duration or was timed before; else
-  Done leads (teeth, a medicine) and Start is a quieter button.
+- **No setting for it.** ▶ Start leads on the card when the todo has a Duration, or one of its last five
+  times was timed; else Done leads (teeth, a medicine) and Start is a quieter button.
 
 ### 2.5 Boring ones
 
@@ -170,8 +169,9 @@ name, to tick, as the emoji review does.
 
 ## 5. Steps
 
-1. **The rule:** `planAhead`, any entry counts, started or done (quiet hours are done). Brush teeth and
-   the gym work.
+1. **Any entry counts**, started or done. Brush teeth and the gym work. **Built** (0.16.0) on today's
+   machinery (`countEntry`), without `planAhead`: nothing in it needed the forecasts, so that comes with
+   step 3. Until step 4 gives entries names, two repeats on one emoji still ask.
 2. **Choices:** a gap for each, a Done for each on the card and the chip. The medicine works.
 3. **Looking ahead:** change, move and skip forecasts; Reset.
 4. **Names and the quick picker**, the habit page's filter.

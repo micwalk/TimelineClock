@@ -299,7 +299,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
           A todo's schedule is deleted, not the todo: it goes back to the list, and a toast offers the rest. */}
       {openTodo && !inst.seriesId && inst.todo?.role === 'at'
         ? <IconButton icon={TrashIcon} label="Delete the schedule: back to the todo list" color="var(--c-danger)" bare onClick={() => act.deleteTodoSchedule(openTodo)} />
-        : inst.seriesId
+        : inst.seriesId && !inst.todo?.own
         ? <DeleteOccurrenceTool inst={inst} />
         : atSun && act.isSavedSun(inst)
         ? <RevertSunTool inst={inst} />

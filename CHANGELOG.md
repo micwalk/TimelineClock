@@ -7,6 +7,23 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.16.0 — 2026-12-26
+
+**Android app:** web only.
+
+- **Any entry counts.** A repeating todo with an emoji, its **Next from** set to Done: give an instant
+  that emoji (or tap the habit's ＋) and it is that todo done, however early, with nothing to confirm; the
+  next one counts from it. One logged after the fact counts from when it was; one older than the last
+  changes nothing. Change its emoji, take it off or delete it, and the plan is back.
+- **Timed ones:** a running stopwatch given the emoji is that todo started. Stop (or its Done) finishes
+  it, the time is its, and the next one counts from when it ended. ⏸ stops the stopwatch too.
+- With two repeats on one emoji the toast still asks, as it does for todos counted from their schedule.
+- **Which button leads on a todo's ringing card:** ▶ Start for what you time (it has a duration, or one of
+  its last five times was timed), ✓ Done for the rest.
+- Fix: a daily todo counted from done, done the day before it was due, could end up with no next one, or
+  skip a day.
+- Fix: the toast's Done on a repeating todo counted from done didn't make the next one.
+
 ## 0.15.2 — 2026-12-24
 
 **Android app:** web only.

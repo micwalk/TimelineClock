@@ -68,7 +68,8 @@ import { findAlarm, hasArmedAlarm, isArmed, nextFreeOffset, openAlarms as liveAl
 import { quick, useQuick } from './quick.ts'
 import { history, undoable, untracked } from './history.ts'
 import type { TagReviewRow } from '../domain/habits.ts'
-import { matchDueTodo, periodView, splitLeadingTag, syncTags, tagFilterHidden } from '../domain/habits.ts'
+import { entryDurations, matchDueTodo, periodView, splitLeadingTag, syncTags, tagFilterHidden } from '../domain/habits.ts'
+import { entryCountsFor, lastClosedTs } from '../domain/reminders.ts'
 import { movedOrder, retag } from '../domain/habitTags.ts'
 import {
   closedSpanLabel, formatTimerLength, lapLabel, stopwatchPhase, stopwatchStartLabel, stopwatchStopLabel,
@@ -719,7 +720,10 @@ export const lapStopwatch = undoable('Lap', function lapStopwatch() {
  * stop, becomes a "Stopwatch" span that is focused and selected: the stopwatch's reading.
  * Without laps the span the stop closes is already that run.
  */
-export const stopStopwatch = undoable('Stop stopwatch', function stopStopwatch() {
+export const stopStopwatch = undoable('Stop stopwatch', function stopStopwatch() { stopRun() })
+
+/** The stop itself; a todo counting from the stopwatch's start is done at it (`done`: how it was tapped). Returns the stop's id. */
+function stopRun(done: { at?: number; origin?: DoneOrigin } = {}): string | undefined {
   if (stopwatchPhase(stopwatch()) !== 'running') return
   const { marks } = stopwatch()
   const start = marks[0]
@@ -728,7 +732,17 @@ export const stopStopwatch = undoable('Stop stopwatch', function stopStopwatch()
   const run = existing?.id ?? entities.createSpan(start, stop, runLabel(start), { visible: true })
   focusSpan(run)
   view.selectSpan(run)
-})
+  const todo = openTodoOf(entities.getInstant(start))
+  if (todo?.startedId === start) {
+    if (done.at !== undefined && done.at > (entities.getInstant(start)?.tsEpochMs ?? 0)) entities.setInstantTime(stop, done.at)
+    entities.setInstantLabel(stop, '')
+    doneTodo(todo.id, { instantId: stop, origin: done.origin })
+  }
+  return stop
+}
+
+/** Whether the running stopwatch started at this instant. */
+const isRunStart = (id: string) => stopwatchPhase(stopwatch()) === 'running' && stopwatch().marks[0] === id
 
 /**
  * The ■ on a favorite's live lane: an instant at Now ends its span to Now, which becomes a saved
@@ -956,6 +970,8 @@ export const setInstantNote = undoable('Note', function setInstantNote(id: strin
 })
 
 export const deleteInstant = undoable('Delete instant', function deleteInstant(id: string) {
+  // An entry that took a todo's place gives it back first.
+  if (entities.getInstant(id)?.todo?.own) giveBack(id)
   const inst = entities.getInstant(id)
   // An occurrence deleted on its own: its date is skipped, so the series doesn't make it again.
   const series = inst?.occurrence ? entities.getGroup(inst.seriesId) : undefined
@@ -1109,7 +1125,7 @@ function setInstantTime(id: string, ts: number) {
     // A ✓ moved (recorded late, or by hand): what rang stays where it rang, and a repeat counted from done counts from here.
     const alarms = keepRingTimes(before.alarms, ts - before.tsEpochMs)
     if (alarms) entities.patchInstant(id, () => ({ alarms }))
-    doneMoved(before.todo.id, ts)
+    doneMoved(before.todo.id, entryEnd(id, ts))
     return
   }
   const inst = entities.getInstant(id)
@@ -2149,8 +2165,10 @@ function stopCounting(todoId: string) {
  * saved from where it started. It stops counting.
  */
 function endStretch(todoId: string, counting: InstantRecord, endId: string, label: string) {
+  // A stopwatch's stop has saved it already.
+  const saved = useEntities.getState().spans.some(sp => !sp.endIsNow && sp.startInstantId === counting.id && sp.endInstantId === endId)
   if (entities.nowSpanOf(counting.id)) closeNowSpan(counting.id, endId, label)
-  else entities.createSpan(counting.id, endId, label, { visible: true })
+  else if (!saved) entities.createSpan(counting.id, endId, label, { visible: true })
   if (entities.getInstant(counting.id)?.favorite) setFavorite(counting.id, false)
   entities.patchTodo(todoId, { startedId: undefined })
 }
@@ -2368,7 +2386,7 @@ export const makeInstantTodo = undoable('Make a todo', function makeInstantTodo(
  * rang is let go. The record is done, and it is celebrated (glow, confetti, a ding): at `origin`,
  * the box that was tapped, when given. `at`: when it was done (a charged tap's moment), else Now.
  */
-export const doneTodo = undoable('Done', function doneTodo(todoId: string, opts: { at?: number; origin?: DoneOrigin; instantId?: string; typed?: boolean } = {}): string | undefined {
+export const doneTodo = undoable('Done', function doneTodo(todoId: string, opts: { at?: number; origin?: DoneOrigin; instantId?: string; typed?: boolean; entry?: boolean } = {}): string | undefined {
   const todo = entities.getTodo(todoId)
   if (!todo || todo.status !== 'open') return
   // An instant that was already dropped for it (a tag matching it, docs/prd_habits.md §2.6) is its ✓, where it is.
@@ -2377,18 +2395,23 @@ export const doneTodo = undoable('Done', function doneTodo(todoId: string, opts:
   const mine = todoInstants(todoId)
   const at = todoAt(mine)
   const counting = countingInstant(mine, now, todo.startedId)
-  endNaming()
+  // Counting from a running stopwatch's start: the stopwatch stops, and its stop is the ✓.
+  if (counting && !own && isRunStart(counting.id)) return stopRun({ at: opts.at, origin: opts.origin })
+  // An entry of its habit (countEntry) may be being named: it goes on.
+  if (!opts.entry) endNaming()
   ui.closeLaneTools()
   // Whatever is ringing or chimed for it goes: its cards, and its notifications here and on Android.
   silenceTodo(todoId)
   // No length and never worked on: the ✓ takes its plan's place (owner 2026-12-14), only what happened is kept.
-  const plan = at && takesPlanPlace(todo, mine, useEntities.getState().spans, now) ? at : undefined
+  // An entry does too before the plan's time, length or not: that plan never happened.
+  const early = !!own && !counting && !!at && at.tsEpochMs > now && !hasRung(at, now)
+  const plan = at && (early || takesPlanPlace(todo, mine, useEntities.getState().spans, now)) ? at : undefined
   // Ending a stretch it reads "✅ Laundry"; done with nothing worked it keeps the todo's name, its chip the checked box.
   const name = doneLabel(todo.label, !!counting)
   const doneId = plan ? donePlan(plan, own, now) : own ? own.id : entities.createInstant(now, name)
   // The ✓ is the actual: it holds the todo's tag (its plans only show it).
-  entities.patchInstant(doneId, i => ({ todo: { id: todoId, role: 'done' as const }, ...(todo.collectionId ? { collectionId: todo.collectionId } : {}),
-    ...(todo.tag && !i.tag ? { tag: todo.tag } : {}), ...((plan && !own) || (own && !own.label.trim()) ? { label: name } : {}) }))
+  entities.patchInstant(doneId, i => ({ todo: { id: todoId, role: 'done' as const, ...(own && !counting ? { own: true as const } : {}) }, ...(todo.collectionId ? { collectionId: todo.collectionId } : {}),
+    ...(todo.tag && !i.tag ? { tag: todo.tag } : {}), ...((plan && !own) || (own && !opts.entry && !own.label.trim()) ? { label: name } : {}) }))
   if (plan) entities.patchTodo(todoId, { plannedTs: plan.tsEpochMs })
   if (todo.tag) entities.touchTag(todo.tag, now)
   if (counting) endStretch(todoId, counting, doneId, todo.label)
@@ -2397,11 +2420,15 @@ export const doneTodo = undoable('Done', function doneTodo(todoId: string, opts:
     if (after.tsEpochMs > now && !hasRung(after, now)) {
       // Done before its time: the plan never happened.
       entities.setInstantTodo(after.id, null)
+      // Counted from done, its date isn't skipped: the next one may well be on it.
+      const series = entities.getGroup(after.seriesId)
+      if (series && nextAfterDone(series)) entities.patchInstant(after.id, () => ({ occurrence: undefined }))
       deleteInstant(after.id)
     } else dropArmedAlarms(after, now)
   }
   entities.patchTodo(todoId, { status: 'done', closedAt: now, startedId: undefined })
-  makeNextAfterDone(todoId, now)
+  // The next one counts from when it ended: an entry already timed ends with its span.
+  makeNextAfterDone(todoId, own ? entryEnd(own.id, now) : now)
   ui.markDropped(doneId)
   ui.celebrate(doneId, todoId, opts.origin)
   // Recorded late (done at 9 but tapped at 11): one tap puts it where it was planned.
@@ -2412,6 +2439,12 @@ export const doneTodo = undoable('Done', function doneTodo(todoId: string, opts:
   }
   return doneId
 })
+
+/** When an entry ended: its longest saved span's end, else its own time (`ts`). */
+const entryEnd = (id: string, ts: number) => {
+  const { instants, spans } = useEntities.getState()
+  return ts + (entryDurations([id], instants, spans, [], nowTime()).get(id) ?? 0)
+}
 
 /**
  * The plan of a todo done with nothing worked (takesPlanPlace) becomes its ✓: moved to `now`, its
@@ -2430,6 +2463,8 @@ function donePlan(plan: InstantRecord, own: InstantRecord | undefined, now: numb
   // Gone first, so its repeat's slot is never held twice; not skipped (the ✓ holds it).
   for (const sp of useEntities.getState().spans) if (sp.startInstantId === plan.id || sp.endInstantId === plan.id) forgetSpan(sp.id)
   view.forgetInstant(plan.id)
+  // Unlinked first: a repeat's todo left with no instant would go with it.
+  entities.setInstantTodo(plan.id, null)
   entities.deleteInstant(plan.id)
   entities.patchInstant(own.id, i => ({
     ...(kept.seriesId && kept.occurrence ? { seriesId: kept.seriesId, occurrence: kept.occurrence } : {}),
@@ -2560,7 +2595,10 @@ export const pauseTodo = undoable('Pause todo', function pauseTodo(todoId: strin
   if (!counting) return
   endNaming()
   ui.closeLaneTools()
-  const id = entities.createInstant(now, TODO_COPY.pauseName(todo.label || formatClockCompact(counting.tsEpochMs, false)))
+  const pauseName = TODO_COPY.pauseName(todo.label || formatClockCompact(counting.tsEpochMs, false))
+  // Counting from a running stopwatch's start: it stops, and its stop is the ⏸.
+  const id = isRunStart(counting.id) ? closeStopwatchSpan(true) : entities.createInstant(now, pauseName)
+  entities.setInstantLabel(id, pauseName)
   entities.patchInstant(id, () => ({ todo: { id: todoId, role: 'pause' as const }, ...(todo.collectionId ? { collectionId: todo.collectionId } : {}) }))
   endStretch(todoId, counting, id, todo.label)
   const at = todoAt(todoInstants(todoId))
@@ -2718,7 +2756,12 @@ function makeNextAfterDone(todoId: string, ts: number) {
   if (count !== undefined && made >= count) return
   const first = nextOccurrence(next, ts)
   if (!first) return
-  const have = storedInstants(useEntities.getState().instants).find(i => i.seriesId === series.id && i.occurrence === first.date)
+  let have = storedInstants(useEntities.getState().instants).find(i => i.seriesId === series.id && i.occurrence === first.date)
+  // Its slot is held by one already closed (tomorrow's, done today): that one goes by when it was.
+  if (have?.todo && entities.getTodo(have.todo.id)?.status !== 'open') {
+    freeSlot(series, have)
+    have = undefined
+  }
   // A projection that something stored (projectedFrom) is the next one: it becomes its todo.
   if (have && !have.todo) {
     const out = todoOccurrences([have], [next], newTodoId, Date.now())
@@ -2730,6 +2773,25 @@ function makeNextAfterDone(todoId: string, ts: number) {
   const out = todoOccurrences([newOccurrence(next, first.date, { instant: newInstantId, alarm: newAlarmId })], [next], newTodoId, Date.now())
   entities.addTodos(out.todos)
   entities.addInstants(out.instants)
+}
+
+/** Gives a closed occurrence a key of its own, the minute it was at, leaving its repeat's slot free. */
+function freeSlot(series: SeriesRecord, inst: InstantRecord) {
+  const taken = new Set(useEntities.getState().instants.filter(i => i.seriesId === series.id).map(i => i.occurrence))
+  let ts = inst.tsEpochMs
+  while (taken.has(slotKey(ts, seriesZone(series)))) ts -= MINUTE
+  const occurrence = slotKey(ts, seriesZone(series))
+  entities.patchInstant(inst.id, () => ({ occurrence }))
+  if (inst.todo) entities.patchTodo(inst.todo.id, { occurrence })
+}
+
+/** Takes away the untouched open ones after `key`, and their todos (made anew when it is closed again). */
+function dropLaterOnes(seriesId: string, key: string | undefined) {
+  const next = laterOpenOccurrences(seriesId, key)
+  const ids = new Set(next.map(id => entities.getInstant(id)?.todo?.id))
+  for (const id of next) { dismissInstant(id); view.forgetInstant(id) }
+  entities.deleteInstants(next)
+  for (const id of ids) if (id) entities.removeTodo(id)
 }
 
 /**
@@ -2746,9 +2808,7 @@ function doneMoved(todoId: string, ts: number) {
   const next = laterOpenOccurrences(series.id, todo.occurrence)
   const nextTodos = new Set(next.map(id => entities.getInstant(id)?.todo?.id))
   if (todos.some(t => t.seriesId === series.id && t.status === 'open' && !nextTodos.has(t.id))) return
-  for (const id of next) { dismissInstant(id); view.forgetInstant(id) }
-  entities.deleteInstants(next)
-  for (const id of nextTodos) if (id) entities.removeTodo(id)
+  dropLaterOnes(series.id, todo.occurrence)
   makeNextAfterDone(todoId, ts)
 }
 
@@ -3165,8 +3225,11 @@ export const deleteAllAlarms = undoable('Delete all alarms', function deleteAllA
  * near a due todo with the same tag, it offers to make the instant that todo's Done (§2.6).
  */
 export const setTag = undoable('Tag', function setTag(instantId: string, tag: string | undefined) {
-  const inst = entities.getInstant(instantId)
-  if (!inst) return
+  const before = entities.getInstant(instantId)
+  if (!before) return
+  // An entry that took a todo's place, given another emoji (or none), isn't that todo's after all.
+  if (before.todo?.own && (before.tag ?? entities.getTodo(before.todo.id)?.tag) !== tag) giveBack(instantId)
+  const inst = entities.getInstant(instantId)!
   // A repeat's occurrence (or a repeating todo's plan or ✓): the whole series, past and ahead, at once.
   const series = seriesOfTagged(inst)
   if (series) { tagSeries(series, tag); return }
@@ -3174,7 +3237,7 @@ export const setTag = undoable('Tag', function setTag(instantId: string, tag: st
   if (inst.tag === tag) return
   entities.setInstantTag(instantId, tag, nowTime())
   if (tag) stopwatchTakesHabit(inst)
-  if (tag) offerDoneMatch(instantId)
+  if (tag && !countEntry(instantId)) offerDoneMatch(instantId)
 })
 
 /**
@@ -3190,8 +3253,8 @@ function stopwatchTakesHabit(inst: InstantRecord) {
   }
 }
 
-/** The run's name for a stopwatch from `start`: "Stopwatch", or none once its start is a habit's. */
-const runLabel = (start: string) => (entities.getInstant(start)?.tag ? '' : stopwatchStartLabel)
+/** The run's name for a stopwatch from `start`: "Stopwatch", or none once its start is a habit's or a todo's. */
+const runLabel = (start: string) => { const i = entities.getInstant(start); return i?.tag || i?.todo ? '' : stopwatchStartLabel }
 
 /** A todo's tag; a repeating one's goes on its whole series (every one of its todos, their ✓s and what makes the next ones). */
 export const setTodoTag = undoable('Tag', (todoId: string, tag: string | undefined) => setTodoTagNow(todoId, tag))
@@ -3261,6 +3324,91 @@ function tagSeries(series: GroupRecord, tag: string | undefined) {
 /** The tag typed at the start of a name (§2.3): "💊 Take meds" tags it 💊 and is named "Take meds". */
 export function nameAndTag(label: string): { name: string; tag?: string } {
   return splitLeadingTag(label)
+}
+
+/**
+ * An instant just given a habit's emoji counts for the habit's repeating todo, when its next one
+ * is counted from the last time (docs/prd_reminders.md §3; owner 2026-12-24: assumed, not asked):
+ * it takes the next one's place, however early, and the next is counted from it. The start of a
+ * running stopwatch is that todo started (§2.4); Stop is its ✓. Returns whether the rule spoke for
+ * it: false leaves the old offer (offerDoneMatch).
+ */
+function countEntry(instantId: string): boolean {
+  const inst = entities.getInstant(instantId)
+  if (!inst?.tag || inst.todo) return true
+  const { todos, instants, groups } = useEntities.getState()
+  const t = getTunables()
+  const now = nowTime()
+  const found = entryCountsFor(inst.tag, inst.tsEpochMs, now, { groups: groups ?? [], todos: todos ?? [], instants: storedInstants(instants) }, { beforeH: t.tagMatchBeforeH, afterH: t.tagMatchAfterH })
+  if (found === null) return false
+  if (found === 'none') return true
+  if (isRunStart(instantId)) startWithEntry(found.todoId, inst, now)
+  else doneTodo(found.todoId, { instantId, entry: true })
+  return true
+}
+
+/**
+ * A running stopwatch's start becomes where a todo counts from: in its plan's place when that is
+ * still ahead, else a ▶ beside the plan that has come. Its emoji is its todo's now: the ✓ is the
+ * entry, with the time worked.
+ */
+function startWithEntry(todoId: string, own: InstantRecord, now: number) {
+  const todo = entities.getTodo(todoId)
+  if (!todo) return
+  const at = todoAt(todoInstants(todoId))
+  silenceTodo(todoId)
+  const early = !!at && at.tsEpochMs > now && !hasRung(at, now)
+  if (early) donePlan(at, own, now)
+  else if (at) dropArmedAlarms(entities.getInstant(at.id) ?? at, now)
+  const name = early || !at ? todo.label : TODO_COPY.startName(todo.label)
+  entities.patchInstant(own.id, i => ({
+    todo: { id: todoId, role: early || !at ? 'at' as const : 'start' as const, own: true as const }, tag: undefined,
+    ...(todo.collectionId ? { collectionId: todo.collectionId } : {}), ...(i.label.trim() ? {} : { label: name }),
+  }))
+  entities.patchTodo(todoId, { startedId: own.id, ...(early ? { plannedTs: at.tsEpochMs } : {}) })
+}
+
+/**
+ * The opposite of countEntry (its emoji changed or taken off, or it is deleted): the entry is a
+ * plain instant again, and its todo is open again where it was planned, the next one made from it
+ * gone. When others were closed since, its todo's record just goes: they say what comes next.
+ */
+function giveBack(instantId: string) {
+  const inst = entities.getInstant(instantId)
+  const todo = inst?.todo?.own ? entities.getTodo(inst.todo.id) : undefined
+  if (!inst?.todo) return
+  const now = nowTime()
+  const rang = (inst.alarms ?? []).filter(a => a.answered)
+  const named = todo && (inst.label === todo.label || inst.label === TODO_COPY.startName(todo.label))
+  entities.patchInstant(instantId, i => ({
+    todo: undefined, seriesId: undefined, occurrence: undefined, alarms: i.alarms?.filter(a => !a.answered),
+    ...(named && inst.todo?.role !== 'done' ? { label: '' } : {}),
+  }))
+  // Where a todo done since was started: its ✓ stands.
+  if (!todo || (inst.todo.role !== 'done' && todo.status !== 'open')) return
+  const series = entities.getGroup(todo.seriesId)
+  if (series && nextAfterDone(series) && todo.status !== 'open') {
+    const own = (useEntities.getState().todos ?? []).filter(t => t.seriesId === series.id && t.id !== todo.id)
+    if (lastClosedTs(own, useEntities.getState().instants) > inst.tsEpochMs) {
+      for (const i of todoInstants(todo.id)) entities.setInstantTodo(i.id, null)
+      entities.removeTodo(todo.id)
+      return
+    }
+    dropLaterOnes(series.id, todo.occurrence)
+  }
+  entities.patchTodo(todo.id, { status: 'open', closedAt: undefined, startedId: undefined, plannedTs: undefined })
+  if (todo.plannedTs === undefined || todoAt(todoInstants(todo.id))) return
+  // Its plan went when the entry took its place: again where it was, what rang where it rang, the rest to ring if still ahead.
+  const planTs = todo.plannedTs
+  const offsets = series ? series.alarms : todoAlarms(planTs, now).map(a => a.offsetMs)
+  const ahead = offsets.filter(o => planTs - o > now).map(offsetMs => ({ id: newAlarmId(), offsetMs, ...(series?.sound ? { sound: series.sound } : {}) }))
+  const id = entities.createInstant(planTs, todo.label)
+  const alarms = [...(keepRingTimes(rang, planTs - inst.tsEpochMs) ?? []), ...ahead]
+  entities.patchInstant(id, () => ({
+    todo: { id: todo.id, role: 'at' as const }, ...(alarms.length > 0 ? { alarms } : {}),
+    ...(todo.seriesId && todo.occurrence ? { seriesId: todo.seriesId, occurrence: todo.occurrence } : {}),
+    ...(todo.collectionId ? { collectionId: todo.collectionId } : {}),
+  }))
 }
 
 /**
@@ -3336,7 +3484,7 @@ export const logHabit = undoable('Log habit', function logHabit(tag: string): st
   view.selectInstant(id)
   view.editInstant(id)
   if (useLayout.getState().agendaPlacement === 'drawer') ui.closeAgenda()
-  offerDoneMatch(id)
+  if (!countEntry(id)) offerDoneMatch(id)
   return id
 })
 

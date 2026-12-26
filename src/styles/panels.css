@@ -1572,6 +1572,8 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .alarm-btn--todo-done { --accent: var(--c-todo); background: color-mix(in srgb, var(--c-todo) 45%, transparent); }
 .alarm-link > svg { width: 14px; height: 14px; flex: none; }
 .alarm-card--todo .alarm-btn--dismiss { --accent: var(--c-cursor); background: color-mix(in srgb, var(--c-cursor) 35%, transparent); }
+/* The button that doesn't lead (domain/reminders startLeads): narrower, its colour only in its edge. */
+.alarm-card--todo .alarm-btn.is-second { flex: 0.6; background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .alarm-card__todo { display: inline-block; width: 17px; height: 17px; margin-right: 6px; vertical-align: -2px; color: var(--c-todo); }
 .alarm-pick__todo-box { display: inline-block; width: 15px; height: 15px; vertical-align: -3px; }
 

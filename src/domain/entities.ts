@@ -64,14 +64,18 @@ export interface InstantRecord {
 export type TodoRole = 'at' | 'was' | 'done' | 'start' | 'pause'
 const TODO_ROLES: readonly string[] = ['at', 'was', 'done', 'start', 'pause'] satisfies TodoRole[]
 
-/** On an instant a todo made: which todo, and its part. */
-export interface TodoLink { id: string; role: TodoRole }
+/**
+ * On an instant a todo made: which todo, and its part. `own`: it was there before it was the
+ * todo's (an entry of its habit that took the plan's place, docs/prd_reminders.md), so taking its
+ * emoji off, or deleting it, gives the plan its place back.
+ */
+export interface TodoLink { id: string; role: TodoRole; own?: true }
 
 /** A todo link from untrusted JSON, or undefined. */
 export function sanitizeTodoLink(raw: unknown): TodoLink | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const r = raw as Record<string, unknown>
-  return typeof r.id === 'string' && r.id && typeof r.role === 'string' && TODO_ROLES.includes(r.role) ? { id: r.id, role: r.role as TodoRole } : undefined
+  return typeof r.id === 'string' && r.id && typeof r.role === 'string' && TODO_ROLES.includes(r.role) ? { id: r.id, role: r.role as TodoRole, ...(r.own === true ? { own: true as const } : {}) } : undefined
 }
 
 /** The instants that are stored: without virtual ones held while selected or focused (the same list when there are none). */

@@ -246,7 +246,7 @@ A todo's instants, by `todo.role`:
   planned for in the todo's `plannedTs`.
 - A **stretch** of work is a span from a `start` to the `pause` or `done` that ends it. Its
   label is the todo's label, with `"visible": true`.
-- The app writes the `was` role itself; don't use it.
+- The app writes the `was` role itself, and `own` beside a role (an entry that took its todo's place); don't use them.
 - Don't favorite a todo's instants: on a todo, that means "being timed now".
 
 ```json
@@ -477,7 +477,7 @@ The times, in the example's zone (EST, UTC−5):
 ignore it.*
 
 This file describes what the app's import accepts: backup format version 1, checked against app
-version 0.15.2. Update it in the same change as anything that alters a backup:
+version 0.16.0. Update it in the same change as anything that alters a backup:
 
 - the envelope (src/domain/backup.ts);
 - the sanitizers that read each record (src/domain/entities.ts for instants, alarms and spans;
