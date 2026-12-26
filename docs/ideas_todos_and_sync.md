@@ -161,13 +161,20 @@ push backwards too". So it is a tree, not a chain, and changes flow both ways in
 3. Back: everything not started moves as far as dinner moved. What has started stays where it is, and the
    time it will wait grows.
 
+**What has started keeps its timers, always** (owner 2026-12-26). At Christmas everything was pushed back an hour
+by exporting, having Claude edit the file and importing it. That moved the ham's Take out too, with the
+ham already in: overcooked, and the glazing missed. Food that waits can be kept warm; overcooked can't be
+undone. So no push, by hand, in bulk or by the plan, moves the end of a fixed length already begun. Only
+changing that length does.
+
 (Project planners call this the critical path, scheduled as late as possible. A tree on one axis needs
 two passes, no solver.)
 
 **What it needs, all of it on spans and instants:**
 - **A fixed length** on a span (owner): typing a length turns it on; moving either end moves the other. Cooking.
-- **At least**: a span that may grow but not go below a length ("30m+": the turkey's rest; 0 by default).
-  It joins each dish to dinner. It is what lets a dish push dinner, and it is where the slack is.
+- **A buffer** (owner 2026-12-26: explicit blocks like "wait to board", reduced first): a span that gives, down to
+  a least length (0 by default; the turkey's rest is a buffer of at least 30m). It joins each dish to dinner,
+  and at its least it pushes. See Buffers.
 - **A place on a span** (owner): an instant defined as a percent of a span: Stir at 50%, flips at a third
   and two thirds. The end of a fixed-length span is its 100%. Also a length from either end (Remove foil
   15m in; Prep glaze 20m before the end).
@@ -175,7 +182,7 @@ two passes, no solver.)
   short it runs instead. What has happened is fixed.
 - Any other span only reads its length, as now, and moves nothing.
 
-**Example.** Dinner 6:00p. Turkey in 1:30p, 4h, out 5:30p, rest 30m+. Potatoes in 4:45p, 1h, out 5:45p.
+**Example.** Dinner 6:00p. Turkey in 1:30p, 4h, out 5:30p, rest at least 30m. Potatoes in 4:45p, 1h, out 5:45p.
 Sprouts in 5:20p, 30m, out 5:50p, flipped at a third and two thirds. Set the table 20m before dinner.
 
 | What happens | Dinner | Potatoes (in since 4:45p) | Sprouts in | Table |
@@ -183,6 +190,16 @@ Sprouts in 5:20p, 30m, out 5:50p, flipped at a third and two thirds. Set the tab
 | At 5:00p the turkey needs 40m more | 6:40p | out 5:45p, wait 55m | 6:00p | 6:20p |
 | Sprouts go in 5m late | 6:00p | no change | 5:25p | 5:40p |
 | Sprouts forgotten until 5:35p | 6:05p | out 5:45p, wait 20m | 5:35p | 5:45p |
+
+**Buffers.** A delay moves what comes after it until a buffer takes it up: the nearest one first, down to its
+least, then the next. With none left it pushes an expected time, or a fixed one says how short it runs.
+- The owner thought of sharing a delay over several buffers by weight, as CSS flex does, without making it
+  complicated. Proposed: no weights. Nearest first is what really happens when you run late, and it moves the
+  fewest things and alarms. A least length says what a weight would: how much this one matters.
+- Airport: leave 11:00a, drive 1h, security 45m, wait to board 45m (at least 10m), board 1:30p (fixed).
+  Leaving 20m late: the wait is 25m, boarding unmoved. 40m late: the wait is 5m, 5m under its least.
+- Open: a longer drive known *before* leaving. Use the buffer (the owner's "reduced first"), or leave earlier and
+  keep it for surprises?
 
 **Rules around it:**
 - Changes come from a move, a snooze, a typed length or a ✓, never by drifting with Now (alarms).
@@ -220,18 +237,18 @@ its stand-in (domain/blocks `TimeBlock`). `SeriesRecord.durationMs` (docs/prd_we
 same question.
 
 **Steps, each useful alone:**
-1. **Move by** (+1h, −15m) for several ticked instants, beside Emoji, Group and Delete in All Instants (0.15.1).
-2. Fixed length on spans, with snooze and ✓ as moves: Take out follows Put in.
+1. Fixed length on spans, with snooze and ✓ as moves: Take out follows Put in.
+2. **Move by** (+1h, −15m) for several ticked instants, beside Emoji, Group and Delete in All Instants (0.15.1). After
+   fixed lengths, not before: without them it can't tell a Take out in progress and would repeat the ham.
 3. Holding back what follows an open todo.
 4. Places on a span.
-5. At least and expected times: dinner pushed, and the rest following it.
+5. Buffers and expected times: dinner pushed, and the rest following it.
 6. Todo lengths as spans. Then subgraphs.
 
 **Open:**
 - **Entering it.** Many dishes, several instants each. Perhaps a line a dish, laid out backward from dinner:
   "ham: prep 20m, in 2h, glaze 10m, in 25m".
 - **Showing it:** the links, what dinner waits for, and what just moved and why, without clutter.
-- **Food already in when dinner moves:** it will sit. Only say so, or offer to take it out later?
 - **The app closed:** Snooze on the Android notification is handled natively, so the rest of the plan would stay
   put until the app opens. The reminders branch (sets a repeat's next one natively) may be a start.
 - An unscheduled todo's length has no instant yet: an estimate until it has a time, or an unplaced span.
