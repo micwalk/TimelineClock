@@ -41,6 +41,8 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
 - **Done then:** a todo whose time went by has it beside "since 9:00a" in the Todos tab: done when it was due.
   Its box is still done now. It replaces Done earlier… on the ringing card and Done at in the panel.
 - **A calmer todo panel:** Repeat (all of it) and Time worked are one line each, with an arrow that opens them.
+  Its Emoji section is gone: tap the emoji on the todo's row to change it, or the dotted ＋ there while the
+  panel is open.
 - **Numbers** in entries' names are read wherever they are: "5 mg", "5mg" and "Med A 5 mg" are 5, "10,000 steps"
   10,000. When the entries agree on a unit, the Numbers tile and chart show it. Choices can have one too ("4 mg").
 - **Stats** for a repeating todo without an emoji, from its panel.

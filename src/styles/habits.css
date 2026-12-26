@@ -442,11 +442,24 @@ button.habit-stack-key__row:hover { background: var(--box-bg-raised); }
   .habit-head > span:first-child { display: none; }
   .habit-head > .habit-week { margin-right: 0; }
 }
-/* A todo's Habit (§2.5): the recent tags and ⋯ in its panel; the row leads with its emoji. */
+/* A habit picked under a row (§2.5): the recent tags and ⋯. A todo's row leads with its emoji, a tap on which opens it. */
 .todo-tag-pick__row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .todo-tag-pick__anchor { position: relative; }
 .tag-picker--panel { position: absolute; z-index: 30; right: 0; top: calc(100% + 6px); }
-.todo-row__tag { margin-right: 6px; font: 400 1.05em/1 var(--font-ui); }
+.todo-when--tag > .todo-tag-pick { padding-top: 0; border-top: 0; }
+.todo-item.is-open > .todo-when--tag + .todo-when { border-top: 1px solid color-mix(in srgb, var(--c-todo) 25%, transparent); border-radius: 0; }
+/* As wide and high as a finger wants, drawn no bigger than the emoji. */
+.todo-row__tag { position: relative; flex: none; margin-right: 6px; padding: 0; border: 0; border-radius: 6px; background: none; font: 400 16px/19px var(--font-ui); cursor: pointer; }
+.todo-row__tag::after { content: ''; position: absolute; inset: -9px -5px; }
+.todo-row__tag.is-open { background: color-mix(in srgb, var(--c-tag) 30%, transparent); }
+/* None yet: the chip slot's dotted ＋ where the emoji will be, widening in as the panel opens (as ✎ does) and folding back. */
+.todo-row__tag-add { position: relative; flex: none; display: grid; place-items: center; box-sizing: border-box; width: 0; height: 20px; margin: 0; padding: 0; overflow: hidden; border: 0 dotted color-mix(in srgb, var(--c-tag) 70%, var(--ink-faint)); border-radius: 50%; background: none; color: color-mix(in srgb, var(--c-tag) 80%, var(--ink)); opacity: 0; pointer-events: none; cursor: pointer;
+  transition: width 180ms cubic-bezier(0.4, 0, 0.2, 1), margin-right 180ms cubic-bezier(0.4, 0, 0.2, 1), opacity 120ms; }
+.todo-row__tag-add.is-shown { width: 20px; margin-right: 6px; overflow: visible; border-width: 1.5px; opacity: 1; pointer-events: auto; }
+.todo-row__tag-add.is-shown::after { content: ''; position: absolute; inset: -9px -6px; }
+.todo-row__tag-add > svg { width: 13px; height: 13px; }
+.todo-row__tag-add.is-open { background: color-mix(in srgb, var(--c-tag) 30%, transparent); }
+@media (prefers-reduced-motion: reduce) { .todo-row__tag-add { transition: none; } }
 
 /* The emoji step (§3.3): zoomed out, a tagged instant is its emoji alone, a round chip on its line;
    its number beside it in a pill ("⚖️ 182.4"); a todo's plan wears a ☐ (bottom left), an alarm to ring a 🔔 (top left) (owner 2026-12-14).
@@ -510,7 +523,6 @@ button.habit-stack-key__row:hover { background: var(--box-bg-raised); }
 button.habit-row__name { padding: 0; background: none; text-align: left; font: inherit; font-weight: 650; font-size: 15px; cursor: text; }
 .habit-row__name-input { width: 100%; min-width: 0; font: 650 15px/1.2 var(--font-ui); }
 .family-steps__what { padding: 0; background: none; border: 0; }
-.todo-row__tag { padding: 0; background: none; border: 0; }
 /* The charts a tile picks (owner 2026-12-14): time of day, as a todo (done or not), snoozes. */
 .habit-chart__bar--snooze { fill: var(--c-alarm); }
 .habit-chart--snooze .habit-chart__key > i.is-done { background: var(--c-alarm); }

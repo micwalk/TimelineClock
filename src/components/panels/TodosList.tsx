@@ -238,11 +238,6 @@ function LengthPick({ todoId, current, repeats, onClose }: { todoId: string; cur
   )
 }
 
-/** Its habit (docs/prd_habits.md §2.5); a repeating todo's goes on its whole series, past and ahead (owner 2026-12-14: never one per occurrence). */
-function TagPick({ todoId, current }: { todoId: string; current?: string }) {
-  return <TagPickRow id={`tag-${todoId}`} current={current} onSet={tag => act.setTodoTag(todoId, tag)} />
-}
-
 /** Sucks `el` into `target` (domain/genie): a counting todo's Done going into its checkbox. It stays gone (the row changes as the todo is done). */
 function genieInto(el: HTMLElement, target: Element) {
   if (reducedMotion() || typeof el.animate !== 'function') return
@@ -463,7 +458,6 @@ function TodoPanel({ row, verb, onClose }: { row: TodoRow; verb: 'schedule' | 'r
     <div className="todo-when" onClick={e => e.stopPropagation()}>
       {verb && <WhenPick todoId={id} verb={verb} onClose={onClose} />}
       {open && <LengthPick todoId={id} current={row.todo.durationMs ?? null} repeats={!!row.todo.seriesId} onClose={onClose} />}
-      <TagPick todoId={id} current={row.todo.tag} />
       {at && <RepeatPick at={at} />}
       <WorkedPick todoId={id} extraMs={row.todo.extraMs ?? 0} />
       <StretchList todoId={id} startedId={row.todo.startedId} done={row.todo.status === 'done'} />
@@ -495,6 +489,9 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
   // Its panel (the stopwatch button; a tap on an unscheduled row): Schedule / Move, length and the rest.
   const [panel, setPanel] = useState(false)
   const [renaming, setRenaming] = useState(false)
+  // The emoji picker under the row, from its emoji (or its ＋), as on an Agenda row and a chip (owner 2026-12-26: no section of its own).
+  const [picking, setPicking] = useState(false)
+  const togglePanel = () => { if (panel) setPicking(false); setPanel(!panel) }
   const series = useEntities(s => (todo.seriesId ? s.groups?.find(g => g.id === todo.seriesId) : undefined))
   // Its stretches, live while it counts ("25m"), and how it went once done ("31m · planned 20m").
   const spans = useEntities(s => s.spans)
@@ -537,12 +534,12 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
   // Nothing on the timeline to go to: a tap schedules it instead (and the drawer stays).
   const tap = () => {
     if (renaming) return
-    if (state === 'unscheduled') setPanel(p => !p)
+    if (state === 'unscheduled') togglePanel()
     else go(todo.id)
   }
   return (
     // Open, its panel joins it: one purple box around the row and its options, the row tinted.
-    <div className={`todo-item${panel ? ' is-open glow-box' : ''}`}>
+    <div className={`todo-item${panel || picking ? ' is-open glow-box' : ''}`}>
       <div className={`todo-row glow-box is-${state}${flare ? ' is-celebrating' : ''}${found ? ' is-found' : ''}${renaming ? ' is-renaming' : ''}${drag ? ' has-grip' : ''}`} role="button" tabIndex={0} data-todo={todo.id}
         onClick={tap} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) tap() }}>
         {/* Its box: Done (a closed one's opens it again). */}
@@ -552,11 +549,19 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
           <TodoBoxIcon state={open ? 'open' : (todo.status as 'done' | 'passed' | 'dropped')} aria-hidden />
         </button>
         <span className="todo-row__main">
-          {renaming ? (
-            <span className="todo-row__rename" onClick={e => e.stopPropagation()}>
-              <InlineInput initial={todo.label} ariaLabel="Todo name" multiline className="todo-row__input chip-input glow-box" onCommit={v => { act.renameTodo(todo.id, v); setRenaming(false) }} onCancel={() => setRenaming(false)} />
-            </span>
-          ) : <span className="todo-row__name" title={name}>{todo.tag && <HabitEmoji tag={todo.tag} className="todo-row__tag" aria-label={`${todo.tag} ${tagName ?? ''}`.trim()} title={HABIT_UI.holdForHabit} onTap={() => tap()} />}{name || tagName}</span>}
+          <span className="todo-row__line">
+            {/* Its emoji: a tap changes it (a hold opens its habit). While it has none, a dotted ＋ in its place as long as the panel is open. */}
+            {todo.tag
+              ? <HabitEmoji tag={todo.tag} className={`todo-row__tag${picking ? ' is-open' : ''}`} aria-label={`${todo.tag} ${tagName ?? ''}`.trim()} title={HABIT_UI.tapToChange}
+                aria-expanded={picking} onTap={() => setPicking(o => !o)} />
+              : <button type="button" className={`todo-row__tag-add${panel ? ' is-shown' : ''}${picking ? ' is-open' : ''}`} aria-label={HABIT_UI.addTag} title={HABIT_UI.addTag}
+                aria-expanded={picking} aria-hidden={!panel} tabIndex={panel ? 0 : -1} onClick={e => { e.stopPropagation(); setPicking(o => !o) }}><PlusIcon aria-hidden /></button>}
+            {renaming ? (
+              <span className="todo-row__rename" onClick={e => e.stopPropagation()}>
+                <InlineInput initial={todo.label} ariaLabel="Todo name" multiline className="todo-row__input chip-input glow-box" onCommit={v => { act.renameTodo(todo.id, v); setRenaming(false) }} onCancel={() => setRenaming(false)} />
+              </span>
+            ) : <span className="todo-row__name" title={name}>{name || tagName}</span>}
+          </span>
           {state === 'counting' ? (
             <LiveText className="todo-row__sub mono" watch={bySecond}
               compute={f => [length(todoActual(mine, spans, f.now, todo.startedId, todo.extraMs).ms), todo.durationMs ? TODO_COPY.planned(length(todo.durationMs)) : ''].filter(Boolean).join(' · ')} />
@@ -572,7 +577,7 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
           <button type="button" className={`todo-btn todo-btn--rename glow-box${panel && !renaming ? ' is-shown' : ''}`}
             aria-label={`${TODO_UI.rename}: ${name}`} title={TODO_UI.rename}
             aria-hidden={!panel || renaming} tabIndex={panel && !renaming ? 0 : -1}
-            onClick={() => { setRenaming(true); setPanel(false) }}><PencilIcon aria-hidden /></button>
+            onClick={() => { setRenaming(true); setPanel(false); setPicking(false) }}><PencilIcon aria-hidden /></button>
           {/* ▶ Start: it counts until its ⏸ or ✓ (from now; one not due yet moves to Now; a paused one goes on). */}
           {open && state !== 'counting' && (
             <button type="button" className="todo-btn todo-btn--start glow-box" aria-label={`${TODO_UI.start}: ${name}`} title={state === 'paused' ? TODO_UI.startAgainTitle : TODO_UI.startTitle}
@@ -589,12 +594,18 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
           {/* Schedule (or Move), its length and the rest, in one panel. */}
           <button type="button" className={`todo-btn todo-btn--menu glow-box${panel ? ' is-on' : ''}`} aria-expanded={panel}
             aria-label={verb ? TODO_UI.menu(TODO_UI[verb]) : TODO_UI.more} title={verb ? TODO_UI.menuTitle(TODO_UI[verb]) : TODO_UI.more}
-            onClick={() => setPanel(p => !p)}><ScheduleIcon aria-hidden /></button>
+            onClick={togglePanel}><ScheduleIcon aria-hidden /></button>
         </span>
         {/* Its grip: the row's right edge, its whole height (out of the flow, so tools wrapping under a long name never move it). */}
         {drag && <span className="todo-row__grip" aria-label="Drag to reorder" onPointerDown={drag} onClick={e => e.stopPropagation()} data-no-pan><Bars2Icon aria-hidden /></span>}
       </div>
-      {panel && <TodoPanel row={row} verb={verb} onClose={() => setPanel(false)} />}
+      {/* One picked, it folds away, as a chip's strip does. A repeating todo's goes on its whole series (owner 2026-12-14). */}
+      {picking && (
+        <div className="todo-when todo-when--tag" onClick={e => e.stopPropagation()}>
+          <TagPickRow id={`tag-${todo.id}`} current={todo.tag} onSet={tag => { act.setTodoTag(todo.id, tag); setPicking(false) }} />
+        </div>
+      )}
+      {panel && <TodoPanel row={row} verb={verb} onClose={() => { setPanel(false); setPicking(false) }} />}
     </div>
   )
 })

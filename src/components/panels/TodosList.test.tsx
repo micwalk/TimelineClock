@@ -289,6 +289,32 @@ describe('Start and finding a todo', () => {
     expect(screen.queryByRole('button', { name: /Not a todo/ })).toBeNull()
   })
 
+  it("its emoji is changed from its row: a dotted ＋ while the panel is open, then a tap on the emoji; no section in the panel", () => {
+    useEntities.setState({
+      todos: [{ id: 't1', label: 'Dishes', createdAt: 0, status: 'open', order: 0 }],
+      tags: [{ id: '🍵', usedAt: 2, createdAt: 1 }, { id: '💊', usedAt: 1, createdAt: 1 }],
+    })
+    const { container } = render(<TodosList />)
+    const tag = () => useEntities.getState().todos[0].tag
+    const pick = (emoji: string) => fireEvent.click([...container.querySelectorAll('.todo-tag-pick button')].find(b => b.textContent === emoji)!)
+    const add = container.querySelector('.todo-row__tag-add')!
+    expect(add.getAttribute('aria-hidden')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Schedule and more' }))
+    expect(add.getAttribute('aria-hidden')).toBe('false')
+    expect(container.querySelector('.todo-tag-pick')).toBeNull()
+    fireEvent.click(add)
+    pick('🍵')
+    expect(tag()).toBe('🍵')
+    expect(container.querySelector('.todo-tag-pick')).toBeNull()
+    // Its panel closed, the emoji still opens it, and doesn't leave for the timeline.
+    fireEvent.click(screen.getByRole('button', { name: 'Schedule and more' }))
+    const emoji = container.querySelector('.todo-row__tag')!
+    fireEvent.pointerDown(emoji); fireEvent.pointerUp(emoji); fireEvent.click(emoji)
+    expect(container.querySelector('.todo-when--tag')).toBeTruthy()
+    pick('💊')
+    expect(tag()).toBe('💊')
+  })
+
   it('findTodo opens the Todos tab and lights its row', () => {
     useEntities.setState({ todos: [{ id: 't1', label: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
     const { container } = render(<TodosList />)

@@ -1348,6 +1348,10 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 }
 /* Renaming: the box takes the whole line, the tools under it. */
 .todo-row.is-renaming > .todo-row__main { flex-basis: 100%; }
+.todo-row__line { display: flex; align-items: flex-start; min-width: 0; }
+.todo-row__line > .todo-row__name { min-width: 0; }
+.todo-row__line > .todo-row__rename { flex: 1; }
+.todo-row.is-renaming .todo-row__line { align-items: center; }
 .todo-row__name {
   /* A long name wraps (up to three lines, the rest in its title). */
   display: -webkit-box;
