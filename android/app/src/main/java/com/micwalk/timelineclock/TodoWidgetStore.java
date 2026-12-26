@@ -57,7 +57,10 @@ final class TodoWidgetStore {
             }
             for (int k = 0; k < dones.length(); k++) {
                 JSONObject d = dones.optJSONObject(k);
-                if (d != null && open.contains(d.optString("id"))) keep.put(d);
+                if (d == null) continue;
+                String id = d.optString("id");
+                // One set here (Repeats.nextKey) is no todo of the page's: kept until the page took it.
+                if (open.contains(id) || (!Repeats.seriesOf(id).isEmpty() && !d.optBoolean("taken", false))) keep.put(d);
             }
             p.edit().putString(SNAPSHOT, json).putString(DONES, keep.toString()).apply();
         }
@@ -87,21 +90,22 @@ final class TodoWidgetStore {
         }
     }
 
-    /** A todo ticked done on a list widget, at `at`. */
-    static void addDone(Context c, String id, long at) {
+    /** A todo done at `at`, on a list widget or its alarm's notification (`choice`: what was done, "" not said). False when it was already. */
+    static boolean addDone(Context c, String id, long at, String choice) {
         synchronized (LOCK) {
             SharedPreferences p = prefs(c);
             JSONArray dones = array(p, DONES);
             for (int k = 0; k < dones.length(); k++) {
                 JSONObject d = dones.optJSONObject(k);
-                if (d != null && id.equals(d.optString("id"))) return;
+                if (d != null && id.equals(d.optString("id"))) return false;
             }
             try {
-                dones.put(new JSONObject().put("id", id).put("at", at));
+                dones.put(new JSONObject().put("id", id).put("at", at).put("choice", choice));
             } catch (JSONException e) {
-                return;
+                return false;
             }
             p.edit().putString(DONES, dones.toString()).apply();
+            return true;
         }
     }
 
@@ -136,7 +140,7 @@ final class TodoWidgetStore {
                 for (int k = 0; k < dones.length(); k++) {
                     JSONObject d = dones.optJSONObject(k);
                     if (d == null) continue;
-                    if (!d.optBoolean("taken", false)) fresh.put(new JSONObject().put("id", d.optString("id")).put("at", d.optLong("at")));
+                    if (!d.optBoolean("taken", false)) fresh.put(new JSONObject().put("id", d.optString("id")).put("at", d.optLong("at")).put("choice", d.optString("choice", "")));
                     marked.put(d.put("taken", true));
                 }
                 out.put("adds", array(p, ADDS));

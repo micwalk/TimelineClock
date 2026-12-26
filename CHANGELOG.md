@@ -7,6 +7,54 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.16.0 — 2026-12-26
+
+**Android app:** install again (Done on a todo's notification, ringing again until done). The rest is web
+only.
+
+Reminders: a better next time for repeating todos, mostly those whose **Next from** is Done.
+
+- **What you did sets the next one.** A repeating todo counted from Done, every N minutes, hours or days,
+  can have choices, each with its own gap: "4 then 3h, 8 then 6h", "short then 4h, long then 7h" (its
+  panel, under **Next from**). Its ringing card has a **Done** for each, saying when the next would be,
+  and so does the row over its chip. A choice is a word in the name ("Med A 4"); a number is also the
+  entry's number, for its chart.
+- **Any entry counts.** Give an instant the todo's emoji (or tap the habit's ＋) and it is that todo done,
+  however early, with nothing to confirm; the next one counts from it. One logged after the fact counts
+  from when it was; one older than the last changes nothing. Change its emoji, take it off or delete it,
+  and the plan is back. With two repeats on one emoji the toast still asks.
+- **Look ahead, and change it.** The ones after the next can be moved (Move to here too), or **Skipped**,
+  before they come. One you changed stays put and the rest follow on from it; **↶ Reset** puts it back.
+  Done late, one you moved gives way only if it would come too soon, and the toast says so.
+- **Quiet hours** in place of Between, on repeats every N minutes or hours: say when *not* to ring, over
+  midnight too ("2:00a–8:00a"). One due then waits until they end, and it goes on from there. The hours
+  shown first are hints: nothing changes until both are typed. Repeats that had Between keep their hours.
+  They show as a shaded band while one of that repeat is selected.
+- **Names under an emoji:** 💊 can be Med A and Vitamin D. Add them on its habit page (it offers what you
+  already wrote); after that a new 💊 offers them in one tap, and the page shows all of it or one name.
+  An entry with a name counts for the todo with that name, and never for another's.
+- **Ring again until done:** a repeating todo not answered rings again every 5 minutes to an hour, never in
+  its quiet hours, until you do it, ignore it or skip it.
+- **Timed ones:** a running stopwatch given the emoji is that todo started. Stop (or its Done) finishes
+  it, and the next one counts from when it ended. ⏸ stops the stopwatch too. On a todo's ringing card
+  ▶ Start leads for what you time, ✓ Done for the rest.
+- **Stats** for a repeating todo without an emoji, from its panel.
+- **Android:** a todo's notification has **Done** (one for each of two choices). The next one's alarm is set
+  right away, even with the app closed.
+- Select several (All Instants): entries that counted for a todo give its plan back when their emoji or they
+  go, and one still to come of a repeat counted from Done is skipped, not deleted.
+- The Todos box takes hours past midnight: "water every 3 hours 8a-2a".
+
+Fixes:
+
+- An emoji couldn't be put on a repeating todo, changed or taken off (the app went round in circles).
+- Another interval picked on one occurrence counts from that one, never takes it away, and leaves earlier
+  ones still ahead as they are. **Only on** no longer sets hours.
+- A daily todo counted from done, done the day before it was due, could end up with no next one, or skip a
+  day; the toast's Done on one didn't make the next at all.
+- A selected chip's tools, when there are more than its width holds (a repeating todo's), no longer run off a
+  phone's edge.
+
 ## 0.15.1 — 2026-12-26
 
 **Android app:** web only, no need to install again.

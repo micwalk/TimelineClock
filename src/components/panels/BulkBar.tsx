@@ -102,14 +102,15 @@ function GroupPart({ picked, onBack }: { picked: ReadonlySet<string>; onBack: ()
 
 function DeletePart({ picked, onBack }: { picked: ReadonlySet<string>; onBack: () => void }) {
   const data = useEntities()
-  const plan = useMemo(() => planDelete(picked, data), [picked, data])
-  const n = plan.instants.length + plan.todos.length
+  const plan = useMemo(() => planDelete(picked, data, act.nowTime()), [picked, data])
+  const n = plan.instants.length + plan.todos.length + plan.skips.length
   return (
     <div className="bulk-bar__part">
       <p className="bulk-bar__ask">{BULK_UI.ask(n)}</p>
       <Notes lines={[
         BULK_UI.goes(plan.spans, plan.alarms),
         plan.todos.length > 0 ? BULK_UI.todos(plan.todos.length) : '',
+        plan.skips.length > 0 ? BULK_UI.skips(plan.skips.length) : '',
         plan.fixed > 0 ? BULK_UI.fixed(plan.fixed) : '',
       ]} />
       <Go danger label={BULK_UI.deleteN(n)} disabled={n === 0} onBack={onBack} onGo={() => { act.bulkDelete(picked); finish(BULK_UI.deleted(n)) }} />

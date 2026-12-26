@@ -14,7 +14,7 @@
 import { MARKS, TODO_COPY } from '../config/labels.ts'
 import type { InstantRecord, SpanRecord } from './entities.ts'
 import type { TimeBlock } from './blocks.ts'
-import type { GroupRecord, Repeat, RepeatEnds, SeriesRecord } from './series.ts'
+import type { GroupRecord, QuietHours, Repeat, RepeatEnds, SeriesRecord } from './series.ts'
 import { EVERY_DAY, OCCURRENCE_KEY, REPEAT_MAX_EVERY, WEEKDAYS, WEEKENDS, clockKey, dateKey, endsLengthText, isMinutesRepeat, nextOccurrence, parseEndsLength, repeatEvery, startNowTs } from './series.ts'
 import type { AlarmTime } from './alarmPicker.ts'
 import { hour24, isAmbiguous, nextAt, parseAlarmTime, soonerIsPm } from './alarmPicker.ts'
@@ -490,11 +490,12 @@ export function thisAndLater(todos: readonly TodoRecord[], todo: TodoRecord): To
   return todos.filter(t => t.id === todo.id || (t.status === 'open' && t.seriesId === todo.seriesId && !!t.occurrence && t.occurrence >= todo.occurrence!))
 }
 
-/** The arrival times of each series' stored occurrences, by series, in date order. */
-function occurrenceTimes(instants: readonly InstantRecord[]): Map<string, { date: string; ts: number }[]> {
+/** The arrival times of each series' stored occurrences, by series, in date order; ones skipped never arrive. */
+function occurrenceTimes(todos: readonly TodoRecord[], instants: readonly InstantRecord[]): Map<string, { date: string; ts: number }[]> {
   const out = new Map<string, { date: string; ts: number }[]>()
+  const skipped = new Set(todos.filter(t => t.status === 'dropped').map(t => t.id))
   for (const i of instants) {
-    if (!i.seriesId || !i.occurrence || i.virtual) continue
+    if (!i.seriesId || !i.occurrence || i.virtual || (i.todo?.role === 'at' && skipped.has(i.todo.id))) continue
     const list = out.get(i.seriesId)
     if (list) list.push({ date: i.occurrence, ts: i.tsEpochMs })
     else out.set(i.seriesId, [{ date: i.occurrence, ts: i.tsEpochMs }])
@@ -511,13 +512,13 @@ function nextArrival(todo: TodoRecord, times: Map<string, { date: string; ts: nu
 
 /** Open repeating todos whose series' next occurrence has arrived: they are passed. */
 export function passedTodos(todos: readonly TodoRecord[], instants: readonly InstantRecord[], now: number): string[] {
-  const times = occurrenceTimes(instants)
+  const times = occurrenceTimes(todos, instants)
   return todos.filter(t => { const ts = nextArrival(t, times); return ts !== undefined && ts <= now }).map(t => t.id)
 }
 
 /** When the next open repeating todo is passed (to check again then), or null. */
 export function nextPassTime(todos: readonly TodoRecord[], instants: readonly InstantRecord[], now: number): number | null {
-  const times = occurrenceTimes(instants)
+  const times = occurrenceTimes(todos, instants)
   let best: number | null = null
   for (const t of todos) {
     const ts = nextArrival(t, times)
@@ -618,24 +619,24 @@ const UNTIL_WORDS = new Set(['until', 'till', 'til'])
  * slot, not tomorrow's start) and its window's start ("HH:MM", the series' time). Others: `at`.
  */
 export function windowFirst(repeat: Repeat | undefined, at: number | null, now: number): { at: number | null; startClock?: string } {
-  if (at === null || !isMinutesRepeat(repeat) || !repeat.end) return { at }
+  if (at === null || !isMinutesRepeat(repeat) || !repeat.quiet?.length) return { at }
   const zone = displayZone()
   const time = clockKey(at, zone)
   const probe: SeriesRecord = { id: '', kind: 'series', label: '', time, zone, repeat, alarms: [], from: dateKey(now, zone) }
   return { at: nextOccurrence(probe, now)?.ts ?? at, startClock: time }
 }
 
-/** A window's start and end as "HH:MM": an end without a or p comes after the start. Null if it doesn't end after it starts. */
-export function windowClocks(a: AlarmTime, b: AlarmTime): { start: AlarmTime; end: string } | null {
-  const bh = b.meridiem ? hour24(b, false) : b.h
+/** Hours typed ("9a-9p", "8a-2a"): their start, and the quiet hours outside them. An end without a or p is the first after the start; past midnight is fine. Null when they are no hours at all. */
+export function windowClocks(a: AlarmTime, b: AlarmTime): { start: AlarmTime; quiet: QuietHours } | null {
   // "1-5p" starts in the afternoon too; "9-9p" in the morning.
   const ah = a.meridiem ? hour24(a, false) : b.meridiem === 'pm' && a.h < (b.h % 12 || 12) && a.h < 12 ? a.h + 12 : a.h
-  const startMin = ah * 60 + a.m
-  let endMin = bh * 60 + b.m
-  if (!b.meridiem && b.h <= 12 && endMin <= startMin) endMin += 12 * 60
-  if (endMin <= startMin || endMin >= 24 * 60) return null
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return { start: { h: ah % 12 || 12, m: a.m, meridiem: ah >= 12 ? 'pm' : 'am' }, end: `${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}` }
+  const start = ah * 60 + a.m
+  const ends = b.meridiem || b.h > 12 || b.h === 0 ? [hour24(b, false) * 60 + b.m] : [(b.h % 12) * 60 + b.m, (b.h % 12 + 12) * 60 + b.m]
+  const length = (end: number) => (end - start + 1440) % 1440
+  const end = ends.filter(e => length(e) > 0).sort((x, y) => length(x) - length(y))[0]
+  if (end === undefined) return null
+  const clock = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
+  return { start: { h: ah % 12 || 12, m: a.m, meridiem: ah >= 12 ? 'pm' : 'am' }, quiet: { from: clock(end), to: clock(start) } }
 }
 
 /**
@@ -725,7 +726,7 @@ export function parseTodoInput(text: string): TodoInput {
   const minutes = out.repeat?.kind === 'minutes' ? out.repeat : null
   const clocks = window && minutes ? windowClocks(window.a, window.b) : null
   if (window && minutes && clocks) {
-    out.repeat = { ...minutes, end: clocks.end }
+    out.repeat = { ...minutes, quiet: [clocks.quiet] }
     out.time = clocks.start
     for (const j of window.at) used.add(j)
   }

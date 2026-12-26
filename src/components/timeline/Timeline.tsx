@@ -23,6 +23,7 @@ import { useLayout } from '../../store/layout.ts'
 import { GEOMETRY, GEOMETRY_VERTICAL, geometryStyleFor, liveBandPush } from './geometry.ts'
 import { ContextHeader } from './ContextHeader.tsx'
 import { SkyLayer } from './SkyLayer.tsx'
+import { QuietBand } from './QuietBand.tsx'
 
 const INTERACTIVE = 'button, input, textarea, a, [role="button"], [role="menu"], [role="menuitem"], [role="dialog"], [data-no-pan]'
 
@@ -83,6 +84,7 @@ export function Timeline() {
       }}
     >
       <SkyLayer />
+      <QuietBand />
       <TickLayer axis={orientation === 'vertical' ? GEOMETRY_VERTICAL.axis : GEOMETRY.axis + liveBandPush(liveCount)} />
       <AgendaButton />
       <ContextHeader />

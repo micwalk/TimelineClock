@@ -242,7 +242,7 @@ function DeleteTool({ inst, name }: { inst: InstantRecord; name: string }) {
     ui.showToast(AGENDA_UI.deleted(truncateText(name, 22)), { label: HISTORY_COPY.undo, run: act.undo })
   }
   const todoAt = inst.todo?.role === 'at' && !inst.seriesId ? inst.todo.id : null
-  if (inst.seriesId) {
+  if (inst.seriesId && !inst.todo?.own) {
     return asking ? (
       <div className="row-edit__ask" role="group" aria-label={AGENDA_UI.delete}>
         <button type="button" className="agenda-chip is-danger" onClick={() => done(() => act.deleteOccurrences(inst.id, 'this'))}>{AGENDA_UI.deleteOne}</button>

@@ -4,8 +4,9 @@
 // its entries. Nothing to set up: all from its instants and todos. A tap on its emoji changes it (onto
 // another habit's, the two merge, asked first).
 import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import { ArrowLeftIcon, ChevronDownIcon, EyeIcon, FunnelIcon, PlusIcon } from '@heroicons/react/20/solid'
-import { HABIT_UI } from '../../config/labels.ts'
+import { HABIT_UI, MARKS, TODO_UI } from '../../config/labels.ts'
 import type { DurationStats, HabitBucket, HabitChart, HabitPeriod } from '../../domain/habits.ts'
 import type { DoneBucket, SnoozeBucket } from '../../domain/habits.ts'
 import { HABIT_RANGES, buckets, maxChartBack, doneByBucket, spentByBucket, usualSpent, frequencyStats, gapText, snoozesByBucket, timesByBucket, trend, usualTimes } from '../../domain/habits.ts'
@@ -22,7 +23,9 @@ import { ui } from '../../store/ui.ts'
 import { useLayout } from '../../store/layout.ts'
 import * as act from '../../store/actions.ts'
 import type { Habit } from '../../hooks/useHabits.ts'
-import { useMinuteNow } from '../../hooks/useHabits.ts'
+import { useMinuteNow, useNamedHabit, useRepeatHabit } from '../../hooks/useHabits.ts'
+import { habitNames } from '../../domain/reminders.ts'
+import { HabitNames } from './HabitNames.tsx'
 import { InfoTip } from '../common/InfoTip.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
 import { TagPicker } from '../common/TagPicker.tsx'
@@ -38,7 +41,25 @@ const PERIODS: HabitPeriod[] = ['day', 'week', 'month']
 /** What the chart shows: the tile picked, remembered per habit (settings `habitCharts`). */
 type ChartView = HabitChart
 
-export function HabitPage({ habit: h }: { habit: Habit }) {
+/** A habit's page; with names (docs/prd_reminders.md §2.1), all of it or one name's. */
+export function HabitPage({ habit }: { habit: Habit }) {
+  const groups = useEntities(s => s.groups)
+  const names = useMemo(() => habitNames(habit.tag.id, { groups: groups ?? [], tags: [habit.tag] }), [habit.tag, groups])
+  const [name, setName] = useState<string | null>(null)
+  const on = name !== null && names.includes(name) ? name : null
+  const named = useNamedHabit(habit.tag, names, on)
+  return <Page habit={named ?? habit} names={<HabitNames habit={habit} names={names} on={on} onPick={setName} />} />
+}
+
+/** A repeating todo without an emoji: its stats alone, read as a habit's. */
+export function RepeatPage({ seriesId }: { seriesId: string }) {
+  const habit = useRepeatHabit(seriesId)
+  return habit && <Page habit={habit} />
+}
+
+/** `names`: its row of names; without, a repeating todo's stats (nothing of an emoji's: no picker, name, ＋, section, zoom or delete). */
+function Page({ habit: h, names }: { habit: Habit; names?: ReactNode }) {
+  const emoji = !!names
   const now = useMinuteNow()
   const [period, setPeriod] = useState<HabitPeriod>('day')
   const [naming, setNaming] = useState(false)
@@ -90,8 +111,9 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
   return (
     <div className="habit-page" role="tabpanel">
       <div className="habit-page__head">
-        <button type="button" className="habit-page__back" aria-label={HABIT_UI.back} onClick={() => ui.openHabit(null)}><ArrowLeftIcon aria-hidden /></button>
-        <span className="habit-page__emoji-anchor">
+        <button type="button" className="habit-page__back" aria-label={HABIT_UI.back} onClick={() => (emoji ? ui.openHabit(null) : act.closeRepeatStats())}><ArrowLeftIcon aria-hidden /></button>
+        {!emoji && <><span className="habit-page__repeat" aria-hidden>{MARKS.repeat}</span><span className="habit-page__name">{name || TODO_UI.repeat}</span></>}
+        {emoji && <><span className="habit-page__emoji-anchor">
           <button type="button" className="habit-page__emoji" aria-label={HABIT_UI.changeEmoji} title={HABIT_UI.changeEmoji} aria-expanded={changing}
             onClick={() => { setMergeInto(null); setChanging(o => !o) }}>{tag}</button>
           {changing && (
@@ -111,7 +133,7 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
         ) : (
           <button type="button" className={`habit-page__name${name ? '' : ' is-unnamed'}`} onClick={() => setNaming(true)} title={HABIT_UI.nameTag(tag)}>{name === undefined ? HABIT_UI.nameThis : name || HABIT_UI.blankName}</button>
         )}
-        <button type="button" className="habit-row__log" aria-label={HABIT_UI.log(name || tag)} onClick={() => act.logHabit(tag)}><PlusIcon aria-hidden /></button>
+        <button type="button" className="habit-row__log" aria-label={HABIT_UI.log(name || tag)} onClick={() => act.logHabit(tag)}><PlusIcon aria-hidden /></button></>}
       </div>
       {mergeInto && (
         <div className="habit-page__merge" role="alertdialog" aria-label={HABIT_UI.mergeAsk(tag, mergeInto)}>
@@ -120,8 +142,9 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
           <button type="button" onClick={() => setMergeInto(null)}>{HABIT_UI.cancel}</button>
         </div>
       )}
+      {names}
       {/* Where it is listed in the Habits tab, nothing more. */}
-      <div className="habit-list">
+      {emoji && <><div className="habit-list">
         <span id="habit-list-label" className="habit-list__label">{HABIT_UI.sectionGrouping}</span>
         <InfoTip label={HABIT_UI.sectionGroupingAbout}>{HABIT_UI.sectionGroupingHint}</InfoTip>
         <div className="habit-seg" role="radiogroup" aria-labelledby="habit-list-label">
@@ -134,7 +157,7 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
       <button type="button" className={`habit-page__only${only ? ' is-on' : ''}`} aria-pressed={only}
         onClick={() => settings.setTimelineFilter(only ? [] : [tag])}>
         <FunnelIcon aria-hidden /> {only ? HABIT_UI.shownOnly : HABIT_UI.showOnly}
-      </button>
+      </button></>}
 
       <div className="habit-page__period">
         <div className="habit-seg" role="radiogroup" aria-label="Period">
@@ -203,21 +226,21 @@ export function HabitPage({ habit: h }: { habit: Habit }) {
       )}
 
       {/* How its instants show zoomed out: one setting for the habit (owner 2026-12-14), folded away until asked for. */}
-      <h4 className="habit-page__h habit-page__fold-h">
+      {emoji && <><h4 className="habit-page__h habit-page__fold-h">
         <button type="button" className={`habit-page__fold${showVis ? ' is-open' : ''}`} aria-expanded={showVis} aria-controls="habit-visibility"
           onClick={() => setShowVis(v => !v)}>
           {HABIT_UI.visibility}<EyeIcon aria-hidden /><ChevronDownIcon className="habit-page__chev" aria-hidden />
         </button>
       </h4>
-      {showVis && <div id="habit-visibility" className="habit-page__folded"><HabitZoomStrip tag={tag} scope={false} auto={habitAuto} /></div>}
+      {showVis && <div id="habit-visibility" className="habit-page__folded"><HabitZoomStrip tag={tag} scope={false} auto={habitAuto} /></div>}</>}
 
       <h4 className="habit-page__h">{HABIT_UI.entries}</h4>
       <Entries habit={h} now={now} />
 
-      <div className="habit-page__foot">
+      {emoji && <div className="habit-page__foot">
         <button type="button" onClick={() => act.archiveTag(tag, !h.tag.archived)}>{h.tag.archived ? HABIT_UI.unarchive : HABIT_UI.archive}</button>
         <button type="button" className="is-danger" aria-expanded={sure} onClick={() => setSure(v => !v)}>{HABIT_UI.deleteIt[h.tag.kind ?? 'habit']}</button>
-      </div>
+      </div>}
       {sure && (
         <div className="habit-page__merge habit-page__delete" role="alertdialog" aria-label={HABIT_UI.deleteAsk(tag, h.tag.name ?? '')}>
           <span><b>{HABIT_UI.deleteAsk(tag, h.tag.name ?? '')}</b> {HABIT_UI.deleteExplain(tag, h.instants.length)}</span>

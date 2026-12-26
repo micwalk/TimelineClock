@@ -9,6 +9,7 @@ import type { InstantRecord } from './entities.ts'
 import type { TodoRecord } from './todos.ts'
 import { countingInstant, instantsOf, laterOccurrences, todoAt, todoState } from './todos.ts'
 import { DAY } from './time.ts'
+import type { NativeRepeat } from './nativeRepeats.ts'
 
 export interface WidgetTodo {
   id: string
@@ -36,6 +37,8 @@ export interface WidgetSnapshot {
   /** When it was written. */
   written: number
   todos: WidgetTodo[]
+  /** Repeats counted from done, by series, for the next one's alarm when one is done with the page not running. */
+  repeats?: Record<string, NativeRepeat>
 }
 
 /** Closed todos stay in the snapshot this long (the widget's Done shows today's). */
@@ -45,7 +48,7 @@ const MAX_TODOS = 400
 
 /** The snapshot for the widgets: open todos, and those closed in the last two days. */
 export function widgetSnapshot(
-  todos: readonly TodoRecord[], byTodo: ReadonlyMap<string, readonly InstantRecord[]>, now: number, clock: (ts: number) => string,
+  todos: readonly TodoRecord[], byTodo: ReadonlyMap<string, readonly InstantRecord[]>, now: number, clock: (ts: number) => string, repeats: Record<string, NativeRepeat> = {},
 ): WidgetSnapshot {
   const out: WidgetTodo[] = []
   // A repeating todo's next occurrence only, as in the Todos tab.
@@ -71,7 +74,7 @@ export function widgetSnapshot(
   }
   // Nearest first, so a long list keeps what a widget shows.
   out.sort((a, b) => rank(a) - rank(b))
-  return { v: 1, written: now, todos: out.slice(0, MAX_TODOS) }
+  return { v: 1, written: now, todos: out.slice(0, MAX_TODOS), ...(Object.keys(repeats).length > 0 ? { repeats } : {}) }
 }
 
 const rank = (t: WidgetTodo) => (t.status !== 'open' ? 3e15 - (t.closedAt ?? 0) : t.at ?? 2e15 + t.order)
@@ -80,8 +83,8 @@ const rank = (t: WidgetTodo) => (t.status !== 'open' ? 3e15 - (t.closedAt ?? 0) 
 export interface WidgetInbox {
   /** Text from quick add, oldest first. */
   adds: string[]
-  /** Todos ticked done on the list widget, when. */
-  dones: { id: string; at: number }[]
+  /** Todos done on the list widget or an alarm's notification: when, and what (its Done's choice). */
+  dones: { id: string; at: number; choice?: string }[]
   /** A todo to open ('' for the Todos tab), from a tap on a widget. */
   open: string | null
 }
@@ -96,7 +99,7 @@ export function sanitizeInbox(raw: unknown): WidgetInbox {
   })
   const dones = list(r.dones).flatMap(d => {
     const o = (d && typeof d === 'object' ? d : {}) as Record<string, unknown>
-    return typeof o.id === 'string' && o.id && typeof o.at === 'number' && Number.isFinite(o.at) ? [{ id: o.id, at: o.at }] : []
+    return typeof o.id === 'string' && o.id && typeof o.at === 'number' && Number.isFinite(o.at) ? [{ id: o.id, at: o.at, ...(typeof o.choice === 'string' && o.choice ? { choice: o.choice } : {}) }] : []
   })
   return { adds, dones, open: typeof r.open === 'string' ? r.open : null }
 }

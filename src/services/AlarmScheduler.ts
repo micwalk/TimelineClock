@@ -35,6 +35,8 @@ let started = false
 let onNotificationClick: (instantId: string) => void = () => {}
 /** Snoozes an unanswered alarm (set by startAlarmScheduler: store/actions snoozeElsewhere, which moves a todo instead). */
 let snoozeUnanswered: (key: string) => void = key => { snooze(key) }
+/** Sets an unanswered alarm to ring again (set by startAlarmScheduler: store/actions nagElsewhere); undefined when it doesn't. */
+let nagUnanswered: (key: string) => string | undefined = () => undefined
 
 function hasRinging() {
   return useAlarms.getState().ringing.length > 0
@@ -73,10 +75,11 @@ function check() {
   const now = Date.now()
   const { ringing, autoDismissMs, unattended } = useAlarms.getState()
 
-  // Alarms nobody answered: dismiss or snooze, per settings.
+  // Alarms nobody answered: a repeating todo's may ring again until done; else dismiss or snooze, per settings.
   const expired = ringing.filter(r => now - r.triggeredAt > autoDismissMs)
   for (const r of expired) {
     const key = ringKey(r.instantId, r.alarmId)
+    if (nagUnanswered(key)) continue
     if (unattended === 'snooze') snoozeUnanswered(key)
     else dismiss(key)
   }
@@ -105,7 +108,8 @@ function check() {
   for (const { inst, alarm } of [...rings, ...chimes]) {
     const instantId = inst.id
     const chime = chimes.some(c => c.alarm === alarm)
-    if (chime) { answer(ringKey(instantId, alarm.id), 'chimed'); showChime(ringKey(instantId, alarm.id)) }
+    // A chime sounds once; a todo's may sound again until it is done (which answers it).
+    if (chime && !nagUnanswered(ringKey(instantId, alarm.id))) chimed(ringKey(instantId, alarm.id))
     void notifications.notifyAlarm(alarmLabel(inst, alarm), { instantId, key: ringKey(instantId, alarm.id), onClick: () => onNotificationClick(instantId) }, chime)
   }
   schedule()
@@ -168,7 +172,9 @@ function showChime(key: string) {
   const at = ringTime(inst, alarm)
   const { chimes, autoDismissMs } = useAlarms.getState()
   if (Date.now() - at > autoDismissMs || chimes.some(c => c.instantId === instantId && c.alarmId === alarmId)) return
-  useAlarms.setState({ chimes: [...chimes, { instantId, alarmId, label: alarmLabel(inst, alarm), tsEpochMs: inst.tsEpochMs, triggeredAt: at }] })
+  // One sounding again takes the place of its card from before.
+  const root = alarm.snoozeOf
+  useAlarms.setState({ chimes: [...(root ? chimes.filter(c => c.instantId !== instantId || (c.alarmId !== root && findAlarm(inst, c.alarmId)?.snoozeOf !== root)) : chimes), { instantId, alarmId, label: alarmLabel(inst, alarm), tsEpochMs: inst.tsEpochMs, triggeredAt: at }] })
   schedule()
 }
 
@@ -299,9 +305,10 @@ export async function primeNotifications() {
   }
 }
 
-export function startAlarmScheduler(opts: { onNotificationClick?: (instantId: string) => void; snooze?: (key: string) => void } = {}) {
+export function startAlarmScheduler(opts: { onNotificationClick?: (instantId: string) => void; snooze?: (key: string) => void; nag?: (key: string) => string | undefined } = {}) {
   if (opts.onNotificationClick) onNotificationClick = opts.onNotificationClick
   if (opts.snooze) snoozeUnanswered = opts.snooze
+  if (opts.nag) nagUnanswered = opts.nag
   if (started) return
   started = true
   // Reschedule whenever instants change (new alarm, moved alarm, deleted alarm).

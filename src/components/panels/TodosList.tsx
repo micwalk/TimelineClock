@@ -20,10 +20,10 @@ import { useTagName } from '../../hooks/useTags.ts'
 import { DoneAtBox } from '../common/DoneAtBox.tsx'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { ArrowPathIcon, Bars2Icon, CalendarDaysIcon, ClockIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
+import { ArrowPathIcon, Bars2Icon, CalendarDaysIcon, ChartBarIcon, ClockIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
-import { HABIT_UI, MARKS, TODO_COPY, TODO_UI } from '../../config/labels.ts'
+import { CHOICE_UI, HABIT_UI, MARKS, TODO_COPY, TODO_UI } from '../../config/labels.ts'
 import type { TodoRow } from '../../domain/todos.ts'
 import type { InstantRecord } from '../../domain/entities.ts'
 import { doneOrigin } from '../common/doneOrigin.ts'
@@ -45,6 +45,7 @@ import { InlineInput } from '../common/InlineInput.tsx'
 import { NotTodoIcon, ScheduleIcon, TodoBoxIcon } from '../common/TodoIcons.tsx'
 import { HourglassIcon } from '../common/HourglassIcon.tsx'
 import { PhraseBox } from '../common/PhraseBox.tsx'
+import { RepeatChoices, RingAgain } from './RepeatChoices.tsx'
 import { TodoImportPreview } from './TodoImportPreview.tsx'
 import { useImportRows } from '../../hooks/useImportRows.ts'
 import { isList, readTodoText } from '../../domain/todoImport.ts'
@@ -107,7 +108,7 @@ export function AddBox({ autoFocus, onAdded, onCancel, takesDraft }: { autoFocus
   const read = one && !many ? [
     one.at !== null ? whenText(one.at, Date.now()) : '',
     one.durationMs ? <Duration ms={one.durationMs} exact /> : '',
-    one.repeat ? [describeRepeatShort(one.repeat, one.startClock), todoEndsText(one.ends)].filter(Boolean).join(', ') : '',
+    one.repeat ? [describeRepeatShort(one.repeat), todoEndsText(one.ends)].filter(Boolean).join(', ') : '',
   ].filter(Boolean) : []
   const clear = () => { setText(''); pick.reset(); setFromDraft(false) }
   const submit = () => {
@@ -390,13 +391,13 @@ function RepeatPick({ at }: { at: InstantRecord }) {
         <span className="todo-dur-pick__label" id={`repeat-${at.id}`}><ArrowPathIcon aria-hidden className="todo-dur__icon" />{TODO_UI.repeat}</span>
       </span>
       <span className="todo-repeat-pick__now">
-        {series ? TODO_UI.repeatsLine([describeRepeat(series.repeat, series.from, series.time), endsText(series, Date.now())].filter(Boolean).join(', '), when)
+        {series ? TODO_UI.repeatsLine([describeRepeat(series.repeat, series.from), endsText(series, Date.now())].filter(Boolean).join(', '), when)
           + (nextAfterDone(series) ? ` · ${TODO_UI.afterDoneLine}` : '') + (series.paused ? ` · ${TODO_UI.paused}` : '') : TODO_UI.noRepeat}
       </span>
       {/* The picker itself, Once | Calendar | Interval, no Edit to open it (owner 2026-12-11). Todos
           repeat like everything else (owner 2026-12-10): every N minutes or hours too. */}
       <RepeatPicker value={series?.repeat ?? null} allowOnce anchor={dateKey(at.tsEpochMs)} onChange={r => (r ? act.repeatInstant(at.id, r) : act.stopRepeating(at.id))}
-        time={series?.time ?? clockKey(at.tsEpochMs)} onTime={series ? t => act.setSeriesTime(series.id, t, at.id) : undefined}
+        time={series?.time ?? clockKey(at.tsEpochMs)}
         ends={series ? endsOf(series) : undefined} onEnds={series ? e => act.setSeriesEnds(series.id, e, series.endsBy?.since ?? at.tsEpochMs) : undefined}
         start={at.tsEpochMs} from={series?.from} zone={series?.zone} />
       {series && (
@@ -416,11 +417,14 @@ function RepeatPick({ at }: { at: InstantRecord }) {
           </div>
         </div>
       )}
+      {series && <RepeatChoices series={series} />}
+      {series && <RingAgain series={series} />}
       {series && (
         <div className="todo-when__line">
           <button type="button" className="alarm-link glow-box" onClick={() => act.setSeriesPaused(series.id, !series.paused)}>
             {series.paused ? TODO_UI.resumeSeries : TODO_UI.pauseSeries}
           </button>
+          <button type="button" className="alarm-link glow-box" title={CHOICE_UI.statsTitle(series.label)} onClick={() => act.openRepeatStats(series.id)}><ChartBarIcon aria-hidden /> {CHOICE_UI.stats}</button>
           <button type="button" className="alarm-link alarm-link--all glow-box" onClick={() => act.endSeries(series.id)}>{TODO_UI.endSeries}</button>
         </div>
       )}
@@ -503,7 +507,7 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
   const sub: ReactNode = (() => {
     if (state === 'waiting' && at) return dotted([TODO_COPY.since(clock(at.tsEpochMs)), dur])
     if (state === 'paused') return dotted([TODO_COPY.soFar(length(todoActual(mine, spans, Date.now(), undefined, todo.extraMs).ms)), todo.durationMs ? TODO_COPY.planned(length(todo.durationMs)) : ''])
-    if (state === 'scheduled' && at) return dotted([whenText(at.tsEpochMs, Date.now()), dur, series ? `${MARKS.repeat} ${describeRepeatShort(series.repeat, series.time)}` : ''])
+    if (state === 'scheduled' && at) return dotted([whenText(at.tsEpochMs, Date.now()), dur, series ? `${MARKS.repeat} ${describeRepeatShort(series.repeat)}` : ''])
     if (state === 'unscheduled') return todo.extraMs ? dotted([TODO_COPY.soFar(length(todo.extraMs)), dur]) : (dur ?? '')
     return null
   })()

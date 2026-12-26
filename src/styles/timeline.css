@@ -64,6 +64,22 @@
 .tl-sky { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; opacity: var(--sky-strength); }
 .tl-sky__band { position: absolute; will-change: transform; }
 
+/* A repeat's quiet hours (QuietBand), while one of its occurrences is selected: shaded, behind everything but the sky. */
+.tl-quiet { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; animation: quiet-in 220ms ease-out; }
+.tl-quiet__band {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: hidden;
+  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c-planned) 13%, transparent) 0 6px, transparent 6px 14px), color-mix(in srgb, var(--c-planned) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-planned) 38%, transparent);
+}
+.tl-quiet__label { position: absolute; font: 600 12px/1 var(--font-ui); color: color-mix(in srgb, var(--c-planned) 65%, var(--ink)); white-space: nowrap; }
+.timeline[data-orientation='vertical'] .tl-quiet__label { right: 10px; top: 8px; }
+.timeline:not([data-orientation='vertical']) .tl-quiet__label { left: 8px; bottom: 8px; }
+@keyframes quiet-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tl-quiet { animation: none; } }
+
 /* The context header (ContextHeader): what the ticks leave out, stuck at the earlier edge. */
 .tl-context { position: absolute; inset: 0; z-index: var(--z-ticks-labels); overflow: hidden; pointer-events: none; }
 .tl-context__label {
@@ -478,7 +494,7 @@
 .repeat-chip--tick.is-on::before { content: '☑ '; }
 .repeat-picker__label { min-width: 44px; color: var(--ink-dim); font: 650 12px/1 var(--font-ui); }
 .repeat-picker__window, .repeat-picker__inline, .repeat-picker__count { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-dim); font: 600 13px/1 var(--font-ui); }
-.repeat-picker__window.is-off .repeat-clock { opacity: 0.45; }
+.repeat-clock::placeholder { color: var(--ink-dim); opacity: 0.6; }
 .repeat-clock, .repeat-date {
   --accent: color-mix(in srgb, var(--repeat-c, var(--c-alarm)) 55%, transparent);
   --glow: var(--glow-soft);

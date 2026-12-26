@@ -40,7 +40,7 @@ describe('planTag', () => {
     const [s] = virtualSeasons([], Date.UTC(2026, 5, 1), Date.UTC(2026, 6, 1))
     const instants = [{ ...s, virtual: undefined }]
     expect(planTag(all(instants), '💊', { instants, spans: [] }).count).toBe(0)
-    expect(planDelete(all(instants), { instants, spans: [] })).toMatchObject({ instants: [], fixed: 1 })
+    expect(planDelete(all(instants), { instants, spans: [] }, 0)).toMatchObject({ instants: [], fixed: 1 })
   })
 })
 
@@ -48,7 +48,7 @@ describe('planDelete', () => {
   it('counts the spans and alarms that go, and sends an open todo back to the list', () => {
     const instants = [inst('a', { alarms: [{ id: 'x', offsetMs: 0 }, { id: 'y', offsetMs: 0, answered: 'dismissed' }] }), inst('b'), inst('at', { todo: { id: 't', role: 'at' } })]
     const spans = [span('a', 'b'), span('a', 'a', { id: 'now', endIsNow: true })]
-    expect(planDelete(all(instants), { instants, spans, todos: [todo('t')] })).toEqual({ instants: ['a', 'b'], todos: ['t'], spans: 1, alarms: 1, fixed: 0 })
+    expect(planDelete(all(instants), { instants, spans, todos: [todo('t')] }, 0)).toEqual({ instants: ['a', 'b'], todos: ['t'], skips: [], spans: 1, alarms: 1, fixed: 0 })
   })
 })
 

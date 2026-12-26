@@ -149,6 +149,9 @@ describe('entries and stats', () => {
       { tsEpochMs: now + DAY, alarms: [{ id: '4', offsetMs: 0 }] },
     ]
     expect(snoozeStats(rang, now)).toEqual({ rang: 2, snoozes: 1, perRing: 0.5 })
+    // A todo ringing again by itself, not answered, isn't a snooze.
+    const again = { tsEpochMs: now - 1, alarms: [{ id: 'a', offsetMs: 0, answered: 'dismissed' as const }, { id: 'b', offsetMs: -5, snoozeOf: 'a', answered: 'dismissed' as const }] }
+    expect(snoozeStats([again], now)).toEqual({ rang: 1, snoozes: 0, perRing: 0 })
   })
 })
 

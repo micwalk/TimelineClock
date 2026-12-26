@@ -6,7 +6,7 @@
 // left out when its start gets the emoji too (both would count it twice).
 import type { InstantRecord, SpanRecord } from './entities.ts'
 import type { GroupRecord } from './series.ts'
-import { seriesTag } from './series.ts'
+import { nextAfterDone, seriesTag } from './series.ts'
 import type { TodoRecord } from './todos.ts'
 import { openAlarms } from './alarms.ts'
 import { isFixedTime } from './dst.ts'
@@ -60,7 +60,9 @@ export function planTag(picked: ReadonlySet<string>, tag: string | undefined, da
   for (const i of rows) {
     const todo = i.todo ? todos.get(i.todo.id) : undefined
     const series = groups.get(i.seriesId ?? todo?.seriesId ?? '')
-    if (series) add(plan.series, series.id, seriesTag(series))
+    // An entry that counted for a todo (`own`) is its own thing: another emoji on it is never the repeat's.
+    if (i.todo?.own) add(plan.instants, i.id, i.tag ?? todo?.tag)
+    else if (series) add(plan.series, series.id, seriesTag(series))
     else if (todo) add(plan.todos, todo.id, todo.tag)
     else if (tag && ends.has(i.id) && !starts.has(i.id)) { if (i.tag !== tag) plan.ends++ }
     else add(plan.instants, i.id, i.tag)
@@ -73,6 +75,8 @@ export interface DeletePlan {
   instants: string[]
   /** Open todos whose schedule goes: they are back on the list (as their chip's trash does). */
   todos: string[]
+  /** Ones ahead of a repeat counted from done: skipped, the repeat going on from them. */
+  skips: string[]
   /** Saved spans that go with them. */
   spans: number
   /** Alarms still to ring that go with them. */
@@ -81,12 +85,15 @@ export interface DeletePlan {
   fixed: number
 }
 
-export function planDelete(picked: ReadonlySet<string>, data: BulkData): DeletePlan {
-  const plan: DeletePlan = { instants: [], todos: [], spans: 0, alarms: 0, fixed: 0 }
+export function planDelete(picked: ReadonlySet<string>, data: BulkData, now: number): DeletePlan {
+  const plan: DeletePlan = { instants: [], todos: [], skips: [], spans: 0, alarms: 0, fixed: 0 }
   const open = new Set((data.todos ?? []).filter(t => t.status === 'open').map(t => t.id))
+  const counting = new Set((data.todos ?? []).filter(t => t.startedId).map(t => t.id))
+  const afterDone = new Set((data.groups ?? []).filter(nextAfterDone).map(g => g.id))
   for (const i of pickedInstants(picked, data.instants)) {
     if (isFixedTime(i)) { plan.fixed++; continue }
     if (i.todo?.role === 'at' && !i.seriesId && open.has(i.todo.id)) { plan.todos.push(i.todo.id); continue }
+    if (i.todo?.role === 'at' && i.seriesId && afterDone.has(i.seriesId) && i.tsEpochMs > now && open.has(i.todo.id) && !counting.has(i.todo.id)) { plan.skips.push(i.id); continue }
     plan.instants.push(i.id)
     plan.alarms += openAlarms(i).length
   }

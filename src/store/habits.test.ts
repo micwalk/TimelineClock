@@ -92,7 +92,7 @@ describe('a dropped instant and a due todo (§2.6)', () => {
     expect(toast?.action?.label).toBeTruthy()
     toast!.action!.run()
     expect(entities.getTodo(id)?.status).toBe('done')
-    expect(entities.getInstant(logged)?.todo).toEqual({ id, role: 'done' })
+    expect(entities.getInstant(logged)?.todo).toEqual({ id, role: 'done', own: true })
   })
 
   it('with no due todo it goes straight to naming it at Now', () => {

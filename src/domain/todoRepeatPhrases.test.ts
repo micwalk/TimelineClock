@@ -33,10 +33,15 @@ describe('the Add box: every N minutes or hours', () => {
     for (const text of ['water every 2 hours 9a-9p', 'water every 2 hours between 9a and 9p']) {
       const r = parseTodoInput(text)
       expect(r.label).toBe('water')
-      expect(r.repeat).toEqual({ kind: 'minutes', every: 120, end: '21:00' })
+      expect(r.repeat).toEqual({ kind: 'minutes', every: 120, quiet: [{ from: '21:00', to: '09:00' }] })
       expect(r.time).toEqual({ h: 9, m: 0, meridiem: 'am' })
     }
-    // "1-5p" is the afternoon; a window that doesn't end after it starts stays in the name.
+    // Past midnight, said with an a or without.
+    for (const text of ['water every 3 hours 8a-2a', 'water every 3 hours between 8a and 2']) {
+      expect(parseTodoInput(text).repeat, text).toEqual({ kind: 'minutes', every: 180, quiet: [{ from: text.endsWith('2a') ? '02:00' : '14:00', to: '08:00' }] })
+    }
+    expect(parseTodoInput('water every hour 10p-2').repeat).toMatchObject({ quiet: [{ from: '02:00', to: '22:00' }] })
+    // "1-5p" is the afternoon.
     expect(parseTodoInput('nap check every 30 min 1-5p').time).toEqual({ h: 1, m: 0, meridiem: 'pm' })
     expect(parseTodoInput('shift 9-5').label).toBe('shift 9-5')
   })
@@ -97,7 +102,7 @@ describe('the Todos box as it reads (readOne: the Add box and N go through it)',
   it('"stretch every 2 hours 9a-9p for 2 days": a window from 9a, first today at 7p, ending in 2 days', () => {
     const row = readOne('stretch every 2 hours 9a-9p for 2 days', now)
     expect(row.label).toBe('stretch')
-    expect(row.repeat).toEqual({ kind: 'minutes', every: 120, end: '21:00' })
+    expect(row.repeat).toEqual({ kind: 'minutes', every: 120, quiet: [{ from: '21:00', to: '09:00' }] })
     expect(row.ends).toEqual({ lengthMs: 2 * 24 * HOUR })
     expect(row.startClock).toBe('09:00')
     // Its first one is the window's next slot, not tomorrow's start.

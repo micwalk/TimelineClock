@@ -23,6 +23,7 @@
 // instead; Done is a quiet link there. Its Snooze is a reminder before its time, and so is its box
 // while what's typed lands before it; typed to its time or later, the todo moves there. Making an alarm a todo is in its bell's tools, before it
 // rings (owner, 2026-11-22: on the card it comes too late).
+import { startLeads } from '../../domain/reminders.ts'
 import { DoneAtBox } from '../common/DoneAtBox.tsx'
 import { SpeakerXMarkIcon } from '@heroicons/react/24/solid'
 import { ChimeBellIcon, ToneBellIcon } from '../common/BellIcons.tsx'
@@ -35,11 +36,12 @@ import { displayName } from '../../domain/entities.ts'
 import { MINUTE } from '../../domain/time.ts'
 import { SNOOZE_MINUTES } from '../../services/AlarmScheduler.ts'
 import { useAlarms } from '../../store/alarms.ts'
+import { choiceIn } from '../../domain/choices.ts'
 import { useEntities } from '../../store/entities.ts'
 import { getTodoTimes } from '../../store/settings.ts'
 import * as act from '../../store/actions.ts'
 import { readWhen } from '../../domain/todos.ts'
-import { ALARM_UI, HABIT_UI, MARKS, TODO_COPY, TODO_UI } from '../../config/labels.ts'
+import { ALARM_UI, CHOICE_UI, HABIT_UI, MARKS, TODO_COPY, TODO_UI } from '../../config/labels.ts'
 import { useState } from 'react'
 import type { SnoozeQuick, SnoozeTyped } from './SnoozeRow.tsx'
 import { SnoozeRow } from './SnoozeRow.tsx'
@@ -98,6 +100,34 @@ function TodoCard({ alarm, todoId, chime = false }: { alarm: RingingAlarm; todoI
   const ok = () => (chime ? act.clearChime(key) : act.dismissAlarm(key))
   // Done earlier… (docs/prd_habits.md §2.7) opens the Done at box on the card.
   const [doneAt, setDoneAt] = useState(false)
+  // Start leads on what you time (the gym), Done on what you just do (domain/reminders; owner 2026-12-26).
+  const timed = useEntities(s => { const t = s.todos?.find(x => x.id === todoId); return !!t && startLeads(t, { todos: s.todos ?? [], instants: s.instants, spans: s.spans }, now) })
+  const start = (
+    <button key="start" type="button" className={`alarm-btn alarm-btn--start glow-box${timed ? '' : ' is-second'}`} title={warning ? TODO_UI.startNowTitle : TODO_UI.startCardTitle}
+      onClick={() => act.startTodo(todoId, warning ? {} : { fromAlarm: true })}><PlayIcon aria-hidden /> {warning ? TODO_UI.startNow : TODO_UI.start}</button>
+  )
+  // What was done sets the next one (docs/prd_reminders.md §2.2): a Done for each, saying when that
+  // would be; the one it was planned to be leads.
+  const gaps = useEntities(() => (inst ? act.gapsOf(inst) : undefined))
+  const planned = choiceIn(inst?.label, gaps)?.choice
+  const doneEach = !gaps ? null : (
+    <div className="alarm-card__actions alarm-card__choices" key="done-each">
+      {gaps.map(g => {
+        const next = act.nextIfDone(todoId, g.choice)
+        return (
+          <button key={g.choice} type="button" className={`alarm-btn alarm-btn--todo-done alarm-btn--choice glow-box${planned && planned !== g.choice ? ' is-other' : ''}`}
+            onClick={e => act.completeTodo(todoId, doneOrigin(e.currentTarget, { box: false }), g.choice)}>
+            <span>{MARKS.todoDone} {CHOICE_UI.done(g.choice)}</span>
+            {next !== null && <small className="mono">{CHOICE_UI.next(clock(next))}</small>}
+          </button>
+        )
+      })}
+    </div>
+  )
+  const done = (
+    <button key="done" type="button" className={`alarm-btn alarm-btn--todo-done glow-box${timed ? ' is-second' : ''}`} title={TODO_UI.doneAlready}
+      onClick={e => act.completeTodo(todoId, doneOrigin(e.currentTarget, { box: false }))}>{MARKS.todoDone} {TODO_UI.done}</button>
+  )
 
   return (
     <div className="alarm-card alarm-card--todo">
@@ -106,27 +136,23 @@ function TodoCard({ alarm, todoId, chime = false }: { alarm: RingingAlarm; todoI
         <span className="alarm-card__time mono">{clock(ts)}</span>
       </div>
       <LiveText className="alarm-card__rel" watch={bySecond} compute={f => `${formatRelativeShort(ts - f.now)}${warning && ts > f.now ? ` · ${TODO_COPY.getReady}` : ''}`} />
-      <div className="alarm-card__actions">
-        {warning ? (
-          <>
-            <button type="button" className="alarm-btn alarm-btn--start glow-box" onClick={() => act.startTodo(todoId)}
-              title={TODO_UI.startNowTitle}><PlayIcon aria-hidden /> {TODO_UI.startNow}</button>
+      {doneEach}
+      <div className="alarm-card__actions" hidden={!!doneEach && !timed && !warning}>
+        {warning
+          ? (<>
+            {timed ? start : doneEach ? null : done}
             <button type="button" className="alarm-btn alarm-btn--dismiss glow-box" onClick={ok} title={TODO_UI.okTitle}>{TODO_UI.ok}</button>
-          </>
-        ) : (
-          <>
-            <button type="button" className="alarm-btn alarm-btn--start glow-box" onClick={() => act.startTodo(todoId, { fromAlarm: true })}
-              title={TODO_UI.startCardTitle}><PlayIcon aria-hidden /> {TODO_UI.start}</button>
-            <button type="button" className="alarm-btn alarm-btn--todo-done glow-box" onClick={e => act.completeTodo(todoId, doneOrigin(e.currentTarget, { box: false }))}
-              title={TODO_UI.doneAlready}>{MARKS.todoDone} {TODO_UI.done}</button>
-          </>
-        )}
+          </>)
+          : doneEach ? (timed ? start : null) : timed ? <>{start}{done}</> : <>{done}{start}</>}
       </div>
       <SnoozeRow quick={snooze} parse={parse} onTyped={onTyped} />
       {doneAt && <DoneAtBox todoId={todoId} plannedTs={ts} />}
       <div className="alarm-card__links">
         {!warning && !doneAt && <button type="button" className="alarm-link glow-box" onClick={() => setDoneAt(true)}>{HABIT_UI.doneEarlier}</button>}
-        {warning && <button type="button" className="alarm-link alarm-link--quiet" onClick={() => act.doneTodo(todoId)}>{MARKS.todoDone} {TODO_UI.doneAlready}</button>}
+        {!warning && doneEach && !timed && <button type="button" className="alarm-link glow-box" onClick={() => act.startTodo(todoId, { fromAlarm: true })} title={TODO_UI.startCardTitle}><PlayIcon aria-hidden /> {TODO_UI.start}</button>}
+        {warning && (timed
+          ? <button type="button" className="alarm-link alarm-link--quiet" onClick={() => act.doneTodo(todoId)}>{MARKS.todoDone} {TODO_UI.doneAlready}</button>
+          : <button type="button" className="alarm-link alarm-link--quiet" onClick={() => act.startTodo(todoId)} title={TODO_UI.startNowTitle}><PlayIcon aria-hidden /> {TODO_UI.startNow}</button>)}
         {!warning && !chime && (
           <button type="button" className="alarm-link alarm-link--wont glow-box" onClick={() => act.dismissAlarm(key)} title={TODO_UI.ignoreTitle}>
             <EyeSlashIcon aria-hidden /> {TODO_UI.ignore}
