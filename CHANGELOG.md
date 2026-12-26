@@ -7,9 +7,14 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
-## 0.16.0 — 2026-12-26
+## 0.15.1 — 2026-12-26
 
 **Android app:** web only, no need to install again.
+
+- **Search on every Agenda tab**: one box at the top of the Agenda searches the tab you are on, and only that
+  one: Instants, Favorites, Todos (the far ones too), Spans, Alarms, Groups or Habits (tags and archived ones
+  too). Names, notes and habits count, and how a repeat repeats ("weekly"). Change tabs and the same words
+  search the next one; ✕ or Esc clears them.
 
 - **Move to cursor**: with an instant selected and the cursor somewhere else, tap the length on the lane
   between them and **Move to cursor** opens under it (or press **M**). The instant glides to the cursor and

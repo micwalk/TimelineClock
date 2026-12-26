@@ -239,6 +239,8 @@ export const ui = {
   openRow: (rowOpen: string | null, rowPart: UiState['rowPart'] = null) => useUi.setState({ rowOpen, rowPart }),
   setRowPart: (rowPart: UiState['rowPart']) => useUi.setState({ rowPart }),
   jumpAgendaTo: (key: string) => useUi.setState(s => ({ agendaJump: { key, n: (s.agendaJump?.n ?? 0) + 1 } })),
+  /** Empties the search box (the Agenda is opened to show something a search could hide). */
+  clearAgendaSearch: () => useUi.setState(s => (s.agendaFilter.q ? { agendaFilter: { ...s.agendaFilter, q: '' } } : s)),
   setAgendaFilter: (patch: Partial<AgendaFilter>) => useUi.setState(s => ({ agendaFilter: { ...s.agendaFilter, ...patch } })),
   openTimeInput: (timeInput: TimeInputTarget) => useUi.setState({ timeInput, tagMenu: null }),
   closeTimeInput: () => useUi.setState({ timeInput: null }),

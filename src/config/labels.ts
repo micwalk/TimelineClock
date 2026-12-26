@@ -453,7 +453,17 @@ export const FAVORITE_UI = {
 
 /** The Agenda's instant lists (components/panels/InstantList): filters, day headers, a row opened to edit. */
 export const AGENDA_UI = {
-  search: 'Search names and notes',
+  /** The box at the top: it searches the open tab only, and says so. */
+  search: {
+    instants: 'Search instants',
+    favorites: 'Search favorites',
+    todos: 'Search todos',
+    spans: 'Search spans',
+    alarms: 'Search alarms',
+    groups: 'Search groups',
+    habits: 'Search habits',
+  },
+  clearSearch: 'Clear search',
   named: 'Named',
   alarms: 'Alarms',
   /** An open row's bell: its alarms. */

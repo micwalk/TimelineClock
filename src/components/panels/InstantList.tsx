@@ -6,8 +6,8 @@
 // Move (the time box: a date and time, or Move by an offset), favorite (and its lane), alarms,
 // repeat, note, visibility and delete (with Undo), and Show on timeline; docked beside the
 // timeline, the tap focuses it there too. Favorites read as countdowns and count-ups, each with where its lane shows (On the
-// timeline: by zoom, or List only; domain/laneZoom). A filter bar over both: words in names and
-// notes, Named, Alarms, Notes. Instants has a select mode (its button by Now, or a long-press on a
+// timeline: by zoom, or List only; domain/laneZoom). A filter bar over both: Named, Alarms, Notes
+// (words are the Agenda's own search box: AgendaSearch). Instants has a select mode (its button by Now, or a long-press on a
 // row): rows, days and everything found tick, and one change goes to all of them (BulkBar).
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
@@ -16,7 +16,7 @@ import { StarIcon as StarOutline, BellIcon as BellOutline } from '@heroicons/rea
 import { StarIcon as StarSolid } from '@heroicons/react/24/solid'
 import {
   AdjustmentsHorizontalIcon, ArrowPathIcon, ArrowsRightLeftIcon, BellAlertIcon, DocumentTextIcon, EyeIcon, EyeSlashIcon,
-  MagnifyingGlassIcon, PlusIcon, TrashIcon, ViewfinderCircleIcon, XMarkIcon,
+  PlusIcon, TrashIcon, ViewfinderCircleIcon, XMarkIcon,
 } from '@heroicons/react/20/solid'
 import { AlarmBellIcon } from '../common/BellIcons.tsx'
 import { NoteText } from '../common/NoteText.tsx'
@@ -163,25 +163,20 @@ export function AgendaFilterBar({ shown, total, onNow, select }: {
       onClick={() => ui.setAgendaFilter({ [key]: !f[key] })}>{label}</button>
   )
   return (
-    <div className="agenda-filter" role="search">
-      <label className="agenda-search">
-        <MagnifyingGlassIcon className="agenda-search__icon" aria-hidden />
-        <input type="search" value={f.q} placeholder={AGENDA_UI.search} aria-label={AGENDA_UI.search}
-          onChange={e => ui.setAgendaFilter({ q: e.target.value })}
-          onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') ui.setAgendaFilter({ q: '' }) }} />
-        {f.q && <IconButton icon={XMarkIcon} label="Clear" color="var(--ink-dim)" bare className="agenda-search__clear" onClick={() => ui.setAgendaFilter({ q: '' })} />}
-      </label>
-      {onNow && <button type="button" className="agenda-chip agenda-chip--now" onClick={onNow} title="Scroll to Now">{AGENDA_UI.toNow}</button>}
-      {select && (
-        <button type="button" className={`agenda-select${select.picked ? ' is-on' : ''}`} aria-pressed={!!select.picked} aria-label={BULK_UI.select} title={BULK_UI.select}
-          onClick={() => ui.setAgendaPicked(select.picked ? null : new Set())}><SelectIcon aria-hidden /></button>
+    <div className="agenda-filter">
+      {select?.picked ? <PickHead picked={select.picked} found={select.found} /> : (
+        <div className="agenda-filter__row">
+          {chip('named', AGENDA_UI.named)}
+          {chip('alarms', AGENDA_UI.alarms)}
+          {chip('notes', AGENDA_UI.notes)}
+          <span className={`agenda-filter__count${shown < total ? ' is-some' : ''}`} aria-live="polite">{AGENDA_UI.count(shown, total)}</span>
+          {onNow && <button type="button" className="agenda-chip agenda-chip--now" onClick={onNow} title="Scroll to Now">{AGENDA_UI.toNow}</button>}
+          {select && (
+            <button type="button" className="agenda-select" aria-label={BULK_UI.select} title={BULK_UI.select}
+              onClick={() => ui.setAgendaPicked(new Set())}><SelectIcon aria-hidden /></button>
+          )}
+        </div>
       )}
-      {select?.picked ? <PickHead picked={select.picked} found={select.found} /> : <div className="agenda-filter__row">
-        {chip('named', AGENDA_UI.named)}
-        {chip('alarms', AGENDA_UI.alarms)}
-        {chip('notes', AGENDA_UI.notes)}
-        <span className="agenda-filter__count" aria-live="polite">{AGENDA_UI.count(shown, total)}</span>
-      </div>}
     </div>
   )
 }

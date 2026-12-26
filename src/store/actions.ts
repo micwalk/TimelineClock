@@ -249,6 +249,7 @@ export function revealTimes(times: readonly number[]): boolean {
 
 /** Shows an instant in the Agenda: its row (focused, so highlighted and scrolled to), opening the drawer if that is where the Agenda is. */
 export function showInAgenda(id: string) {
+  ui.clearAgendaSearch()
   revealInstant(id)
   if (useLayout.getState().agendaPlacement === 'drawer') ui.openAgenda()
 }
@@ -2967,6 +2968,7 @@ export const openCapture = () => ui.setCapture(true)
 
 /** Its todo in the Todos tab (a long-press on a todo chip's box): the tab opens (the drawer too) and its row scrolls into view, lit. */
 export function findTodo(todoId: string) {
+  ui.clearAgendaSearch()
   ui.setListTab('todos')
   if (useLayout.getState().agendaPlacement === 'drawer') ui.openAgenda()
   ui.findTodo(todoId)
@@ -2985,6 +2987,7 @@ export function openTodoFromWidget(todoId: string) {
 
 /** The Todos tab, shown (never closed, unlike the Todo button's toggle): the Android app's widgets. */
 export function showTodosTab() {
+  ui.clearAgendaSearch()
   ui.setListTab('todos')
   if (useLayout.getState().agendaPlacement === 'drawer') ui.openAgenda()
 }

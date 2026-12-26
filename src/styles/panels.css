@@ -362,20 +362,15 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 }
 .list-tabs::-webkit-scrollbar { display: none; }
 .list-header > :not(.list-tabs) { flex: none; }
-.list-tab__short, .list-header__title { display: none; }
-/* A narrow Agenda (side dock, drawer, a phone): the buttons get a row of their own (with a
-   title) and the tabs, with short names, the full width under it. */
+.list-tab__short { display: none; }
+/* The search box is on every tab: between the tabs and the buttons, or beside the buttons over the tabs. */
+.list-header > .agenda-search { flex: 0 1 260px; margin: 4px 0; }
+/* A narrow Agenda (side dock, drawer, a phone): the search box and the buttons get a row of
+   their own and the tabs, with short names, the full width under it. */
 .list-panel { container-type: inline-size; }
 @container (max-width: 560px) {
   .list-header { flex-wrap: wrap; row-gap: 0; padding-top: 6px; }
-  .list-header > .list-header__title {
-    display: block;
-    flex: 1 1 auto;
-    color: var(--ink-faint);
-    font: 700 11px/1 var(--font-ui);
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
+  .list-header > .agenda-search { flex: 1 1 0; }
   .list-tabs { order: 1; flex: 1 0 100%; gap: 8px; justify-content: space-between; }
   .list-tab { font-size: 13.5px; }
   .list-tab__long { display: none; }
@@ -1591,7 +1586,6 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
    (wrapping) and, near Now only, how far it is. */
 .agenda-filter { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 4px 4px; }
 .agenda-search {
-  flex: 1 1 180px;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -1608,6 +1602,14 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .agenda-search input::-webkit-search-cancel-button { display: none; }
 .agenda-filter__row { flex: 1 1 100%; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .agenda-filter__count { margin-left: auto; color: var(--ink-faint); font: 600 12px/1 var(--font-mono); white-space: nowrap; }
+/* Narrow: no room for the count beside the buttons, so it has a line of its own, only while some are left out. */
+@container (max-width: 560px) {
+  .agenda-filter__row { flex-wrap: wrap; }
+  .agenda-filter__row > .agenda-chip { padding: 0 9px; }
+  .agenda-filter__row > .agenda-chip--now { margin-left: auto; }
+  .agenda-filter__count { display: none; }
+  .agenda-filter__count.is-some { display: block; order: 1; flex: 1 0 100%; margin: 0; padding-left: 4px; }
+}
 .agenda-chip {
   flex: none;
   height: 28px;
@@ -1620,7 +1622,7 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
   white-space: nowrap;
 }
 .agenda-chip.is-on { color: #fff; border-color: var(--c-cursor); background: color-mix(in srgb, var(--c-cursor) 28%, transparent); box-shadow: 0 0 calc(6px * var(--glow) * var(--glow-soft, 0.6)) var(--c-cursor); }
-.agenda-chip--now { height: 36px; padding: 0 14px; border-radius: 10px; color: var(--c-now); border-color: color-mix(in srgb, var(--c-now) 60%, transparent); }
+.agenda-chip--now { color: var(--c-now); border-color: color-mix(in srgb, var(--c-now) 60%, transparent); }
 .agenda-chip.is-danger { color: #fff; border-color: var(--c-danger); background: color-mix(in srgb, var(--c-danger) 25%, transparent); }
 
 /* Select mode (Instants): its button, the tick boxes, and the bar under the list (BulkBar). */
@@ -1879,7 +1881,6 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 
 /* Wider: the row's time and its day's date fit side by side with room to spare. */
 @container (min-width: 561px) {
-  .agenda-filter__row { flex: 0 1 auto; }
   .row-edit__move { align-self: flex-start; }
   .agenda-row__head .row-edit__name { max-width: 560px; }
   .agenda-row__head { grid-template-columns: 72px minmax(0, 1fr) auto; }

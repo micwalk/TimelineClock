@@ -29,9 +29,14 @@ export function matchesFilter(inst: InstantRecord, f: AgendaFilter, name: string
   if (f.named && !inst.label) return false
   if (f.alarms && openAlarms(inst).length === 0) return false
   if (f.notes && !inst.note) return false
-  const words = f.q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  return matchesWords(f.q, name, inst.label, inst.note)
+}
+
+/** Whether every word of `q` is somewhere in `says` (what a row says), case ignored; an empty search finds everything. */
+export function matchesWords(q: string, ...says: (string | undefined)[]): boolean {
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) return true
-  const hay = `${name} ${inst.label} ${inst.note ?? ''}`.toLowerCase()
+  const hay = says.filter(Boolean).join(' ').toLowerCase()
   return words.every(w => hay.includes(w))
 }
 
