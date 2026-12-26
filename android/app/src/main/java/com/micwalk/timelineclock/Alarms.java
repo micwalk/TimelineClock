@@ -86,6 +86,12 @@ final class Alarms {
                 s.wallDate = d.wallDate;
                 s.wallTime = d.wallTime;
                 s.wallOffsetMs = d.wallOffsetMs;
+                s.done = d.done;
+                s.choices = d.choices;
+                s.nagMs = d.nagMs;
+                s.nagUntil = d.nagUntil;
+                s.quiet = d.quiet;
+                s.zone = d.zone;
             }
             AlarmStore.saveAlarms(c, stored);
             for (AlarmSpec d : plan.ringNow) ring(c, d, now);
@@ -156,14 +162,71 @@ final class Alarms {
         }
     }
 
-    /** Nobody answered within the ring time: dismiss or snooze, per Settings › Alarms › If unanswered. */
+    /** Nobody answered within the ring time: a todo that rings until done rings again later (nag); else dismiss or snooze, per Settings › Alarms › If unanswered. */
     static void ringEnd(Context c, int id) {
         synchronized (AlarmStore.LOCK) {
             AlarmSpec s = AlarmStore.get(c, id);
             if (s == null || !AlarmSpec.RINGING.equals(s.state)) return;
-            if (AlarmStore.snoozeWhenUnanswered(c)) snooze(c, id);
+            long again = Repeats.nagAt(s, System.currentTimeMillis());
+            if (again > 0) nag(c, s, again);
+            else if (AlarmStore.snoozeWhenUnanswered(c)) snooze(c, id);
             else dismiss(c, id);
         }
+    }
+
+    /** Not answered: quiet for now, and rings again at `at`, still due when it was. The page adds the same alarm (nagElsewhere). */
+    private static void nag(Context c, AlarmSpec s, long at) {
+        synchronized (AlarmStore.LOCK) {
+            // A chime keeps its notification until it sounds again; a ringing one stops.
+            if (!NotificationChannels.isChime(s.sound)) NotificationViews.cancel(c, NotificationViews.TAG_RING, s.id);
+            cancelAlarm(c, AlarmReceiver.ACTION_RING_END, s.id);
+            Ringer.stop(c, s.id);
+            s.at = at;
+            s.state = AlarmSpec.SCHEDULED;
+            s.silenced = false;
+            s.pendingAck = true;
+            AlarmStore.put(c, s);
+            schedule(c, s);
+            record(c, "nag", s, at);
+            Diag.log(c, "not done, " + s.id + " rings again at " + clock(c, at));
+            ringInApp(c);
+        }
+        AlarmsPlugin.announceActions();
+    }
+
+    /**
+     * A todo done while the page may not be running: Done on its alarm's notification (`choice`:
+     * which one, "" none said) or its box on a widget. Kept for the page, dated now; what rings for
+     * it stops, and with a repeat counted from done the next one's alarm is set here, until the page
+     * wakes and makes the real one.
+     */
+    static void doneOutside(Context c, String todoId, String choice) {
+        if (todoId == null || todoId.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        boolean first = TodoWidgetStore.addDone(c, todoId, now, choice);
+        todoDone(c, todoId);
+        if (first) setNext(c, todoId, choice, now);
+        TodoListWidget.refreshAll(c);
+        AlarmsPlugin.announceActions();
+    }
+
+    /** Sets the next one's alarm, for the one done being its repeat's to do (Repeats.nextAt). */
+    private static void setNext(Context c, String todoId, String choice, long done) {
+        JSONObject repeats = TodoWidgetStore.snapshot(c).optJSONObject("repeats");
+        String series = Repeats.seriesOfTodo(repeats, todoId);
+        if (series.isEmpty()) return;
+        JSONObject r = repeats.optJSONObject(series);
+        long at = Repeats.nextAt(r, choice, done);
+        if (at <= 0) {
+            Diag.log(c, "done outside: no next one to set");
+            return;
+        }
+        synchronized (AlarmStore.LOCK) {
+            AlarmSpec s = Repeats.nextSpec(series, r, at, "Due " + clock(c, at));
+            AlarmStore.put(c, s);
+            schedule(c, s);
+        }
+        Diag.log(c, "done outside: the next one at " + clock(c, at));
     }
 
     /** Dismiss from the notification (or swiping it away): stop ringing; the page turns the alarm off. */
@@ -329,6 +392,11 @@ final class Alarms {
         } catch (RuntimeException e) {
             Log.e(TAG, "Could not post the chime", e);
             Diag.log(c, "chime notification failed: " + e);
+        }
+        long again = Repeats.nagAt(s, System.currentTimeMillis());
+        if (again > 0) {
+            nag(c, s, again);
+            return;
         }
         s.state = AlarmSpec.DISMISSED;
         s.pendingAck = true;

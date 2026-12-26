@@ -1,13 +1,17 @@
 // The page's side of the Android app's todo widgets (docs/prd_todo_import_widgets.md §3–4): it
 // writes the todos to the app when they change, and on start and each return to the app takes
 // what the widgets asked for: text from quick add goes into the Todos tab's Add box (read and
-// shown, added on Add), a todo ticked there is done when it was ticked, a tap opens its row.
+// shown, added on Add), a todo ticked there, or Done on its alarm's notification, is done when it
+// was, a tap opens its row.
 import { instantsByTodo } from '../../domain/todos.ts'
 import { splitSpoken } from '../../domain/todoImport.ts'
 import { sanitizeInbox, widgetSnapshot } from '../../domain/todoWidget.ts'
 import { formatClockCompact } from '../../domain/format.ts'
 import { isList } from '../../domain/todoImport.ts'
+import { storedInstants } from '../../domain/entities.ts'
+import { nativeRepeats, parseNativeNext } from '../../domain/nativeRepeats.ts'
 import { entities, useEntities } from '../../store/entities.ts'
+import { useSettings } from '../../store/settings.ts'
 import { ui } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
 import { TodoWidget } from './todoWidgetPlugin.ts'
@@ -17,8 +21,9 @@ let last = ''
 
 /** Writes the todos for the widgets (skipped when nothing they show changed). */
 export async function syncTodoWidget() {
-  const { todos, instants } = useEntities.getState()
-  const snap = widgetSnapshot(todos ?? [], instantsByTodo(instants), Date.now(), ts => formatClockCompact(ts, false))
+  const { todos, instants, groups } = useEntities.getState()
+  const repeats = nativeRepeats(groups ?? [], storedInstants(instants), todos ?? [], useSettings.getState().alarmRings.sound)
+  const snap = widgetSnapshot(todos ?? [], instantsByTodo(instants), Date.now(), ts => formatClockCompact(ts, false), repeats)
   const json = JSON.stringify({ ...snap, written: 0 })
   if (json === last) return
   last = json
@@ -29,7 +34,10 @@ export async function syncTodoWidget() {
 export async function drainTodoWidget() {
   const inbox = sanitizeInbox((await TodoWidget.drain()).inbox)
   for (const d of inbox.dones) {
-    if (entities.getTodo(d.id)?.status === 'open') { diag('done from a widget'); act.doneTodo(d.id, { at: d.at }) }
+    // One the app set by itself while the page slept: by now, its repeat's one to do.
+    const next = parseNativeNext(d.id)
+    const id = next ? act.dueTodoOf(next.seriesId) : d.id
+    if (id && entities.getTodo(id)?.status === 'open') { diag('done from outside'); act.doneTodo(id, { at: d.at, choice: d.choice }) }
   }
   if (inbox.adds.length > 0) {
     diag(`quick add (${inbox.adds.length})`)

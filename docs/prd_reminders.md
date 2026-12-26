@@ -1,7 +1,6 @@
-# Habits with reminders
+# Reminders: a better next time for repeating todos
 
-Status: **draft for the owner's review** (2026-12-24; the owner's answers of that day are in §6).
-Built so far: quiet hours (0.15.2); step 1, any entry counts, and which button leads (0.16.0). Mockups: the "Timeline
+Status: **built** (all of §5: 0.15.2 to 0.17.0); the owner's answers are in §6, with what is left open. Mockups: the "Timeline
 Clock reminders mockup" canvas (its first screen can be tried).
 
 ## 1. The problem
@@ -128,31 +127,30 @@ stats open from its row in Todos. It isn't listed in the Habits tab.
   (owner 2026-12-24). Today a popup offers this, and only near the due time (up to 1 hour before, 4
   after); here it is assumed, with no popup. Undo takes it back. Others you moved further ahead stay
   (§2.3).
-- **Not answered:** it rings again every 10 minutes (a setting) until done, started or skipped, as the next
+- **Not answered:** it rings again (off unless set: every 5 minutes to an hour) until done, started or skipped, as the next
   isn't set until then. Never in quiet hours.
-- **Habit page:** All and each name on top, filtering the tiles and charts it has now; "skipped 3 of 30" from the skipped dates a repeat already keeps.
+- **Habit page:** All and each name on top, filtering the tiles and charts it has now; those skipped are its As a todo tile's Won't do.
 
 ## 4. Data
 
-Two optional fields on entries and three on a reminder; no new kind of record.
+Two optional fields on a repeating todo and one on an emoji; no new kind of record, and nothing new on an
+entry. Its name and its choice are read from what it is called ("Med A 8": domain/choices.ts), so editing the
+name is editing them, and old entries fit as they are.
 
 ```ts
-InstantRecord.sub?: string        // the name under its emoji ("Med A"); its choice stays in its name
-InstantRecord.gapMs?: number      // its own gap to the next, when not its reminder's
-
-SeriesRecord.sub?: string
-SeriesRecord.gaps?: { choice: string; ms: number }[]   // "4", "8"; "short", "long"
-SeriesRecord.nagMin?: number      // ring again until answered
+SeriesTodo.gaps?: { choice: string; ms: number }[]   // "4", "8"; "short", "long"
+SeriesTodo.nagMin?: number                           // ring again until done
+TagRecord.names?: string[]                           // "Med A", "Vitamin D" under 💊
 ```
 
 `Answered`, `Count from` and `Quiet hours` are what `todo`, `todo.after` and a minutes repeat's `quiet`
 already say.
 
-**The rule** is a pure function, `domain/reminders.ts`: `planAhead(reminder, log, changed, until)` → the
-next ones, each with its time, choice, and why (on time, held, moved, pushed). The timeline, the alarms
-and the Android sync all read it. For repeats counted from the last time it replaces
-`makeNextAfterDone`, `doneMoved`, `projectedFrom`, the "Done" popup (`matchDueTodo`) and the late-shift
-offer. A one-off todo keeps the popup.
+**The rule** is pure, in `domain/series.ts`: `chainOf` (the one to do, those stored ahead: put there by hand
+or skipped), the forecasts between and after them (`virtualOccurrences`), and `planNext` (what comes next once one
+is done). The timeline, the actions and the Android sync all read it (`domain/nativeRepeats.ts`; the app has
+the same rule in `Repeats.java`, for when the page isn't running). The "Done" popup (`matchDueTodo`) and the
+late-shift offer stay for one-off todos and repeats counted from their schedule.
 
 ### What happens to what's there
 
@@ -164,20 +162,18 @@ offer. A one-off todo keeps the popup.
 | A repeating todo without one | The same, plus its stats |
 | A plain repeating alarm | No change |
 
-Nothing is renamed by itself. Adding a second name to an emoji offers a list of its old entries, by
-name, to tick, as the emoji review does.
+Nothing is renamed by itself. Adding a name offers what the emoji's entries were often called; those already
+called that are in it at once.
 
 ## 5. Steps
 
 1. **Any entry counts**, started or done. Brush teeth and the gym work. **Built** (0.16.0) on today's
-   machinery (`countEntry`), without `planAhead`: nothing in it needed the forecasts, so that comes with
-   step 3. Until step 4 gives entries names, two repeats on one emoji still ask.
-2. **Choices:** a gap for each, a Done for each on the card and the chip. The medicine works.
-3. **Looking ahead:** change, move and skip forecasts; Reset.
-4. **Names and the quick picker**, the habit page's filter.
-5. **Tidy up:** stats
-   for ones without an emoji; ring again until answered. Buttons on the Android notification (the app
-   needs installing again).
+   machinery (`countEntry`). Two repeats on one emoji: the entry's name says whose it is, else a toast asks.
+2. **Choices:** a gap for each, a Done for each on the card and the chip. The medicine works. **Built** (0.17.0).
+3. **Looking ahead:** change, move and skip forecasts; Reset. **Built** (0.17.0).
+4. **Names and the quick picker**, the habit page's filter. **Built** (0.17.0).
+5. **Tidy up:** stats for ones without an emoji; ring again until done; Done on the Android notification.
+   **Built** (0.17.0; the app needs installing again).
 
 Each step ships on its own. Undo, backup, the import skill and Help go with the step that changes them.
 
@@ -202,6 +198,6 @@ Open:
 5. **Computed instants** (the owner's longer idea: like a view in a database). A repeat's next ones, a
    sunset and these forecasts are the same thing: an instant worked out from others, that turns real
    when you change it and can go back. "20 minutes before sunset" and a todo that starts when another is
-   done would be two more ways to work one out. So `planAhead` should give plain computed instants
+   done would be two more ways to work one out. So forecasts should be plain computed instants
    (`virtual`, as repeats and sunsets do now) with one way to make them real and one to reset them,
    not a kind of its own.

@@ -7,6 +7,29 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.17.0 — 2026-12-26
+
+**Android app:** install again (Done on a todo's notification, ringing again until done). The rest is web
+only.
+
+- **What you did sets the next one.** A repeating todo counted from Done, every N minutes, hours or days,
+  can have choices, each with its own gap: "4 then 3h, 8 then 6h", "short then 4h, long then 7h" (its
+  panel, under **Next from**). Its ringing card has a **Done** for each, saying when the next would be,
+  and so does the row over its chip. A choice is a word in the name ("Med A 4"); a number is also the
+  entry's number, for its chart.
+- **Look ahead, and change it.** The ones after the next can be moved, or **Skipped**, before they come.
+  One you changed stays put and the rest follow on from it; **↶ Reset** puts it back. Done late, one you
+  moved gives way only if it would come too soon, and the toast says so.
+- **Quiet hours** show as a shaded band while one of that repeat is selected.
+- **Names under an emoji:** 💊 can be Med A and Vitamin D. Add them on its habit page (it offers what you
+  already wrote); after that a new 💊 offers them in one tap, and the page shows all of it or one name.
+  An entry with a name counts for the todo with that name, and never for another's.
+- **Ring again until done:** a repeating todo not answered rings again every 5 minutes to an hour, never in
+  its quiet hours, until you do it, ignore it or skip it.
+- **Stats** for a repeating todo without an emoji, from its panel.
+- **Android:** a todo's notification has **Done** (one for each of two choices). The next one's alarm is set
+  right away, even with the app closed.
+
 ## 0.16.0 — 2026-12-26
 
 **Android app:** web only.

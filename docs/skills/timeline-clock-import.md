@@ -293,7 +293,9 @@ charts them by day, week or month, and reads numbers in their names ("⚖️" na
   keeps their name unless yours is given. `"kind": "tag"` (optional) is for an emoji that only marks
   things (🎄 on anything Christmas), not a habit to keep up: it is listed under Tags, apart from the
   habits; leave it out for a habit. `order` (optional, a number) is its place in the Habits tab
-  once the user orders them by hand; leave it out and theirs stay as they are.
+  once the user orders them by hand; leave it out and theirs stay as they are. `"names": ["Med A", "Vitamin D"]`
+  (optional) are names under one emoji: an instant or todo is one of them when its name says so (`"Med A 4"`),
+  so nothing else is needed on it.
 
 ```json
 {
@@ -361,7 +363,7 @@ going as days pass. **Write only the series, never its occurrences.**
 | `paused` | boolean | optional | `true`: no occurrences are made. |
 | `collectionId` | string | optional | The group of its occurrences. |
 | `tag` | string | optional | One emoji: its habit, on every occurrence (see Habits). A repeating todo puts it in `todo` instead. |
-| `todo` | object | optional | Makes it a repeating todo: `{}`, or `{ "durationMs": … }` for an estimate, `"tag"` for its habit. Each occurrence gets its own todo record, made by the app. Add `"after": "done"` when the next one should come one repeat after the last was done (an air filter every 3 months) rather than on the schedule (the bins every Tuesday, the default): only one is open at a time. |
+| `todo` | object | optional | Makes it a repeating todo: `{}`, or `{ "durationMs": … }` for an estimate, `"tag"` for its habit. Each occurrence gets its own todo record, made by the app. Add `"after": "done"` when the next one should come one repeat after the last was done (an air filter every 3 months) rather than on the schedule (the bins every Tuesday, the default): only one is open at a time. With `after: "done"` and a repeat every N minutes, hours or days, `"gaps": [{ "choice": "4", "ms": 10800000 }, { "choice": "8", "ms": 21600000 }]` (up to 4) makes what was done set when the next one comes: a choice is a word or number in the `done` instant's name (`"Med A 8"`), and without one the repeat's own interval applies. `"nagMin": 10` (5–240) rings again that many minutes later, until it is done. |
 
 Leave out `sun` (sunrise and sunset series need the user's location, so make those in the app) and `endsBy` (the app keeps there what its Ends options said; `until` or `untilTs` is enough).
 
@@ -477,7 +479,7 @@ The times, in the example's zone (EST, UTC−5):
 ignore it.*
 
 This file describes what the app's import accepts: backup format version 1, checked against app
-version 0.16.0. Update it in the same change as anything that alters a backup:
+version 0.17.0. Update it in the same change as anything that alters a backup:
 
 - the envelope (src/domain/backup.ts);
 - the sanitizers that read each record (src/domain/entities.ts for instants, alarms and spans;

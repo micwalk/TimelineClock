@@ -147,6 +147,7 @@ describe('replayAlarmActions', () => {
       dismiss: vi.fn((id: string) => { alarmed.delete(id) }),
       chimed: vi.fn((id: string) => { alarmed.delete(id) }),
       snooze: vi.fn((id: string, at: number | undefined) => { void at; alarmed.delete(id); const next = `snooze${++n}`; alarmed.add(next); return next }),
+      nag: vi.fn((id: string, at: number | undefined) => { void at; alarmed.delete(id); const next = `nag${++n}`; alarmed.add(next); return next }),
     }
     return ops
   }
@@ -175,6 +176,13 @@ describe('replayAlarmActions', () => {
     expect(ops.chimed).toHaveBeenCalledTimes(1)
     expect(ops.dismiss).not.toHaveBeenCalled()
     expect(sanitizeAlarmActions([{ type: 'chime', instantId: 'a' }])).toEqual([{ type: 'chime', instantId: 'a' }])
+  })
+
+  it('rings again until answered, and answers one the app set by itself as the page’s own', () => {
+    const ops = { ...fakeOps(['real']), find: (key: string) => (key === 'next:s:5' ? 'real' : undefined) }
+    replayAlarmActions(sanitizeAlarmActions([{ type: 'nag', instantId: 'next:s:5', at: 7 }, { type: 'dismiss', instantId: 'next:s:5' }, { type: 'dismiss', instantId: 'gone' }]), ops)
+    expect(ops.nag).toHaveBeenCalledWith('real', 7)
+    expect(ops.dismiss.mock.calls).toEqual([['nag1']])
   })
 
   it('skips alarms already answered in the app', () => {

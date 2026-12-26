@@ -7,7 +7,7 @@ import android.util.Log;
 
 /**
  * Wake-ups and notification buttons for the native alarms (Alarms): an alarm coming due, its
- * ring time running out, Dismiss and Snooze. Also the restart and app-update broadcasts, which
+ * ring time running out, Done, Dismiss and Snooze. Also the restart and app-update broadcasts, which
  * set the alarms again, and the time zone changing (#9), which moves alarms on local time. Runs
  * without the page.
  */
@@ -17,7 +17,11 @@ public class AlarmReceiver extends BroadcastReceiver {
     static final String ACTION_RING_END = "com.micwalk.timelineclock.ALARM_RING_END";
     static final String ACTION_DISMISS = "com.micwalk.timelineclock.ALARM_DISMISS";
     static final String ACTION_SNOOZE = "com.micwalk.timelineclock.ALARM_SNOOZE";
+    /** Done on a todo's notification; EXTRA_TODO which, EXTRA_CHOICE what was done ("" none said). */
+    static final String ACTION_DONE = "com.micwalk.timelineclock.TODO_DONE";
     static final String EXTRA_ID = "id";
+    static final String EXTRA_TODO = "todo";
+    static final String EXTRA_CHOICE = "choice";
 
     private static final String TAG = "AlarmReceiver";
 
@@ -38,6 +42,10 @@ public class AlarmReceiver extends BroadcastReceiver {
                     case ACTION_RING_END -> Alarms.ringEnd(c, id);
                     case ACTION_DISMISS -> Alarms.dismiss(c, id);
                     case ACTION_SNOOZE -> Alarms.snooze(c, id);
+                    case ACTION_DONE -> {
+                        String choice = intent.getStringExtra(EXTRA_CHOICE);
+                        Alarms.doneOutside(c, intent.getStringExtra(EXTRA_TODO), choice == null ? "" : choice);
+                    }
                     case Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> Alarms.restore(c);
                     case Intent.ACTION_TIMEZONE_CHANGED -> Alarms.zoneChanged(c);
                     default -> { }

@@ -42,6 +42,16 @@ final class AlarmSpec {
     long wallOffsetMs;
     /** The todo it is for ("" none): ticked done on a widget, it stops and doesn't ring (Alarms.todoDone). */
     String todoId = "";
+    /** An open todo's alarm at its time: its notification has Done… */
+    boolean done;
+    /** …one for each of these (one a line), when what was done sets the next one. */
+    String choices = "";
+    /** A repeating todo that rings until done: not answered, it rings again this much later (0: it doesn't)… */
+    long nagMs;
+    /** …until this moment (0: no end), and out of these quiet hours ("23:00-08:00,…"), read in `zone` ("": the phone's). */
+    long nagUntil;
+    String quiet = "";
+    String zone = "";
 
     String state = SCHEDULED;
     long ringingSince;
@@ -68,7 +78,8 @@ final class AlarmSpec {
     /** Same alarm as far as the page is concerned (it doesn't know about native state). */
     boolean samePageFields(AlarmSpec o) {
         return id == o.id && at == o.at && instantId.equals(o.instantId) && title.equals(o.title) && ringText.equals(o.ringText) && liveId == o.liveId && sound.equals(o.sound)
-            && wallDate.equals(o.wallDate) && wallTime.equals(o.wallTime) && wallOffsetMs == o.wallOffsetMs && todoId.equals(o.todoId);
+            && wallDate.equals(o.wallDate) && wallTime.equals(o.wallTime) && wallOffsetMs == o.wallOffsetMs && todoId.equals(o.todoId)
+            && done == o.done && choices.equals(o.choices) && nagMs == o.nagMs && nagUntil == o.nagUntil && quiet.equals(o.quiet) && zone.equals(o.zone);
     }
 
     JSONObject toJson() throws JSONException {
@@ -84,6 +95,12 @@ final class AlarmSpec {
             .put("wallTime", wallTime)
             .put("wallOffsetMs", wallOffsetMs)
             .put("todoId", todoId)
+            .put("done", done)
+            .put("choices", choices)
+            .put("nagMs", nagMs)
+            .put("nagUntil", nagUntil)
+            .put("quiet", quiet)
+            .put("zone", zone)
             .put("state", state)
             .put("ringingSince", ringingSince)
             .put("pendingAck", pendingAck)
@@ -106,6 +123,12 @@ final class AlarmSpec {
         s.wallTime = o.optString("wallTime", "");
         s.wallOffsetMs = o.optLong("wallOffsetMs", 0);
         s.todoId = o.optString("todoId", "");
+        s.done = o.optBoolean("done", false);
+        s.choices = o.optString("choices", "");
+        s.nagMs = o.optLong("nagMs", 0);
+        s.nagUntil = o.optLong("nagUntil", 0);
+        s.quiet = o.optString("quiet", "");
+        s.zone = o.optString("zone", "");
         s.state = o.optString("state", SCHEDULED);
         s.ringingSince = o.optLong("ringingSince", 0);
         s.pendingAck = o.optBoolean("pendingAck", false);

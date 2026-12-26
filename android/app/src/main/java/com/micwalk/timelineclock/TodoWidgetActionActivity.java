@@ -23,11 +23,9 @@ public class TodoWidgetActionActivity extends Activity {
         String id = in == null ? null : in.getStringExtra(EXTRA_TODO);
         String what = in == null ? null : in.getStringExtra(EXTRA_WHAT);
         if (DONE.equals(what) && id != null && !id.isEmpty()) {
-            TodoWidgetStore.addDone(this, id, System.currentTimeMillis());
-            // Whatever rings or chimed for it stops now, not when the app next opens.
-            Alarms.todoDone(this, id);
             Diag.log(this, "todo ticked on a widget");
-            TodoListWidget.refreshAll(this);
+            // Whatever rings or chimed for it stops now, not when the app next opens.
+            Alarms.doneOutside(this, id, "");
         } else {
             TodoWidgetStore.setOpen(this, id == null ? "" : id);
             startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));

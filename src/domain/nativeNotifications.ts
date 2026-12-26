@@ -3,8 +3,9 @@
 // running timer and stopwatch through LiveNotifications.
 import { displayName } from './entities.ts'
 import type { AlarmRecord, InstantRecord, SpanRecord } from './entities.ts'
-import { alarmLabel, parseRingKey, ringKey, ringTime } from './alarms.ts'
+import { alarmLabel, isSnooze, parseRingKey, ringKey, ringTime } from './alarms.ts'
 import { formatClockCompact, formatDuration } from './format.ts'
+import type { TodoAlarm } from './nativeRepeats.ts'
 import type { AlarmSound } from './sounds.ts'
 import { DEFAULT_TONE, soundOf } from './sounds.ts'
 import type { StopwatchState } from './quickCreate.ts'
@@ -89,7 +90,7 @@ export function timerSpanFor(
 }
 
 /** What the native side rings (AlarmSpec.java). */
-export interface NativeAlarm {
+export interface NativeAlarm extends TodoAlarm {
   id: number
   /** The alarm's ring key (domain/alarms): the native side passes it back as is. */
   instantId: string
@@ -133,6 +134,7 @@ export function desiredNativeAlarms(
   defaultSound: AlarmSound = DEFAULT_TONE,
   localSeries: ReadonlyMap<string, string> = new Map(),
   subdaily: ReadonlySet<string> = new Set(),
+  todoOf?: (inst: InstantRecord, alarm: AlarmRecord) => TodoAlarm,
 ): NativeAlarm[] {
   const byId = new Map(instants.map(i => [i.id, i]))
   return desiredNativeAlarmTexts(instants, spans, now, ringMs, subdaily).map(({ alarm, ...n }) => {
@@ -143,7 +145,7 @@ export function desiredNativeAlarms(
     const at = time === SLOT_TIME ? (key && key[13] === ':' ? { date: key.slice(0, 10), time: key.slice(11, 16) } : null) : key && time ? { date: key, time } : null
     const wall = at && !inst?.seriesEdited && !alarm.snoozeOf ? { wallDate: at.date, wallTime: at.time, wallOffsetMs: alarm.offsetMs } : {}
     const todoId = inst?.todo && (inst.todo.role === 'at' || inst.todo.role === 'was') ? inst.todo.id : undefined
-    return { ...n, sound: soundOf(alarm, defaultSound), ...wall, ...(todoId ? { todoId } : {}) }
+    return { ...n, sound: soundOf(alarm, defaultSound), ...wall, ...(todoId ? { todoId } : {}), ...(inst && todoOf ? todoOf(inst, alarm) : {}) }
   })
 }
 
@@ -192,7 +194,7 @@ function desiredNativeAlarmTexts(
         return { id: ids.get(key)!, instantId: key, at, title: alarmLabel(inst, alarm), ringText: `${formatDuration(alarm.offsetMs, { exact: true })} to go · ${clock}`, liveId: 0, alarm }
       }
       if (alarm.offsetMs < 0) {
-        return { id: ids.get(key)!, instantId: key, at, title: alarmLabel(inst, alarm), ringText: alarm.snoozeOf ? `Snoozed · was due ${clock}` : `${formatDuration(-alarm.offsetMs, { exact: true })} after · ${clock}`, liveId: 0, alarm }
+        return { id: ids.get(key)!, instantId: key, at, title: alarmLabel(inst, alarm), ringText: alarm.snoozeOf ? (isSnooze(alarm, inst.alarms) ? `Snoozed · was due ${clock}` : `Due ${clock}`) : `${formatDuration(-alarm.offsetMs, { exact: true })} after · ${clock}`, liveId: 0, alarm }
       }
       const timer = timerSpanFor(inst.id, instants, spans)
       return {
@@ -212,10 +214,10 @@ function desiredNativeAlarmTexts(
 
 /** Recorded by the native side (Alarms.java) while the page may have been frozen. A chime answers itself as it sounds. */
 export interface NativeAlarmAction {
-  type: 'dismiss' | 'snooze' | 'chime'
+  type: 'dismiss' | 'snooze' | 'chime' | 'nag'
   /** The alarm's ring key (NativeAlarm.instantId). */
   instantId: string
-  /** Snooze: when it rings again. */
+  /** Snooze, or nag (nobody answered a todo that rings until done): when it rings again. */
   at?: number
 }
 
@@ -225,7 +227,7 @@ export function sanitizeAlarmActions(raw: unknown): NativeAlarmAction[] {
   return raw.flatMap((x): NativeAlarmAction[] => {
     if (!x || typeof x !== 'object') return []
     const r = x as Record<string, unknown>
-    if ((r.type !== 'dismiss' && r.type !== 'snooze' && r.type !== 'chime') || typeof r.instantId !== 'string') return []
+    if ((r.type !== 'dismiss' && r.type !== 'snooze' && r.type !== 'chime' && r.type !== 'nag') || typeof r.instantId !== 'string') return []
     const at = typeof r.at === 'number' && Number.isFinite(r.at) ? r.at : undefined
     return [{ type: r.type, instantId: r.instantId, ...(at !== undefined ? { at } : {}) }]
   })
@@ -245,16 +247,20 @@ export function replayAlarmActions(
     chimed: (key: string) => void
     /** Returns the snooze's new alarm's key. */
     snooze: (key: string, at: number | undefined) => string | undefined
+    /** Rings again at `at`; returns the new alarm's key. */
+    nag: (key: string, at: number | undefined) => string | undefined
+    /** The key of the alarm the app set by itself ("next:…"), once the page has it. */
+    find?: (key: string) => string | undefined
   },
 ): void {
   const now = new Map<string, string>()
   for (const a of actions) {
-    const id = now.get(a.instantId) ?? a.instantId
+    const id = now.get(a.instantId) ?? ops.find?.(a.instantId) ?? a.instantId
     if (!ops.isOn(id)) continue
     if (a.type === 'dismiss') ops.dismiss(id)
     else if (a.type === 'chime') ops.chimed(id)
     else {
-      const next = ops.snooze(id, a.at)
+      const next = a.type === 'nag' ? ops.nag(id, a.at) : ops.snooze(id, a.at)
       if (next) now.set(a.instantId, next)
     }
   }

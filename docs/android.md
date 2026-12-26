@@ -17,7 +17,9 @@ What it adds:
   the app closed, the phone asleep, or after a restart. The notification shows its name
   ("5m timer") and how long it has been ringing, counting up ("0:42", also in the status-bar
   chip), and rings on the **alarm volume** until you tap **Dismiss** or **Snooze 5 min** on it (they work from the lock
-  screen; swiping it away dismisses it) or the ring time in Settings runs out. Tapping the
+  screen; swiping it away dismisses it) or the ring time in Settings runs out. A todo's has **Done**
+  too: one for each of two choices (then Dismiss is a swipe), else a plain one and the app asks
+  which. A todo set to ring again until done does, out of its quiet hours, app closed or not. Tapping the
   notification itself silences it and opens the app; it stays until answered. Answers given
   there reach the app the next time it runs.
   Repeats are sent 14 days ahead; one every N minutes or hours sends its next 12 (Android allows
@@ -340,6 +342,13 @@ Netlify builds for every pull request).
     `AlarmStore.java` (SharedPreferences), and the pure, unit-tested `AlarmPlan.java`.
     Answers given from a notification are kept until the page replays them
     (`replayAlarmActions`); until then a sync leaves those alarms alone.
+  - `Repeats.java` (pure, unit tested; the page's side is `src/domain/nativeRepeats.ts`, and the two
+    tests share their cases): a repeating todo with the page not running. Done outside the page (a
+    notification, a widget's box: `Alarms.doneOutside`) waits in the widgets' inbox
+    (`TodoWidgetStore`), and the next one's alarm is set from the page's snapshot (`repeats`) under a
+    key of its own, `next:<series>:<when>`. When the page runs it takes the ✓ in, makes the real one
+    at the same time, and the next sync drops the app's. A `nag` answer (rang unanswered, rings again
+    at `at`) replays as `act.nagElsewhere`.
   - `Diag.java`: the diagnostics log (300 lines in SharedPreferences) and a main-thread
     watchdog; the page adds its own lines (`src/services/native/diagLog.ts`) and Settings
     copies both (`AlarmsPlugin.getLog`). `AlarmReceiver` does its work off the main thread

@@ -2677,6 +2677,17 @@ export function nextIfDone(todoId: string, choice?: string): number | null {
   return plan ? plan.make?.ts ?? plan.keep?.to ?? plan.keep?.inst.tsEpochMs ?? null : null
 }
 
+/** A repeat's one to do now, for a Done given while the page wasn't running (services/native). */
+export const dueTodoOf = (seriesId: string): string | undefined =>
+  firstOpen((useEntities.getState().todos ?? []).filter(t => t.seriesId === seriesId))?.id
+
+/** The ring key of the page's own alarm for the one the Android app set by itself at `at` (domain/nativeRepeats parseNativeNext). */
+export function nativeNextKey(seriesId: string, at: number): string | undefined {
+  const inst = storedInstants(useEntities.getState().instants).find(i => i.seriesId === seriesId && i.todo?.role === 'at' && Math.abs(i.tsEpochMs - at) < MINUTE)
+  const alarm = inst?.alarms?.find(a => a.offsetMs === 0 && !a.answered)
+  return inst && alarm ? ringKey(inst.id, alarm.id) : undefined
+}
+
 /** Done on a later one of a repeat counted from done, still ahead: it is the one to do now that was done. */
 function dueFirst(todoId: string): string {
   const todo = entities.getTodo(todoId)
@@ -3063,7 +3074,7 @@ function makeNextAfterDone(todoId: string, ts: number): number | undefined {
     freeSlot(series, have)
     have = undefined
   }
-  // A projection that something stored (projectedFrom) is the next one: it becomes its todo.
+  // A projection that something stored is the next one: it becomes its todo.
   if (have && !have.todo) {
     const out = todoOccurrences([have], [next], newTodoId, Date.now())
     entities.addTodos(out.todos)

@@ -2,6 +2,7 @@
 // tag; the tag is the habit. Only an instant's own tag is an actual (it counts); a todo's `at` and
 // `was` show their todo's tag as the plan. Pure: names, numbers in names, periods and the stats
 // the Habits tab shows.
+import { isSnooze } from './alarms.ts'
 import { recentEntries, withoutOdd } from './habitRecent.ts'
 import type { InstantRecord, SpanRecord } from './entities.ts'
 import type { TodoRecord } from './todos.ts'
@@ -691,7 +692,7 @@ export function snoozeStats(instants: readonly Pick<InstantRecord, 'alarms' | 't
     if (!list.some(a => a.answered)) continue
     if (i.tsEpochMs > now) continue
     rang++
-    snoozes += list.filter(a => a.snoozeOf).length
+    snoozes += list.filter(a => isSnooze(a, list)).length
   }
   if (rang === 0) return undefined
   return { rang, snoozes, perRing: snoozes / rang }
@@ -826,7 +827,7 @@ export function snoozesByBucket(instants: readonly Pick<InstantRecord, 'alarms' 
       const list = i.alarms ?? []
       if (!list.some(a => a.answered)) continue
       out.rang++
-      out.snoozes += list.filter(a => a.snoozeOf).length
+      out.snoozes += list.filter(a => isSnooze(a, list)).length
     }
     return out
   })

@@ -280,7 +280,7 @@ button.habit-name, .habit-name > button { padding: 0 13px; cursor: pointer; }
 .habit-name__x > svg, .habit-name--add > svg { width: 16px; height: 16px; }
 .habit-name--add { gap: 4px; background: none; border: 1.5px dotted color-mix(in srgb, var(--c-tag) 60%, transparent); color: var(--ink-dim); }
 button.habit-name--add { padding: 0 9px; }
-.habit-name__box { max-width: 160px; }
+.habit-name__box { width: 150px; height: 34px; padding: 0 13px; border: 1px solid color-mix(in srgb, var(--c-tag) 60%, transparent); border-radius: 17px; outline: none; background: var(--box-bg); font-size: 14px; }
 .habit-names__suggest { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ink-dim); font-size: 13px; }
 .habit-page__repeat { flex: none; font-size: 22px; color: var(--c-alarm); }
 .habit-page__only { align-self: flex-start; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--c-cursor) 50%, transparent); background: none; color: var(--ink-dim); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
