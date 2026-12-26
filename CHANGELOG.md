@@ -7,6 +7,15 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.15.2 — 2026-12-26
+
+**Android app:** web only, no need to install again.
+
+- **Buttons always draw over labels**: moving an instant, the span labels drew over its 🕐 ✓ ✗, so they couldn't
+  be read or tapped. Now they are on top, and so is every other button on the timeline: a moving span's clocks,
+  Apply to all future, a selected span's tools (over a focused chip), a lane's stop, lap and pin, and the ☰,
+  rotate and time zone buttons (over the Now and Cursor tags).
+
 ## 0.15.1 — 2026-12-26
 
 **Android app:** web only, no need to install again.
