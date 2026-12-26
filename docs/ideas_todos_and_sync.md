@@ -201,6 +201,34 @@ under-defined models):
   out at 5:30p, and its spare reads 1h 30m: something to deal with, not hide.
 - **The roast needs 20m more:** snooze Take out. Put in has happened, so its length grows.
 
+**Dishes with several steps** (owner's examples, 2026-12-26: the ham; mash stirred halfway; Brussels sprouts
+flipped twice). Steps relate in three ways, all made of the same spans:
+
+| | Example | Made of | Done late |
+|---|---|---|---|
+| **Next** | take out, glaze, put back in | spans sharing an instant | everything after moves |
+| **During** | stir, flip, remove foil | a fixed length from Put in | nothing else moves: the oven kept cooking |
+| **Ready by** | prep the glaze | a fixed length back from where it is needed | that step waits for you |
+
+The test between the first two: does the cooking clock keep running while you do it?
+
+The ham (times made up): prep 20m, in 3:00p, 2h, out 5:00p, glaze 10m, back in 5:10p, 25m, out 5:35p, spare 25m,
+dinner 6:00p. Prep glaze hangs 20m before the first Out (4:40p); Remove foil 10m after Back in (5:20p).
+- Prep runs 10m over: every step above moves 10m, Prep glaze and Remove foil too; spare 15m.
+- Glazing takes 15m, not 10m: Back in, Remove foil and the last Out move 5m; spare 20m.
+- Foil comes off 5m late: nothing moves.
+
+What this adds:
+- **Not every step has a time.** Prep butter, butter the ham, add juice are a checklist inside one span (Ham
+  prep, 20m) that ends at Put in, not three instants with alarms. A note does today; ticked steps, each ✓
+  leaving an instant as history, would be §2's subtasks.
+- **Waiting for several needs no logic.** Glazing needs the ham out and the glaze ready, but you tap ✓, and
+  you won't until both are so. What follows counts from that ✓.
+- **Halfway** and **twice**: typed as such, worked out as lengths (30m: 15m; 10m and 20m). Open: whether they
+  follow when the cooking time changes, as a percent would.
+- **Dragging a During step should move it alone**, changing its length. Carrying Put in with it would move the
+  whole dish. An exception to rule 1.
+
 **Entering it:** a length tool on a selected instant: type 45m, after or before, and it makes the fixed
 span and its other end, name box open. From Dinner backward: Take out 15m before, Put in 1h before that.
 
@@ -226,4 +254,3 @@ same question.
   one natively) may be a start.
 - An unscheduled todo's length has no instant yet: an estimate until it has a time, or an unplaced span.
 - What goes where (which oven, which burner), and two things wanting one oven. Not designed.
-- Waiting for several.
