@@ -33,7 +33,6 @@ import type { RingingAlarm } from '../../domain/alarms.ts'
 import { ringKey } from '../../domain/alarms.ts'
 import { displayName } from '../../domain/entities.ts'
 import { MINUTE } from '../../domain/time.ts'
-import { SNOOZE_MINUTES } from '../../services/AlarmScheduler.ts'
 import { useAlarms } from '../../store/alarms.ts'
 import { choiceIn } from '../../domain/choices.ts'
 import { useEntities } from '../../store/entities.ts'
@@ -79,16 +78,17 @@ function TodoCard({ alarm, todoId, chime = false }: { alarm: RingingAlarm; todoI
   const ts = inst?.tsEpochMs ?? alarm.tsEpochMs
   const name = displayName(inst?.label, clock(ts))
   const now = act.nowTime()
+  const minutes = act.snoozeMinutesFor(key)
   // A warning: it isn't time yet ("in 10m · get ready").
   const warning = (inst?.alarms?.find(a => a.id === alarm.alarmId)?.offsetMs ?? 0) > 0
   // At its time, Snooze moves the todo itself; a warning's Snooze is a reminder before it. The box
   // (a length, a time or "tomorrow") moves the todo, unless a warning's lands before its time
   // (act.snoozeTodoTyped).
   const snooze: SnoozeQuick | null = !warning
-    ? { text: ALARM_UI.snooze(SNOOZE_MINUTES), at: now + SNOOZE_MINUTES * MINUTE, run: () => act.snoozeTodo(key) }
+    ? { text: ALARM_UI.snooze(minutes), at: now + minutes * MINUTE, run: () => act.snoozeTodo(key) }
     : chime ? null
     : choices?.snooze
-    ? { text: ALARM_UI.snooze(SNOOZE_MINUTES), at: choices.snooze.ringTs, run: () => act.snoozeAlarm(key, SNOOZE_MINUTES) }
+    ? { text: ALARM_UI.snooze(minutes), at: choices.snooze.ringTs, run: () => act.snoozeAlarm(key, minutes) }
     : choices?.untilStart
       ? { text: ALARM_UI.untilStart, at: choices.untilStart.ringTs, run: () => act.snoozeAlarmUntil(key, choices.untilStart!.ringTs) }
       : null
@@ -166,6 +166,7 @@ function PlainAlarmCard({ alarm }: { alarm: RingingAlarm }) {
   const ts = inst?.tsEpochMs ?? alarm.tsEpochMs
   const name = displayName(inst?.label, clock(ts))
   const now = act.nowTime()
+  const minutes = act.snoozeMinutesFor(key)
   // What's typed is taken as said: no landing on the instant (where it lands is the box's submit).
   const parse = (text: string): SnoozeTyped | null => {
     const typed = typedWhen(now)(text)
@@ -173,7 +174,7 @@ function PlainAlarmCard({ alarm }: { alarm: RingingAlarm }) {
     return typed && landing ? { ts: landing.ringTs, kind: typed.kind } : null
   }
   const quick: SnoozeQuick | null = choices?.snooze
-    ? { text: ALARM_UI.snooze(SNOOZE_MINUTES), at: choices.snooze.ringTs, run: () => act.snoozeAlarm(key, SNOOZE_MINUTES) }
+    ? { text: ALARM_UI.snooze(minutes), at: choices.snooze.ringTs, run: () => act.snoozeAlarm(key, minutes) }
     : choices?.untilStart
       ? { text: ALARM_UI.untilStart, at: choices.untilStart.ringTs, run: () => act.snoozeAlarmUntil(key, choices.untilStart!.ringTs) }
       : null

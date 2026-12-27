@@ -14,7 +14,7 @@ const t = (d: number, h: number, m = 0, s = 0) => wallToEpoch(2026, 12, d, h, m,
 const series = (over: Partial<SeriesRecord> = {}): SeriesRecord => ({
   id: 's1', kind: 'series', label: 'Med A', time: '12:00', zone: LA, from: '2026-12-26', alarms: [0], createdAt: 0,
   repeat: { kind: 'minutes', every: 180, quiet: [{ from: '23:00', to: '08:00' }] },
-  todo: { after: 'done', nagMin: 15, gaps: [{ choice: '4', ms: 3 * HOUR }, { choice: '8', ms: 6 * HOUR }] }, ...over,
+  todo: { after: 'done', snoozeMin: 15, autoSnooze: true, gaps: [{ choice: '4', ms: 3 * HOUR }, { choice: '8', ms: 6 * HOUR }] }, ...over,
 } as SeriesRecord)
 const todo = (id: string, over: Partial<TodoRecord> = {}): TodoRecord => ({ id, label: 'Med A', createdAt: 0, status: 'open', order: 0, seriesId: 's1', ...over })
 const at = (id: string, ts: number, key: string, over: Partial<InstantRecord> = {}): InstantRecord =>
@@ -26,7 +26,7 @@ describe('nativeRepeats', () => {
     const skipped = at('t2', t(26, 18), '2026-12-26T18:00')
     const r = nativeRepeats([series()], [head, skipped], [todo('t1'), todo('t2', { status: 'dropped', closedAt: t(26, 9) })], 'tone2')
     expect(r).toEqual({ s1: {
-      todo: 't1', title: 'Med A', sound: 'tone2', every: 3 * HOUR, nagMs: 15 * MINUTE, quiet: '23:00-08:00', zone: LA,
+      todo: 't1', title: 'Med A', sound: 'tone2', every: 3 * HOUR, snoozeMs: 15 * MINUTE, nagMs: 15 * MINUTE, quiet: '23:00-08:00', zone: LA,
       gaps: [{ choice: '4', ms: 3 * HOUR }, { choice: '8', ms: 6 * HOUR }],
       ahead: [{ at: t(26, 18), slot: t(26, 18), skipped: true }],
     } })
@@ -54,15 +54,15 @@ describe('todoAlarm', () => {
   const d = (s: SeriesRecord | null, instants = [head], over: Partial<TodoRecord> = {}) =>
     ({ todos: new Map([['t1', todo('t1', { ...over, ...(s ? {} : { seriesId: undefined }) })]]), series: new Map(s ? [[s.id, s]] : []), instants })
   it('has a Done for each choice and rings again', () => {
-    expect(todoAlarm(head, head.alarms![0], d(series()))).toEqual({ done: true, choices: '4\n8', nagMs: 15 * MINUTE, quiet: '23:00-08:00', zone: LA })
+    expect(todoAlarm(head, head.alarms![0], d(series()))).toEqual({ done: true, choices: '4\n8', snoozeMs: 15 * MINUTE, nagMs: 15 * MINUTE, quiet: '23:00-08:00', zone: LA })
   })
   it('on a schedule, only until the next one', () => {
     const next = at('t2', t(27, 12), '2026-12-27')
-    expect(todoAlarm(head, head.alarms![0], d(series({ repeat: { kind: 'interval', every: 1 }, todo: { nagMin: 30 } }), [head, next]))).toEqual({ done: true, nagMs: 30 * MINUTE, nagUntil: t(27, 12) })
+    expect(todoAlarm(head, head.alarms![0], d(series({ repeat: { kind: 'interval', every: 1 }, todo: { snoozeMin: 30, autoSnooze: true } }), [head, next]))).toEqual({ done: true, snoozeMs: 30 * MINUTE, nagMs: 30 * MINUTE, nagUntil: t(27, 12) })
   })
-  it('a plain todo is only Done; a warning, a closed one and a plain alarm are not', () => {
+  it('a plain todo is only Done; a warning has its snooze alone, a closed one and a plain alarm nothing', () => {
     expect(todoAlarm(head, head.alarms![0], d(null))).toEqual({ done: true })
-    expect(todoAlarm(head, { id: 'w', offsetMs: MINUTE }, d(series()))).toEqual({})
+    expect(todoAlarm(head, { id: 'w', offsetMs: MINUTE }, d(series()))).toEqual({ snoozeMs: 15 * MINUTE })
     expect(todoAlarm(head, head.alarms![0], d(series(), [head], { status: 'done' }))).toEqual({})
     expect(todoAlarm({ ...head, todo: undefined }, head.alarms![0], d(series()))).toEqual({})
   })

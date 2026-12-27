@@ -134,7 +134,7 @@ describe('syncAlarms', () => {
     const key = (ts: number) => new Date(ts - new Date(ts).getTimezoneOffset() * MINUTE).toISOString().slice(0, 16)
     const at0 = Math.floor((now - 5 * HOUR) / MINUTE) * MINUTE
     const series = { id: 's1', kind: 'series', label: 'Med A', time: key(at0).slice(11), from: key(at0).slice(0, 10), alarms: [0], createdAt: 0, repeat: { kind: 'minutes', every: 180 },
-      todo: { after: 'done', nagMin: 15, gaps: [{ choice: '4', ms: 2 * HOUR }, { choice: '8', ms: 6 * HOUR }] } } as never
+      todo: { after: 'done', snoozeMin: 15, autoSnooze: true, gaps: [{ choice: '4', ms: 2 * HOUR }, { choice: '8', ms: 6 * HOUR }] } } as never
     const todo: TodoRecord = { id: 't1', label: 'Med A', createdAt: 0, status: 'open', order: 0, seriesId: 's1', occurrence: key(at0) }
     const first = () => inst('med', at0 - now, { alarm: true, label: 'Med A', todo: { id: 't1', role: 'at' }, seriesId: 's1', occurrence: key(at0) } as InstantOpts)
     const start = async () => {

@@ -131,7 +131,7 @@ stats open from its row in Todos. It isn't listed in the Habits tab.
   (owner 2026-12-24). Today a popup offers this, and only near the due time (up to 1 hour before, 4
   after); here it is assumed, with no popup. Undo takes it back. Others you moved further ahead stay
   (§2.3).
-- **Not answered:** it rings again (off unless set: every 5 minutes to an hour) until done, started or skipped, as the next
+- **Not answered:** with **Auto snooze** (off unless set; owner 2026-12-27) it rings again after its snooze (its own length, 5 minutes to an hour) until done, started or skipped, as the next
   isn't set until then. Never in quiet hours.
 - **Habit page:** All and each name on top, filtering the tiles and charts it has now; those skipped are its As a todo tile's Won't do.
 
@@ -143,7 +143,8 @@ name is editing them, and old entries fit as they are.
 
 ```ts
 SeriesTodo.gaps?: { choice: string; ms: number }[]   // "4", "8"; "short", "long"
-SeriesTodo.nagMin?: number                           // ring again until done
+SeriesTodo.snoozeMin?: number                        // how long its Snooze is (absent: 5)
+SeriesTodo.autoSnooze?: true                         // not answered, it rings again after that long, until done
 TagRecord.names?: string[]                           // "Med A", "Vitamin D" under 💊
 ```
 
@@ -176,7 +177,7 @@ called that are in it at once.
 2. **Choices:** a gap for each, a Done for each on the card and the chip. The medicine works. **Built** (0.16.0).
 3. **Looking ahead:** change, move and skip forecasts; Reset. **Built** (0.16.0).
 4. **Names and the quick picker**, the habit page's filter. **Built** (0.16.0).
-5. **Tidy up:** stats for ones without an emoji; ring again until done; Done on the Android notification.
+5. **Tidy up:** stats for ones without an emoji; Auto snooze; Done on the Android notification.
    **Built** (0.16.0; the app needs installing again).
 
 Each step ships on its own. Undo, backup, the import skill and Help go with the step that changes them.

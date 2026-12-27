@@ -157,6 +157,7 @@ final class Repeats {
             if (g != null) words.append(words.length() > 0 ? "\n" : "").append(g.optString("choice"));
         }
         s.choices = words.toString();
+        s.snoozeMs = r.optLong("snoozeMs", 0);
         s.nagMs = r.optLong("nagMs", 0);
         s.quiet = r.optString("quiet", "");
         s.zone = r.optString("zone", "");

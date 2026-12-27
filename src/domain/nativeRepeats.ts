@@ -6,7 +6,7 @@ import { displayName } from './entities.ts'
 import type { AlarmRecord, InstantRecord } from './entities.ts'
 import { MINUTE } from './time.ts'
 import type { GroupRecord, SeriesRecord } from './series.ts'
-import { chainOf, nextAfterDone, nextDateKey, occurrenceTs, planNext, seriesZone, stepMs, takesGaps } from './series.ts'
+import { autoSnoozeMin, chainOf, nextAfterDone, nextDateKey, occurrenceTs, planNext, seriesZone, stepMs, takesGaps } from './series.ts'
 import { wallToEpoch } from './zones.ts'
 import type { AlarmSound } from './sounds.ts'
 import { soundOf } from './sounds.ts'
@@ -18,6 +18,8 @@ export interface TodoAlarm {
   done?: true
   /** What may be done, a Done for each (one a line). */
   choices?: string
+  /** How long its Snooze is, when it isn't the usual (the sync's `snoozeMinutes`). */
+  snoozeMs?: number
   /** Not answered, it rings again this much later… */
   nagMs?: number
   /** …until this moment (the repeat's next one is there). */
@@ -42,10 +44,13 @@ export interface NativeRepeat {
   ahead?: { at: number; slot: number; skipped?: true }[]
   /** Its end: none after it. */
   until?: number
+  snoozeMs?: number
   nagMs?: number
   quiet?: string
   zone?: string
 }
+
+const snoozeOf = (s: SeriesRecord): { snoozeMs?: number } => (s.todo?.snoozeMin ? { snoozeMs: s.todo.snoozeMin * MINUTE } : {})
 
 const quietOf = (s: SeriesRecord): { quiet?: string; zone?: string } => {
   if (s.repeat.kind !== 'minutes' || !s.repeat.quiet?.length) return {}
@@ -53,21 +58,23 @@ const quietOf = (s: SeriesRecord): { quiet?: string; zone?: string } => {
   return { quiet: s.repeat.quiet.map(q => `${q.from}-${q.to}`).join(','), ...(zone ? { zone } : {}) }
 }
 
-/** How a todo's alarm answers from its notification; none for a warning, or for an alarm that isn't an open todo's. */
+/** How a todo's alarm answers from its notification; only its snooze for a warning, none for an alarm that isn't an open todo's. */
 export function todoAlarm(
   inst: InstantRecord, alarm: AlarmRecord,
   d: { todos: ReadonlyMap<string, TodoRecord>; series: ReadonlyMap<string, GroupRecord>; instants: readonly InstantRecord[] },
 ): TodoAlarm {
   const todo = inst.todo?.role === 'at' ? d.todos.get(inst.todo.id) : undefined
-  if (!todo || todo.status !== 'open' || alarm.offsetMs > 0) return {}
+  if (!todo || todo.status !== 'open') return {}
   const g = todo.seriesId ? d.series.get(todo.seriesId) : undefined
   const s = g?.kind === 'series' ? g : undefined
+  if (alarm.offsetMs > 0) return s ? snoozeOf(s) : {}
   const gaps = s && nextAfterDone(s) && takesGaps(s.repeat) ? s.todo?.gaps : undefined
-  const nag = s && !s.paused && !todo.startedId ? s.todo?.nagMin : undefined
+  const nag = s && !s.paused && !todo.startedId ? autoSnoozeMin(s) : undefined
   const later = s && nag && !nextAfterDone(s)
     ? Math.min(...d.instants.filter(i => i.seriesId === s.id && i.todo?.role === 'at' && i.tsEpochMs > inst.tsEpochMs).map(i => i.tsEpochMs)) : Infinity
   return {
     done: true,
+    ...(s ? snoozeOf(s) : {}),
     ...(gaps?.length ? { choices: gaps.map(c => c.choice).join('\n') } : {}),
     ...(s && nag ? { nagMs: nag * MINUTE, ...(Number.isFinite(later) ? { nagUntil: later } : {}), ...quietOf(s) } : {}),
   }
@@ -96,7 +103,8 @@ export function nativeRepeats(groups: readonly GroupRecord[], instants: readonly
       ...(gaps?.length ? { gaps: gaps.map(g => (minutes ? { choice: g.choice, ms: g.ms } : { choice: g.choice, at: next(g.ms) ?? at })) } : {}),
       ...(minutes && chain.ahead.length > 0 ? { ahead: chain.ahead.map(a => ({ at: a.inst.tsEpochMs, slot: a.slot, ...(a.skipped ? { skipped: true as const } : {}) })) } : {}),
       ...(until !== undefined ? { until } : {}),
-      ...(s.todo?.nagMin ? { nagMs: s.todo.nagMin * MINUTE } : {}),
+      ...(autoSnoozeMin(s) ? { nagMs: autoSnoozeMin(s)! * MINUTE } : {}),
+      ...snoozeOf(s),
       ...quietOf(s),
     }
   }

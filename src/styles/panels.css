@@ -1476,7 +1476,7 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .todo-dur-pick__label .todo-dur__icon { width: 14px; height: 14px; }
 .todo-dur-pick .alarm-link { min-width: 40px; justify-content: center; }
 .todo-dur-pick .alarm-link.is-on { background: color-mix(in srgb, var(--c-todo) 50%, transparent); color: #fff; }
-/* Duration, all on one line: 0, 5m, 20m, and the box for another ("Takes [25m]"). Narrow, its title is its hourglass. */
+/* Duration, all on one line: 0, 5m, 20m, and the box for another ("1h" in ghost text). Narrow, its title is its hourglass. */
 .todo-length { flex-direction: row; align-items: center; gap: 8px; }
 .todo-length__presets { display: inline-flex; gap: 6px; }
 .todo-length__presets > .alarm-link { min-width: 34px; padding-inline: 7px; }
@@ -1484,7 +1484,7 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .todo-when .todo-length__box.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--c-todo) 50%, transparent); }
 .todo-when .todo-length__box.is-on .snooze-box__word { color: #fff; }
 .todo-length__box .snooze-box__word:empty { display: none; }
-@container (max-width: 420px) { .todo-length__title { display: none; } }
+@container (max-width: 420px) { .todo-length__title { display: none; } .todo-length__presets { margin-left: 4px; } }
 /* A section folded to one line (Repeat, Time worked): its title, what it is set to, and an arrow. */
 .todo-fold__btn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
 .todo-fold__btn > .todo-dur-pick__label { flex: none; }
@@ -1529,6 +1529,13 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 /* When a repeating todo's next one comes: from when it was due or when it was done (owner 2026-12-12). */
 .todo-next-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; --accent: var(--c-todo); --halo: var(--c-todo); }
 .todo-next-pick__label { color: var(--ink-dim); font: 650 12px/1 var(--font-ui); }
+/* Its snooze, on one line (owner 2026-12-27): how long, ☐ Auto snooze, (?). */
+.todo-snooze { flex-wrap: nowrap; }
+/* A small phone: ☐ Auto, the line saying Snooze already. */
+@container (max-width: 300px) { .todo-snooze__long { display: none; } }
+.todo-snooze__length { height: 32px; padding: 0 6px; border: 1.5px solid color-mix(in srgb, var(--c-todo) 45%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--c-todo) 12%, var(--surface-solid)); color: var(--ink); font-size: 14px; }
+.todo-repeat-pick .todo-snooze .repeat-unit { flex: none; height: 32px; padding: 0 10px; border: 1.5px solid var(--c-todo); border-radius: 8px; background: color-mix(in srgb, var(--c-todo) 14%, transparent); color: var(--c-todo); font: 700 13px/1 var(--font-ui); white-space: nowrap; }
+.todo-repeat-pick .todo-snooze .repeat-unit.is-on { background: color-mix(in srgb, var(--c-todo) 50%, transparent); color: #fff; }
 /* A dynamic interval (RepeatChoices DynamicGaps): "4 then 3h ×", "Otherwise 3h", and the boxes that change one. */
 .choice-setup { flex-direction: column; align-items: flex-start; }
 .todo-next-pick__label:has(.info-tip) { display: inline-flex; align-items: center; gap: 6px; }
@@ -1577,7 +1584,8 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 /* The time entry's button, then the box. */
 .todo-when__typed-row { display: flex; align-items: center; gap: 6px; }
 .todo-when .todo-when__typed-row > .snooze-box { flex: 1 1 0; min-width: 0; }
-.todo-when__typed-row > .icon-btn { flex: none; }
+/* Its clock lines up with the hourglass and ⟳ under it, its box with the lengths. */
+.todo-when__typed-row > .icon-btn { flex: none; margin: 0 -2px 0 -4px; }
 .todo-when__typed-row > .icon-btn > svg { width: 20px; height: 20px; }
 /* Schedule is the panel's first section: no rule above it. */
 .todo-when-pick { padding-top: 0; border-top: 0; }

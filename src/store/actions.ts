@@ -40,12 +40,12 @@ import { orderSpans, syncFavorites } from '../domain/entities.ts'
 import { NOW_TARGET, findCapture } from '../domain/capture.ts'
 import type { NotificationKind } from '../domain/nativeNotifications.ts'
 import { liveTapTarget } from '../domain/nativeNotifications.ts'
-import { SNOOZE_MINUTES, cancelAlarms as cancelAlarmsNow, chimed, clearChime as clearChimeCard, clearTodoNotifications, dismiss, dismissInstant, isAlarmRinging, primeNotifications, snoozeUntil } from '../services/AlarmScheduler.ts'
+import { cancelAlarms as cancelAlarmsNow, chimed, clearChime as clearChimeCard, clearTodoNotifications, dismiss, dismissInstant, isAlarmRinging, primeNotifications, snoozeUntil } from '../services/AlarmScheduler.ts'
 import type { AlarmSound } from '../domain/sounds.ts'
 import { isChime, isFrequent, soundOf } from '../domain/sounds.ts'
 import type { GroupRecord, Repeat, RepeatEnds, SeriesRecord } from '../domain/series.ts'
 import {
-  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, beatStart, holdQuiet, firstSlotTs, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, addDaysToKey, daysMoved, moveSeriesDays, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, endsFrom, seriesTag, chainOf, dynamicRepeat, gapIn, isDynamic, planNext, slotOf, takesGaps, NAG_MAX, NAG_MIN,
+  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, beatStart, holdQuiet, firstSlotTs, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, addDaysToKey, daysMoved, moveSeriesDays, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, endsFrom, seriesTag, chainOf, dynamicRepeat, gapIn, isDynamic, planNext, slotOf, takesGaps, SNOOZE_LEAST, SNOOZE_MINUTES, SNOOZE_MOST, snoozeMinOf,
 } from '../domain/series.ts'
 import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
@@ -1814,7 +1814,7 @@ export {
  * Returns the ring key of the alarm that rings next.
  */
 export const snoozeAlarm = (...args: Parameters<typeof snoozeAlarmNow>) => untracked(() => snoozeAlarmNow(...args))
-function snoozeAlarmNow(key: string, minutes = SNOOZE_MINUTES): string | undefined {
+function snoozeAlarmNow(key: string, minutes = snoozeMinutesFor(key)): string | undefined {
   return snoozeAlarmUntil(key, nowTime() + minutes * MINUTE)
 }
 
@@ -2431,12 +2431,18 @@ function minutesRule(series: SeriesRecord, inst: InstantRecord): Partial<SeriesR
   return { time: clockKey(inst.tsEpochMs, zone), from: dateKey(inst.tsEpochMs, zone) }
 }
 
+/** How long an alarm's Snooze is, minutes (by ring key): its repeating todo's own, else the usual. */
+export function snoozeMinutesFor(key: string): number {
+  const todo = openTodoOf(entities.getInstant(parseRingKey(key).instantId))
+  return snoozeMinOf(entities.getGroup(todo?.seriesId))
+}
+
 /** What a ringing alarm's card offers (by ring key). */
 export function ringingChoicesFor(key: string): RingingChoices | null {
   const { instantId, alarmId } = parseRingKey(key)
   const inst = entities.getInstant(instantId)
   const alarm = findAlarm(inst, alarmId)
-  return inst && alarm ? ringingChoices(inst, alarm, nowTime(), SNOOZE_MINUTES * MINUTE, getTunables().snoozeJoinSec * SECOND) : null
+  return inst && alarm ? ringingChoices(inst, alarm, nowTime(), snoozeMinutesFor(key) * MINUTE, getTunables().snoozeJoinSec * SECOND) : null
 }
 
 // ---------------------------------------------------------------------------
@@ -3032,12 +3038,12 @@ export const untodo = undoable('Not a todo', function untodo(instantId: string) 
 })
 
 /**
- * Snooze on a todo's card at its time: the todo itself moves to 5 minutes from now (its plan,
+ * Snooze on a todo's card at its time: the todo itself moves to its snooze (5 minutes) from now (its plan,
  * alarms and block with it: rescheduleTodo), rather than a bell added (owner, 2026-11-21). A warning's
  * snooze stays a reminder (snoozeAlarm).
  */
 export const snoozeTodo = (...args: Parameters<typeof snoozeTodoNow>) => untracked(() => snoozeTodoNow(...args))
-function snoozeTodoNow(key: string, minutes = SNOOZE_MINUTES) {
+function snoozeTodoNow(key: string, minutes = snoozeMinutesFor(key)) {
   const todo = openTodoOf(entities.getInstant(parseRingKey(key).instantId))
   if (!todo) return
   snoozeTodoUntil(todo.id, Math.round((nowTime() + minutes * MINUTE) / SECOND) * SECOND)
@@ -3052,7 +3058,7 @@ function snoozeTodoNow(key: string, minutes = SNOOZE_MINUTES) {
  * first: domain/nativeNotifications replayAlarmActions).
  */
 export const snoozeElsewhere = (...args: Parameters<typeof snoozeElsewhereNow>) => untracked(() => snoozeElsewhereNow(...args))
-function snoozeElsewhereNow(key: string, at = Date.now() + SNOOZE_MINUTES * MINUTE): string | undefined {
+function snoozeElsewhereNow(key: string, at = Date.now() + snoozeMinutesFor(key) * MINUTE): string | undefined {
   const { instantId, alarmId } = parseRingKey(key)
   const todoId = todoSnoozed(entities.getInstant(instantId), alarmId, useEntities.getState().todos ?? [])
   if (!todoId) return snoozeUntil(key, at)
@@ -3063,7 +3069,7 @@ function snoozeElsewhereNow(key: string, at = Date.now() + SNOOZE_MINUTES * MINU
 }
 
 /**
- * Not answered, a repeating todo's alarm rings again after its series' `nagMin` (docs/prd_reminders.md
+ * Not answered, a repeating todo's alarm rings again after its snooze when its series snoozes by itself (docs/prd_reminders.md
  * §2.4), until it is done, ignored or skipped: another alarm on the same instant, the todo's time
  * where it was, never in the repeat's quiet hours. The one before last goes, so they don't pile up.
  * `at`: when, as the Android app already set it. Returns the key that rings next, or undefined when
@@ -3311,13 +3317,15 @@ function recountNext(seriesId: string) {
   if (last) doneMoved(last.todo.id, doneEnd(last.todo.id, last.ts))
 }
 
-/** Rings again every `min` minutes until it is done, started or skipped (docs/prd_reminders.md step 5); null: once. */
-export const setSeriesNag = undoable('Ring again', function setSeriesNag(seriesId: string, min: number | null) {
+/** A repeating todo's snooze: how long (`min`), and whether it snoozes by itself when not answered (`auto`). What is left out stays. */
+export const setSeriesSnooze = undoable('Snooze', function setSeriesSnooze(seriesId: string, set: { min?: number; auto?: boolean }) {
   const series = entities.getGroup(seriesId)
   if (!series?.todo) return
-  const { nagMin: _n, ...todo } = series.todo
-  void _n
-  entities.putGroup({ ...series, todo: min ? { ...todo, nagMin: Math.min(NAG_MAX, Math.max(NAG_MIN, Math.round(min))) } : todo })
+  const { snoozeMin: _m, autoSnooze: _a, ...todo } = series.todo
+  void _m; void _a
+  const min = Math.min(SNOOZE_MOST, Math.max(SNOOZE_LEAST, Math.round(set.min ?? snoozeMinOf(series))))
+  const auto = set.auto ?? !!series.todo.autoSnooze
+  entities.putGroup({ ...series, todo: { ...todo, ...(min === SNOOZE_MINUTES ? {} : { snoozeMin: min }), ...(auto ? { autoSnooze: true as const } : {}) } })
 })
 
 /**

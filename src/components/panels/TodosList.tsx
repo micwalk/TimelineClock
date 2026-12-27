@@ -46,7 +46,7 @@ import { InlineInput } from '../common/InlineInput.tsx'
 import { NotTodoIcon, TodoBoxIcon } from '../common/TodoIcons.tsx'
 import { HourglassIcon } from '../common/HourglassIcon.tsx'
 import { PhraseBox } from '../common/PhraseBox.tsx'
-import { NextFrom, RingAgain } from './RepeatChoices.tsx'
+import { NextFrom, SnoozeLine } from './RepeatChoices.tsx'
 import { useDynamicRepeat } from './useDynamicRepeat.tsx'
 import { TodoImportPreview } from './TodoImportPreview.tsx'
 import { useImportRows } from '../../hooks/useImportRows.ts'
@@ -202,8 +202,8 @@ function WhenPick({ todoId, verb: verbKey, onClose }: { todoId: string; verb: 's
 }
 
 /**
- * How long it takes, on one line (owner 2026-12-27): 0 (none), 5m, 20m, then "Takes [25m]", which
- * reads the length itself once it is another. A repeating todo's is always the later ones' too.
+ * How long it takes, on one line (owner 2026-12-27): 0 (none), 5m, 20m, then a box for
+ * another, "1h" in ghost text, which reads the length itself once it has one. A repeating todo's is always the later ones' too.
  */
 function LengthPick({ todoId, current, onClose }: { todoId: string; current: number | null; onClose: () => void }) {
   const setLength = (ms: number | null) => { act.setTodoLength(todoId, ms, 'later'); onClose() }
@@ -221,7 +221,7 @@ function LengthPick({ todoId, current, onClose }: { todoId: string; current: num
       </span>
       <PhraseBox<number>
         className={`todo-length__box${custom ? ' is-on' : ''}`}
-        word={typing => (typing ? '' : custom ? formatDuration(current, { exact: true }) : TODO_UI.takes)}
+        word={typing => (!typing && custom ? formatDuration(current, { exact: true }) : '')}
         name={() => (custom ? TODO_UI.lengthGoLabel(formatDuration(current, { exact: true })) : TODO_UI.takes)}
         placeholder={custom ? '' : TODO_UI.takesPlaceholder}
         parse={text => parseTimerInput(text)}
@@ -413,7 +413,7 @@ function RepeatPick({ at }: { at: InstantRecord }) {
         time={series?.time ?? clockKey(at.tsEpochMs)}
         ends={series ? endsOf(series) : undefined} onEnds={series ? e => act.setSeriesEnds(series.id, e, series.endsBy?.since ?? at.tsEpochMs) : undefined}
         start={at.tsEpochMs} from={series?.from} zone={series?.zone} dynamic={dynamic} next={series && <NextFrom series={series} />} />
-      {series && <RingAgain series={series} />}
+      {series && <SnoozeLine series={series} />}
       {series && (
         <div className="todo-when__line">
           <button type="button" className="alarm-link glow-box" onClick={() => act.setSeriesPaused(series.id, !series.paused)}>

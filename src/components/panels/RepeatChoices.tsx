@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { PlusIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import type { SeriesRecord } from '../../domain/series.ts'
-import { NAG_MAX, NAG_MIN, nextAfterDone } from '../../domain/series.ts'
+import { nextAfterDone, snoozeMinOf } from '../../domain/series.ts'
 import type { GapChoice } from '../../domain/choices.ts'
 import { MAX_CHOICES } from '../../domain/choices.ts'
 import { formatDurationShort } from '../../domain/format.ts'
@@ -111,21 +111,23 @@ export function NextFrom({ series }: { series: SeriesRecord }) {
   )
 }
 
-const NAGS = [5, 10, 15, 30, 60]
+const SNOOZES = [5, 10, 15, 20, 30, 60]
 
-export function RingAgain({ series }: { series: SeriesRecord }) {
-  const min = series.todo?.nagMin
+/** A repeating todo's snooze on one line (owner 2026-12-27): how long it is, and ☐ Auto snooze (it rings again by itself until done). */
+export function SnoozeLine({ series }: { series: SeriesRecord }) {
+  const min = snoozeMinOf(series)
+  const auto = !!series.todo?.autoSnooze
   // One set elsewhere (an import) shows too.
-  const list = min && !NAGS.includes(min) && min >= NAG_MIN && min <= NAG_MAX ? [...NAGS, min].sort((a, b) => a - b) : NAGS
+  const list = SNOOZES.includes(min) ? SNOOZES : [...SNOOZES, min].sort((a, b) => a - b)
   return (
-    <div className="todo-next-pick" role="group" aria-label={CHOICE_UI.nag}>
-      <span className="todo-next-pick__label">{CHOICE_UI.nag} <InfoTip label={CHOICE_UI.about}>{CHOICE_UI.nagHint}</InfoTip></span>
-      <div className="repeat-units">
-        <button type="button" className={`repeat-unit${min ? '' : ' is-on'}`} aria-pressed={!min} onClick={() => act.setSeriesNag(series.id, null)}>{CHOICE_UI.nagOff}</button>
-        {list.map(m => (
-          <button key={m} type="button" className={`repeat-unit${m === min ? ' is-on' : ''}`} aria-pressed={m === min} onClick={() => act.setSeriesNag(series.id, m)}>{formatDurationShort(m * MINUTE)}</button>
-        ))}
-      </div>
+    <div className="todo-next-pick todo-snooze" role="group" aria-label={CHOICE_UI.snooze}>
+      <span className="todo-next-pick__label">{CHOICE_UI.snooze}</span>
+      <select className="todo-snooze__length mono" aria-label={CHOICE_UI.snoozeLength} value={min} onChange={e => act.setSeriesSnooze(series.id, { min: Number(e.target.value) })}>
+        {list.map(m => <option key={m} value={m}>{formatDurationShort(m * MINUTE)}</option>)}
+      </select>
+      <button type="button" className={`repeat-unit${auto ? ' is-on' : ''}`} role="checkbox" aria-checked={auto} aria-label={CHOICE_UI.autoSnooze}
+        onClick={() => act.setSeriesSnooze(series.id, { auto: !auto })}><span aria-hidden>{auto ? '☑' : '☐'}</span> {CHOICE_UI.autoSnoozeParts[0]}<span className="todo-snooze__long">{CHOICE_UI.autoSnoozeParts[1]}</span></button>
+      <InfoTip label={CHOICE_UI.snoozeAbout}>{CHOICE_UI.snoozeHint}</InfoTip>
     </div>
   )
 }

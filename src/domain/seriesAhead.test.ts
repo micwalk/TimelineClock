@@ -85,8 +85,11 @@ describe('ones changed ahead', () => {
 describe('from storage', () => {
   it('keeps the choices and how often it rings again', () => {
     const [g] = sanitizeGroups([{ ...meds(), todo: { after: 'done', gaps: [{ choice: '4', ms: 3 * HOUR }, { ms: 4 }], nagMin: 10 } }])
-    expect(g.todo).toEqual({ after: 'done', gaps: [{ choice: '4', ms: 3 * HOUR }], nagMin: 10 })
+    // `nagMin`: how earlier previews of 0.16.0 kept what is now auto snooze.
+    expect(g.todo).toEqual({ after: 'done', gaps: [{ choice: '4', ms: 3 * HOUR }], snoozeMin: 10, autoSnooze: true })
     expect(sanitizeGroups([{ ...meds(), todo: { nagMin: 1 } }])[0].todo).toEqual({})
+    expect(sanitizeGroups([{ ...meds(), todo: { nagMin: 5 } }])[0].todo).toEqual({ autoSnooze: true })
+    expect(sanitizeGroups([{ ...meds(), todo: { snoozeMin: 20 } }])[0].todo).toEqual({ snoozeMin: 20 })
   })
 })
 

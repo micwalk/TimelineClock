@@ -5,7 +5,7 @@ import type { InstantRecord, SpanRecord } from './entities.ts'
 import { nameIn, withChoice } from './choices.ts'
 import type { TagRecord } from './habits.ts'
 import { entryDurations, matchDueTodo } from './habits.ts'
-import { holdQuiet, isMinutesRepeat, nextAfterDone, seriesZone } from './series.ts'
+import { autoSnoozeMin, holdQuiet, isMinutesRepeat, nextAfterDone, seriesZone } from './series.ts'
 import type { GroupRecord, SeriesRecord } from './series.ts'
 import { countingInstant, hasStretches } from './todos.ts'
 import type { TodoRecord } from './todos.ts'
@@ -109,9 +109,9 @@ export const lastClosedTs = (own: readonly TodoRecord[], instants: readonly Inst
 export const isSkipped = (todo: Pick<TodoRecord, 'status' | 'closedAt'>, mine: readonly InstantRecord[]): boolean =>
   todo.status === 'dropped' && mine.some(i => i.todo?.role === 'at' && i.tsEpochMs > (todo.closedAt ?? Infinity))
 
-/** Ringing again, when not answered: `nagMin` minutes from `now`, after the quiet hours it would fall in. Null: it doesn't. */
+/** Ringing again, when not answered (auto snooze): its snooze from `now`, after the quiet hours it would fall in. Null: it doesn't. */
 export function nagAt(s: SeriesRecord | undefined, now: number): number | null {
-  const min = s?.todo?.nagMin
+  const min = autoSnoozeMin(s)
   if (!s || !min || s.paused) return null
   const ts = now + min * MINUTE
   return isMinutesRepeat(s.repeat) ? Math.max(ts, holdQuiet(s.repeat, ts, seriesZone(s))) : ts

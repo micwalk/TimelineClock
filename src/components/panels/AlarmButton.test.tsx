@@ -40,7 +40,7 @@ describe('Alarm picker: a date for a one-off alarm', () => {
 })
 
 describe('Alarm picker: editing a repeating todo', () => {
-  const todo = { after: 'done' as const, tag: '💊', nagMin: 10, gaps: [{ choice: '4', ms: 3 * 3_600_000 }] }
+  const todo = { after: 'done' as const, tag: '💊', snoozeMin: 10, autoSnooze: true as const, gaps: [{ choice: '4', ms: 3 * 3_600_000 }] }
   const open = () => {
     useEntities.setState({ groups: [{ id: 's', kind: 'series', label: 'Med A', time: '09:00', repeat: { kind: 'minutes', every: 60 }, alarms: [0], from: '2026-10-12', todo }] })
     render(<AlarmButton />)
@@ -60,7 +60,7 @@ describe('Alarm picker: editing a repeating todo', () => {
     open()
     fireEvent.click(screen.getByRole('button', { name: 'Interval' }))
     fireEvent.click(screen.getByRole('button', { name: /^Save/ }))
-    expect(saved().todo).toMatchObject({ after: 'done', tag: '💊', nagMin: 10 })
+    expect(saved().todo).toMatchObject({ after: 'done', tag: '💊', snoozeMin: 10, autoSnooze: true })
     expect(saved().todo!.gaps).toBeUndefined()
   })
 })

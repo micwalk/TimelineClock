@@ -12,6 +12,7 @@ import { useAlarms } from '../store/alarms.ts'
 import { entities, useEntities } from '../store/entities.ts'
 import { useShell } from '../store/shell.ts'
 import { view } from '../store/view.ts'
+import { SNOOZE_MINUTES } from '../domain/series.ts'
 import { AlarmAudioManager } from './AlarmAudioManager.ts'
 import { DONE_DING, doneCharge } from './tones.ts'
 import { isNativeShell, nativeTodoDone, playNativeInterfaceSound, requestNativeNotifications, silenceNativeAlarms } from './nativeShell.ts'
@@ -208,8 +209,6 @@ export function dismissInstant(instantId: string) {
   for (const r of useAlarms.getState().ringing) if (r.instantId === instantId) dismiss(ringKey(r.instantId, r.alarmId))
 }
 
-/** Snooze length (minutes); the Android app's Snooze button uses it too. */
-export const SNOOZE_MINUTES = 5
 
 /**
  * Snoozes an alarm (by ring key) until `at`: it is answered 'snoozed' and another alarm on the

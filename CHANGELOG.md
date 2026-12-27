@@ -9,7 +9,7 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 
 ## 0.16.0 — 2026-12-26
 
-**Android app:** install again (Done on a todo's notification, ringing again until done). The rest is web
+**Android app:** install again (Done on a todo's notification, Auto snooze). The rest is web
 only.
 
 Reminders: a better next time for repeating todos, mostly those whose **Next from** is Done.
@@ -33,8 +33,9 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
 - **Subcategories of an emoji:** 💊 can be Med A and Vitamin D. Add them on its habit page (it offers what you
   already wrote); after that a new 💊 offers them in one tap, and the page shows all of it or just one.
   An entry of one counts for the todo of that one, and never for another's.
-- **Ring again until done:** a repeating todo not answered rings again every 5 minutes to an hour, never in
-  its quiet hours, until you do it, ignore it or skip it.
+- **Snooze, per repeating todo:** how long its Snooze is (5m to 1h, on its ringing card and its notification), and
+  **Auto snooze**: not answered, it rings again after that long, never in its quiet hours, until you do it, ignore
+  it or skip it. It keeps its time.
 - **Timed ones:** a running stopwatch given the emoji is that todo started. Stop (or its Done) finishes
   it, and the next one counts from when it ended. ⏸ stops the stopwatch too. On a todo's ringing card
   ▶ Start leads for what you time, ✓ Done for the rest.

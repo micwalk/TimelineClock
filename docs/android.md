@@ -19,7 +19,7 @@ What it adds:
   chip), and rings on the **alarm volume** until you tap **Dismiss** or **Snooze 5 min** on it (they work from the lock
   screen; swiping it away dismisses it) or the ring time in Settings runs out. A todo's has **Done**
   too: one for each of two choices (then Dismiss is a swipe), else a plain one and the app asks
-  which. A todo set to ring again until done does, out of its quiet hours, app closed or not. Tapping the
+  which. A repeating todo's Snooze is its own length, and one on Auto snooze rings again until done, out of its quiet hours, app closed or not. Tapping the
   notification itself silences it and opens the app; it stays until answered. Answers given
   there reach the app the next time it runs.
   Repeats are sent 14 days ahead; one every N minutes or hours sends its next 12 (Android allows

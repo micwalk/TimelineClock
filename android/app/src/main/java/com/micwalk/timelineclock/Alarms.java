@@ -88,6 +88,7 @@ final class Alarms {
                 s.wallOffsetMs = d.wallOffsetMs;
                 s.done = d.done;
                 s.choices = d.choices;
+                s.snoozeMs = d.snoozeMs;
                 s.nagMs = d.nagMs;
                 s.nagUntil = d.nagUntil;
                 s.quiet = d.quiet;
@@ -162,7 +163,7 @@ final class Alarms {
         }
     }
 
-    /** Nobody answered within the ring time: a todo that rings until done rings again later (nag); else dismiss or snooze, per Settings › Alarms › If unanswered. */
+    /** Nobody answered within the ring time: a todo on auto snooze rings again later (nag); else dismiss or snooze, per Settings › Alarms › If unanswered. */
     static void ringEnd(Context c, int id) {
         synchronized (AlarmStore.LOCK) {
             AlarmSpec s = AlarmStore.get(c, id);
@@ -268,7 +269,7 @@ final class Alarms {
     }
 
     /**
-     * Snooze from the notification: stop ringing, ring again in Settings' snooze time, and show
+     * Snooze from the notification: stop ringing, ring again in its snooze time (a repeating todo's own, else 5 minutes), and show
      * that as a countdown. The page later makes the snooze instant ("Snooze 1: …").
      */
     static void snooze(Context c, int id) {
@@ -279,7 +280,7 @@ final class Alarms {
             Ringer.stop(c, id);
             if (s == null || AlarmSpec.DISMISSED.equals(s.state)) return;
             long now = System.currentTimeMillis();
-            long at = now + AlarmStore.snoozeMinutes(c) * 60_000L;
+            long at = now + s.snoozeMinutes(AlarmStore.snoozeMinutes(c)) * 60_000L;
             s.title = AlarmPlan.snoozeTitle(s.title, AlarmPlan.nextSnoozeNumber(s.title));
             s.at = at;
             s.ringText = "Snoozed until " + clock(c, at);
@@ -429,7 +430,7 @@ final class Alarms {
     private static void post(Context c, AlarmSpec s) {
         try {
             NotificationViews.cancelChimes(c);
-            NotificationViews.post(c, NotificationViews.TAG_RING, s.id, NotificationViews.ringing(c, s, AlarmStore.snoozeMinutes(c), s.silenced));
+            NotificationViews.post(c, NotificationViews.TAG_RING, s.id, NotificationViews.ringing(c, s, s.snoozeMinutes(AlarmStore.snoozeMinutes(c)), s.silenced));
         } catch (RuntimeException e) {
             Log.e(TAG, "Could not post the ringing notification", e);
             Diag.log(c, "ringing notification failed: " + e);

@@ -26,7 +26,7 @@ public class RepeatsTest {
     private static JSONObject repeat() throws JSONException {
         return new JSONObject().put("todo", "t1").put("title", "Med A").put("sound", "tone2").put("every", 3 * H)
             .put("gaps", new JSONArray().put(new JSONObject().put("choice", "4").put("ms", 3 * H)).put(new JSONObject().put("choice", "8").put("ms", 6 * H)))
-            .put("quiet", "23:00-08:00").put("zone", LA).put("nagMs", 15 * MIN);
+            .put("quiet", "23:00-08:00").put("zone", LA).put("snoozeMs", 15 * MIN).put("nagMs", 15 * MIN);
     }
 
     @Test
@@ -96,6 +96,7 @@ public class RepeatsTest {
         assertEquals("", Repeats.seriesOf("t1"));
         assertTrue(s.id > 0);
         assertEquals("tone2", s.sound);
+        assertEquals(15, s.snoozeMinutes(5));
         assertArrayEquals(new String[] { "4", "8" }, NotificationViews.doneChoices(s));
         JSONObject repeats = new JSONObject().put("s1", repeat());
         assertEquals("s1", Repeats.seriesOfTodo(repeats, "t1"));

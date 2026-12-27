@@ -370,7 +370,7 @@ describe('rings again until done', () => {
   const ring = (id: string) => ringKey(id, inst(id).alarms!.at(-1)!.id)
   it('another alarm, the time where it was, never in quiet hours; Done ends it', () => {
     const r = reminder('💊 Med A', T(10, 22), { kind: 'minutes', every: 180, quiet: [{ from: '23:00', to: '08:00' }] })
-    act.setSeriesNag(r.seriesId, 15)
+    act.setSeriesSnooze(r.seriesId, { min: 15, auto: true })
     const id = open(r.seriesId)[0].id
     vi.setSystemTime(T(10, 22, 5))
     act.nagElsewhere(ring(id))
@@ -389,15 +389,27 @@ describe('rings again until done', () => {
     const r = reminder('💊 Med A', T(10, 10))
     const id = open(r.seriesId)[0].id
     expect(act.nagElsewhere(ring(id))).toBeUndefined()
-    act.setSeriesNag(r.seriesId, 15)
+    act.setSeriesSnooze(r.seriesId, { min: 15, auto: true })
     act.addAlarmAt(id, 5 * MINUTE)
     expect(act.nagElsewhere(ringKey(id, inst(id).alarms!.find(a => a.offsetMs > 0)!.id))).toBeUndefined()
-    act.setSeriesNag(r.seriesId, null)
-    expect(entities.getGroup(r.seriesId)?.todo?.nagMin).toBeUndefined()
+    act.setSeriesSnooze(r.seriesId, { auto: false })
+    expect(entities.getGroup(r.seriesId)?.todo).toMatchObject({ snoozeMin: 15 })
+    expect(entities.getGroup(r.seriesId)?.todo?.autoSnooze).toBeUndefined()
   })
 })
 
 describe('the ringing card', () => {
+  it('its Snooze is the repeat’s own', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    const id = open(r.seriesId)[0].id
+    const key = ringKey(id, inst(id).alarms![0].id)
+    expect(act.snoozeMinutesFor(key)).toBe(5)
+    act.setSeriesSnooze(r.seriesId, { min: 20 })
+    expect(act.snoozeMinutesFor(key)).toBe(20)
+    vi.setSystemTime(T(10, 10, 1))
+    act.snoozeElsewhere(key)
+    expect(openTs(r.seriesId)).toEqual([T(10, 10, 21)])
+  })
   it('says when the next would be', () => {
     const r = reminder('💊 Med A', NOW)
     expect([act.nextIfDone(r.id), act.nextIfDone(r.id, '4'), act.nextIfDone(r.id, '8')]).toEqual([T(10, 12), T(10, 12), T(10, 15)])

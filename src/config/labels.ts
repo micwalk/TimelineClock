@@ -123,7 +123,7 @@ export const TODO_UI = {
   whenGoLabel: (verb: string, at: string) => `${verb}: ${at}`,
   /** The panel's length box, at the end of its presets: "Takes [25m]". */
   takes: 'Takes',
-  takesPlaceholder: '25m',
+  takesPlaceholder: '1h',
   takesGo: '✓',
   /** A selected todo chip's ⌛ tool, and a double-tap on its plan's length: type how long it takes (0 clears it). */
   lengthTool: 'How long it takes',
@@ -569,9 +569,14 @@ export const CHOICE_UI = {
   gapLabel: 'The next one after',
   then: 'then',
   remove: (choice: string) => `Take off ${choice}`,
-  nag: 'Ring again until done',
-  nagHint: 'Not answered, it rings again after this long, until you do it, ignore it or skip it. Never in quiet hours.',
-  nagOff: 'Off',
+  /** A repeating todo's snooze, one line (owner 2026-12-27): how long, and whether it snoozes itself. */
+  snooze: 'Snooze',
+  snoozeLength: 'Snooze length',
+  autoSnooze: 'Auto snooze',
+  /** Its ☐: the second word goes on a small phone. */
+  autoSnoozeParts: ['Auto', ' snooze'],
+  snoozeAbout: 'About snooze',
+  snoozeHint: 'How long Snooze is when this rings. With Auto snooze, one you don’t answer rings again after that long, until you do it, ignore it or skip it. It keeps its time (“since 2:00p”) and never rings in quiet hours.',
   /** What an emoji's entries are of: 💊 Med A, Vitamin D (its page, the strip over a chip; owner 2026-12-26: "subcategories"; `names` in code). */
   names: 'Subcategories',
   namesAll: 'All',

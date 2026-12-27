@@ -34,4 +34,12 @@ public class AlarmSpecTest {
         assertEquals(0, new AlarmSpec().wallAt(ZoneId.of("America/New_York")));
         assertEquals(0, wall("junk", "07:00", 0).wallAt(ZoneId.of("America/New_York")));
     }
+
+    @Test
+    public void aRepeatingTodoHasItsOwnSnooze() {
+        AlarmSpec s = new AlarmSpec();
+        assertEquals(5, s.snoozeMinutes(5));
+        s.snoozeMs = 15 * 60_000L;
+        assertEquals(15, s.snoozeMinutes(5));
+    }
 }

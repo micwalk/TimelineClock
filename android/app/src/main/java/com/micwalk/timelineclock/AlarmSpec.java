@@ -46,7 +46,9 @@ final class AlarmSpec {
     boolean done;
     /** …one for each of these (one a line), when what was done sets the next one. */
     String choices = "";
-    /** A repeating todo that rings until done: not answered, it rings again this much later (0: it doesn't)… */
+    /** How long its Snooze is (0: the usual, AlarmStore.snoozeMinutes). */
+    long snoozeMs;
+    /** A repeating todo that snoozes itself: not answered, it rings again this much later (0: it doesn't)… */
     long nagMs;
     /** …until this moment (0: no end), and out of these quiet hours ("23:00-08:00,…"), read in `zone` ("": the phone's). */
     long nagUntil;
@@ -75,11 +77,16 @@ final class AlarmSpec {
         }
     }
 
+    /** How long its Snooze is, minutes: its own, else `usual`. */
+    int snoozeMinutes(int usual) {
+        return snoozeMs > 0 ? (int) Math.max(1, Math.round(snoozeMs / 60_000d)) : usual;
+    }
+
     /** Same alarm as far as the page is concerned (it doesn't know about native state). */
     boolean samePageFields(AlarmSpec o) {
         return id == o.id && at == o.at && instantId.equals(o.instantId) && title.equals(o.title) && ringText.equals(o.ringText) && liveId == o.liveId && sound.equals(o.sound)
             && wallDate.equals(o.wallDate) && wallTime.equals(o.wallTime) && wallOffsetMs == o.wallOffsetMs && todoId.equals(o.todoId)
-            && done == o.done && choices.equals(o.choices) && nagMs == o.nagMs && nagUntil == o.nagUntil && quiet.equals(o.quiet) && zone.equals(o.zone);
+            && done == o.done && choices.equals(o.choices) && snoozeMs == o.snoozeMs && nagMs == o.nagMs && nagUntil == o.nagUntil && quiet.equals(o.quiet) && zone.equals(o.zone);
     }
 
     JSONObject toJson() throws JSONException {
@@ -97,6 +104,7 @@ final class AlarmSpec {
             .put("todoId", todoId)
             .put("done", done)
             .put("choices", choices)
+            .put("snoozeMs", snoozeMs)
             .put("nagMs", nagMs)
             .put("nagUntil", nagUntil)
             .put("quiet", quiet)
@@ -125,6 +133,7 @@ final class AlarmSpec {
         s.todoId = o.optString("todoId", "");
         s.done = o.optBoolean("done", false);
         s.choices = o.optString("choices", "");
+        s.snoozeMs = o.optLong("snoozeMs", 0);
         s.nagMs = o.optLong("nagMs", 0);
         s.nagUntil = o.optLong("nagUntil", 0);
         s.quiet = o.optString("quiet", "");

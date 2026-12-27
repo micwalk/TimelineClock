@@ -156,13 +156,23 @@ export interface SeriesTodo {
    * docs/prd_reminders.md §2.2). The one a ✓'s name says is used; none: the repeat's own.
    */
   gaps?: GapChoice[]
-  /** Not answered, it rings again every so many minutes, until done, started or skipped (domain/reminders nags). */
-  nagMin?: number
+  /** How long its Snooze is, minutes (owner 2026-12-27); absent: the usual (`SNOOZE_MINUTES`). */
+  snoozeMin?: number
+  /** Not answered, it snoozes itself: rings again that much later, until done, started or skipped (domain/reminders nagAt). */
+  autoSnooze?: true
 }
 
-/** The least and most minutes between rings of one not answered (`SeriesTodo.nagMin`). */
-export const NAG_MIN = 5
-export const NAG_MAX = 240
+/** The usual snooze, minutes. */
+export const SNOOZE_MINUTES = 5
+/** The least and most minutes of a repeating todo's own (`SeriesTodo.snoozeMin`). */
+export const SNOOZE_LEAST = 5
+export const SNOOZE_MOST = 240
+
+type MaybeSeries = Pick<SeriesRecord, 'todo'> | undefined
+/** How long a repeat's Snooze is, minutes: its own, else the usual. */
+export const snoozeMinOf = (s: MaybeSeries): number => s?.todo?.snoozeMin ?? SNOOZE_MINUTES
+/** How long after an unanswered one it rings again by itself, minutes; none when it doesn't. */
+export const autoSnoozeMin = (s: MaybeSeries): number | undefined => (s?.todo?.autoSnooze ? snoozeMinOf(s) : undefined)
 
 /** A repeating todo whose next one is counted from when the last was done (none planned ahead). */
 export const nextAfterDone = (s: Pick<SeriesRecord, 'todo'>): boolean => s.todo?.after === 'done'
@@ -1426,12 +1436,21 @@ export function sanitizeRepeat(raw: unknown, time?: string): Repeat | null {
   return null
 }
 
+/** Its snooze. `nagMin`: how 0.16.0's previews kept "ring again until done", both in one. */
+const cleanSnooze = (t: Record<string, unknown>): Pick<SeriesTodo, 'snoozeMin' | 'autoSnooze'> => {
+  const min = [t.snoozeMin, t.nagMin].find((m): m is number => typeof m === 'number' && m >= SNOOZE_LEAST && m <= SNOOZE_MOST)
+  return {
+    ...(min !== undefined && Math.round(min) !== SNOOZE_MINUTES ? { snoozeMin: Math.round(min) } : {}),
+    ...(t.autoSnooze === true || (min !== undefined && min === t.nagMin) ? { autoSnooze: true as const } : {}),
+  }
+}
+
 const sanitizeSeriesTodo = (t: Record<string, unknown>): SeriesTodo => ({
   ...(typeof t.durationMs === 'number' && Number.isFinite(t.durationMs) && t.durationMs > 0 ? { durationMs: t.durationMs } : {}),
   ...(t.after === 'done' ? { after: 'done' as const } : {}),
   ...(sanitizeTag(t.tag) ? { tag: sanitizeTag(t.tag)! } : {}),
   ...(cleanGaps(t.gaps) ? { gaps: cleanGaps(t.gaps)! } : {}),
-  ...(typeof t.nagMin === 'number' && t.nagMin >= NAG_MIN && t.nagMin <= NAG_MAX ? { nagMin: Math.round(t.nagMin) } : {}),
+  ...cleanSnooze(t),
 })
 
 /**
