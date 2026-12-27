@@ -7,10 +7,15 @@ import { loadJson, saveJson } from './storage.ts'
 
 const ALARMS_KEY = 'timeline.alarms.v1'
 
+/** How a todo's alarm was answered on its notification: Done, Snooze, or neither (dismissed, or it ran out). */
+export interface AnsweredElsewhere { todoId: string; how: 'done' | 'snooze' | 'stopped' }
+
 export interface AlarmsState {
   ringing: RingingAlarm[]
   /** Chimes that just sounded (they need no answer): a card each until OK'd or old (not saved). */
   chimes: RingingAlarm[]
+  /** Todos' alarms answered on their Android notification: a card each says how, to change it (not saved). */
+  answered: AnsweredElsewhere[]
   /** How long an unanswered alarm rings before `unattended` kicks in. */
   autoDismissMs: number
   /** What happens to an alarm nobody answered. */
@@ -48,6 +53,7 @@ const loaded = loadJson<Partial<AlarmsState>>(ALARMS_KEY, {})
 export const useAlarms = create<AlarmsState>(() => ({
   ringing: sanitizeRinging(loaded.ringing),
   chimes: [],
+  answered: [],
   muted: false,
   ...sanitizeAlarmPrefs(loaded),
 }))

@@ -17,8 +17,8 @@ import { DEFAULT_TODO_TIMES, parseClockSetting } from '../domain/todos.ts'
 import type { Place, SkyLocation, ZoneSettings } from '../domain/places.ts'
 import { arrive, chooseTimelineZone, removePlace, sanitizePlaces, sanitizeSkyLocation, sanitizeZones, swapZones, timelineZone, viewZoneOf, withZoneLocation, zoneSkyLocation } from '../domain/places.ts'
 import { phoneZone, setViewZone } from '../domain/zones.ts'
-import type { HabitChart } from '../domain/habits.ts'
-import { sanitizeHabitCharts, sanitizeTag } from '../domain/habits.ts'
+import type { HabitChart, NumbersAs } from '../domain/habits.ts'
+import { sanitizeHabitCharts, sanitizeHabitNumbers, sanitizeTag } from '../domain/habits.ts'
 
 export type VerticalDir = 'down' | 'up'
 
@@ -87,6 +87,8 @@ export interface SettingsState {
   tagReviewed: string[]
   /** Each habit page's chart, the tile last picked there (absent: Frequency). */
   habitCharts: Record<string, HabitChart>
+  /** Whether each habit's numbers are added up or averaged, picked on its page (absent: by how they come, domain/habits NumberStats.as). */
+  habitNumbers: Record<string, NumbersAs>
   /** Last layout version whose one-time migrations ran (see store/migrations.ts). */
   layoutVersion: number
 }
@@ -123,6 +125,7 @@ export function sanitizeSettings(raw: unknown): SettingsState {
     timelineFilter: Array.isArray(r.timelineFilter) ? [...new Set(r.timelineFilter.map(sanitizeTag).filter((t): t is string => !!t))].slice(0, 50) : [],
     tagReviewed: Array.isArray(r.tagReviewed) ? r.tagReviewed.filter((x): x is string => typeof x === 'string').slice(-5000) : [],
     habitCharts: sanitizeHabitCharts(r.habitCharts),
+    habitNumbers: sanitizeHabitNumbers(r.habitNumbers),
     layoutVersion: typeof r.layoutVersion === 'number' && Number.isFinite(r.layoutVersion) ? r.layoutVersion : 0,
   }
 }
@@ -158,7 +161,7 @@ const syncSky = () => {
 syncSky()
 useSettings.subscribe((s, prev) => { if (s.places !== prev.places || s.zones !== prev.zones) syncSky() })
 
-useSettings.subscribe(s => saveJson(SETTINGS_KEY, { glow: s.glow, tunables: s.tunables, orientation: s.orientation, verticalDir: s.verticalDir, tickSnap: s.tickSnap, stopwatchKeepStart: s.stopwatchKeepStart, toolsBacked: s.toolsBacked, agendaPlacement: s.agendaPlacement, alarmRings: s.alarmRings, sky: s.sky, skyStyle: s.skyStyle, skyLocation: s.skyLocation, places: s.places, zones: s.zones, tagsShowSecondary: s.tagsShowSecondary, placeAsked: s.placeAsked, sunEvents: s.sunEvents, dstShifts: s.dstShifts, seasons: s.seasons, groupVisibility: s.groupVisibility, stripSnap: s.stripSnap, todoTonight: s.todoTonight, todoTomorrow: s.todoTomorrow, doneFanfare: s.doneFanfare, fanfareVolume: s.fanfareVolume, timelineFilter: s.timelineFilter, tagReviewed: s.tagReviewed, habitCharts: s.habitCharts, layoutVersion: s.layoutVersion }))
+useSettings.subscribe(s => saveJson(SETTINGS_KEY, { glow: s.glow, tunables: s.tunables, orientation: s.orientation, verticalDir: s.verticalDir, tickSnap: s.tickSnap, stopwatchKeepStart: s.stopwatchKeepStart, toolsBacked: s.toolsBacked, agendaPlacement: s.agendaPlacement, alarmRings: s.alarmRings, sky: s.sky, skyStyle: s.skyStyle, skyLocation: s.skyLocation, places: s.places, zones: s.zones, tagsShowSecondary: s.tagsShowSecondary, placeAsked: s.placeAsked, sunEvents: s.sunEvents, dstShifts: s.dstShifts, seasons: s.seasons, groupVisibility: s.groupVisibility, stripSnap: s.stripSnap, todoTonight: s.todoTonight, todoTomorrow: s.todoTomorrow, doneFanfare: s.doneFanfare, fanfareVolume: s.fanfareVolume, timelineFilter: s.timelineFilter, tagReviewed: s.tagReviewed, habitCharts: s.habitCharts, habitNumbers: s.habitNumbers, layoutVersion: s.layoutVersion }))
 
 /** Mirrors appearance settings onto the document root. */
 export function applySettingsToDocument() {
@@ -250,6 +253,7 @@ export const settings = {
     void _old
     return { habitCharts: chart ? { ...rest, [tag]: chart } : rest }
   }),
+  setHabitNumbers: (tag: string, as: NumbersAs) => useSettings.setState(s => ({ habitNumbers: { ...s.habitNumbers, [tag]: as } })),
   /** Names the emoji review has seen (they aren't offered again). */
   markTagReviewed: (ids: readonly string[]) => useSettings.setState(s => ({ tagReviewed: [...new Set([...s.tagReviewed, ...ids])].slice(-5000) })),
   setAlarmRings: (alarmRings: AlarmRingDefaults) => useSettings.setState({ alarmRings: sanitizeRingDefaults(alarmRings) }),

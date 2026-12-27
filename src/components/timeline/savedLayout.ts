@@ -209,8 +209,8 @@ export function layoutItems(instants: readonly InstantRecord[], c: LayoutContext
     const rowWidth = below > 0 ? toolsWidth : 0
     return {
       id: i.id,
-      // A moving instant follows the cursor at the center of the view.
-      pos: moving ? c.mainSize / 2 : c.riders?.[i.id] !== undefined ? c.pos((c.center ?? 0) + c.riders[i.id]) : c.pos(i.tsEpochMs),
+      // A moving instant follows the cursor at the center of the view (where `pos` counts from may be elsewhere).
+      pos: moving ? (c.center !== undefined ? c.pos(c.center) : c.mainSize / 2) : c.riders?.[i.id] !== undefined ? c.pos((c.center ?? 0) + c.riders[i.id]) : c.pos(i.tsEpochMs),
       mainExtent: vertical ? height : Math.max(width, rowWidth),
       crossExtent: vertical ? Math.max(width, toolsWidth) : height + below,
       ...(tail > 0 ? { tail } : {}),

@@ -24,7 +24,7 @@ import type { RepeatRow } from '../../domain/alarmList.ts'
 import { alarmList, repeatList } from '../../domain/alarmList.ts'
 import type { SeriesRecord } from '../../domain/series.ts'
 import type { AlarmAnswer, InstantRecord } from '../../domain/entities.ts'
-import { LOCAL_ZONE, describeRepeat, endsText, occurrenceTs, seriesTag, seriesZone } from '../../domain/series.ts'
+import { LOCAL_ZONE, describeSeries, endsText, occurrenceTs, seriesTag, seriesZone } from '../../domain/series.ts'
 import type { Place } from '../../domain/places.ts'
 import { zoneShort } from '../../domain/places.ts'
 import { displayZone } from '../../domain/zones.ts'
@@ -66,16 +66,17 @@ const warningsText = (offsets: readonly number[]) => {
 const seriesName = (names: Names, series: SeriesRecord) => names.series(series) ?? (series.alarms.length > 0 ? 'Alarm' : 'Repeat')
 /** A series' row found by its name, its habit or how it repeats ("daily", "Tue"). */
 const seriesFound = (search: AgendaSearch, names: Names, series: SeriesRecord) =>
-  !search.on || search.has(seriesName(names, series), search.habit(seriesTag(series)), describeRepeat(series.repeat, series.from, series.time), series.sun ? sunEventName(series.sun.event) : '')
+  !search.on || search.has(seriesName(names, series), search.habit(seriesTag(series)), describeSeries(series), series.sun ? sunEventName(series.sun.event) : '')
 
 export function AlarmsList() {
   const search = useAgendaSearch()
   const names = useNames()
   const instants = storedInstants(useEntities(s => s.instants))
   const groups = useEntities(s => s.groups ?? [])
+  const todos = useEntities(s => s.todos)
   // The lists change as alarms come due; a minute is fine-grained enough (times are live below).
   const minute = useFrameValue(byMinute)
-  const all = useMemo(() => alarmList(instants, groups, minute * 60_000), [instants, groups, minute])
+  const all = useMemo(() => alarmList(instants, groups, minute * 60_000, todos), [instants, groups, minute, todos])
   const empty = all.repeating.length === 0 && all.upcoming.length === 0 && all.recent.length === 0
   const instFound = (i: InstantRecord) => search.has(names.of(i), search.habit(i.tag), i.note)
   const list = !search.on ? all : {
@@ -170,7 +171,7 @@ function SeriesRow({ series, next, when, groups = false }: { series: SeriesRecor
       <span className="alarm-row__time mono">{series.sun ? sunEventName(series.sun.event) : formatClockCompact(series.repeat.kind === 'minutes' && next ? next.tsEpochMs : occurrenceTs(series, series.from), false)}</span>
       <span className="alarm-row__main">
         <span className="alarm-row__name">{name}</span>
-        <span className="alarm-row__sub">{[[describeRepeat(series.repeat, series.from, series.time), endsText(series, Date.now())].filter(Boolean).join(', '), zoneNote(series, places), series.alarms.length > 0 ? warningsText(series.alarms) : 'no alarm'].filter(Boolean).join(' · ')}</span>
+        <span className="alarm-row__sub">{[[describeSeries(series), endsText(series, Date.now())].filter(Boolean).join(', '), zoneNote(series, places), series.alarms.length > 0 ? warningsText(series.alarms) : 'no alarm'].filter(Boolean).join(' · ')}</span>
       </span>
       <span className="alarm-row__when">
         {series.paused ? 'Paused' : when !== null ? <LiveText watch={bySecond} compute={f => formatRelativeShort(when - f.now)} /> : '—'}
@@ -193,8 +194,9 @@ function SeriesRow({ series, next, when, groups = false }: { series: SeriesRecor
 export function RepeatsList() {
   const instants = storedInstants(useEntities(s => s.instants))
   const groups = useEntities(s => s.groups ?? [])
+  const todos = useEntities(s => s.todos)
   const minute = useFrameValue(byMinute)
-  const rows = useMemo(() => repeatList(instants, groups, minute * 60_000), [instants, groups, minute])
+  const rows = useMemo(() => repeatList(instants, groups, minute * 60_000, todos), [instants, groups, minute, todos])
   const search = useAgendaSearch()
   const names = useNames()
   const collections = useEntities(s => s.collections)

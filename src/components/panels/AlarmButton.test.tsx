@@ -38,3 +38,29 @@ describe('Alarm picker: a date for a one-off alarm', () => {
     expect(screen.queryByLabelText('Date (empty: today or tomorrow)')).toBeNull()
   })
 })
+
+describe('Alarm picker: editing a repeating todo', () => {
+  const todo = { after: 'done' as const, tag: '💊', snoozeMin: 10, autoSnooze: true as const, gaps: [{ choice: '4', ms: 3 * 3_600_000 }] }
+  const open = () => {
+    useEntities.setState({ groups: [{ id: 's', kind: 'series', ownName: 'Med A', time: '09:00', repeat: { kind: 'minutes', every: 60 }, alarms: [0], from: '2026-10-12', todo }] })
+    render(<AlarmButton />)
+    rtlAct(() => ui.openAlarmEditor('s'))
+  }
+  const saved = () => useEntities.getState().groups[0]
+
+  it('saved, it keeps its emoji, what its next one counts from, and its gaps', () => {
+    open()
+    expect(screen.getByRole('button', { name: 'Dynamic' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText(/Dynamic: 4 → 3h/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Save/ }))
+    expect(saved().todo).toMatchObject(todo)
+  })
+
+  it('made a plain interval, only its gaps go', () => {
+    open()
+    fireEvent.click(screen.getByRole('button', { name: 'Interval' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Save/ }))
+    expect(saved().todo).toMatchObject({ after: 'done', tag: '💊', snoozeMin: 10, autoSnooze: true })
+    expect(saved().todo!.gaps).toBeUndefined()
+  })
+})

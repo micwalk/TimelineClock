@@ -47,6 +47,17 @@ export const openAlarms = (inst: InstantRecord) => inst.alarms?.filter(a => !a.a
 export const findAlarm = (inst: InstantRecord | undefined, alarmId: string) => inst?.alarms?.find(a => a.id === alarmId)
 
 /**
+ * Whether an alarm on the same instant as another (`snoozeOf`) is a snooze you asked for, not a
+ * todo's ringing again by itself because nobody answered (store/actions nagElsewhere: the one
+ * before was let go, not snoozed).
+ */
+export function isSnooze(a: AlarmRecord, alarms: readonly AlarmRecord[] = []): boolean {
+  if (!a.snoozeOf) return false
+  const from = alarms.find(x => x.id === a.snoozeOf)?.answered
+  return from !== 'dismissed' && from !== 'chimed'
+}
+
+/**
  * "Wake up" for an alarm at its instant; "Wake up in 15m" for a warning before it; "Wake up
  * (snoozed)" for a snooze after it; "Rice, 10m ago" for an alarm set after it. An unnamed instant
  * says its habit, its span or its time (domain/names); at its time, '' for one with only that.
@@ -55,6 +66,7 @@ export function alarmLabel(names: Pick<Names, 'known' | 'of'>, inst: InstantReco
   if (a.offsetMs === 0) return names.known(inst) ?? ''
   const name = names.of(inst)
   if (a.offsetMs > 0) return `${name} in ${formatDuration(a.offsetMs, { exact: true })}`
+  if (a.snoozeOf && !isSnooze(a, inst.alarms)) return name
   return a.snoozeOf ? `${name} (snoozed)` : `${name}, ${formatDuration(-a.offsetMs, { exact: true })} ago`
 }
 

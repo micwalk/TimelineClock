@@ -15,6 +15,7 @@ import type { GroupRecord } from './series.ts'
 import type { CollectionRecord } from './collections.ts'
 import type { TodoRecord } from './todos.ts'
 import type { TagRecord } from './habits.ts'
+import { rearmAfterMove } from './alarms.ts'
 
 /** The saved data undo works on. */
 export interface EntityLists {
@@ -195,7 +196,10 @@ function keepAnswers(rec: InstantRecord, cur: InstantRecord | undefined, opts: A
     changed = true
     return { ...a, answered: answer }
   })
-  return changed ? { ...rec, alarms } : rec
+  const out = changed ? { ...rec, alarms } : rec
+  // Back at a time still ahead (a move undone after it rang): it rings again then, as any move does. A ✓'s stay as they rang.
+  const again = cur && cur.tsEpochMs !== rec.tsEpochMs && rec.todo?.role !== 'done' ? rearmAfterMove(out, opts.now) : null
+  return again ? { ...out, alarms: again } : out
 }
 
 /** Applies a delta one way to the saved data; lists it doesn't touch keep their identity. */

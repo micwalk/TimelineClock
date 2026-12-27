@@ -39,6 +39,7 @@ export function useTimelineInstants(): InstantRecord[] {
   const sunEvents = useSettings(s => s.sunEvents)
   // Zoomed out, sun chips become their icons, then marks that fade (savedLayout, domain/displayGroups
   // iconTiers); past that they are gone: the sky shows it.
+  const todos = useEntities(s => s.todos)
   const visibilities = useSettings(s => s.groupVisibility)
   const markReach = useSettings(s => s.tunables.sunMarkReach)
   const wide = useFrameValue(f => {
@@ -56,7 +57,6 @@ export function useTimelineInstants(): InstantRecord[] {
   // The tag filter (the Zoom dialog's Show, docs/prd_habits.md §3.4): only its tags' instants, and
   // what is selected, focused or being named (a fresh drop never vanishes under it).
   const filter = useSettings(s => s.timelineFilter)
-  const todos = useEntities(s => s.todos)
   const keepKey = useView(s => [s.currentSelectedInstantId, s.focusedInstantId, s.editingInstantId, s.moveMode?.instantId].filter(Boolean).join(','))
   const full = useMemo(() => {
     const hidden = groupHiddenTest(collections ?? [], groups ?? [], engine.sample().now)
@@ -64,7 +64,7 @@ export function useTimelineInstants(): InstantRecord[] {
     const sun = loc && wide
     if ((!groups || groups.length === 0) && !sun && !((dst || seasons) && dstNear)) return shown(instants)
     const [first, last] = range.split(':').map(Number)
-    const occurrences = groups && groups.length > 0 ? virtualOccurrences(groups, instants, engine.sample().now, first * DAY, last * DAY) : []
+    const occurrences = groups && groups.length > 0 ? virtualOccurrences(groups, instants, engine.sample().now, first * DAY, last * DAY, todos) : []
     const withOccurrences = shown(occurrences.length > 0 ? [...instants, ...occurrences] : instants)
     const suns = sun ? virtualSunEvents(loc, withOccurrences, first * DAY, last * DAY, sunEvents) : []
     // Clock changes (daylight saving): a few a year, always shown while switched on.
@@ -72,7 +72,7 @@ export function useTimelineInstants(): InstantRecord[] {
     // Solstices and equinoxes: four a year, the same moment everywhere.
     const turns = seasons && dstNear ? virtualSeasons(withOccurrences, first * DAY, last * DAY, lat) : []
     return suns.length + shifts.length + turns.length > 0 ? [...withOccurrences, ...suns, ...shifts, ...turns] : withOccurrences
-  }, [instants, groups, collections, range, loc, wide, sunEvents, dst, seasons, lat, dstNear])
+  }, [instants, groups, todos, collections, range, loc, wide, sunEvents, dst, seasons, lat, dstNear])
   const list = useMemo(() => {
     const hide = tagFilterHidden(filter, todos ?? [], new Set(keepKey.split(',')))
     return hide ? full.filter(i => !hide(i)) : full

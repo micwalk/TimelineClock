@@ -1,12 +1,11 @@
-import { parseDoneAt } from './todos.ts'
 import { describe, expect, it } from 'vitest'
 import type { InstantRecord } from './entities.ts'
 import type { TodoRecord } from './todos.ts'
 import {
-  buckets, canonicalTag, emojiInNames, emojisInName, frequencyStats, habitEntries, isTagEmoji, matchDueTodo, numberStats, periodStart,
-  doneByBucket, durationStats, numberText, spentByBucket, readNumber, recentTags, reviewGroups, sanitizeTag, sanitizeTagRecords, settlePlanTags, snoozeStats, snoozesByBucket, timesByBucket, splitLeadingTag, syncTags, tagShown, todoStats, touchTag, trend, usualTimes,
+  buckets, canonicalTag, emojiInNames, emojisInName, frequencyStats, habitEntries, isTagEmoji, matchDueTodo, numberStats, sanitizeHabitNumbers, sumByBucket, periodStart,
+  doneByBucket, durationStats, numberText, spentByBucket, readNumber, unitOf, recentTags, reviewGroups, sanitizeTag, sanitizeTagRecords, settlePlanTags, snoozeStats, snoozesByBucket, timesByBucket, splitLeadingTag, syncTags, tagShown, todoStats, touchTag, trend, usualTimes,
   maxChartBack, periodView, periodsBetween, resistChartShift, settleChartShift, sanitizeHabitCharts } from './habits.ts'
-import { durationText, habitLines } from './habitLines.ts'
+import { durationText, habitLines, numbersText } from './habitLines.ts'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -51,6 +50,22 @@ describe('names', () => {
     expect(emojisInName('✓ 🏋️ Gym')).toEqual([{ tag: '🏋️', place: 'start', name: '✓ Gym' }])
     expect(emojisInName('Pizza night 🍕🍺').map(e => [e.tag, e.place])).toEqual([['🍕', 'middle'], ['🍺', 'end']])
     expect(emojisInName('Plain')).toEqual([])
+  })
+  it('reads a number wherever it is, with or without a unit', () => {
+    for (const label of ['5 mg', '5mg', 'Med A 5 mg', '✅ Med A 5mg', 'took 5 with food']) expect(readNumber(label)).toBe(5)
+    expect(readNumber('10,000 steps')).toBe(10000)
+    // The first of two; never a digit in a word, or a time.
+    expect(readNumber('120/80')).toBe(120)
+    for (const label of ['B12', 'at 7:30', 'from 10:30-11:00', '9 pm', '8.30pm']) expect(readNumber(label)).toBeUndefined()
+    expect(readNumber('B12 500 mcg')).toBe(500)
+  })
+  it('finds the unit its entries agree on', () => {
+    expect(unitOf(['Med A 5 mg', '10mg', '5'])).toBe('mg')
+    expect(unitOf(['40%', '45 %'])).toBe('%')
+    expect(unitOf(['182.4 LB', '181 lb', '180 lb'])).toBe('lb')
+    expect(unitOf(['5 mg'])).toBeUndefined()
+    expect(unitOf(['5 mg', '5 mg', '1', '2', '3'])).toBeUndefined()
+    expect(unitOf(['4 with food', '3 with food'])).toBeUndefined()
   })
   it('reads a leading number', () => {
     expect(readNumber('182.4')).toBe(182.4)
@@ -142,6 +157,18 @@ describe('entries and stats', () => {
     expect(s.change).toBe(-1)
     expect(numberStats([{ id: 'x', ts: now, label: '2 sets', value: 2 }, { id: 'y', ts: now, label: 'legs' }, { id: 'z', ts: now, label: 'arms' }], now)).toBeUndefined()
   })
+  it('adds up numbers that come several a day, averages the rest', () => {
+    const day0 = at(2026, 1, 10, 0, 0)
+    const e = (d: number, h: number, value: number) => ({ id: `${d}:${h}`, ts: day0 + d * DAY + h * 3_600_000, label: `${value} mg`, value })
+    const doses = [e(0, 8, 4), e(0, 14, 8), e(1, 8, 4), e(1, 14, 4), e(2, 8, 8), e(2, 9, 4)]
+    const s = numberStats(doses, day0 + 2 * DAY + 10 * 3_600_000)!
+    expect(s).toMatchObject({ as: 'sum', total: 32, today: 12, perDay: 10, unit: 'mg' })
+    expect(numbersText(s)).toBe('12\u00a0mg today · avg 10 a day')
+    expect(numbersText(s, 'avg')).toMatch(/^avg 5\.33/)
+    expect(numberStats(doses.filter((_, k) => k % 2 === 0), day0 + 3 * DAY)!.as).toBe('avg')
+    expect(sumByBucket(buckets(doses, [], 'day', day0 + 2 * DAY + 10 * 3_600_000, 4))).toEqual([0, 12, 8, 12])
+    expect(sanitizeHabitNumbers({ '💊': 'sum', x: 'other' })).toEqual({ '💊': 'sum' })
+  })
   it('counts snoozes from stored alarms', () => {
     const rang = [
       { tsEpochMs: now - DAY, alarms: [{ id: '1', offsetMs: 0, answered: 'snoozed' as const }, { id: '2', offsetMs: -5 * MIN, snoozeOf: '1', answered: 'dismissed' as const }] },
@@ -149,6 +176,9 @@ describe('entries and stats', () => {
       { tsEpochMs: now + DAY, alarms: [{ id: '4', offsetMs: 0 }] },
     ]
     expect(snoozeStats(rang, now)).toEqual({ rang: 2, snoozes: 1, perRing: 0.5 })
+    // A todo ringing again by itself, not answered, isn't a snooze.
+    const again = { tsEpochMs: now - 1, alarms: [{ id: 'a', offsetMs: 0, answered: 'dismissed' as const }, { id: 'b', offsetMs: -5, snoozeOf: 'a', answered: 'dismissed' as const }] }
+    expect(snoozeStats([again], now)).toEqual({ rang: 1, snoozes: 0, perRing: 0 })
   })
 })
 
@@ -179,26 +209,6 @@ describe('the review', () => {
     expect(rows.map(r => [r.id, r.ticked])).toEqual([['t', true], ['a', true], ['b', false]])
     expect(reviewGroups(rows).map(g => [g.tag, g.rows.length])).toEqual([['💊', 2], ['🍕', 1]])
     expect(emojiInNames([inst('a', 3, { ownName: '💊 Take meds' })], [], new Set(['a']))).toEqual([])
-  })
-})
-
-describe('parseDoneAt (§2.7)', () => {
-  const now = new Date(2026, 11, 14, 10, 0).getTime()
-  it('reads lengths as that long ago', () => {
-    expect(parseDoneAt('40m ago', now)).toBe(now - 40 * 60_000)
-    expect(parseDoneAt('40m', now)).toBe(now - 40 * 60_000)
-    expect(parseDoneAt('1h30', now)).toBe(now - 90 * 60_000)
-    expect(parseDoneAt('40', now)).toBe(now - 40 * 60_000)
-  })
-  it('reads clock times as the latest such time before now', () => {
-    expect(parseDoneAt('8:30a', now)).toBe(new Date(2026, 11, 14, 8, 30).getTime())
-    expect(parseDoneAt('830', now)).toBe(new Date(2026, 11, 14, 8, 30).getTime())
-    expect(parseDoneAt('11p', now)).toBe(new Date(2026, 11, 13, 23, 0).getTime())
-    expect(parseDoneAt('9', now)).toBe(new Date(2026, 11, 14, 9, 0).getTime())
-  })
-  it('reads nothing as null', () => {
-    expect(parseDoneAt('', now)).toBeNull()
-    expect(parseDoneAt('soon', now)).toBeNull()
   })
 })
 

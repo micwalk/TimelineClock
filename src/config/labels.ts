@@ -74,6 +74,14 @@ export const TODO_COPY = {
  * are changed in one place.
  */
 export const TODO_UI = {
+  /** The card saying how its alarm was answered on its notification (owner 2026-12-27), to change it. */
+  answered: 'Answered',
+  answeredDone: (at: string) => `Done ${at}`,
+  answeredNext: (at: string) => `next ${at}`,
+  answeredSnooze: (at: string) => `Snoozed until ${at}`,
+  answeredStopped: 'Not done yet',
+  notDone: 'Not done',
+  notDoneTitle: 'Open it again: it waits, as before',
   /** The toast after a ✓ that took its plan's place well after it: done then, only recorded late. */
   itWasAt: (time: string) => `It was at ${time}`,
   schedule: 'Schedule',
@@ -85,6 +93,9 @@ export const TODO_UI = {
   pause: 'Pause',
   done: 'Done',
   doneAlready: 'Done already',
+  /** Beside "since 9:00a" on a row whose time is gone by: done at that time (its box is done now). */
+  doneThen: 'Done then',
+  doneThenTitle: (at: string) => `Done when it was due, at ${at}. Its box is done now.`,
   /** A todo's ringing card: answer it without starting (it waits in Now). */
   ignore: 'Ignore',
   wontDo: "Won't do",
@@ -93,9 +104,6 @@ export const TODO_UI = {
   deleteTodo: 'Delete todo',
   duration: 'Duration',
   noDuration: 'No duration',
-  /** A repeating todo's Duration: also for its later occurrences (and those its series makes). */
-  lengthLater: 'Later ones too',
-  lengthLaterTitle: 'Set this length on the later ones too',
   /** A todo's panel: how it repeats (a chip's ⟳ tool, in the Todos tab). */
   repeat: 'Repeat',
   /** Its line under the Repeat heading: "Daily at 7:00a", "Doesn't repeat". */
@@ -114,21 +122,20 @@ export const TODO_UI = {
   resumeSeries: 'Resume',
   endSeries: 'End series',
   more: 'More',
-  /** A Todos row's stopwatch button: its panel (Schedule or Move on top, its length, and the rest). */
-  menu: (verb: string) => `${verb} and more`,
+  /** A tap on a Todos row: its panel (Schedule or Move on top, its length, and the rest). */
   menuTitle: (verb: string) => `${verb}, duration, rename and more`,
   /** The panel's when box: "Schedule [3p]", then "in" (a length) or "at" (a time) once typed. */
   whenIn: 'in',
   whenAt: 'at',
   whenGo: (at: string) => `→ ${at}`,
   whenGoLabel: (verb: string, at: string) => `${verb}: ${at}`,
-  /** The panel's length box: "Takes [25m]". */
+  /** The panel's length box, at the end of its presets: "Takes [25m]". */
   takes: 'Takes',
+  takesPlaceholder: '1h',
+  takesGo: '✓',
   /** A selected todo chip's ⌛ tool, and a double-tap on its plan's length: type how long it takes (0 clears it). */
   lengthTool: 'How long it takes',
   lengthTitle: (name: string) => `How long ${name} takes`,
-  lengthPlaceholder: '25m, 1h15',
-  lengthGo: (len: string) => `→ ${len}`,
   lengthGoLabel: (len: string) => `Takes ${len}`,
   /** A todo's panel: time worked that isn't on the timeline ("Worked [25m]"), and putting it there. */
   worked: 'Worked',
@@ -215,25 +222,41 @@ export const ALARM_UI = {
 /** The repeat picker's words (components/common/RepeatPicker): units, its hours of the day and how it ends. */
 export const REPEAT_UI = {
   /** The three ways to repeat (owner 2026-12-10). */
-  modes: { once: 'Once', calendar: 'Calendar', interval: 'Interval' },
+  modes: { once: 'Once', calendar: 'Calendar', interval: 'Interval', dynamic: 'Dynamic' },
+  dynamicTitle: 'What you did sets how long until the next one',
+  /** In the Alarm picker, which leaves a dynamic one's gaps to its todo. */
+  dynamicElsewhere: 'Change these on its todo.',
   every: 'Every',
   everyCalendarHint: 'Every 2 weeks, months or years',
   units: { min: 'min', hours: 'hours', days: 'days', weeks: 'weeks', months: 'months', years: 'years' },
-  /** An interval's hours of the day, and its days. */
-  between: 'Between',
-  allDay: 'All day',
+  /** An interval's quiet hours (none is due in them; one that would be waits), and its days. */
+  quiet: 'Quiet hours',
+  quietFrom: 'Quiet from',
+  quietTo: 'Quiet until',
+  quietClear: 'No quiet hours',
+  /** Under them, set; and with only one of the two typed. */
+  quietHolds: (to: string) => `One due then waits until ${to}`,
+  quietHalf: 'Type both times to set them',
+  /** On the shaded stretch behind the timeline while one of its occurrences is selected. */
+  quietBand: (from: string, to: string) => `Quiet ${from} to ${to}`,
   onlyOn: 'Only on',
   ends: 'Ends',
-  /** Under Ends: they may be ticked together. */
+  /** Beside Ends, with more than one ticked. */
   endsHint: 'whichever comes first',
   occurrences: 'Occurrences',
   duration: 'Duration',
   durationPlaceholder: '4h, 3d',
-  until: 'Until',
+  until: 'Date',
   onTimePlaceholder: 'time',
-  /** Under the Ends options: where it ends. */
-  never: 'Never ends',
+  /** Beside Ends: where it ends. */
+  never: 'never',
+  /** By a ticked option's box. */
+  endsTimes: 'times',
+  endsFor: 'for',
+  endsOn: 'until',
   lastOne: (when: string, count: number | null) => `Last one ${when}${count === null ? '' : count > 999 ? ' · 999+ times' : ` · ${count === 1 ? 'once' : `${count} times`}`}`,
+  /** Counted from done: when the last one is depends on what is done and when (`when` '': can't be told now). */
+  lastAbout: (when: string, count: number) => `${when ? `Last one about ${when} · ` : ''}${count > 999 ? '999+ times' : count === 1 ? 'once' : `${count} times`}`,
   noneLeft: 'None left before it ends',
   /** A typed clock time it can't read. */
   badTime: 'Type a time: 10, 10p, 22:00',
@@ -313,6 +336,7 @@ export const HISTORY_COPY = {
   /** The zoom button and its slider (components/panels/ZoomButton). */
   zoom: 'Zoom',
   zoomTitle: 'Time on screen',
+  zoomHold: 'Time on screen (hold it and slide to zoom)',
 } as const
 
 /** Settings › Data › Start over (components/panels/StartOver): wiping things for a clean slate. */
@@ -427,6 +451,7 @@ export const BULK_UI = {
     return list.length > 0 ? `${list.join(' and ')} ${spans + alarms === 1 ? 'goes' : 'go'} too` : ''
   },
   todos: (n: number) => `${count(n, 'todo')} ${n === 1 ? 'loses its' : 'lose their'} time and ${n === 1 ? 'goes' : 'go'} back to the list`,
+  skips: (n: number) => `${n} still to come ${n === 1 ? 'is' : 'are'} skipped: the repeat goes on from there`,
   fixed: (n: number) => `${count(n, 'time')} set by the sun or the clocks stay${n === 1 ? 's' : ''}`,
   deleteN: (n: number) => `Delete ${n}`,
   deleted: (n: number) => `Deleted ${count(n, 'instant')}`,
@@ -518,6 +543,63 @@ export const ALARM_ROW_UI = {
 } as const
 
 /** Habits and emoji tags (docs/prd_habits.md; components/timeline/TagStrip, panels/HabitsList). */
+/** Choices with a gap each, one ahead skipped or put back, and ringing again (docs/prd_reminders.md). */
+export const CHOICE_UI = {
+  /** The toast after a plain Done when there are choices ("✅ Med A 2:05p · which?"), a button each. */
+  which: 'which?',
+  /** One put ahead by hand would have come too soon after a late one. */
+  movedOn: (at: string) => `the next one moves on to ${at}`,
+  /** On the ringing card: "Done 4", and under it when the next would be. */
+  done: (choice: string) => `Done ${choice}`,
+  next: (at: string) => `next ${at}`,
+  /** The row over a selected chip. */
+  row: 'Which one',
+  pick: (choice: string, gap: string) => `${choice}: the next one ${gap} after`,
+  unpick: (choice: string) => `Not ${choice}`,
+  skip: 'Skip',
+  skipTitle: 'Skip this one: the ones after it keep their times',
+  skipThis: 'Skip this one',
+  skipNote: 'the ones after it stay',
+  move: 'Move this one: it stays where you put it',
+  reset: 'Reset',
+  resetTitle: 'Put it back to where it is worked out to be',
+  /** A dynamic interval (the repeat picker). */
+  head: 'What you did sets the next one',
+  otherwise: 'Otherwise',
+  otherwiseTitle: 'When you don’t say which, or it is none of these',
+  about: 'What this does',
+  edit: (choice: string) => `Change ${choice}`,
+  addOne: 'Add',
+  save: 'Change',
+  headHint: 'Say what you may do and how long until the next: 4 then 3h, 8 then 6h. Done then asks which. It always counts from when you finish, so one done late never brings the next too close.',
+  add: 'Add a choice',
+  choicePlaceholder: '4',
+  gapPlaceholder: '3h',
+  choiceLabel: 'What you do',
+  gapLabel: 'The next one after',
+  then: 'then',
+  remove: (choice: string) => `Take off ${choice}`,
+  /** A repeating todo's snooze, one line (owner 2026-12-27): how long, and whether it snoozes itself. */
+  snooze: 'Snooze',
+  snoozeLength: 'Snooze length',
+  autoSnooze: 'Auto snooze',
+  /** Its ☐: the second word goes on a small phone. */
+  autoSnoozeParts: ['Auto', ' snooze'],
+  snoozeAbout: 'About snooze',
+  snoozeHint: 'How long Snooze is when this rings. With Auto snooze, one you don’t answer rings again after that long, until you do it, ignore it or skip it. It keeps its time (“since 2:00p”) and never rings in quiet hours.',
+  /** What an emoji's entries are of: 💊 Med A, Vitamin D (its page, the strip over a chip; owner 2026-12-26: "subcategories"; `names` in code). */
+  names: 'Subcategories',
+  namesAll: 'All',
+  addName: 'Add a subcategory',
+  namePlaceholder: 'Subcategory',
+  removeName: (name: string) => `Take ${name} off the subcategories (its entries stay as they are)`,
+  suggested: 'You also wrote',
+  pickName: (name: string) => `Call it ${name}`,
+  /** A repeating todo's own page. */
+  stats: 'Stats',
+  statsTitle: (name: string) => `How often you do ${name || 'it'}`,
+} as const
+
 export const HABIT_UI = {
   /** The habit's visibility (one for all its instants, owner 2026-12-14): who it is for. */
   visibilityFor: (tag: string, name?: string) => `For every ${tag}${name ? ` ${name}` : ''}`,
@@ -553,7 +635,7 @@ export const HABIT_UI = {
   /** ‹ › on a selected chip. */
   /** A forecast's one button (a repeat after done, past its next): to the next one, which has the tools. */
   toForecastHead: 'Next due',
-  toForecastHeadTitle: 'A forecast (as if each is done on time): go to the next one due, which has its tools',
+  toForecastHeadTitle: 'A forecast (as if each is done on time): go to the next one due',
   prev: (what: string) => `Previous ${what}`,
   next: (what: string) => `Next ${what}`,
   /** The Habits tab. */
@@ -637,17 +719,15 @@ export const HABIT_UI = {
   only: (emojis: string) => `only ${emojis}`,
   filterOn: (emojis: string) => `Timeline shows only ${emojis}`,
   showAll: 'Show all',
-  /** Done at a past time (§2.7). */
-  doneEarlier: 'Done earlier…',
-  doneAt: 'Done at',
-  atItsTime: 'Its time',
-  ago: (m: string) => `${m} ago`,
-  doneAtBox: '8:30a, 40m ago',
   /** Stats. */
   periods: { day: 'Day', week: 'Week', month: 'Month' },
   frequency: 'Frequency',
   timeOfDay: 'Time of day',
-  numbers: 'Numbers',
+  /** Its numbers' tile, with their unit when the entries agree on one ("Numbers · mg"). */
+  numbersIn: (unit?: string) => (unit ? `Numbers · ${unit}` : 'Numbers'),
+  /** Its numbers added up a period, or averaged (the switch over their chart). */
+  numbersAs: { sum: 'Total', avg: 'Average' },
+  numbersAsLabel: 'Numbers as',
   /** How long it lasts: the spans its entries start (a stopwatch tagged gym). */
   timeSpent: 'Duration',
   /** The Duration chart's key: bars the time spent in all, dots the average session. */

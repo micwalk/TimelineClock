@@ -357,7 +357,7 @@ export function readSpoken(text: string, now: number): SpokenTodo {
   const window_ = hours as [AlarmTime, AlarmTime] | null
   const clocks = window_ && r?.kind === 'minutes' ? windowClocks(window_[0], window_[1]) : null
   if (clocks && r?.kind === 'minutes') {
-    input.repeat = { ...r, end: clocks.end }
+    input.repeat = { ...r, quiet: [clocks.quiet] }
     input.time = clocks.start
   }
   // Said as a length ("for two hours") after a repeat every N minutes or hours: longer than the

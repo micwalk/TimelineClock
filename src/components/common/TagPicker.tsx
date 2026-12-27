@@ -9,6 +9,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { EllipsisHorizontalIcon } from '@heroicons/react/20/solid'
 import { HabitEmoji } from './HabitEmoji.tsx'
+import { TagNames } from './TagNames.tsx'
+import type { Subname } from './TagNames.tsx'
 import { useRecentTags } from '../../hooks/useTags.ts'
 import * as act from '../../store/actions.ts'
 import { HABIT_UI } from '../../config/labels.ts'
@@ -135,12 +137,15 @@ export function TagPicker({ current, onPick, onClose, className = '', mode = 'ta
 
 /**
  * A habit picked in a panel (a todo's, an Agenda row's: docs/prd_habits.md §2.5): the recent tags
- * on one line (its own lit: a tap takes it off) and ⋯ for the picker.
+ * on one line (its own lit: a tap takes it off) and ⋯ for the picker, then, once it has one, that
+ * emoji's subcategories (`sub`).
  */
-export function TagPickRow({ id, current, onSet, onName = act.renameTag }: {
+export function TagPickRow({ id, current, onSet, onName = act.renameTag, sub }: {
   id: string; current?: string; onSet: (tag: string | undefined) => void
   /** A name typed with a new one ("🧘 Yoga"): named at once, unless the caller keeps it for later. */
   onName?: (tag: string, name: string) => void
+  /** Which of its emoji's subcategories it is, picked here too. */
+  sub?: Subname
 }) {
   const [picker, setPicker] = useState(false)
   const sheet = useSheet()
@@ -168,6 +173,7 @@ export function TagPickRow({ id, current, onSet, onName = act.renameTag }: {
           )}
         </span>
       </div>
+      {current && sub && <TagNames key={current} tag={current} {...sub} />}
     </div>
   )
 }

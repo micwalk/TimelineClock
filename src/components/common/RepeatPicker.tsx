@@ -2,25 +2,30 @@
 // - Once (when offered): it doesn't.
 // - Calendar: on days of the week (Daily, Weekdays, Weekends, or the letters), Monthly on its day
 //   or Yearly on its date, with an optional Every N weeks, months or years (alternating weeks: 2).
-// - Interval: every N minutes, hours or days of elapsed time. Minutes and hours run All day
-//   (around the clock from the first one) or Between two times, Only on the days ticked (days
-//   ticked turn Between on: a window from the start time). The minute stepper goes 1, 2, 5, 10,
-//   15, 20, 30, 45 (a tap on the number types one); whole hours read as hours.
-// Ends (every repeat, with `onEnds`): Occurrences, Duration and Until, any together, the first
-// one reached ending it (domain/series RepeatEnds, endsFrom); a line under them says where.
+// - Interval: every N minutes, hours or days of elapsed time. Minutes and hours run around the clock
+//   but in their Quiet hours (over midnight too; one due then waits until they end), Only on the
+//   days ticked. The quiet hours shown before any are set are only hints: nothing changes until both
+//   times are typed (owner 2026-12-24). The minute stepper goes 1, 2, 5, 10, 15, 20, 30, 45 (a tap
+//   on the number types one); whole hours read as hours.
+// - Dynamic (a todo's, with `dynamic`; owner 2026-12-27): an interval set by what was done, always
+//   from when it was done. Its gaps (panels/RepeatChoices) stand where Every does.
+// Ends (every repeat, with `onEnds`): Occurrences, Duration and Date on one line, any together, the
+// first one reached ending it (domain/series RepeatEnds, endsFrom); what a ticked one needs shows
+// under them, and beside the title where it ends.
 // Used by a chip's Repeat tool, a todo's panel and the Alarm button's picker. `anchor` is the
 // date it repeats from (the instant's, or the alarm's first): a monthly repeat takes its day of
 // the month, a yearly one its date, and an every-N cadence counts from it (domain/series
 // anchorRepeat), so the instant being repeated is always one of its dates.
 import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import { REPEAT_UI } from '../../config/labels.ts'
-import type { MinutesRepeat, Repeat, RepeatEnds, SeriesRecord } from '../../domain/series.ts'
+import type { MinutesRepeat, QuietHours, Repeat, RepeatEnds, SeriesRecord } from '../../domain/series.ts'
 import {
   EVERY_DAY, MAX_ENDS_COUNT, REPEAT_MAX_EVERY, WEEKDAYS, WEEKENDS, anchorRepeat, clockKey, clockWords, countOccurrences, dateKey, endsFrom, endsLengthText, hasEnds,
-  isIntervalRepeat, minutesOfDay, nthOccurrenceTs, ordinal, parseEndsLength, repeatEvery, seriesZone, stepMinutes,
+  isIntervalRepeat, nthOccurrenceTs, ordinal, parseEndsLength, repeatEvery, seriesZone, stepMinutes,
 } from '../../domain/series.ts'
 import { formatClockCompact, formatMonthDay } from '../../domain/format.ts'
-import { parseAlarmTime } from '../../domain/alarmPicker.ts'
+import { parseAlarmTime, readQuietEnd } from '../../domain/alarmPicker.ts'
 import { wallToEpoch } from '../../domain/zones.ts'
 
 const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
@@ -30,7 +35,9 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0]
 
 const sameDays = (a: readonly number[], b: readonly number[]) => a.length === b.length && b.every(d => a.includes(d))
 
-type Mode = 'once' | 'calendar' | 'interval'
+export type RepeatMode = 'once' | 'calendar' | 'interval' | 'dynamic'
+/** A todo's dynamic interval (panels/useDynamicRepeat): whether it is one, picking it, leaving it for another mode, and its gaps. */
+export interface DynamicMode { on: boolean; onPick: () => void; onLeave: (to: RepeatMode) => void; body: ReactNode }
 /** An interval's unit: minutes and hours are a minutes repeat, days an interval one. */
 type Unit = 'min' | 'hours' | 'days'
 const UNITS: { unit: Unit; label: string }[] = [
@@ -38,36 +45,35 @@ const UNITS: { unit: Unit; label: string }[] = [
 ]
 
 /** A repeat's mode. */
-const modeOf = (r: Repeat | null): Mode => (r === null ? 'once' : isIntervalRepeat(r) ? 'interval' : 'calendar')
+const modeOf = (r: Repeat | null): RepeatMode => (r === null ? 'once' : isIntervalRepeat(r) ? 'interval' : 'calendar')
 
 const parse = (date: string) => date.split('-').map(Number) as [number, number, number]
 
-/** "HH:MM" from a typed time ("10", "10p", "1730"); an ambiguous 1–12 takes the first after `after` (minutes), else as typed. */
-function readClock(text: string, after?: number): string | null {
+/** "HH:MM" from a typed time ("10", "10p", "1730"), as typed. */
+function readClock(text: string): string | null {
   const t = parseAlarmTime(text)
   if (!t) return null
-  let h = t.meridiem ? (t.h % 12) + (t.meridiem === 'pm' ? 12 : 0) : t.h
-  if (!t.meridiem && t.h >= 1 && t.h <= 12 && after !== undefined && h * 60 + t.m <= after && (h + 12) * 60 + t.m > after) h += 12
+  const h = t.meridiem ? (t.h % 12) + (t.meridiem === 'pm' ? 12 : 0) : t.h
   return `${String(h).padStart(2, '0')}:${String(t.m).padStart(2, '0')}`
 }
 
-/** The default end of a window that starts at `time`: 10:00p, or the day's last minute when it starts later. */
-const defaultEnd = (time: string) => (minutesOfDay(time) < 22 * 60 ? '22:00' : '23:59')
+/** The quiet hours hinted at while there are none. */
+const QUIET_HINT = { from: '22:00', to: '07:00' }
 
 /** Interval's first pick: every hour (often enough to be an interval, not so often it chimes). */
 const FIRST_INTERVAL: MinutesRepeat = { kind: 'minutes', every: 60 }
 
-export function RepeatPicker({ value, onChange, allowOnce = false, anchor = dateKey(Date.now()), time, onTime, ends, onEnds, start, from, zone }: {
+export type LastOne = (ends: RepeatEnds) => { ts?: number; count: number } | null
+
+export function RepeatPicker({ value, onChange, allowOnce = false, anchor = dateKey(Date.now()), time, ends, onEnds, start, from, zone, dynamic, next, lastOne }: {
   /** null: once (no repeat). */
   value: Repeat | null
   onChange: (r: Repeat | null) => void
   allowOnce?: boolean
   /** The date it repeats from ("YYYY-MM-DD"); today when not given. */
   anchor?: string
-  /** Its time of day ("HH:MM"): a minutes repeat's window starts there. */
+  /** Its time of day ("HH:MM"), for where Ends says it ends. */
   time?: string
-  /** The window's start typed (absent: shown, not editable). */
-  onTime?: (time: string) => void
   /** How it ends now (the Ends options). */
   ends?: RepeatEnds
   /** Shows the Ends options (with a repeat picked). */
@@ -78,10 +84,16 @@ export function RepeatPicker({ value, onChange, allowOnce = false, anchor = date
   from?: string
   /** The series' zone (fixed, or 'local'). */
   zone?: string
+  /** Offers Dynamic. */
+  dynamic?: DynamicMode
+  /** Under how often (not for Dynamic): what a todo's next one counts from. */
+  next?: ReactNode
+  /** Counted from done: the last one with these ends, and how many there are (domain/series lastAfterDone). */
+  lastOne?: LastOne
 }) {
   const [ay, am, ad] = parse(anchor)
   const pick = (r: Repeat) => onChange(anchorRepeat(r, anchor))
-  const mode = modeOf(value)
+  const mode = dynamic?.on ? 'dynamic' : modeOf(value)
   const minutes = value?.kind === 'minutes' ? value : null
   const n = value ? repeatEvery(value) : 1
   const startTime = time ?? '09:00'
@@ -91,11 +103,16 @@ export function RepeatPicker({ value, onChange, allowOnce = false, anchor = date
   )
 
   // --- Mode ---------------------------------------------------------------------------------
-  const toMode = (m: Mode) => {
+  const toMode = (m: RepeatMode) => {
     if (m === mode) return
+    if (m === 'dynamic') { dynamic?.onPick(); return }
+    if (mode === 'dynamic') {
+      dynamic?.onLeave(m)
+      if (m === modeOf(value)) return
+    }
     if (m === 'once') { onChange(null); return }
-    // To Calendar: daily, or the days a window ran on.
-    if (m === 'calendar') { pick({ kind: 'weekly', days: minutes?.end && minutes.days ? [...minutes.days] : [...EVERY_DAY] }); return }
+    // To Calendar: daily, or the days it ran on.
+    if (m === 'calendar') { pick({ kind: 'weekly', days: minutes?.days ? [...minutes.days] : [...EVERY_DAY] }); return }
     onChange(FIRST_INTERVAL)
   }
 
@@ -123,10 +140,10 @@ export function RepeatPicker({ value, onChange, allowOnce = false, anchor = date
   // --- Interval -----------------------------------------------------------------------------
   const unit: Unit = minutes ? (minutes.every % 60 === 0 ? 'hours' : 'min') : 'days'
   const count = minutes ? (unit === 'hours' ? minutes.every / 60 : minutes.every) : n
-  /** A minutes repeat every `every` minutes, keeping its window and days. */
+  /** A minutes repeat every `every` minutes, keeping its quiet hours and days. */
   const minutesOf = (every: number): MinutesRepeat => {
     const e = Math.min(REPEAT_MAX_EVERY.minutes, Math.max(1, every))
-    return { kind: 'minutes', every: e, ...(minutes?.end ? { end: minutes.end } : {}), ...(minutes?.end && minutes.days ? { days: minutes.days } : {}) }
+    return { ...minutes, kind: 'minutes', every: e }
   }
   const setCount = (v: number) => {
     if (unit === 'min') onChange(minutesOf(v))
@@ -144,23 +161,22 @@ export function RepeatPicker({ value, onChange, allowOnce = false, anchor = date
     else if (u === 'hours') onChange(minutesOf(60))
     else pick({ kind: 'interval', every: 2 })
   }
-  // Only on: a window's days (none ticked off: every day).
-  const windowDays = minutes ? minutes.days ?? [...EVERY_DAY] : []
-  const toggleWindowDay = (d: number) => {
+  // Only on: its days (none ticked off: every day).
+  const onDays = minutes ? minutes.days ?? [...EVERY_DAY] : []
+  const toggleOnDay = (d: number) => {
     if (!minutes) return
-    const next = windowDays.includes(d) ? windowDays.filter(x => x !== d) : [...windowDays, d]
+    const next = onDays.includes(d) ? onDays.filter(x => x !== d) : [...onDays, d]
     if (next.length === 0) return
-    const all = sameDays(next, EVERY_DAY)
-    // Days are a window's: ticking some off turns Between on.
-    const end = minutes.end ?? (all ? undefined : defaultEnd(startTime))
-    onChange({ kind: 'minutes', every: minutes.every, ...(end ? { end } : {}), ...(end && !all ? { days: next } : {}) })
+    const { days: _d, ...rest } = minutes
+    void _d
+    onChange(sameDays(next, EVERY_DAY) ? rest : { ...rest, days: next })
   }
 
   return (
     <div className="repeat-picker" role="group" aria-label="Repeat">
       <div className="repeat-units repeat-modes" role="group" aria-label="Repeats">
-        {(['once', 'calendar', 'interval'] as const).filter(m => m !== 'once' || allowOnce).map(m => (
-          <button key={m} type="button" className={`repeat-unit${mode === m ? ' is-on' : ''}`} aria-pressed={mode === m} onClick={() => toMode(m)}>{REPEAT_UI.modes[m]}</button>
+        {(['once', 'calendar', 'interval', 'dynamic'] as const).filter(m => (m === 'once' ? allowOnce : m !== 'dynamic' || !!dynamic)).map(m => (
+          <button key={m} type="button" className={`repeat-unit${mode === m ? ' is-on' : ''}`} aria-pressed={mode === m} title={m === 'dynamic' ? REPEAT_UI.dynamicTitle : undefined} onClick={() => toMode(m)}>{REPEAT_UI.modes[m]}</button>
         ))}
       </div>
       {mode === 'calendar' && value && (
@@ -189,8 +205,10 @@ export function RepeatPicker({ value, onChange, allowOnce = false, anchor = date
               </>
             )}
           </div>
+          {next}
         </>
       )}
+      {mode === 'dynamic' && dynamic!.body}
       {mode === 'interval' && value && (
         <>
           <div className="repeat-picker__every">
@@ -207,24 +225,25 @@ export function RepeatPicker({ value, onChange, allowOnce = false, anchor = date
               ))}
             </span>
           </div>
-          {minutes && (
-            <>
-              <HoursRow repeat={minutes} time={startTime} onTime={onTime} onChange={onChange} />
-              <div className="repeat-picker__hours" role="group" aria-label={REPEAT_UI.onlyOn}>
-                <span className="repeat-picker__label">{REPEAT_UI.onlyOn}</span>
-                <span className="repeat-picker__days">
-                  {WEEK.map(d => (
-                    <button key={d} type="button" className={`repeat-day glow-box${windowDays.includes(d) ? ' is-on' : ''}`} aria-pressed={windowDays.includes(d)}
-                      aria-label={DAY_LABELS[d]} onClick={() => toggleWindowDay(d)}>{LETTERS[d]}</button>
-                  ))}
-                </span>
-              </div>
-            </>
-          )}
+          {next}
+        </>
+      )}
+      {(mode === 'interval' || mode === 'dynamic') && minutes && (
+        <>
+          <QuietRow repeat={minutes} onChange={onChange} />
+          <div className="repeat-picker__hours" role="group" aria-label={REPEAT_UI.onlyOn}>
+            <span className="repeat-picker__label">{REPEAT_UI.onlyOn}</span>
+            <span className="repeat-picker__days">
+              {WEEK.map(d => (
+                <button key={d} type="button" className={`repeat-day glow-box${onDays.includes(d) ? ' is-on' : ''}`} aria-pressed={onDays.includes(d)}
+                  aria-label={DAY_LABELS[d]} onClick={() => toggleOnDay(d)}>{LETTERS[d]}</button>
+              ))}
+            </span>
+          </div>
         </>
       )}
       {value && onEnds && (
-        <EndsRows ends={ends ?? {}} onEnds={onEnds} start={start}
+        <EndsRows ends={ends ?? {}} onEnds={onEnds} start={start} lastOne={lastOne}
           probe={{ id: '', kind: 'series', ownName: '', time: startTime, ...(zone ? { zone } : {}), repeat: value, alarms: [], from: from ?? anchor }} />
       )}
     </div>
@@ -259,57 +278,63 @@ function CountBox({ value, onDone }: { value: number; onDone: (v: number | null)
   )
 }
 
-/** A clock time typed in a small box ("10", "10p", "22:00"), shown as "10:00p"; read on Enter or leaving it. */
-function ClockBox({ value, onChange, label, after, disabled }: { value: string; onChange: (t: string) => void; label: string; after?: number; disabled?: boolean }) {
+/** One end of the quiet hours, typed ("10", "10p", "22:00") and shown as "10:00p"; `hint` dim while it is empty. Read on Enter or leaving it; emptied, it is gone. */
+function QuietBox({ value, hint, read, onChange, label }: { value: string | undefined; hint: string; read: (text: string) => string | null; onChange: (t: string | undefined) => void; label: string }) {
   const [text, setText] = useState<string | null>(null)
   const [bad, setBad] = useState(false)
+  const shown = value ? clockWords(value) : ''
   const done = () => {
     if (text === null) return
-    const t = readClock(text, after)
+    const t = text.trim() ? read(text) : undefined
     setText(null)
-    setBad(!t)
-    if (t && t !== value) onChange(t)
+    setBad(t === null)
+    if (t !== null && t !== value && text !== shown) onChange(t)
   }
   return (
-    <input className={`repeat-clock mono glow-box${bad ? ' is-bad' : ''}`} aria-label={label} title={bad ? REPEAT_UI.badTime : label} disabled={disabled}
-      value={text ?? clockWords(value)} size={6}
-      onFocus={e => { setText(clockWords(value)); e.currentTarget.select() }}
+    <input className={`repeat-clock mono glow-box${bad ? ' is-bad' : ''}`} aria-label={label} title={bad ? REPEAT_UI.badTime : label} placeholder={clockWords(hint)}
+      value={text ?? shown} size={6} autoComplete="off" enterKeyHint="done"
+      onFocus={e => { setText(shown); e.currentTarget.select() }}
       onChange={e => setText(e.target.value)} onBlur={done}
-      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); (e.currentTarget as HTMLInputElement).blur() } else if (e.key === 'Escape') { setText(null); (e.currentTarget as HTMLInputElement).blur() } }} />
-  )
-}
-
-/** Between: All day, or a window from its start to an end. */
-function HoursRow({ repeat, time, onTime, onChange }: { repeat: MinutesRepeat; time: string; onTime?: (t: string) => void; onChange: (r: Repeat) => void }) {
-  const allDay = !repeat.end
-  const setEnd = (end: string) => {
-    // A window ends after it starts (none across midnight).
-    if (minutesOfDay(end) <= minutesOfDay(time)) return
-    onChange({ ...repeat, end })
-  }
-  const setStart = (t: string) => {
-    if (repeat.end && minutesOfDay(repeat.end) <= minutesOfDay(t)) onChange({ ...repeat, end: defaultEnd(t) })
-    onTime?.(t)
-  }
-  return (
-    <div className="repeat-picker__hours" role="group" aria-label={REPEAT_UI.between}>
-      <span className="repeat-picker__label">{REPEAT_UI.between}</span>
-      <button type="button" className={`repeat-chip glow-box${allDay ? ' is-on' : ''}`} aria-pressed={allDay}
-        onClick={() => { const { end: _e, days: _d, ...rest } = repeat; void _e; void _d; onChange(rest) }}>{REPEAT_UI.allDay}</button>
-      <span className={`repeat-picker__window${allDay ? ' is-off' : ''}`} onFocusCapture={() => { if (allDay) onChange({ ...repeat, end: defaultEnd(time) }) }}>
-        <ClockBox value={time} onChange={setStart} label="Starts at" disabled={!onTime} />
-        <span aria-hidden>–</span>
-        <ClockBox value={repeat.end ?? defaultEnd(time)} onChange={setEnd} label="Ends at" after={minutesOfDay(time)} />
-      </span>
-    </div>
+      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } else if (e.key === 'Escape') { e.stopPropagation(); setText(null) } }} />
   )
 }
 
 /**
- * Ends: Occurrences, Duration and Until, each ticked on its own; the first one reached ends it,
- * none ticked runs on. A line under them says where it ends ("Last one Sat 9:40p · 10 times").
+ * Quiet hours: from and until. Set once both are typed (owner 2026-12-24: the times shown first are
+ * hints, never set by themselves, and one alone changes nothing); emptying one, or ✕, takes them off.
  */
-function EndsRows({ ends, onEnds, start, probe }: { ends: RepeatEnds; onEnds: (e: RepeatEnds) => void; start?: number; probe: SeriesRecord }) {
+function QuietRow({ repeat, onChange }: { repeat: MinutesRepeat; onChange: (r: Repeat) => void }) {
+  const { quiet, ...plain } = repeat
+  const set = quiet?.[0]
+  /** One typed while the other isn't. */
+  const [half, setHalf] = useState<Partial<QuietHours>>({})
+  const from = set?.from ?? half.from
+  const to = set?.to ?? half.to
+  const take = (next: Partial<QuietHours>) => {
+    if (next.from && next.to && next.from !== next.to) { setHalf({}); onChange({ ...plain, quiet: [{ from: next.from, to: next.to }, ...(quiet ?? []).slice(1)] }); return }
+    setHalf(next)
+    if (quiet) onChange(plain)
+  }
+  return (<>
+    <div className="repeat-picker__hours" role="group" aria-label={REPEAT_UI.quiet}>
+      <span className="repeat-picker__label">{REPEAT_UI.quiet}</span>
+      <span className="repeat-picker__window">
+        <QuietBox value={from} hint={QUIET_HINT.from} label={REPEAT_UI.quietFrom} read={x => readQuietEnd(x, to ?? QUIET_HINT.to, 'from')} onChange={v => take({ from: v, to })} />
+        <span aria-hidden>–</span>
+        <QuietBox value={to} hint={QUIET_HINT.to} label={REPEAT_UI.quietTo} read={x => readQuietEnd(x, from ?? QUIET_HINT.from, 'to')} onChange={v => take({ from, to: v })} />
+        {(from || to) && <button type="button" className="repeat-step" aria-label={REPEAT_UI.quietClear} title={REPEAT_UI.quietClear} onClick={() => take({})}>✕</button>}
+      </span>
+    </div>
+    {(from || to) && <p className="repeat-picker__note">{set ? REPEAT_UI.quietHolds(clockWords(set.to)) : REPEAT_UI.quietHalf}</p>}
+  </>)
+}
+
+/**
+ * Ends: Occurrences, Duration and Date on one line, each ticked on its own (owner 2026-12-27); the
+ * first one reached ends it, none ticked runs on. What the ticked ones need shows under them, and
+ * where it ends beside the title ("Last one Sat 9:40p · 10 times").
+ */
+function EndsRows({ ends, onEnds, start, probe, lastOne }: { ends: RepeatEnds; onEnds: (e: RepeatEnds) => void; start?: number; probe: SeriesRecord; lastOne?: LastOne }) {
   const zone = seriesZone(probe)
   const first = start ?? nthOccurrenceTs(probe, 1, Date.now()) ?? Date.now()
   // Duration ticked with nothing typed yet: its box shows, nothing ends it.
@@ -348,39 +373,52 @@ function EndsRows({ ends, onEnds, start, probe }: { ends: RepeatEnds; onEnds: (e
   const now = Date.now()
   const whenText = (ts: number) => `${dateKey(ts, zone) === dateKey(now, zone) ? '' : `${formatMonthDay(ts, now)} `}${formatClockCompact(ts, false, zone)}`
   const endDay = (date: string) => { const [y, m, d] = parse(date); return formatMonthDay(wallToEpoch(y, m, d, 12, 0, 0, 0, zone), now) }
+  const after = has ? lastOne?.(ends) : null
   const note = !has ? REPEAT_UI.never
+    : after ? REPEAT_UI.lastAbout(after.ts !== undefined ? whenText(after.ts) : '', after.count)
     : count === 0 ? REPEAT_UI.noneLeft
     : last !== null ? REPEAT_UI.lastOne(whenText(last), count)
     : REPEAT_UI.lastOne(effective.untilTs !== undefined ? whenText(effective.untilTs) : effective.until ? endDay(effective.until) : '', count)
   return (
     <div className="repeat-picker__ends" role="group" aria-label={REPEAT_UI.ends}>
-      <div className="repeat-picker__label">{REPEAT_UI.ends} <span className="repeat-picker__hint">{REPEAT_UI.endsHint}</span></div>
-      <div className="repeat-picker__end">
+      <div className="repeat-picker__ends-head">
+        <span className="repeat-picker__label">{REPEAT_UI.ends}</span>
+        {[countOn, lengthOn, untilOn].filter(Boolean).length > 1 && <span className="repeat-picker__hint">{REPEAT_UI.endsHint}</span>}
+        <span className="repeat-picker__note">{note}</span>
+      </div>
+      <div className="repeat-picker__ends-line">
         {tick(countOn, REPEAT_UI.occurrences, () => set({ count: countOn ? undefined : 10 }))}
-        {countOn && <Stepper value={ends.count!} onChange={k => set({ count: k })} label={REPEAT_UI.occurrences.toLowerCase()} />}
-      </div>
-      <div className="repeat-picker__end">
         {tick(lengthOn, REPEAT_UI.duration, () => { if (lengthOn) { setLengthOpen(false); setLengthText(null); set({ lengthMs: undefined }) } else setLengthOpen(true) })}
-        {lengthOn && (
-          <input className={`repeat-clock mono glow-box${lengthBad ? ' is-bad' : ''}`} aria-label="Duration" placeholder={REPEAT_UI.durationPlaceholder} size={6}
-            autoFocus={ends.lengthMs === undefined} title={lengthBad ? REPEAT_UI.badLength : undefined}
-            value={lengthText ?? (ends.lengthMs !== undefined ? endsLengthText(ends.lengthMs) : '')}
-            onFocus={e => { setLengthText(e.currentTarget.value); e.currentTarget.select() }}
-            onChange={e => setLengthText(e.target.value)} onBlur={() => { if (lengthText !== null) takeLength(lengthText) }}
-            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); (e.currentTarget as HTMLInputElement).blur() } }} />
-        )}
-      </div>
-      <div className="repeat-picker__end">
         {tick(untilOn, REPEAT_UI.until, () => (untilOn ? set({ until: undefined, untilTs: undefined }) : set({ until: dateKey(first + 7 * 86_400_000, zone) })))}
-        {untilOn && (
-          <span className="repeat-picker__inline">
-            <input type="date" className="repeat-date glow-box" aria-label="Last day" value={dateValue}
-              onChange={e => setUntil(e.target.value, ends.untilTs !== undefined ? timeValue : null)} />
-            <OptionalClock value={timeValue} onChange={t => setUntil(dateValue || dateKey(first, zone), t)} />
-          </span>
-        )}
       </div>
-      <p className="repeat-picker__note">{note}</p>
+      {(countOn || lengthOn || untilOn) && (
+        <div className="repeat-picker__ends-set">
+          {countOn && (
+            <span className="repeat-picker__inline">
+              <Stepper value={ends.count!} onChange={k => set({ count: k })} label={REPEAT_UI.occurrences.toLowerCase()} /> {REPEAT_UI.endsTimes}
+            </span>
+          )}
+          {lengthOn && (
+            <span className="repeat-picker__inline">
+              {REPEAT_UI.endsFor}
+              <input className={`repeat-clock mono glow-box${lengthBad ? ' is-bad' : ''}`} aria-label="Duration" placeholder={REPEAT_UI.durationPlaceholder} size={6}
+                autoFocus={ends.lengthMs === undefined} title={lengthBad ? REPEAT_UI.badLength : undefined}
+                value={lengthText ?? (ends.lengthMs !== undefined ? endsLengthText(ends.lengthMs) : '')}
+                onFocus={e => { setLengthText(e.currentTarget.value); e.currentTarget.select() }}
+                onChange={e => setLengthText(e.target.value)} onBlur={() => { if (lengthText !== null) takeLength(lengthText) }}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); (e.currentTarget as HTMLInputElement).blur() } }} />
+            </span>
+          )}
+          {untilOn && (
+            <span className="repeat-picker__inline">
+              {REPEAT_UI.endsOn}
+              <input type="date" className="repeat-date glow-box" aria-label="Last day" value={dateValue}
+                onChange={e => setUntil(e.target.value, ends.untilTs !== undefined ? timeValue : null)} />
+              <OptionalClock value={timeValue} onChange={t => setUntil(dateValue || dateKey(first, zone), t)} />
+            </span>
+          )}
+        </div>
+      )}
     </div>
   )
 }

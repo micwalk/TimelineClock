@@ -4,6 +4,7 @@ import { RingingAlarms } from './RingingAlarms.tsx'
 import { useAlarms } from '../../store/alarms.ts'
 import { entities, useEntities } from '../../store/entities.ts'
 import { initialViewState, useView } from '../../store/view.ts'
+import { useUi } from '../../store/ui.ts'
 import { useSettings } from '../../store/settings.ts'
 import { DEFAULT_RING_DEFAULTS } from '../../domain/alarmPicker.ts'
 import { MINUTE } from '../../domain/time.ts'
@@ -105,5 +106,103 @@ describe('the snooze box', () => {
     const [snooze] = snoozes(id)
     expect(NOW - snooze.offsetMs).toBe(local(21, 15))
     expect(entities.getInstant(id)!.tsEpochMs).toBe(NOW)
+  })
+
+  /** The same, having chimed: answered as it sounded, its card up. */
+  function chimedTodo(ts: number, offsetMs = 0) {
+    const id = ringingTodo(ts, offsetMs)
+    const alarmId = useAlarms.getState().ringing[0].alarmId
+    useAlarms.setState({ ringing: [] })
+    entities.answerAlarms(id, [alarmId], 'chimed')
+    useAlarms.setState({ chimes: [{ instantId: id, alarmId, label: 'Sprouts prep', tsEpochMs: ts, triggeredAt: NOW }] })
+    return id
+  }
+  const buttons = () => screen.getAllByRole('button').map(b => b.textContent!.trim()).filter(Boolean)
+
+  it.each([['at its time', 0], ['a warning', 10 * MINUTE]])('a todo that chimed has a ringing one’s buttons, %s (owner 2026-12-27)', (_n, offset) => {
+    ringingTodo(NOW + offset, offset)
+    const ring = render(<RingingAlarms />)
+    const want = buttons()
+    ring.unmount()
+    useEntities.setState({ instants: [], spans: [], groups: [], todos: [] })
+    chimedTodo(NOW + offset, offset)
+    render(<RingingAlarms />)
+    expect(buttons()).toEqual(want)
+    expect(want.some(b => b.startsWith('Snooze 5m'))).toBe(true)
+  })
+
+  it('Ignore on a chimed todo takes the card away and leaves it waiting', () => {
+    const id = chimedTodo(NOW)
+    render(<RingingAlarms />)
+    fireEvent.click(screen.getByRole('button', { name: /Ignore/ }))
+    expect(useAlarms.getState().chimes).toEqual([])
+    expect(useEntities.getState().todos![0].status).toBe('open')
+    expect(entities.getInstant(id)!.tsEpochMs).toBe(NOW)
+  })
+
+  it('Snooze on a chimed warning reminds again before its time', () => {
+    const id = chimedTodo(NOW + 10 * MINUTE, 10 * MINUTE)
+    render(<RingingAlarms />)
+    fireEvent.click(screen.getByRole('button', { name: /^Snooze 5m/ }))
+    expect(snoozes(id).map(a => [a.offsetMs, a.answered])).toEqual([[5 * MINUTE, undefined]])
+    expect(useAlarms.getState().chimes).toEqual([])
+    expect(entities.getInstant(id)!.tsEpochMs).toBe(NOW + 10 * MINUTE)
+  })
+})
+
+describe('answered on its notification', () => {
+  const T0 = new Date(2026, 11, 26, 20, 46).getTime()
+  const open = () => useEntities.getState().instants.find(i => i.todo?.role === 'at')!
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 - 5 * MINUTE })
+    engine.cancelTransition()
+    useEntities.setState({ instants: [], spans: [], groups: [], todos: [] })
+    useView.setState(initialViewState())
+    useUi.setState({ celebrating: null })
+    useAlarms.setState({ ringing: [], chimes: [], answered: [] })
+  })
+  afterEach(() => { vi.useRealTimers(); useAlarms.setState({ ringing: [], chimes: [], answered: [] }) })
+
+  it('says what was done and lets it be changed: another choice, or not done', () => {
+    const id = act.addTodo('Water')!
+    act.scheduleTodo(id, T0)
+    act.setDynamicRepeat(open().id, [{ choice: 'Short', ms: 2 * MINUTE }, { choice: 'Long', ms: 4 * MINUTE }], MINUTE)
+    vi.setSystemTime(T0 + MINUTE)
+    act.doneElsewhere(id, T0 + 8000, 'Long')
+    // Its card says so; no confetti or ding (owner 2026-12-27).
+    expect(useUi.getState().celebrating).toBeNull()
+    render(<RingingAlarms />)
+    expect(screen.getByRole('status', { name: 'Answered' })).toBeTruthy()
+    expect(document.querySelector('.alarm-card__answer')!.textContent).toContain('Done 8:46p · next 8:50p')
+    expect(screen.getByRole('button', { name: /Long/ }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: /Short/ }))
+    expect(document.querySelector('.alarm-card__answer')!.textContent).toContain('next 8:48p')
+    expect(screen.getByRole('button', { name: /Short/ }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Not done' }))
+    expect(entities.getTodo(id)!.status).toBe('open')
+    expect(screen.getAllByRole('button', { name: /Done/ })).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('the next one on another day says which', () => {
+    const id = act.addTodo('Water')!
+    act.scheduleTodo(id, T0)
+    act.setDynamicRepeat(open().id, [{ choice: 'Short', ms: 2 * MINUTE }, { choice: 'Long', ms: 1440 * MINUTE }], MINUTE)
+    vi.setSystemTime(T0 + MINUTE)
+    act.doneElsewhere(id, T0 + 8000, 'Long')
+    render(<RingingAlarms />)
+    expect(document.querySelector('.alarm-card__answer')!.textContent).toContain('next Dec 27 8:46p')
+  })
+
+  it('snoozed: says until when, with Done still to tap', () => {
+    const id = act.addTodo('Water')!
+    act.scheduleTodo(id, T0)
+    const at = open()
+    vi.setSystemTime(T0 + MINUTE)
+    act.snoozeFromNotification(`${at.id}|${at.alarms![0].id}`, T0 + 6 * MINUTE)
+    render(<RingingAlarms />)
+    expect(screen.getByText('Snoozed until 8:52p')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Done/ })).toBeTruthy()
   })
 })

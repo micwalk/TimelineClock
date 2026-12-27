@@ -1,7 +1,7 @@
 // Saved instant markers: a line (in the shared lines layer, InstantLines) plus one compact chip,
 // placed along the time axis each frame with its animated layout offsets (chipPlacement).
-import { HABIT_UI, MARKS, MOVE_UI, NOTE_UI, SPAN_NAMES, TODO_COPY, TODO_UI } from '../../config/labels.ts'
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { CHOICE_UI, HABIT_UI, MARKS, MOVE_UI, NOTE_UI, SPAN_NAMES, TODO_COPY, TODO_UI } from '../../config/labels.ts'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { StarIcon as StarOutline, BellIcon as BellOutline } from '@heroicons/react/24/outline'
@@ -50,6 +50,8 @@ import { measureChipSizes } from './chipFit.ts'
 import { FamilySteps, TagSlot, TagStrip } from './TagSlot.tsx'
 import { useIconShown, useStripOpen, useTagName, useTagShown } from '../../hooks/useTags.ts'
 import { ChipTagPicker } from './TagSlot.tsx'
+import { ChoiceRow } from './ChoiceRow.tsx'
+import { useChoiceRow } from '../../hooks/useChoiceRow.ts'
 import { HabitEmoji } from '../common/HabitEmoji.tsx'
 import { ONE_LINE, chipFit } from '../../domain/chipFit.ts'
 import type { ChipFitWay, ChipSizes } from '../../domain/chipFit.ts'
@@ -132,7 +134,7 @@ interface ChipProps {
 /** A chip's sizes against its room (vertical, with a note): measured by the chip, the room from its placement (SavedMarker). */
 interface ChipFitRef { sizes: ChipSizes | null; room: number; refit: () => void }
 
-function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded, doneFolded, planFolded, spanFolded, selected, focused, editing, moving, fineSeconds, leaving, belowRef, moveTimeRef, way, fitRef }: ChipProps & { belowRef: React.RefObject<HTMLDivElement | null>; moveTimeRef: React.RefObject<HTMLSpanElement | null>; way: ChipFitWay; fitRef: React.RefObject<ChipFitRef> }) {
+function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded, doneFolded, planFolded, spanFolded, selected, focused, editing, moving, fineSeconds, leaving, belowRef, moveTimeRef, way, fitRef }: ChipProps & { belowRef: React.RefCallback<HTMLDivElement>; moveTimeRef: React.RefObject<HTMLSpanElement | null>; way: ChipFitWay; fitRef: React.RefObject<ChipFitRef> }) {
   const ts = inst.tsEpochMs
   // A todo's `at` leads with its state (☐ open, ✓ done, ↷ passed, – won't do: config/labels).
   // A repeating todo's computed one (past what is stored, or after done past its next) has no record yet: an open box, only drawn.
@@ -190,6 +192,10 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   const tagName = useTagName(tagShown?.tag)
   const stripOpen = useStripOpen(inst, selected && !moving, !!tagShown)
   const pickerOpen = useUi(s => s.tagPicker === inst.id) && selected
+  // Which one it is: its emoji's names, its repeat's choices (docs/prd_reminders.md).
+  const choiceRow = useChoiceRow(inst, selected && !moving, stripOpen)
+  // One ahead of a repeat counted from done, changed or skipped by hand: ↶ puts it back.
+  const resettable = selected && !moving && act.canReset(inst)
   // Its main part: a button, but a plain box while it is being named (it holds the name's text box).
   const MainTag = editing ? 'span' : 'button'
 
@@ -267,15 +273,24 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   const toolButtons = bellSelected && !moving && toolAlarm ? (
     <BellTools inst={inst} alarm={toolAlarm} canAdd={!isPast} />
   ) : selected && !moving && act.isProjection(inst) ? (
-    // A repeat after done, past its next one: a forecast (done on time each time), only walked
-    // through; its one button goes to the next one due, which has the tools.
+    // A repeat after done, past its next one: a forecast (done on time each time). It can be moved
+    // (a meeting) or skipped (asleep), and then stays so, the ones after it following
+    // (docs/prd_reminders.md §2.3); its other button goes to the next one due, which has the tools.
     <>
       <FamilySteps inst={inst} />
+      <IconButton icon={ArrowsRightLeftIcon} label={CHOICE_UI.move} color="var(--c-cursor)" bare onClick={() => act.enterMove(inst.id)} />
+      {act.canSkip(inst) && <SkipTool inst={inst} />}
       {act.forecastHead(inst) && (
         <button type="button" className="chip-forecast-head glow-box" title={HABIT_UI.toForecastHeadTitle} onClick={() => act.goToForecastHead(inst.id)}>
           <ChevronDoubleLeftIcon aria-hidden />{HABIT_UI.toForecastHead}
         </button>
       )}
+    </>
+  ) : resettable && todoStatus === 'dropped' ? (
+    // Skipped: all there is to do is to take that back.
+    <>
+      <FamilySteps inst={inst} />
+      <ResetTool inst={inst} />
     </>
   ) : selected && !moving ? (
     <>
@@ -294,13 +309,14 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       {!fixed && <IconButton icon={ArrowsRightLeftIcon} label="Move instant" color="var(--c-cursor)" bare onClick={() => act.enterMove(inst.id)} />}
       {/* A sunrise or sunset already shows every day: repeating one only means something with an alarm on it. */}
       {canRepeat(inst) && <RepeatTool inst={inst} />}
+      {resettable && <ResetTool inst={inst} bare />}
       {/* The eye: how far out it stays (chip, mark, gone), or hidden everywhere. */}
       <VisibilityTool inst={inst} />
       {/* A sunrise or sunset isn't deleted (the sun still sets): a computed one is pinned (📌), a saved one goes back to computed (↶).
           A todo's schedule is deleted, not the todo: it goes back to the list, and a toast offers the rest. */}
       {openTodo && !inst.seriesId && inst.todo?.role === 'at'
         ? <IconButton icon={TrashIcon} label="Delete the schedule: back to the todo list" color="var(--c-danger)" bare onClick={() => act.deleteTodoSchedule(openTodo)} />
-        : inst.seriesId
+        : inst.seriesId && !inst.todo?.own
         ? <DeleteOccurrenceTool inst={inst} />
         : atSun && act.isSavedSun(inst)
         ? <RevertSunTool inst={inst} />
@@ -405,7 +421,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
             <HourglassIcon className="chip__plan-icon" aria-hidden />{formatDurationShort(spanFolded, spanUnits)}
           </span>
         )}
-        {showRelative && !moving && <LiveText className="chip__rel" watch={bySecond} compute={f => `· ${formatRelativeShort(ts - f.now, units)}`} />}
+        {showRelative && !moving && (ride !== undefined ? <LiveText className="chip__rel" compute={f => `· ${formatRelativeShort(f.center + ride - f.now, units)}`} />
+          : <LiveText className="chip__rel" watch={bySecond} compute={f => `· ${formatRelativeShort(ts - f.now, units)}`} />)}
         {/* Its ✓, folded in: when it was done, "· +12m". */}
         {doneFoldTs !== undefined && <span className="chip__rel">· {TODO_COPY.foldAfter(formatDurationShort(doneFoldTs - ts))}</span>}
         {moving && <LiveText className="chip__rel" compute={f => `· ${formatRelativeShort(f.center - f.now)}`} />}
@@ -436,10 +453,11 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
         {inst.favorite && (
           <IconButton icon={StarSolid} label="Unfavorite" color={starColor} bare pressed onClick={() => act.toggleFavorite(inst.id)} />
         )}
-        {/* The star, then the emoji (owner 2026-12-14). */}
+        {/* The star, a todo's box, then the emoji (owner 2026-12-27), as on the Agenda's rows. A selected
+            open todo's box is its Done, as on its Todos row; a long-press finds it there. */}
+        {selected && openTodo && !moving ? <TodoBoxButton todoId={openTodo} name={known ?? 'todo'} />
+          : todoStatus && <TodoBoxMark inst={inst} status={todoStatus} onTap={editing ? undefined : onTap} onDoubleTap={() => act.activateInstant(inst.id, firstTap.current?.wasFocused)} />}
         {!moving && <TagSlot inst={inst} selected={selected} stripOpen={stripOpen} />}
-        {/* A selected open todo's box is its Done, as on its Todos row; a long-press finds it there. */}
-        {selected && openTodo && !moving && <TodoBoxButton todoId={openTodo} name={known ?? 'todo'} />}
         {/* Its note's first words stand in for a name: tapped while selected, they name it (no "name…" beside them). */}
         {unnamed && selected && !editing && !(preview && !borrowed) && !tagName && (
           <button type="button" className="chip__name-hint" aria-label="Name this instant" onClick={() => view.editInstant(inst.id)}>name…</button>
@@ -455,7 +473,6 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
           })}
           className="chip__main"
         >
-            {todoStatus && !(selected && openTodo && !moving) && <TodoBoxIcon className="chip__todo" state={doneFolded && todoStatus === 'done' ? 'done' : todoStatus} role="img" aria-label={TODO_STATUS_TEXT[todoStatus]} />}
             {editing ? (
               <InlineInput
                 initial={ownName}
@@ -524,6 +541,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       {/* The quick strip over the chip (☐, habits: §2.1); it folds away once a name is being typed (CSS). */}
       {stripOpen && !pickerOpen && <TagStrip inst={inst} />}
       {/* On phones it is a sheet (TagPickerSheet, mounted with the app) instead: here it would move with the chip as the keyboard resizes the screen. */}
+      {choiceRow && !pickerOpen && <ChoiceRow inst={inst} names={choiceRow.names} gaps={choiceRow.gaps} raised={stripOpen} />}
       {pickerOpen && <ChipTagPicker inst={inst} current={tagShown?.tag} />}
       {foldCount > 0 && (
         <button type="button" className="tl-col__fold glow-box glow-text" aria-label={`${foldCount} snooze${foldCount > 1 ? 's' : ''}, zoom to fit`} onClick={zoomToFold}>
@@ -574,12 +592,26 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   )
 }
 
+/**
+ * A todo's box where it isn't its Done (not selected, closed, or a repeat's computed one): a tap is
+ * the chip's (none while it is being named), a long-press shows it in the Todos tab, as a hold on the
+ * emoji beside it does its habit.
+ */
+function TodoBoxMark({ inst, status, onTap, onDoubleTap }: { inst: InstantRecord; status: keyof typeof TODO_STATUS_TEXT; onTap?: (e: React.MouseEvent) => void; onDoubleTap: () => void }) {
+  const press = useLongPress(() => { const id = act.boxTodoId(inst); if (id) act.findTodo(id) }, () => {})
+  return (
+    <span className="chip__todo-hold" data-no-pan {...press} onClick={e => { press.onClick(); onTap?.(e) }} onDoubleClick={onTap && onDoubleTap}>
+      <TodoBoxIcon className="chip__todo" state={status} role="img" aria-label={TODO_STATUS_TEXT[status]} />
+    </span>
+  )
+}
+
 /** A selected open todo's box: a tap is Done; a long-press opens the Todos tab at its row (act.findTodo). */
 function TodoBoxButton({ todoId, name }: { todoId: string; name: string }) {
   const ref = useRef<HTMLButtonElement>(null)
   const press = useLongPress(() => act.findTodo(todoId), () => act.completeTodo(todoId, ref.current ? doneOrigin(ref.current) : undefined))
   return (
-    <button ref={ref} type="button" className="chip__todo-btn" aria-label={`${TODO_UI.done}: ${name} (long-press: show it in the Todos tab)`} title={`${TODO_UI.done} (long-press: show it in the Todos tab)`}
+    <button ref={ref} type="button" className="chip__todo-btn" data-no-pan aria-label={`${TODO_UI.done}: ${name} (long-press: show it in the Todos tab)`} title={`${TODO_UI.done} (long-press: show it in the Todos tab)`}
       {...press}><TodoBoxIcon aria-hidden /></button>
   )
 }
@@ -707,6 +739,21 @@ function RevertSunTool({ inst }: { inst: InstantRecord }) {
   )
 }
 
+/** Skips one ahead of a repeat counted from done: a word, as no icon says it. */
+function SkipTool({ inst }: { inst: InstantRecord }) {
+  return <button type="button" className="chip-forecast-head glow-box" title={CHOICE_UI.skipTitle} onClick={() => act.skipOccurrence(inst.id)}>{CHOICE_UI.skip}</button>
+}
+
+/** ↶ Reset: one changed or skipped by hand is worked out again. Among all the tools its icon alone, so the row fits a phone. */
+function ResetTool({ inst, bare }: { inst: InstantRecord; bare?: boolean }) {
+  if (bare) return <IconButton icon={ArrowUturnLeftIcon} label={`${CHOICE_UI.reset}: ${CHOICE_UI.resetTitle.toLowerCase()}`} color="var(--c-todo)" bare onClick={() => act.resetOccurrence(inst.id)} />
+  return (
+    <button type="button" className="chip-forecast-head glow-box" title={CHOICE_UI.resetTitle} onClick={() => act.resetOccurrence(inst.id)}>
+      <ArrowUturnLeftIcon aria-hidden />{CHOICE_UI.reset}
+    </button>
+  )
+}
+
 /** Delete, on an occurrence: this one, or this and all later ones (earlier ones stay as history). */
 function DeleteOccurrenceTool({ inst }: { inst: InstantRecord }) {
   const [open, setOpen] = useState(false)
@@ -720,7 +767,7 @@ function DeleteOccurrenceTool({ inst }: { inst: InstantRecord }) {
       {open && (
         <div ref={menuRef} className="popover popover--chip skip-menu glow-box" role="menu" aria-label="Delete">
           <button type="button" role="menuitem" className="skip-menu__item" onClick={() => { act.deleteOccurrences(inst.id, 'this'); setOpen(false) }}>
-            Delete this one
+            {act.canSkip(inst) ? <>{CHOICE_UI.skipThis} <span className="skip-menu__note">{CHOICE_UI.skipNote}</span></> : 'Delete this one'}
           </button>
           <button type="button" role="menuitem" className="skip-menu__item" onClick={() => { act.deleteOccurrences(inst.id, 'later'); setOpen(false) }}>
             This and all later <span className="skip-menu__note">earlier ones stay</span>
@@ -948,7 +995,18 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
   const morphTarget = useUi(s => s.plusMorph?.id === inst.id && s.plusMorph.phase === 'in')
   const stateClass = `${moving ? 'is-moving' : focused ? 'is-focused' : captured ? 'is-capture' : selected ? 'is-selected' : spanEnd ? spanEndClass(spanEnd) : secondary ? 'is-secondary' : ''}${dropped ? ' is-dropped' : ''}${morphTarget ? ' is-morph-target' : ''}`
   const ref = useRef<HTMLDivElement>(null)
-  const belowRef = useRef<HTMLDivElement>(null)
+  // The row of tools under the chip, and its width (a ResizeObserver's): many tools (a repeating
+  // todo's) make it wider than the chip, and it is pulled back on screen by its own end.
+  const belowEl = useRef<HTMLDivElement>(null)
+  const belowWidth = useRef(0)
+  const repull = useRef(() => {})
+  const belowRef = useCallback((el: HTMLDivElement | null) => {
+    belowEl.current = el
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const seen = new ResizeObserver(entries => { belowWidth.current = Math.ceil(entries?.[0]?.borderBoxSize?.[0]?.inlineSize ?? el.offsetWidth); repull.current() })
+    seen.observe(el)
+    return () => { seen.disconnect(); belowEl.current = null; belowWidth.current = 0 }
+  }, [])
   const moveTimeRef = useRef<HTMLSpanElement>(null)
   const vertical = useLayout(s => s.orientation === 'vertical')
   // Vertical: a chip wider than the room runs off the right edge; pull its tools row back on screen.
@@ -967,8 +1025,8 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
   // The last placement, so a change of width alone (its tools or clock appearing, its text growing) re-pulls them.
   const lastPlaced = useRef<{ f: Frame; target: ChipOffsets } | null>(null)
   useLayoutEffect(() => {
-    const p = lastPlaced.current
-    if (p) pullTools(engine.getFrame(), p.target)
+    repull.current = () => { const p = lastPlaced.current; if (p) pullTools(engine.getFrame(), p.target) }
+    repull.current()
   })
   const onPlaced = (f: Frame, target: ChipOffsets, current: ChipOffsets) => {
     lastPlaced.current = { f, target }
@@ -1008,11 +1066,11 @@ const SavedMarker = memo(function SavedMarker({ inst, ride, borrowed, refName, b
       const px = Math.floor(f.crossSize - TOOLS_EDGE - GEOMETRY_VERTICAL.chipStart)
       if (fitRef.current.room !== px) { fitRef.current.room = px; fitRef.current.refit() }
     }
-    const el = belowRef.current
+    const el = belowEl.current
     if (!el) return
     // A bell's tools and a moving chip's start at the chip's left edge, so they never need pulling back.
     const pull = f.orientation === 'vertical' && chipWidth && !el.classList.contains('tl-col__below--bell') && !el.classList.contains('tl-col__below--start') && !el.classList.contains('tl-col__below--card')
-      ?Math.max(0, GEOMETRY_VERTICAL.chipStart + target.cross + chipWidth - (f.crossSize - TOOLS_EDGE)) : 0
+      ? Math.max(0, GEOMETRY_VERTICAL.chipStart + target.cross + Math.max(chipWidth, belowWidth.current) - (f.crossSize - TOOLS_EDGE)) : 0
     const transform = pull > 0 ? `translateX(${-pull}px)` : ''
     if (el.style.transform !== transform) el.style.transform = transform
   }

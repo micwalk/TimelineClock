@@ -338,6 +338,16 @@ describe('restartAfterDone (a repeating todo after done, owner 2026-12-12)', () 
     expect(next(series({ repeat: { kind: 'monthly', day: 3, every: 3 } }))?.date).toBe('2027-01-14')
     expect(next(series({ repeat: { kind: 'yearly', month: 3, day: 1 } }))?.date).toBe('2027-10-14')
   })
+  it('on several days of the week: the next of them, not a week on (owner 2026-12-26: a daily one came every 7 days)', () => {
+    const on = (days: number[], more = {}) => next(series({ repeat: { kind: 'weekly', days, ...more } }))?.date
+    expect(on([0, 1, 2, 3, 4, 5, 6])).toBe('2026-10-15')
+    expect(on([1, 3, 5])).toBe('2026-10-16')
+    expect(on([0, 6])).toBe('2026-10-17')
+    expect(on([1, 2])).toBe('2026-10-19')
+    // Every 2 weeks: what is left of this week, then two weeks on.
+    expect(on([1, 5], { every: 2 })).toBe('2026-10-16')
+    expect(on([1, 2], { every: 2 })).toBe('2026-10-26')
+  })
   it('a month on from the 31st is a short month’s last day', () => {
     const s = series({ repeat: { kind: 'monthly', day: 5 } })
     expect(nextOf(restartAfterDone(s, at(31, 9)), at(31, 9))?.date).toBe('2026-11-30')

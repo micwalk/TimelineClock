@@ -347,6 +347,17 @@ describe('when its alarm rings', () => {
     expect(entities.getTodo(id)!.plannedTs).toBeUndefined()
   })
 
+  it('done before its time and opened again, it still rings when it was planned', () => {
+    const id = act.addTodo('Take pills')!
+    const planned = Math.ceil(Date.now() / MINUTE) * MINUTE + 30 * MINUTE
+    act.scheduleTodo(id, planned)
+    act.doneTodo(id)
+    act.reopenTodo(id)
+    const at = instantsOf(id).find(i => i.todo?.role === 'at')!
+    expect(at.tsEpochMs).toBe(planned)
+    expect((at.alarms ?? []).filter(x => !x.answered).map(x => planned - x.offsetMs)).toEqual([planned])
+  })
+
   it('done straight off the list is one instant with its own name: its chip is the checked box (owner 2026-12-14)', () => {
     const id = act.addTodo('Call mom')!
     act.doneTodo(id)

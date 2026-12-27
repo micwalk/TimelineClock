@@ -7,7 +7,7 @@
   --tag-emoji-size: 16px;
 }
 
-/* The slot after the star: the emoji, or (selected, untagged) a faint dotted ＋. */
+/* The slot after the star and a todo's box: the emoji, or (selected, untagged) a faint dotted ＋. */
 .chip__tag {
   flex: none;
   display: inline-grid;
@@ -22,6 +22,7 @@
   cursor: pointer;
   -webkit-touch-callout: none;
 }
+:is(.chip__todo-btn, .chip__todo-hold) + .chip__tag { margin-inline-start: 2px; }
 .chip__tag:focus-visible { outline: 1.5px solid var(--c-tag); }
 /* A plan's (a todo's `at`): its todo's tag, dimmer; no ring, as a plain instant's has none (owner 2026-12-24). */
 .chip__tag.is-planned { opacity: 0.55; filter: saturate(0.6); }
@@ -57,7 +58,7 @@
   pointer-events: auto;
 }
 .timeline:not([data-orientation='vertical']) .tag-strip { left: 50%; translate: -50% 0; }
-/* Typing a name first folds the strip away; its slot brings it back. */
+/* Typing a name first folds the strip away; a tap on its slot keeps the name and brings it back (TagSlot). */
 .tl-col__chip:has(.chip__name-input:not(:placeholder-shown)) > .tag-strip { display: none; }
 .tag-strip__tag, .tag-strip__more {
   display: grid;
@@ -83,6 +84,54 @@
   .tag-strip__todo:not(.is-gone) { width: 36px; }
 }
 @media (prefers-reduced-motion: reduce) { .tag-strip { animation: none; } .tag-strip__todo { transition: none; } }
+
+/* Which one it is (ChoiceRow): over a selected chip as the strip is, and over the strip while that is open. */
+.choice-row {
+  --accent: var(--c-todo);
+  --halo: var(--c-todo);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 120px));
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--box-bg-strong);
+  animation: tools-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  pointer-events: auto;
+}
+.choice-row.is-raised { bottom: calc(100% + 54px); }
+.timeline:not([data-orientation='vertical']) .choice-row { left: 50%; translate: -50% 0; }
+.tl-col__chip:has(.chip__name-input:not(:placeholder-shown)) > .choice-row { display: none; }
+.choice-row__names, .choice-row__gaps { display: flex; flex-wrap: wrap; gap: 3px; }
+.choice-row__btn {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 10px;
+  justify-content: center;
+  line-height: 34px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--c-todo) 14%, transparent);
+  color: var(--ink);
+  font: 600 14px/34px var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.choice-row__names > .choice-row__btn { background: color-mix(in srgb, var(--c-tag) 16%, transparent); }
+.choice-row__btn:hover { background: color-mix(in srgb, var(--c-todo) 28%, transparent); }
+.choice-row__btn.is-on { background: color-mix(in srgb, var(--c-todo) 58%, transparent); color: #fff; box-shadow: 0 0 calc(8px * var(--glow)) var(--c-todo); }
+.choice-row__names > .choice-row__btn.is-on { background: color-mix(in srgb, var(--c-tag) 45%, transparent); box-shadow: 0 0 calc(8px * var(--glow)) var(--c-tag); }
+.choice-row__gap { font: 500 12px/1 var(--font-ui); color: var(--ink-dim); }
+.choice-row__btn.is-on .choice-row__gap { color: inherit; }
+@media (prefers-reduced-motion: reduce) { .choice-row { animation: none; } }
 
 /* ‹ › first among a selected chip's tools: its family's previous and next. */
 .family-steps { display: inline-flex; align-items: center; margin-right: 2px; border-radius: 9px; background: color-mix(in srgb, var(--c-tag) 18%, transparent); }
@@ -220,6 +269,21 @@
 .habit-page__merge > button.is-merge { border-color: transparent; background: color-mix(in srgb, var(--c-tag) 35%, transparent); }
 .habit-page__name { flex: 1; min-width: 0; background: none; color: var(--ink); font: 700 19px/1.2 var(--font-ui); text-align: left; }
 .habit-page__name-input { flex: 1; min-width: 0; font: 700 19px/1.2 var(--font-ui); }
+/* Its names (HabitNames): All, each with its count, and ＋. */
+.habit-names { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.habit-name { display: inline-flex; align-items: center; height: 34px; border-radius: 17px; background: color-mix(in srgb, var(--c-tag) 13%, transparent); color: var(--ink); font: 600 14px/1 var(--font-ui); }
+button.habit-name, .habit-name > button { padding: 0 13px; cursor: pointer; }
+.habit-name > button { height: 100%; background: none; color: inherit; font: inherit; }
+.habit-name small { margin-left: 3px; font: 500 12px/1 var(--font-ui); color: var(--ink-dim); }
+.habit-name.is-on { background: color-mix(in srgb, var(--c-tag) 42%, transparent); box-shadow: 0 0 calc(8px * var(--glow)) color-mix(in srgb, var(--c-tag) 60%, transparent); }
+.habit-name.is-on small { color: inherit; }
+.habit-name > .habit-name__x { display: grid; place-items: center; width: 32px; margin-left: -8px; padding: 0; }
+.habit-name__x > svg, .habit-name--add > svg { width: 16px; height: 16px; }
+.habit-name--add { gap: 4px; background: none; border: 1.5px dotted color-mix(in srgb, var(--c-tag) 60%, transparent); color: var(--ink-dim); }
+button.habit-name--add { padding: 0 9px; }
+.habit-name__box { width: 150px; height: 34px; padding: 0 13px; border: 1px solid color-mix(in srgb, var(--c-tag) 60%, transparent); border-radius: 17px; outline: none; background: var(--box-bg); font-size: 14px; }
+.habit-names__suggest { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ink-dim); font-size: 13px; }
+.habit-page__repeat { flex: none; font-size: 22px; color: var(--c-alarm); }
 .habit-page__only { align-self: flex-start; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--c-cursor) 50%, transparent); background: none; color: var(--ink-dim); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
 .habit-page__only > svg { width: 14px; height: 14px; }
 .habit-page__only.is-on { background: color-mix(in srgb, var(--c-cursor) 22%, transparent); color: var(--ink); box-shadow: 0 0 calc(8px * var(--glow)) color-mix(in srgb, var(--c-cursor) 60%, transparent); }
@@ -240,6 +304,7 @@
 .habit-seg > button { height: 30px; padding: 0 14px; border-radius: 8px; background: none; color: var(--ink-dim); }
 /* One line with its title and (?) on a narrow phone. */
 .habit-list .habit-seg > button { padding: 0 8px; }
+.habit-seg--as > button { padding: 0 9px; }
 .habit-seg > button.is-on { background: color-mix(in srgb, var(--c-selected) 40%, transparent); color: var(--ink); }
 
 /* Charts: thin marks, rounded tops, a recessive grid; text in text inks. */
@@ -370,14 +435,6 @@ button.habit-stack-key__row:hover { background: var(--box-bg-raised); }
 /* All Instants says the timeline is filtered (§3.4). */
 .agenda-timeline-filter { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 10px 6px; padding: 5px 6px 5px 10px; border-radius: 9px;
   font: 600 12.5px/1.2 var(--font-ui); color: var(--ink); border: 1px solid var(--c-tag); background: color-mix(in srgb, var(--c-tag) 14%, transparent); }
-/* Done at a past time (§2.7): its time or 15m / 30m / 1h ago, each with its clock under it, then a typed box. */
-.done-at { --accent: var(--c-ok); display: grid; gap: 6px; margin-top: 8px; }
-.done-at__title { font: 700 11px/1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-dim); }
-.done-at__choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 6px; }
-.done-at__choice { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 4px; border-radius: 9px; white-space: nowrap;
-  font: 600 12px/1.1 var(--font-ui); color: var(--ink); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); }
-.done-at__choice small { font-size: 10.5px; color: var(--ink-dim); }
-.done-at__choice:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 /* Narrow (a drawer, a phone): the week goes under the name, so the name keeps its room; the day letters line up over it. */
 @container (max-width: 400px) {
   .habit-row__name { grid-column: 2 / span 2; }
@@ -387,11 +444,25 @@ button.habit-stack-key__row:hover { background: var(--box-bg-raised); }
   .habit-head > span:first-child { display: none; }
   .habit-head > .habit-week { margin-right: 0; }
 }
-/* A todo's Habit (§2.5): the recent tags and ⋯ in its panel; the row leads with its emoji. */
+/* A habit picked under a row (§2.5): the recent tags and ⋯. A todo's row leads with its emoji, a tap on which opens it. */
 .todo-tag-pick__row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .todo-tag-pick__anchor { position: relative; }
 .tag-picker--panel { position: absolute; z-index: 30; right: 0; top: calc(100% + 6px); }
-.todo-row__tag { margin-right: 6px; font: 400 1.05em/1 var(--font-ui); }
+.todo-when--tag > .todo-tag-pick { padding-top: 0; border-top: 0; }
+/* Its emoji's subcategories, under it (common/TagNames). */
+.tag-names { margin-top: 8px; }
+.todo-item.is-open > .todo-when--tag + .todo-when { border-top: 1px solid color-mix(in srgb, var(--c-todo) 25%, transparent); border-radius: 0; }
+/* As wide and high as a finger wants, drawn no bigger than the emoji. */
+.todo-row__tag { position: relative; flex: none; margin-right: 6px; padding: 0; border: 0; border-radius: 6px; background: none; font: 400 16px/19px var(--font-ui); cursor: pointer; }
+.todo-row__tag::after { content: ''; position: absolute; inset: -9px -5px; }
+.todo-row__tag.is-open { background: color-mix(in srgb, var(--c-tag) 30%, transparent); }
+/* None yet: the chip slot's dotted ＋, after the name's ✎; as that, it keeps its place while hidden. */
+.todo-row__tag-add { position: relative; flex: none; display: grid; place-items: center; box-sizing: border-box; width: 19px; height: 19px; margin: 0 0 0 5px; padding: 0; border: 1.5px dotted color-mix(in srgb, var(--c-tag) 70%, var(--ink-faint)); border-radius: 50%; background: none; color: color-mix(in srgb, var(--c-tag) 80%, var(--ink)); opacity: 0; scale: 0.6; pointer-events: none; cursor: pointer; transition: opacity 140ms, scale 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.todo-row__tag-add.is-shown { opacity: 1; scale: 1; pointer-events: auto; }
+.todo-row__tag-add.is-shown::after { content: ''; position: absolute; inset: -11px -4px -11px -3px; }
+.todo-row__tag-add > svg { width: 13px; height: 13px; }
+.todo-row__tag-add.is-open { background: color-mix(in srgb, var(--c-tag) 30%, transparent); }
+@media (prefers-reduced-motion: reduce) { .todo-row__tag-add { transition: none; } }
 
 /* The emoji step (§3.3): zoomed out, a tagged instant is its emoji alone, a round chip on its line;
    its number beside it in a pill ("⚖️ 182.4"); a todo's plan wears a ☐ (bottom left), an alarm to ring a 🔔 (top left) (owner 2026-12-14).
@@ -455,7 +526,6 @@ button.habit-stack-key__row:hover { background: var(--box-bg-raised); }
 button.habit-row__name { padding: 0; background: none; text-align: left; font: inherit; font-weight: 650; font-size: 15px; cursor: text; }
 .habit-row__name-input { width: 100%; min-width: 0; font: 650 15px/1.2 var(--font-ui); }
 .family-steps__what { padding: 0; background: none; border: 0; }
-.todo-row__tag { padding: 0; background: none; border: 0; }
 /* The charts a tile picks (owner 2026-12-14): time of day, as a todo (done or not), snoozes. */
 .habit-chart__bar--snooze { fill: var(--c-alarm); }
 .habit-chart--snooze .habit-chart__key > i.is-done { background: var(--c-alarm); }

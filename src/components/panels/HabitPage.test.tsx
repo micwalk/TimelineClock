@@ -18,7 +18,7 @@ beforeEach(() => {
   const instants = Array.from({ length: 40 }, (_, k) => ({ id: `p${k}`, tsEpochMs: now - k * DAY - 3_600_000, ownName: '', tag: '💊' }))
   useEntities.setState({ instants, spans: [], groups: [], todos: [], tags: [{ id: '💊', name: 'Meds', usedAt: now, createdAt: now - 40 * DAY }] })
   useView.setState(initialViewState())
-  useSettings.setState({ habitCharts: {} })
+  useSettings.setState({ habitCharts: {}, habitNumbers: {} })
   ui.openHabit('💊')
 })
 
@@ -159,5 +159,22 @@ describe('the habit page remembers its chart', () => {
     render(<HabitsList />)
     expect(timeTile().getAttribute('aria-checked')).toBe('true')
     expect(useSettings.getState().habitCharts).toEqual({ '💊': 'time' })
+  })
+})
+
+describe('numbers added up or averaged', () => {
+  it('averages a one-a-day number, adds it up once Total is picked, and remembers it', () => {
+    const now = Date.now()
+    useEntities.setState(s => ({ instants: s.instants.map((i, k) => ({ ...i, tsEpochMs: now - k * DAY - 3_600_000, ownName: '4 mg' })) }))
+    useSettings.setState({ habitCharts: { '💊': 'numbers' } })
+    render(<HabitsList />)
+    const seg = screen.getByRole('radiogroup', { name: HABIT_UI.numbersAsLabel })
+    const tile = () => screen.getByRole('radio', { name: /Numbers/ }).textContent
+    expect(tile()).toContain('Average4')
+    fireEvent.click(seg.querySelector('button')!)
+    expect(useSettings.getState().habitNumbers).toEqual({ '💊': 'sum' })
+    expect(tile()).toContain('In all160')
+    fireEvent.click(screen.getByRole('radio', { name: 'Week' }))
+    expect(tile()).toContain('Avg a week24')
   })
 })

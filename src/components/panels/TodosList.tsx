@@ -1,50 +1,54 @@
 // The Agenda's Todos tab (docs/prd_todos.md §6; domain/todos todoSections):
 //   [ Add a todo… (laundry 4p 20m) ]
 //   Now:          rang and not done: the counting one first ("25m", ✓), then waiting ones
-//                 ("since 7:00a", Done, Later).
+//                 ("since 7:00a", and Done then: done at that time, not now).
 //   Today:        scheduled later today, in time order (time, length, ⟳ for repeats).
 //   Upcoming:     after today (folded past a week, as the Alarms tab's are).
 //   Unscheduled:  drag to reorder; Schedule on each.
 //   Done:         the last day's done, won't do and passed, newest first, "4 done today".
-// An open row has a green ▶ Start and its stopwatch button (its panel: Schedule or Move on top, then
-// its Duration, stretches, Unschedule, Won't do, Delete; while it is open a ✎ Rename unfolds left of ▶); a long-press on a todo chip's box
-// finds its row here. A row's box is its Done (a done one's box opens it again); a tap on the row
-// goes to its instant on the timeline, or, unscheduled, opens its panel (the drawer stays). Copy states facts, never
+// A tap on a row opens its panel (owner 2026-12-27: Schedule or Move on top, its Duration on a line,
+// Repeat and Time worked each folded to one, stretches, Unschedule, Won't do, Delete; while it is open
+// a ✎ Rename unfolds left of ▶); its tools are a green ▶ Start and Show on timeline, which goes to its
+// instant (none on the timeline: no button). A long-press on a todo chip's box finds its row here. A
+// row's box is its Done (a done one's box opens it again). Copy states facts, never
 // judgements (config/labels TODO_COPY): "since 7:00a", "passed", "31m · planned 20m"; no red for
 // open todos.
 import { NothingFound } from './AgendaSearch.tsx'
+import { useLastOne } from '../../hooks/useLastOne.ts'
 import { useAgendaSearch } from '../../hooks/useAgendaSearch.ts'
 import { TagPickRow } from '../common/TagPicker.tsx'
 import { HabitEmoji } from '../common/HabitEmoji.tsx'
 import { useTagName } from '../../hooks/useTags.ts'
-import { DoneAtBox } from '../common/DoneAtBox.tsx'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { ArrowPathIcon, Bars2Icon, CalendarDaysIcon, ClockIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid'
+import { ArrowPathIcon, Bars2Icon, CalendarDaysIcon, ChartBarIcon, ChevronDownIcon, ClockIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, TrashIcon, ViewfinderCircleIcon, XMarkIcon } from '@heroicons/react/20/solid'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { useFrameValue } from '../../engine/hooks.ts'
-import { HABIT_UI, MARKS, TODO_COPY, TODO_UI } from '../../config/labels.ts'
+import { AGENDA_UI, CHOICE_UI, HABIT_UI, MARKS, TODO_COPY, TODO_UI } from '../../config/labels.ts'
 import type { TodoRow } from '../../domain/todos.ts'
 import type { InstantRecord } from '../../domain/entities.ts'
 import { doneOrigin } from '../common/doneOrigin.ts'
 import { TODO_DURATIONS_MIN, instantsOf, parsePlaceTime, parseWhen, quickChoices, todoActual, todoReading, todoStretches, todoEndsText, hasStretches } from '../../domain/todos.ts'
 import { genieKeyframes, genieMs } from '../../domain/genie.ts'
 import { todoIndex, useTodoSections } from '../../hooks/useTodos.ts'
-import { clockKey, dateKey, describeRepeat, describeRepeatShort, endsOf, endsText, nextAfterDone } from '../../domain/series.ts'
+import type { SeriesRecord } from '../../domain/series.ts'
+import { clockKey, dateKey, describeRepeatShort, describeSeries, endsOf, endsText, isDynamic, nextAfterDone } from '../../domain/series.ts'
 import { RepeatPicker } from '../common/RepeatPicker.tsx'
-import { formatClockCompact, formatDuration, formatDurationShort, formatMonthDay } from '../../domain/format.ts'
+import { formatClockCompact, formatClockOnDay, formatDuration, formatDurationShort, formatMonthDay } from '../../domain/format.ts'
 import { parseTimerInput } from '../../domain/quickCreate.ts'
 import { DAY, MINUTE } from '../../domain/time.ts'
 import { useEntities, useNames } from '../../store/entities.ts'
-import { getTodoTimes } from '../../store/settings.ts'
+import { getTodoTimes, getTunables } from '../../store/settings.ts'
 import { useLayout } from '../../store/layout.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
 import { IconButton } from '../common/IconButton.tsx'
 import { InlineInput } from '../common/InlineInput.tsx'
-import { NotTodoIcon, ScheduleIcon, TodoBoxIcon } from '../common/TodoIcons.tsx'
+import { NotTodoIcon, TodoBoxIcon } from '../common/TodoIcons.tsx'
 import { HourglassIcon } from '../common/HourglassIcon.tsx'
 import { PhraseBox } from '../common/PhraseBox.tsx'
+import { NextFrom, SnoozeLine } from './RepeatChoices.tsx'
+import { useDynamicRepeat } from './useDynamicRepeat.tsx'
 import { TodoImportPreview } from './TodoImportPreview.tsx'
 import { useImportRows } from '../../hooks/useImportRows.ts'
 import { isList, readTodoText } from '../../domain/todoImport.ts'
@@ -55,7 +59,7 @@ import { useDragReorder } from '../../hooks/useDragReorder.ts'
 
 const byMinute = (f: { now: number }) => Math.floor(f.now / 60_000)
 /** When, plainly: the clock time today, else with its date ("Nov 22 9:00a"). */
-const whenText = (ts: number, now: number) => (sameDispDay(ts, now) ? clock(ts) : `${formatMonthDay(ts, now)} ${clock(ts)}`)
+const whenText = formatClockOnDay
 const bySecond = (f: { now: number }) => Math.floor(f.now / 1000)
 const clock = (ts: number) => formatClockCompact(ts, false)
 const length = (ms: number) => formatDurationShort(ms)
@@ -107,7 +111,7 @@ export function AddBox({ autoFocus, onAdded, onCancel, takesDraft }: { autoFocus
   const read = one && !many ? [
     one.at !== null ? whenText(one.at, Date.now()) : '',
     one.durationMs ? <Duration ms={one.durationMs} exact /> : '',
-    one.repeat ? [describeRepeatShort(one.repeat, one.startClock), todoEndsText(one.ends)].filter(Boolean).join(', ') : '',
+    one.repeat ? [describeRepeatShort(one.repeat), todoEndsText(one.ends)].filter(Boolean).join(', ') : '',
   ].filter(Boolean) : []
   const clear = () => { setText(''); pick.reset(); setFromDraft(false) }
   const submit = () => {
@@ -145,7 +149,7 @@ export function AddBox({ autoFocus, onAdded, onCancel, takesDraft }: { autoFocus
 }
 
 // ---------------------------------------------------------------------------
-// Its panel (the row's stopwatch button, owner 2026-11-22): Schedule or Move on top (an
+// Its panel (a tap on the row): Schedule or Move on top (an
 // unscheduled or paused one is scheduled; one with a time is moved: act.rescheduleTodo), its
 // length, its stretches, then Rename, Not a todo, Unschedule, Won't do and Delete. Each pick is
 // one line of presets and under it a box that says what it does (components/common/PhraseBox,
@@ -199,47 +203,36 @@ function WhenPick({ todoId, verb: verbKey, onClose }: { todoId: string; verb: 's
 }
 
 /**
- * How long it takes: — (none), 5m, 15m, 30m, 1h on one line, and under them "Takes [25m]". A
- * repeating todo's sets the later ones too unless "⟳ Later ones too" is unticked.
+ * How long it takes, on one line (owner 2026-12-27): 0 (none), 5m, 20m, then a box for
+ * another, "1h" in ghost text, which reads the length itself once it has one. A repeating todo's is always the later ones' too.
  */
-function LengthPick({ todoId, current, repeats, onClose }: { todoId: string; current: number | null; repeats: boolean; onClose: () => void }) {
-  const [later, setLater] = useState(true)
-  const setLength = (ms: number | null) => { act.setTodoLength(todoId, ms, repeats && later ? 'later' : 'this'); onClose() }
+function LengthPick({ todoId, current, onClose }: { todoId: string; current: number | null; onClose: () => void }) {
+  const setLength = (ms: number | null) => { act.setTodoLength(todoId, ms, 'later'); onClose() }
   const custom = current !== null && !TODO_DURATIONS_MIN.some(m => m * MINUTE === current)
   return (
-    <div className="todo-dur-pick" role="group" aria-labelledby={`dur-${todoId}`}>
-      <span className="todo-dur-pick__head">
-        <span className="todo-dur-pick__label" id={`dur-${todoId}`}><HourglassIcon aria-hidden className="todo-dur__icon" />{TODO_UI.duration}</span>
-        {repeats && (
-          <button type="button" className={`alarm-link todo-dur-pick__scope glow-box${later ? ' is-on' : ''}`} aria-pressed={later}
-            title={TODO_UI.lengthLaterTitle} onClick={() => setLater(v => !v)}>{MARKS.repeat} {TODO_UI.lengthLater}</button>
-        )}
-      </span>
-      <div className="todo-when__line">
+    <div className="todo-dur-pick todo-length" role="group" aria-label={TODO_UI.duration}>
+      <span className="todo-dur-pick__label" title={TODO_UI.duration}><HourglassIcon aria-hidden className="todo-dur__icon" /><span className="todo-length__title">{TODO_UI.duration}</span></span>
+      <span className="todo-length__presets">
         <button type="button" className={`alarm-link glow-box${current === null ? ' is-on' : ''}`} aria-pressed={current === null}
-          aria-label={TODO_UI.noDuration} title={TODO_UI.noDuration} onClick={() => setLength(null)}>—</button>
+          aria-label={TODO_UI.noDuration} title={TODO_UI.noDuration} onClick={() => setLength(null)}>0</button>
         {TODO_DURATIONS_MIN.map(min => (
           <button key={min} type="button" className={`alarm-link glow-box${current === min * MINUTE ? ' is-on' : ''}`} aria-pressed={current === min * MINUTE}
             onClick={() => setLength(min * MINUTE)}>{length(min * MINUTE)}</button>
         ))}
-      </div>
+      </span>
       <PhraseBox<number>
-        word={() => TODO_UI.takes}
-        name={() => TODO_UI.takes}
-        placeholder={custom ? formatDuration(current, { exact: true }) : TODO_UI.lengthPlaceholder}
+        className={`todo-length__box${custom ? ' is-on' : ''}`}
+        word={typing => (!typing && custom ? formatDuration(current, { exact: true }) : '')}
+        name={() => (custom ? TODO_UI.lengthGoLabel(formatDuration(current, { exact: true })) : TODO_UI.takes)}
+        placeholder={custom ? '' : TODO_UI.takesPlaceholder}
         parse={text => parseTimerInput(text)}
-        go={ms => TODO_UI.lengthGo(formatDuration(ms, { exact: true }))}
+        go={() => TODO_UI.takesGo}
         goLabel={ms => TODO_UI.lengthGoLabel(formatDuration(ms, { exact: true }))}
         onSubmit={setLength}
         onEscape={onClose}
       />
     </div>
   )
-}
-
-/** Its habit (docs/prd_habits.md §2.5); a repeating todo's goes on its whole series, past and ahead (owner 2026-12-14: never one per occurrence). */
-function TagPick({ todoId, current }: { todoId: string; current?: string }) {
-  return <TagPickRow id={`tag-${todoId}`} current={current} onSet={tag => act.setTodoTag(todoId, tag)} />
 }
 
 /** Sucks `el` into `target` (domain/genie): a counting todo's Done going into its checkbox. It stays gone (the row changes as the todo is done). */
@@ -304,6 +297,24 @@ const WORKED_MIN = [5, 15, 30, 60] as const
 const cursorMinute = (f: { center: number }) => Math.floor(f.center / 60_000)
 
 /**
+ * A section folded away to one line until asked for (owner 2026-12-26: the panel had far too much in
+ * it): its title, what it is set to, and an arrow that turns as it opens.
+ */
+function Fold({ icon, title, now, className = '', open: startOpen = false, children }: { icon: ReactNode; title: string; now: ReactNode; className?: string; open?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(startOpen)
+  return (
+    <div className={`todo-dur-pick todo-fold${open ? ' is-open' : ''} ${className}`.trim()} role="group" aria-label={title}>
+      <button type="button" className="todo-fold__btn" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+        <span className="todo-dur-pick__label">{icon}{title}</span>
+        <span className="todo-fold__now">{now}</span>
+        <ChevronDownIcon className="todo-fold__chev" aria-hidden />
+      </button>
+      {open && <div className="todo-fold__body">{children}</div>}
+    </div>
+  )
+}
+
+/**
  * Time worked that isn't on the timeline (owner 2026-11-25): +5m … +1h and "Worked [25m]" add to
  * it, said without when; it counts in what the todo took. Once there is some: "25m not on the
  * timeline" (× clears it), then put it on the timeline as a stretch: Ending at cursor, or from a
@@ -315,8 +326,8 @@ function WorkedPick({ todoId, extraMs }: { todoId: string; extraMs: number }) {
   const leave = () => { if (useLayout.getState().agendaPlacement === 'drawer') ui.closeAgenda() }
   const place = (at: { start: number } | { end: number }) => { if (act.placeTodoExtra(todoId, at)) { setPicking(false); leave() } }
   return (
-    <div className="todo-dur-pick todo-worked-pick" role="group" aria-labelledby={`worked-${todoId}`}>
-      <span className="todo-dur-pick__label" id={`worked-${todoId}`}><HourglassIcon aria-hidden className="todo-dur__icon" />{TODO_UI.workedHead}</span>
+    <Fold icon={<HourglassIcon aria-hidden className="todo-dur__icon" />} title={TODO_UI.workedHead} className="todo-worked-pick" open={extraMs > 0}
+      now={extraMs > 0 ? `${formatDuration(extraMs, { exact: true })} ${TODO_UI.extra}` : ''}>
       <div className="todo-when__line">
         {WORKED_MIN.map(min => (
           <button key={min} type="button" className="alarm-link glow-box" title={TODO_UI.workedAddTitle(length(min * MINUTE))}
@@ -371,60 +382,51 @@ function WorkedPick({ todoId, extraMs }: { todoId: string; extraMs: number }) {
           )}
         </div>
       )}
-    </div>
+    </Fold>
   )
 }
 
+/** "Daily at 7:00a", "Every 3 hours · from done": a gap in minutes or hours from when it was done has no time of its own. */
+function repeatLine(series: SeriesRecord, when: string) {
+  // A dynamic one is always from done, at no time of its own.
+  if (isDynamic(series)) return [[describeSeries(series), endsText(series, Date.now())].filter(Boolean).join(', '), series.paused ? TODO_UI.paused : ''].filter(Boolean).join(' · ')
+  const after = nextAfterDone(series)
+  const how = [describeSeries(series), endsText(series, Date.now())].filter(Boolean).join(', ')
+  return [after && series.repeat.kind === 'minutes' ? how : TODO_UI.repeatsLine(how, when), after ? TODO_UI.afterDoneLine : '', series.paused ? TODO_UI.paused : ''].filter(Boolean).join(' · ')
+}
+
 /**
- * How it repeats (owner 2026-12-03): a section like Duration, its line saying how ("Daily at
- * 7:00a", "Doesn't repeat") and Edit opening the picker under it, as a chip's ⟳ tool does: its
+ * How it repeats (owner 2026-12-03), folded away (owner 2026-12-26): its line says how ("Daily at
+ * 7:00a", "Doesn't repeat"), and opens the picker under it, as a chip's ⟳ tool does: its
  * `at` repeats (a repeating todo, each occurrence a todo of its own), or, on an occurrence, its
  * series changes from now on (Once stops it after this one), pauses or ends.
  */
 function RepeatPick({ at }: { at: InstantRecord }) {
   const series = useEntities(s => (at.seriesId ? s.groups?.find(g => g.id === at.seriesId) : undefined))
+  const dynamic = useDynamicRepeat(at, series)
+  const lastOne = useLastOne(series, at.tsEpochMs)
+  const names = useNames()
   const when = clock(at.tsEpochMs)
   return (
-    <div className="todo-dur-pick todo-repeat-pick" role="group" aria-labelledby={`repeat-${at.id}`}>
-      <span className="todo-dur-pick__head">
-        <span className="todo-dur-pick__label" id={`repeat-${at.id}`}><ArrowPathIcon aria-hidden className="todo-dur__icon" />{TODO_UI.repeat}</span>
-      </span>
-      <span className="todo-repeat-pick__now">
-        {series ? TODO_UI.repeatsLine([describeRepeat(series.repeat, series.from, series.time), endsText(series, Date.now())].filter(Boolean).join(', '), when)
-          + (nextAfterDone(series) ? ` · ${TODO_UI.afterDoneLine}` : '') + (series.paused ? ` · ${TODO_UI.paused}` : '') : TODO_UI.noRepeat}
-      </span>
-      {/* The picker itself, Once | Calendar | Interval, no Edit to open it (owner 2026-12-11). Todos
+    <Fold icon={<ArrowPathIcon aria-hidden className="todo-dur__icon" />} title={TODO_UI.repeat} className="todo-repeat-pick"
+      now={series ? repeatLine(series, when) : TODO_UI.noRepeat}>
+      {/* The picker itself, Once | Calendar | Interval (owner 2026-12-11) | Dynamic (2026-12-27). Todos
           repeat like everything else (owner 2026-12-10): every N minutes or hours too. */}
       <RepeatPicker value={series?.repeat ?? null} allowOnce anchor={dateKey(at.tsEpochMs)} onChange={r => (r ? act.repeatInstant(at.id, r) : act.stopRepeating(at.id))}
-        time={series?.time ?? clockKey(at.tsEpochMs)} onTime={series ? t => act.setSeriesTime(series.id, t, at.id) : undefined}
+        time={series?.time ?? clockKey(at.tsEpochMs)}
         ends={series ? endsOf(series) : undefined} onEnds={series ? e => act.setSeriesEnds(series.id, e, series.endsBy?.since ?? at.tsEpochMs) : undefined}
-        start={at.tsEpochMs} from={series?.from} zone={series?.zone} />
-      {series && (
-        // When the next one comes: on its schedule, or one repeat after this one is done (owner 2026-12-12).
-        <div className="todo-next-pick" role="group" aria-label={TODO_UI.nextOne}>
-          <span className="todo-next-pick__label">{TODO_UI.nextOne}</span>
-          <div className="repeat-units">
-            {(['schedule', 'done'] as const).map(w => {
-              const on = (w === 'done') === nextAfterDone(series)
-              return (
-                <button key={w} type="button" className={`repeat-unit${on ? ' is-on' : ''}`} aria-pressed={on}
-                  title={w === 'done' ? TODO_UI.afterDoneTitle : TODO_UI.onScheduleTitle} onClick={() => act.setTodoRepeatAfter(series.id, w)}>
-                  {w === 'done' ? TODO_UI.afterDone : TODO_UI.onSchedule}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
+        start={at.tsEpochMs} from={series?.from} zone={series?.zone} dynamic={dynamic} next={series && <NextFrom series={series} />} lastOne={lastOne} />
+      {series && <SnoozeLine series={series} />}
       {series && (
         <div className="todo-when__line">
           <button type="button" className="alarm-link glow-box" onClick={() => act.setSeriesPaused(series.id, !series.paused)}>
             {series.paused ? TODO_UI.resumeSeries : TODO_UI.pauseSeries}
           </button>
+          <button type="button" className="alarm-link glow-box" title={CHOICE_UI.statsTitle(names.series(series) ?? '')} onClick={() => act.openRepeatStats(series.id)}><ChartBarIcon aria-hidden /> {CHOICE_UI.stats}</button>
           <button type="button" className="alarm-link alarm-link--all glow-box" onClick={() => act.endSeries(series.id)}>{TODO_UI.endSeries}</button>
         </div>
       )}
-    </div>
+    </Fold>
   )
 }
 
@@ -439,10 +441,7 @@ function TodoPanel({ row, verb, onClose }: { row: TodoRow; verb: 'schedule' | 'r
   return (
     <div className="todo-when" onClick={e => e.stopPropagation()}>
       {verb && <WhenPick todoId={id} verb={verb} onClose={onClose} />}
-      {/* Done at a past time (docs/prd_habits.md §2.7): taken earlier, never tapped. */}
-      {open && <DoneAtBox todoId={id} plannedTs={row.at?.tsEpochMs} onDone={onClose} />}
-      {open && <LengthPick todoId={id} current={row.todo.durationMs ?? null} repeats={!!row.todo.seriesId} onClose={onClose} />}
-      <TagPick todoId={id} current={row.todo.tag} />
+      {open && <LengthPick todoId={id} current={row.todo.durationMs ?? null} onClose={onClose} />}
       {at && <RepeatPick at={at} />}
       <WorkedPick todoId={id} extraMs={row.todo.extraMs ?? 0} />
       <StretchList todoId={id} startedId={row.todo.startedId} done={row.todo.status === 'done'} />
@@ -471,9 +470,12 @@ function TodoPanel({ row, verb, onClose }: { row: TodoRow; verb: 'schedule' | 'r
 
 const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; drag?: (e: ReactPointerEvent) => void }) {
   const { todo, state, at } = row
-  // Its panel (the stopwatch button; a tap on an unscheduled row): Schedule / Move, length and the rest.
+  // Its panel (a tap on the row): Schedule / Move, length and the rest.
   const [panel, setPanel] = useState(false)
   const [renaming, setRenaming] = useState(false)
+  // The emoji picker under the row, from its emoji (or its ＋), as on an Agenda row and a chip (owner 2026-12-26: no section of its own).
+  const [picking, setPicking] = useState(false)
+  const togglePanel = () => { if (panel) setPicking(false); setPanel(!panel) }
   const series = useEntities(s => (todo.seriesId ? s.groups?.find(g => g.id === todo.seriesId) : undefined))
   // Its stretches, live while it counts ("25m"), and how it went once done ("31m · planned 20m").
   const spans = useEntities(s => s.spans)
@@ -483,7 +485,10 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
   // Its ✓ is springing out of a box drawn over this one (components/timeline/Celebration): this
   // one keeps out of it until that fades.
   const popping = useUi(s => s.celebrating?.todoId === todo.id && !!s.celebrating.origin?.box)
-  const found = useUi(s => s.foundTodo?.id === todo.id)
+  // Looked for (a long-press on its box somewhere): lit, its panel open.
+  const foundN = useUi(s => (s.foundTodo?.id === todo.id ? s.foundTodo.n : 0))
+  const found = foundN > 0
+  useEffect(() => { if (foundN > 0) setPanel(true) }, [foundN])
   const open = todo.status === 'open'
   // On the list (no time): unscheduled, or paused (back on the list with its stretches).
   const offList = state === 'unscheduled' || state === 'paused'
@@ -501,24 +506,25 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
   const called = useNames().todo(todo, at)
   const name = called.kind === 'emoji' ? (at ? clock(at.tsEpochMs) : '') : called.text
   const dur = todo.durationMs ? <Duration ms={todo.durationMs} /> : null
+  // Its time went by a while ago (or it passed): Done then, at that time; its box is done now, or opens it again.
+  const then = at && ((state === 'waiting' && Date.now() - at.tsEpochMs >= getTunables().lateShiftMin * MINUTE) || todo.status === 'passed') ? (
+    <button type="button" className="todo-row__then" title={TODO_UI.doneThenTitle(whenText(at.tsEpochMs, Date.now()))} aria-label={`${name}: ${TODO_UI.doneThenTitle(whenText(at.tsEpochMs, Date.now()))}`}
+      onClick={e => { e.stopPropagation(); act.doneThen(todo.id, checkRef.current ? doneOrigin(checkRef.current) : undefined) }}>{TODO_UI.doneThen}</button>
+  ) : null
   const sub: ReactNode = (() => {
-    if (state === 'waiting' && at) return dotted([TODO_COPY.since(clock(at.tsEpochMs)), dur])
+    if (state === 'waiting' && at) return <>{dotted([TODO_COPY.since(clock(at.tsEpochMs)), dur])}{then}</>
+    if (todo.status === 'passed' && at) return <>{dotted([TODO_COPY.passed, whenText(at.tsEpochMs, Date.now())])}{then}</>
     if (state === 'paused') return dotted([TODO_COPY.soFar(length(todoActual(mine, spans, Date.now(), undefined, todo.extraMs).ms)), todo.durationMs ? TODO_COPY.planned(length(todo.durationMs)) : ''])
-    if (state === 'scheduled' && at) return dotted([whenText(at.tsEpochMs, Date.now()), dur, series ? `${MARKS.repeat} ${describeRepeatShort(series.repeat, series.time)}` : ''])
+    if (state === 'scheduled' && at) return dotted([whenText(at.tsEpochMs, Date.now()), dur, series ? `${MARKS.repeat} ${describeSeries(series, true)}` : ''])
     if (state === 'unscheduled') return todo.extraMs ? dotted([TODO_COPY.soFar(length(todo.extraMs)), dur]) : (dur ?? '')
     return null
   })()
-  // Nothing on the timeline to go to: a tap schedules it instead (and the drawer stays).
-  const tap = () => {
-    if (renaming) return
-    if (state === 'unscheduled') setPanel(p => !p)
-    else go(todo.id)
-  }
+  const tap = () => { if (!renaming) togglePanel() }
   return (
     // Open, its panel joins it: one purple box around the row and its options, the row tinted.
-    <div className={`todo-item${panel ? ' is-open glow-box' : ''}`}>
+    <div className={`todo-item${panel || picking ? ' is-open glow-box' : ''}`}>
       <div className={`todo-row glow-box is-${state}${flare ? ' is-celebrating' : ''}${found ? ' is-found' : ''}${renaming ? ' is-renaming' : ''}${drag ? ' has-grip' : ''}`} role="button" tabIndex={0} data-todo={todo.id}
-        onClick={tap} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) tap() }}>
+        aria-expanded={panel} title={verb ? TODO_UI.menuTitle(TODO_UI[verb]) : TODO_UI.more} onClick={tap} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) tap() }}>
         {/* Its box: Done (a closed one's opens it again). */}
         <button ref={checkRef} type="button" className={`todo-check is-${open ? 'open' : todo.status}${popping ? ' is-popping' : ''}`}
           aria-label={open ? `${TODO_UI.done}: ${name}` : `Open ${name} again`} title={open ? TODO_UI.done : TODO_UI.openAgain}
@@ -526,12 +532,29 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
           <TodoBoxIcon state={open ? 'open' : (todo.status as 'done' | 'passed' | 'dropped')} aria-hidden />
         </button>
         <span className="todo-row__main">
-          {renaming ? (
-            <span className="todo-row__rename" onClick={e => e.stopPropagation()}>
-              {/* eslint-disable-next-line no-restricted-syntax -- the rename box */}
-              <InlineInput initial={todo.ownName} ariaLabel="Todo name" multiline className="todo-row__input chip-input glow-box" onCommit={v => { act.renameTodo(todo.id, v); setRenaming(false) }} onCancel={() => setRenaming(false)} />
-            </span>
-          ) : <span className="todo-row__name" title={name}>{todo.tag && <HabitEmoji tag={todo.tag} className="todo-row__tag" aria-label={`${todo.tag} ${tagName ?? ''}`.trim()} title={HABIT_UI.holdForHabit} onTap={() => tap()} />}{name}</span>}
+          <span className="todo-row__line">
+            {/* Its emoji: a tap changes it (a hold opens its habit). */}
+            {todo.tag && <HabitEmoji tag={todo.tag} className={`todo-row__tag${picking ? ' is-open' : ''}`} aria-label={`${todo.tag} ${tagName ?? ''}`.trim()} title={HABIT_UI.tapToChange}
+              aria-expanded={picking} onTap={() => setPicking(o => !o)} />}
+            {renaming ? (
+              <span className="todo-row__rename" onClick={e => e.stopPropagation()}>
+                {/* eslint-disable-next-line no-restricted-syntax -- the rename box */}
+                <InlineInput initial={todo.ownName} ariaLabel="Todo name" multiline className="todo-row__input chip-input glow-box" onCommit={v => { act.renameTodo(todo.id, v); setRenaming(false) }} onCancel={() => setRenaming(false)} />
+              </span>
+            ) : (<>
+              <span className="todo-row__name" title={name}>{name}</span>
+              {/* ✎ Rename, right after the name while the panel is open. Its place is always kept, so
+                  opening the panel moves nothing (owner 2026-12-27). */}
+              <button type="button" className={`todo-row__pencil${panel ? ' is-shown' : ''}`} aria-label={`${TODO_UI.rename}: ${name}`} title={TODO_UI.rename}
+                aria-hidden={!panel} tabIndex={panel ? 0 : -1}
+                onClick={e => { e.stopPropagation(); setRenaming(true); setPanel(false); setPicking(false) }}><PencilIcon aria-hidden /></button>
+              {/* No emoji yet: a dotted ＋ after that, so it doesn't push the name along. */}
+              {!todo.tag && (
+                <button type="button" className={`todo-row__tag-add${panel ? ' is-shown' : ''}${picking ? ' is-open' : ''}`} aria-label={HABIT_UI.addTag} title={HABIT_UI.addTag}
+                  aria-expanded={picking} aria-hidden={!panel} tabIndex={panel ? 0 : -1} onClick={e => { e.stopPropagation(); setPicking(o => !o) }}><PlusIcon aria-hidden /></button>
+              )}
+            </>)}
+          </span>
           {state === 'counting' ? (
             <LiveText className="todo-row__sub mono" watch={bySecond}
               compute={f => [length(todoActual(mine, spans, f.now, todo.startedId, todo.extraMs).ms), todo.durationMs ? TODO_COPY.planned(length(todo.durationMs)) : ''].filter(Boolean).join(' · ')} />
@@ -542,12 +565,6 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
           )}
         </span>
         <span className="todo-row__tools" onClick={e => e.stopPropagation()}>
-          {/* Rename: only while its panel is open, left of ▶ (or Done). Always mounted, so it can
-              unfold: a vertical line that widens to the left into the button, and folds back. */}
-          <button type="button" className={`todo-btn todo-btn--rename glow-box${panel && !renaming ? ' is-shown' : ''}`}
-            aria-label={`${TODO_UI.rename}: ${name}`} title={TODO_UI.rename}
-            aria-hidden={!panel || renaming} tabIndex={panel && !renaming ? 0 : -1}
-            onClick={() => { setRenaming(true); setPanel(false) }}><PencilIcon aria-hidden /></button>
           {/* ▶ Start: it counts until its ⏸ or ✓ (from now; one not due yet moves to Now; a paused one goes on). */}
           {open && state !== 'counting' && (
             <button type="button" className="todo-btn todo-btn--start glow-box" aria-label={`${TODO_UI.start}: ${name}`} title={state === 'paused' ? TODO_UI.startAgainTitle : TODO_UI.startTitle}
@@ -561,15 +578,24 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
             <button type="button" className="todo-btn todo-btn--pause glow-box" aria-label={`${TODO_UI.pause}: ${name}`} title={TODO_UI.pauseTitle}
               onClick={() => act.pauseTodo(todo.id)}><PauseIcon aria-hidden /></button>
           )}
-          {/* Schedule (or Move), its length and the rest, in one panel. */}
-          <button type="button" className={`todo-btn todo-btn--menu glow-box${panel ? ' is-on' : ''}`} aria-expanded={panel}
-            aria-label={verb ? TODO_UI.menu(TODO_UI[verb]) : TODO_UI.more} title={verb ? TODO_UI.menuTitle(TODO_UI[verb]) : TODO_UI.more}
-            onClick={() => setPanel(p => !p)}><ScheduleIcon aria-hidden /></button>
+          {/* To its instant, as an open Agenda row's; only with one to go to. */}
+          {mine.length > 0 && (
+            <button type="button" className="todo-btn todo-btn--show glow-box" aria-label={`${AGENDA_UI.show}: ${name}`} title={AGENDA_UI.show}
+              onClick={() => go(todo.id)}><ViewfinderCircleIcon aria-hidden /></button>
+          )}
         </span>
         {/* Its grip: the row's right edge, its whole height (out of the flow, so tools wrapping under a long name never move it). */}
         {drag && <span className="todo-row__grip" aria-label="Drag to reorder" onPointerDown={drag} onClick={e => e.stopPropagation()} data-no-pan><Bars2Icon aria-hidden /></span>}
       </div>
-      {panel && <TodoPanel row={row} verb={verb} onClose={() => setPanel(false)} />}
+      {/* One picked, it folds away, as a chip's strip does, unless it has subcategories to pick from. A repeating todo's go on its whole series (owner 2026-12-14). */}
+      {picking && (
+        <div className="todo-when todo-when--tag" onClick={e => e.stopPropagation()}>
+          <TagPickRow id={`tag-${todo.id}`} current={todo.tag} onSet={tag => { act.setTodoTag(todo.id, tag); if (!tag || !act.hasNames(tag)) setPicking(false) }}
+            // eslint-disable-next-line no-restricted-syntax -- which subcategory it says, read from what was typed
+            sub={{ label: todo.ownName, plan: true, onPick: (n, add) => { act.nameTodo(todo.id, n, add); if (n) setPicking(false) } }} />
+        </div>
+      )}
+      {panel && <TodoPanel row={row} verb={verb} onClose={() => { setPanel(false); setPicking(false) }} />}
     </div>
   )
 })
@@ -597,7 +623,11 @@ function UnscheduledRows({ rows, fixed }: { rows: TodoRow[]; fixed: boolean }) {
 
 export function TodosList() {
   const minute = useFrameValue(byMinute)
-  const all = useTodoSections(minute)
+  // A todo to find (a long-press on its box): it shows as long as the tab does, a repeat's later one or one done long ago too.
+  const found = useUi(st => st.foundTodo)
+  const [keep, setKeep] = useState(found?.id)
+  if (found && found.id !== keep) setKeep(found.id)
+  const all = useTodoSections(minute, keep)
   const search = useAgendaSearch()
   const names = useNames()
   const s = useMemo(() => {
@@ -607,8 +637,7 @@ export function TodosList() {
   }, [all, search, names])
   const [showAll, setShowAll] = useState(false)
   const now = minute * 60_000
-  // A todo to find (a long-press on its chip's box): unfold the far ones if it is there, then scroll its row into view.
-  const found = useUi(st => st.foundTodo)
+  // Unfold the far ones if the one to find is there, then scroll its row, and its panel under it, into view.
   const listRef = useRef<HTMLDivElement>(null)
   const foundFar = !!found && s.upcoming.some(r => r.todo.id === found.id && (r.at?.tsEpochMs ?? 0) - now > UPCOMING_SHOWN_MS)
   if (foundFar && !showAll) setShowAll(true)
@@ -616,7 +645,7 @@ export function TodosList() {
     if (!found) return
     const id = requestAnimationFrame(() => {
       const row = [...(listRef.current?.querySelectorAll<HTMLElement>('.todo-row') ?? [])].find(el => el.dataset.todo === found.id)
-      row?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
+      row?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
     })
     return () => cancelAnimationFrame(id)
   }, [found])

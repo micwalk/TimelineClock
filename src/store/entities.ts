@@ -306,8 +306,9 @@ export const entities = {
   setAlarmSound: (id: string, alarmId: string, sound: AlarmSound) =>
     patchAlarms(id, list => list.map(a => (a.id === alarmId ? { ...a, sound } : a))),
   /** Answers alarms that rang (dismissed, snoozed): they stay as history and never ring again. */
+  /** Answers alarms not answered yet; one that chimed (it answered itself) may still be snoozed. */
   answerAlarms: (id: string, alarmIds: readonly string[], answer: AlarmAnswer) =>
-    patchAlarms(id, list => list.map(a => (alarmIds.includes(a.id) && !a.answered ? { ...a, answered: answer } : a))),
+    patchAlarms(id, list => list.map(a => (alarmIds.includes(a.id) && (!a.answered || (a.answered === 'chimed' && answer === 'snoozed')) ? { ...a, answered: answer } : a))),
 
   createSpan(startInstantId: string, endInstantId: string, label = '', opts: { visible?: boolean } = {}): string {
     realize([startInstantId, endInstantId])

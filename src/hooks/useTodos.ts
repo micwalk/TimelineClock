@@ -16,18 +16,18 @@ export function todoIndex(instants: InstantRecord[]): Map<string, InstantRecord[
   return index
 }
 
-/** The Todos tab's sections at `minute` (minutes since the epoch); todos in a group you switched off are left out, as their instants are. */
-export function useTodoSections(minute: number): TodoSections {
+/** The Todos tab's sections at `minute` (minutes since the epoch); todos in a group you switched off are left out, as their instants are; `keep`, one looked for, always shows. */
+export function useTodoSections(minute: number, keep?: string): TodoSections {
   const todos = useEntities(s => s.todos)
   const instants = useEntities(s => s.instants)
   const collections = useEntities(s => s.collections)
   return useMemo(() => {
     const off = new Set((collections ?? []).filter(c => c.hidden).map(c => c.id))
-    const shown = off.size === 0 ? todos ?? [] : (todos ?? []).filter(t => !off.has(t.collectionId ?? DEFAULT_COLLECTION))
+    const shown = off.size === 0 ? todos ?? [] : (todos ?? []).filter(t => t.id === keep || !off.has(t.collectionId ?? DEFAULT_COLLECTION))
     // Worked out again each minute and on every change, then at the real time: something made at
     // Now this minute (a ▶ start, a plan moved to Now) has come, not ahead.
-    return todoSections(shown, todoIndex(instants), Math.max(minute * 60_000, Date.now()))
-  }, [todos, instants, collections, minute])
+    return todoSections(shown, todoIndex(instants), Math.max(minute * 60_000, Date.now()), keep)
+  }, [todos, instants, collections, minute, keep])
 }
 
 const byMinute = (f: { now: number }) => Math.floor(f.now / 60_000)

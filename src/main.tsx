@@ -13,7 +13,7 @@ import { startPwaUpdates } from './services/pwaUpdate.ts'
 import { startSeriesSync } from './services/seriesSync.ts'
 import { startTodoSync } from './services/todoSync.ts'
 import { startZoneWatch } from './services/zoneWatch.ts'
-import { revealInstant, snoozeElsewhere } from './store/actions.ts'
+import { revealInstant, snoozeElsewhere, nagElsewhere } from './store/actions.ts'
 import { applySettingsToDocument } from './store/settings.ts'
 import { startLayoutTracking } from './store/layout.ts'
 import { runMigrations } from './store/migrations.ts'
@@ -22,7 +22,7 @@ applySettingsToDocument()
 runMigrations()
 startLayoutTracking()
 engine.start()
-startAlarmScheduler({ onNotificationClick: id => revealInstant(id), snooze: key => snoozeElsewhere(key) })
+startAlarmScheduler({ onNotificationClick: id => revealInstant(id), snooze: key => snoozeElsewhere(key), nag: key => nagElsewhere(key) })
 startNotificationClicks()
 startZoneWatch()
 startSeriesSync()

@@ -2,12 +2,14 @@
 // tag; the tag is the habit. Only an instant's own tag is an actual (it counts); a todo's `at` and
 // `was` show their todo's tag as the plan. Pure: names, numbers in names, periods and the stats
 // the Habits tab shows.
+import { isSnooze } from './alarms.ts'
 import { recentEntries, withoutOdd } from './habitRecent.ts'
 import type { InstantRecord, SpanRecord } from './entities.ts'
 import type { TodoRecord } from './todos.ts'
 import { todoActual } from './todos.ts'
 import { dispDayStart, dispParts, dispTime } from './zones.ts'
 import { MARKS } from '../config/labels.ts'
+import { cleanNames, nameIn } from './choices.ts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -30,6 +32,11 @@ export interface TagRecord {
    * and its page are the same. Absent: a habit.
    */
   kind?: 'tag'
+  /**
+   * Its names (sub-habits, docs/prd_reminders.md §2.1: "Med A", "Vitamin D" under 💊): an entry is one of them when its own
+   * name says so (domain/choices nameIn), so nothing else is stored on it. Absent: none.
+   */
+  names?: string[]
   /** Its place in the Habits tab once you order them by hand (domain/habitTags); absent = by last used. */
   order?: number
 }
@@ -97,7 +104,7 @@ export function sanitizeTagRecords(data: unknown): TagRecord[] {
     // A name of "" is a name on purpose (left blank): the habit is its emoji alone, never "unnamed".
     const name = typeof r.name === 'string' ? r.name.trim().slice(0, 80) : undefined
     byId.set(id, { id, ...(name !== undefined ? { name } : {}), usedAt: num(r.usedAt), createdAt: num(r.createdAt), ...(r.archived === true ? { archived: true as const } : {}), ...(r.kind === 'tag' ? { kind: 'tag' as const } : {}),
-      ...(typeof r.order === 'number' && Number.isFinite(r.order) ? { order: r.order } : {}) })
+      ...(typeof r.order === 'number' && Number.isFinite(r.order) ? { order: r.order } : {}), ...(cleanNames(r.names) ? { names: cleanNames(r.names)! } : {}) })
   }
   return [...byId.values()]
 }
@@ -151,17 +158,45 @@ export function emojisInName(label: string): EmojiInName[] {
   return out
 }
 
-/** A name's leading number ("182.4", "182.4 lb", "4 - good day", "3,5"), or undefined. */
+/** The first number in a name: not part of a word ("B12") or a time ("7:30", "9 pm"), and the short unit after it. */
+const NUMBER = /(?<![\p{L}\d:.,])([-+]?(?:[1-9]\d{0,2}(?:,\d{3})+|\d+(?:[.,]\d+)?))(?![\d:]|[.,]\d|\s?[ap]m\b)(?:\s?(\p{L}{1,3}(?![\p{L}\d])|%))?/iu
+
+/** The number a name says, wherever it is ("182.4", "182.4 lb", "Med A 5 mg": 5, "3,5", "10,000 steps"), or undefined. The first, when it has more ("120/80": 120). */
 export function readNumber(label: string | undefined): number | undefined {
   const text = numberText(label)
   if (text === undefined) return undefined
-  const n = Number(text.replace(',', '.'))
+  const n = Number(/^[-+]?[1-9]\d{0,2}(,\d{3})+$/.test(text) ? text.replace(/,/g, '') : text.replace(',', '.'))
   return Number.isFinite(n) ? n : undefined
 }
 
-/** A name's leading number as it was typed ("182.4"), for a zoomed-out emoji to show beside it. */
+/** A name's number as it was typed ("182.40"), for a zoomed-out emoji to show beside it. */
 export function numberText(label: string | undefined): string | undefined {
-  return /^\s*([-+]?\d+(?:[.,]\d+)?)(?![\d:])/.exec(label ?? '')?.[1]
+  return NUMBER.exec(label ?? '')?.[1]
+}
+
+/** The word right after a name's number, when it is short enough to be a unit ("5 mg": "mg"; "4 with food": none). */
+export const unitAfter = (label: string | undefined): string | undefined => NUMBER.exec(label ?? '')?.[2]
+
+/**
+ * The unit an emoji's numbers are in, from what its entries write after them: the one at least half
+ * of the numbers have (twice or more), as it is mostly written. Undefined when they don't agree.
+ */
+export function unitOf(labels: readonly string[]): string | undefined {
+  const count = new Map<string, Map<string, number>>()
+  let numbers = 0
+  for (const label of labels) {
+    if (numberText(label) === undefined) continue
+    numbers++
+    const unit = unitAfter(label)
+    if (!unit) continue
+    const as = count.get(unit.toLowerCase()) ?? new Map<string, number>()
+    as.set(unit, (as.get(unit) ?? 0) + 1)
+    count.set(unit.toLowerCase(), as)
+  }
+  const total = (as: Map<string, number>) => [...as.values()].reduce((a, b) => a + b, 0)
+  const best = [...count.values()].sort((a, b) => total(b) - total(a))[0]
+  if (!best || total(best) < 2 || total(best) * 2 < numbers) return undefined
+  return [...best].sort((a, b) => b[1] - a[1])[0][0]
 }
 
 /** How wide a zoomed-out emoji's number is, px, at `fontPx` (tabular digits; the layout keeps chips clear of it). */
@@ -282,6 +317,32 @@ export function entryDurations(ids: readonly string[], instants: readonly Instan
     if (ms > 0) out.set(i.id, ms)
   }
   return out
+}
+
+/**
+ * The records of only those of an emoji's entries and todos that go by one of its names
+ * (docs/prd_reminders.md §2.1), for its page to read as it reads the whole habit.
+ */
+export function onlyNamed(instants: readonly InstantRecord[], todos: readonly TodoRecord[], tag: string, names: readonly string[], name: string): { instants: InstantRecord[]; todos: TodoRecord[] } {
+  const is = (label: string) => nameIn(label, names) === name
+  return { instants: instants.filter(i => i.tag !== tag || is(i.ownName)), todos: todos.filter(t => t.tag !== tag || is(t.ownName)) }
+}
+
+/** What stands for the emoji of a repeating todo without one, on its own stats page (`ui.habitOpen`). */
+export const repeatPageId = (seriesId: string) => `series:${seriesId}`
+export const repeatOfPage = (page: string | null): string | null => (page?.startsWith('series:') ? page.slice(7) : null)
+
+/**
+ * A repeating todo without an emoji as if it had one (`page`), so its stats read as a habit's: its
+ * todos, and their ✓s as its entries. `seriesIds`: it, and what it was split from (the rule changed
+ * from a day on makes a second one of the same name).
+ */
+export function repeatAsHabit(instants: readonly InstantRecord[], todos: readonly TodoRecord[], seriesIds: ReadonlySet<string>, page: string): { instants: InstantRecord[]; todos: TodoRecord[] } {
+  const mine = new Set(todos.filter(t => t.seriesId && seriesIds.has(t.seriesId)).map(t => t.id))
+  return {
+    instants: instants.map(i => (i.todo?.role === 'done' && mine.has(i.todo.id) ? { ...i, tag: page } : i)),
+    todos: todos.map(t => (mine.has(t.id) ? { ...t, tag: page } : t)),
+  }
 }
 
 /** The habit's actuals (oldest first) and its todos' plans. `plannedOf` gives an occurrence's slot time when known; `spans` give how long each lasted. */
@@ -526,12 +587,32 @@ export function usualTimes(ts: readonly number[], gapH = 3): UsualTime[] {
   }).sort((a, b) => b.count - a.count || a.minute - b.minute)
 }
 
+/** How a habit's numbers read: added up (mg, steps) or averaged (a weight). */
+export type NumbersAs = 'sum' | 'avg'
+/** Usually this many a day or more: numbers to add up (doses), until picked otherwise. */
+const SUM_PER_DAY = 1.5
+
+export const sanitizeHabitNumbers = (v: unknown): Record<string, NumbersAs> =>
+  Object.fromEntries(Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : {})
+    .flatMap(([k, as]) => (k && (as === 'sum' || as === 'avg') ? [[k, as as NumbersAs]] : [])))
+
+/** Numbers a period, added up. */
+export const sumByBucket = (bs: readonly Pick<HabitBucket, 'values'>[]): number[] => bs.map(b => b.values.reduce((a, v) => a + v, 0))
+
 export interface NumberStats {
+  /** How they read until picked (settings `habitNumbers`): added up when there are usually several a day, else averaged. */
+  as: NumbersAs
+  /** All of them, added up; today's; and a day's on average, over the whole days since the last long break. */
+  total: number
+  today: number
+  perDay?: number
   count: number
   avg: number
   latest: number
   min: number
   max: number
+  /** What they are in, when the entries agree (unitOf: "mg"). */
+  unit?: string
   /** Latest minus the average of the 30 days before (`changeDays`); undefined without enough. */
   change?: number
 }
@@ -547,9 +628,20 @@ export function numberStats(actuals: readonly HabitEntry[], now: number, changeD
   const recent = withValue.map(a => a.value!)
   const earlier = withValue.filter(a => a.ts <= now - changeDays * DAY)
   const ref = earlier.length ? earlier[earlier.length - 1].value! : withValue[0].ts < now - DAY ? recent[0] : undefined
+  const unit = unitOf(all.map(a => a.label))
+  const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0)
+  const today = periodStart(now, 'day')
+  const before = withValue.filter(a => a.ts < today)
+  const days = before.length ? periodsBetween(before[0].ts, now, 'day') : 0
+  const active = new Set(withValue.map(a => periodStart(a.ts, 'day'))).size
   return {
+    as: withValue.length >= active * SUM_PER_DAY && Math.min(...vs) >= 0 ? 'sum' : 'avg',
+    total: sum(vs),
+    today: sum(all.filter(a => a.ts >= today).map(a => a.value!)),
+    ...(days > 0 ? { perDay: sum(before.map(a => a.value!)) / days } : {}),
     count: vs.length,
-    avg: recent.reduce((a, b) => a + b, 0) / recent.length,
+    ...(unit ? { unit } : {}),
+    avg: sum(recent) / recent.length,
     latest, min: Math.min(...vs), max: Math.max(...vs),
     ...(ref !== undefined && withValue.length > 1 ? { change: latest - ref } : {}),
   }
@@ -654,7 +746,7 @@ export function snoozeStats(instants: readonly Pick<InstantRecord, 'alarms' | 't
     if (!list.some(a => a.answered)) continue
     if (i.tsEpochMs > now) continue
     rang++
-    snoozes += list.filter(a => a.snoozeOf).length
+    snoozes += list.filter(a => isSnooze(a, list)).length
   }
   if (rang === 0) return undefined
   return { rang, snoozes, perRing: snoozes / rang }
@@ -789,7 +881,7 @@ export function snoozesByBucket(instants: readonly Pick<InstantRecord, 'alarms' 
       const list = i.alarms ?? []
       if (!list.some(a => a.answered)) continue
       out.rang++
-      out.snoozes += list.filter(a => a.snoozeOf).length
+      out.snoozes += list.filter(a => isSnooze(a, list)).length
     }
     return out
   })

@@ -244,7 +244,7 @@ function DeleteTool({ inst, name }: { inst: InstantRecord; name: string }) {
     ui.showToast(AGENDA_UI.deleted(truncateText(name, 22)), { label: HISTORY_COPY.undo, run: act.undo })
   }
   const todoAt = inst.todo?.role === 'at' && !inst.seriesId ? inst.todo.id : null
-  if (inst.seriesId) {
+  if (inst.seriesId && !inst.todo?.own) {
     return asking ? (
       <div className="row-edit__ask" role="group" aria-label={AGENDA_UI.delete}>
         <button type="button" className="agenda-chip is-danger" onClick={() => done(() => act.deleteOccurrences(inst.id, 'this'))}>{AGENDA_UI.deleteOne}</button>
@@ -335,7 +335,9 @@ function RowEditor({ inst, name }: { inst: InstantRecord; name: string }) {
           </div>
         )}
         {panel('repeat') && <div className="row-edit__panel row-edit__panel--alarm"><InstantRepeatEditor inst={inst} onDone={() => ui.setRowPart(null)} /></div>}
-        {panel('tag') && <div className="row-edit__panel"><TagPickRow id={`row-tag-${inst.id}`} current={tagOf(inst)} onSet={t => act.setTag(inst.id, t)} /></div>}
+        {panel('tag') && <div className="row-edit__panel"><TagPickRow id={`row-tag-${inst.id}`} current={tagOf(inst)} onSet={t => act.setTag(inst.id, t)}
+          // eslint-disable-next-line no-restricted-syntax -- which subcategory it says, read from what was typed
+          sub={inst.virtual ? undefined : { label: inst.ownName, plan: inst.todo?.role === 'at' || inst.todo?.role === 'was', onPick: (n, add) => act.pickName(inst.id, n, add) }} /></div>}
         {panel('visibility') && <div className="row-edit__panel"><VisibilityEditor inst={inst} /></div>}
         {panel('lane') && inst.favorite && <div className="row-edit__panel"><FavoriteLaneEditor instantId={inst.id} /></div>}
       </div>
@@ -410,7 +412,7 @@ const InstantRow = memo(function InstantRow({ inst, past, focused, selected, ope
     <div data-key={inst.id} data-focused={focused}
       className={`agenda-row${past ? ' is-past' : ' is-future'}${focused ? ' is-focused' : selected ? ' is-selected' : ''}${open ? ' is-open glow-box' : ''}`}>
       <div className="agenda-row__head" role="button" tabIndex={0} aria-expanded={open}
-        {...press} onPointerDown={e => { if (!open && !(e.target as Element).closest('button')) press.onPointerDown() }}
+        {...press} onPointerDown={e => { if (!open && !(e.target as Element).closest('button')) press.onPointerDown(e) }}
         onContextMenu={e => { if (!open) press.onContextMenu(e) }}
         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapRow(inst, open) } }}>
         <span className="agenda-row__time mono">{formatClockCompact(inst.tsEpochMs, false)}</span>

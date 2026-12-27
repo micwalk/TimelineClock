@@ -64,6 +64,22 @@
 .tl-sky { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; opacity: var(--sky-strength); }
 .tl-sky__band { position: absolute; will-change: transform; }
 
+/* A repeat's quiet hours (QuietBand), while one of its occurrences is selected: shaded, behind everything but the sky. */
+.tl-quiet { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; animation: quiet-in 220ms ease-out; }
+.tl-quiet__band {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: hidden;
+  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c-planned) 13%, transparent) 0 6px, transparent 6px 14px), color-mix(in srgb, var(--c-planned) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-planned) 38%, transparent);
+}
+.tl-quiet__label { position: absolute; font: 600 12px/1 var(--font-ui); color: color-mix(in srgb, var(--c-planned) 65%, var(--ink)); white-space: nowrap; }
+.timeline[data-orientation='vertical'] .tl-quiet__label { right: 10px; top: 8px; }
+.timeline:not([data-orientation='vertical']) .tl-quiet__label { left: 8px; bottom: 8px; }
+@keyframes quiet-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tl-quiet { animation: none; } }
+
 /* The context header (ContextHeader): what the ticks leave out, stuck at the earlier edge. */
 .tl-context { position: absolute; inset: 0; z-index: var(--z-ticks-labels); overflow: hidden; pointer-events: none; }
 .tl-context__label {
@@ -142,7 +158,7 @@
 .tl-col.is-ghost { opacity: 0.35; pointer-events: none; }
 .tl-col--label.has-popover { z-index: var(--z-popovers); }
 /* Buttons draw over labels (owner 2026-12-26): whatever has tools rises over every chip, span label
-   and tag. A focused instant's chip without tools (not selected) sits just under a selected span's. */
+   and tag, the tags' ＋ too (its emoji strip is all buttons; owner 2026-12-27). A focused instant's chip without tools (not selected) sits just under a selected span's. */
 .tl-col--label.is-focused:not(.is-now):not(.is-cursor) { z-index: calc(var(--z-popovers) - 3); }
 .tl-col--label.is-selected:not(.is-now):not(.is-cursor),
 .tl-col--label.is-focused:where(:has(.tl-col__tools)):not(.is-now):not(.is-cursor) { z-index: calc(var(--z-popovers) - 1); }
@@ -152,10 +168,6 @@
 .tl-col--label:has(.chip__move-time, > .tl-col__chip > .tl-col__apply):not(:has(.popover)) { z-index: calc(var(--z-popovers) - 3); }
 /* So do a selected bell's (on a chip or its own) with its tools, and any chip's open popover (sound, repeat…). */
 .tl-col--label:has(.chip-bell.is-selected) { z-index: calc(var(--z-popovers) - 1); }
-/* Its strip open (TagSlot TagStrip): over the span lanes' chips, the selection's too (it draws high, so it
-   steps down meanwhile), but still under the cursor's ＋, which nothing may cover. */
-.tl-col--label:has(> .tl-col__chip > .tag-strip):not(:has(.popover)) { z-index: calc(var(--z-lane-chips) + 2); }
-.timeline:has(.tag-strip) .tl-lane--secondary.tl-lane--labels.is-selected { z-index: calc(var(--z-lane-chips) + 1); }
 .tl-col--label:has(.popover) { z-index: var(--z-popovers); }
 
 .tl-col__line {
@@ -432,8 +444,8 @@
 .timeline[data-orientation='vertical'] .tl-col__below:not(.tl-col__below--card):has(> .tl-col__apply, > .tl-col__after-row) { align-items: flex-start; }
 .tl-col__below > .tl-col__apply { position: static; transform: none; margin: 2px 0 4px; flex: none; }
 .tl-col__below--card > .tl-col__apply { align-self: center; }
-.repeat-menu { --accent: var(--c-alarm); display: flex; flex-direction: column; gap: 8px; padding: 10px; width: max-content; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
-.repeat-menu__title { color: var(--ink-dim); font: 650 13px/1.2 var(--font-ui); }
+.repeat-menu { --accent: var(--c-alarm); display: flex; flex-direction: column; gap: 8px; padding: 10px; width: max-content; max-width: min(420px, calc(100vw - 16px)); top: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+.repeat-menu__title { white-space: normal; color: var(--ink-dim); font: 650 13px/1.2 var(--font-ui); }
 .repeat-menu__actions { display: flex; gap: 6px; }
 .repeat-picker { display: flex; flex-direction: column; gap: 8px; }
 .repeat-picker__row, .repeat-picker__days, .repeat-picker__every { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
@@ -475,15 +487,20 @@
 .repeat-modes { display: flex; align-self: stretch; }
 .repeat-modes .repeat-unit { flex: 1; height: 34px; font-size: 14px; }
 .repeat-picker__unit { color: var(--ink-dim); font: 600 13px/1 var(--font-ui); }
-/* Ends: each option ticks on its own, its control beside it. */
+/* Ends: its three options on one line, each ticked on its own; what the ticked ones need under them. */
 .repeat-picker__ends { display: flex; flex-direction: column; gap: 6px; }
-.repeat-picker__hint { color: var(--ink-faint); font-weight: 500; }
-.repeat-chip--tick { min-width: 142px; text-align: left; }
+.repeat-picker__hint { color: var(--ink-faint); font: 500 12px/1 var(--font-ui); }
+.repeat-picker__ends-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+.repeat-picker__ends-head > .repeat-picker__label { min-width: 0; }
+.repeat-picker__ends-head > .repeat-picker__note { margin: 0; }
+.repeat-picker__ends-line { display: flex; gap: 5px; }
+.repeat-picker__ends-line > .repeat-chip { flex: 1 1 auto; min-width: 0; padding-inline: 3px; font-size: 12.5px; white-space: nowrap; }
+.repeat-picker__ends-set { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .repeat-chip--tick::before { content: '☐ '; }
 .repeat-chip--tick.is-on::before { content: '☑ '; }
 .repeat-picker__label { min-width: 44px; color: var(--ink-dim); font: 650 12px/1 var(--font-ui); }
 .repeat-picker__window, .repeat-picker__inline, .repeat-picker__count { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-dim); font: 600 13px/1 var(--font-ui); }
-.repeat-picker__window.is-off .repeat-clock { opacity: 0.45; }
+.repeat-clock::placeholder { color: var(--ink-dim); opacity: 0.6; }
 .repeat-clock, .repeat-date {
   --accent: color-mix(in srgb, var(--repeat-c, var(--c-alarm)) 55%, transparent);
   --glow: var(--glow-soft);
@@ -1454,8 +1471,8 @@
    the ＋'s colour while round, the instant's as a chip. Position, size and radius are written per frame. */
 .tl-morph {
   --mix: 100%;
-  --accent: color-mix(in srgb, var(--c-cursor) var(--mix), var(--c-instant));
-  --halo: color-mix(in srgb, var(--c-cursor) var(--mix), var(--c-instant-glow));
+  --accent: color-mix(in srgb, var(--from, var(--c-cursor)) var(--mix), var(--c-instant));
+  --halo: color-mix(in srgb, var(--from, var(--c-cursor)) var(--mix), var(--c-instant-glow));
   position: absolute;
   left: 0;
   top: 0;
@@ -1499,7 +1516,7 @@
    (the fill covers a chip's outline where the neck joins it) and under the tags, like the ＋. */
 .tl-blob {
   --mix: 100%;
-  --accent: color-mix(in srgb, var(--c-cursor) var(--mix), var(--c-focused));
+  --accent: color-mix(in srgb, var(--from, var(--c-cursor)) var(--mix), var(--c-focused));
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1563,7 +1580,7 @@
 
 /* The move-mode time entry opens under the moving chip in both orientations. */
 .popover--chip { z-index: 70; }
-.tl-col--label:has(.popover--chip) .tl-col__badge { display: none; }
+.tl-col--label:has(.popover--chip) :is(.tl-col__badge, .choice-row) { display: none; }
 /* A chip with a box open (type a time, a length…) sits over everything on the timeline, a focused todo's plan bar included. */
 .tl-col--label:has(.popover--chip) { z-index: var(--z-popovers); }
 /* So does a lane's (how far a move goes, a length…): over the moving or selected chip and its tools too. */
@@ -1802,11 +1819,12 @@
 .tl-lane--lines.is-over.tl-lane--box .tl-lane__line { z-index: calc(var(--z-popovers) - 4); }
 .tl-lane--lines.is-over.tl-lane--box .tl-lane__box { z-index: var(--z-lines); }
 
-/* A todo's ☐ / ✓ / ↷ / – before its name. */
-.chip__todo { flex: none; width: 18px; height: 18px; margin-right: 1px; color: var(--c-todo); filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-todo)); }
+/* A todo's ☐ / ✓ / ↷ / – before its emoji and name; the same place whether it is its Done or not. */
+.chip__todo { flex: none; width: 18px; height: 18px; color: var(--c-todo); filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-todo)); }
 .chip.is-todo-done .chip__todo { color: var(--c-ok); filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-ok)); }
 .chip.is-todo-passed .chip__todo, .chip.is-todo-dropped .chip__todo { color: var(--ink-faint); filter: none; }
-.chip__todo-btn::after { content: ''; position: absolute; inset: -6px -3px; }
+.chip__todo-hold { position: relative; display: inline-flex; flex: none; padding: 0 1px 0 4px; cursor: pointer; -webkit-touch-callout: none; user-select: none; }
+.chip__todo-btn::after, .chip__todo-hold::after { content: ''; position: absolute; inset: -6px -3px; }
 /* A selected open todo's box: its Done (it turns green under the pointer). */
 .chip__todo-btn {
   position: relative;

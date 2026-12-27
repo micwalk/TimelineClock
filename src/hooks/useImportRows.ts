@@ -21,7 +21,7 @@ export function rowReading(r: ImportRow, now: number): string {
   return [
     r.at !== null ? whenText(r.at, now) : '',
     r.durationMs ? `${MARKS.length} ${formatDurationShort(r.durationMs)}` : '',
-    r.repeat ? `${MARKS.repeat} ${[describeRepeatShort(r.repeat, r.startClock), todoEndsText(r.ends)].filter(Boolean).join(', ')}` : '',
+    r.repeat ? `${MARKS.repeat} ${[describeRepeatShort(r.repeat), todoEndsText(r.ends)].filter(Boolean).join(', ')}` : '',
   ].filter(Boolean).join(' · ')
 }
 

@@ -7,6 +7,121 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.16.0 — 2026-12-26
+
+**Android app:** install again (Done on a todo's notification, Auto snooze, a chime todo's buttons). The rest is web
+only.
+
+Reminders: a better next time for repeating todos, mostly those whose **Next from** is Done.
+
+- **Dynamic**, a new way to repeat beside Interval: what you did sets the next one. A repeating todo has
+  choices, each with its own gap: "4 then 3h, 8 then 6h", "short then 4h, long then 7h", and **Otherwise**
+  for anything else. It always counts from when you finish. Its ringing card has a **Done** for each, saying when the next would be,
+  and so does the row over its chip. A choice is a word in the name ("Med A 4"); a number is also the
+  entry's number, for its chart. Pick another on the ✓ and the next one comes sooner or later, even one
+  you already gave a choice; it lands on the nearest minute (done at 8:50:10, two minutes on is 8:52).
+- **Occurrences on a repeat counted from Done is a count again.** "8 times" is 8 whatever you do in between; it used
+  to become an end time worked out from the usual gap, so longer gaps got fewer. Its line says "8 times", the picker
+  about when the last one is, ticking it later counts from there, and raising it once they are all done goes on.
+- **The Todos widget follows notifications.** With the app closed, Done there now shows which choice it was and the
+  next one, and Snooze moves the todo to its new time (it showed the old one until the app was opened).
+- **Done with the app closed sets the same next one as in the app** (Android app). On a notification or the
+  widget it now goes by a choice you picked ahead, by those you moved or skipped, by the days it runs on, and a
+  daily one by the day you did it, however many times in a row; its warnings ring too. An answer the app
+  had only just read is no longer lost when it is closed right then, and one that moved on and is ringing
+  as you open the app keeps ringing. An alarm that was ringing in the app as you closed it, then snoozed on its
+  notification, still rings again when you open the app late (it was given up as unanswered first).
+- **The next one always rings.** Move a ✓ back in time (or log one late) and the next may already be overdue:
+  it rings right away, keeping its time, where it stayed silent and the repeat went quiet with it. While one is
+  overdue, those after it are drawn only until the first of them would have come: they wait for you to do it.
+  A todo's chime keeps its notification, with its Done, when an alarm rings after it (it was cleared away).
+  One that rang and is still to do stays the only one, wherever you move the ✓ before it. A todo done
+  before its time and opened again rings when it was planned (it came back silent), and so does one moved, done
+  and both undone. Opened again after you changed the next one, there is still one to do, not two.
+- **Any entry counts.** Give an instant the todo's emoji (or tap the habit's ＋) and it is that todo done,
+  however early, with nothing to confirm; the next one counts from it. One logged after the fact counts
+  from when it was; one older than the last changes nothing. Change its emoji, take it off or delete it,
+  and the plan is back. With two repeats on one emoji the toast still asks.
+- **Look ahead, and change it.** The ones after the next can be moved (Move to here too), or **Skipped**,
+  before they come. One you changed stays put and the rest follow on from it, as you
+  drag it too, and a choice picked ahead sets the times of all those after it; **↶ Reset** puts it back.
+  One you had tapped goes with them, no longer left behind where nothing comes.
+  Done late, one you moved gives way only if it would come too soon, and the toast says so; those you moved
+  after it go on too, so two never come at once.
+- **Quiet hours** in place of Between, on repeats every N minutes or hours: say when *not* to ring, over
+  midnight too ("2:00a–8:00a"). One due then waits until they end, and it goes on from there. The hours
+  shown first are hints: nothing changes until both are typed. Repeats that had Between keep their hours.
+  They show as a shaded band while one of that repeat is selected.
+- **Subcategories of an emoji:** 💊 can be Med A and Vitamin D. Add them on its habit page (it offers what you
+  already wrote); after that a new 💊 offers them in one tap, and the page shows all of it or just one.
+  An entry of one counts for the todo of that one, and never for another's. Under the emoji on a todo's or an
+  Agenda row you can pick or add one too; a repeating todo's goes on all still to come.
+- **Snooze, per repeating todo:** how long its Snooze is (5m to 1h, on its ringing card and its notification), and
+  **Auto snooze**: not answered, it rings again after that long, never in its quiet hours, until you do it, ignore
+  it or skip it. It keeps its time.
+- **Answered on the notification** (Android app): open the app and a card says what you tapped, Done (which
+  choice, when the next is, with its date on another day), Snoozed or not done yet, and lets you change it.
+  No confetti or ding for those: they are for a Done you tap in the app.
+- **Timed ones:** a running stopwatch given the emoji is that todo started. Stop (or its Done) finishes
+  it, and the next one counts from when it ended. ⏸ stops the stopwatch too. On a todo's ringing card
+  ▶ Start leads for what you time, ✓ Done for the rest.
+- **Done then:** a todo whose time went by has it beside "since 9:00a" in the Todos tab: done when it was due.
+  Its box is still done now. It replaces Done earlier… on the ringing card and Done at in the panel.
+- **Tap a todo to open it.** A tap on its row opens its panel, and a new button on the row shows it on the
+  timeline (they were the other way round, on a stopwatch button).
+- **A calmer todo panel:** Repeat (all of it) and Time worked are one line each, with an arrow that opens them.
+  Duration is one line too: 0, 5m, 20m or your own, always for the later ones of a repeat as well. A repeat's
+  **Ends** options share a line, and open only once ticked; Until is called **Date** there.
+  Its Emoji section is gone: tap the emoji on the todo's row to change it, or the dotted ＋ after its name
+  while the panel is open. The pencil is there too, small, so opening the panel no longer moves the row about.
+- **Numbers** in entries' names are read wherever they are: "5 mg", "5mg" and "Med A 5 mg" are 5, "10,000 steps"
+  10,000. When the entries agree on a unit, the Numbers tile and chart show it. Choices can have one too ("4 mg").
+- **Numbers added up:** a habit's Numbers can be a **Total** (bars: mg a day, steps a week) or an **Average**, a
+  switch over their chart. Usually several a day starts on Total, else on Average (a weight); what you pick is
+  remembered, and the habit's row says it too ("8 mg today · avg 12 a day").
+- **Hold Zoom and slide:** hold the Zoom button and its slider opens with your finger on the handle; slide left
+  or right, let go and it is gone.
+- **The control bar's ＋** (and the + key) opens the new instant's name box, as the timeline's ＋ does. At Now
+  too, the timeline's ＋ turns into the new chip instead of sitting on it; it comes back once Now has moved on
+  from the chip, or you deselect it. Double-tap the Cursor tag to drop one without naming it.
+- While something is moved, no chip further along turns into a mark for it any more, and those moving along
+  say how far they are from now as they go.
+- A todo's box comes before its emoji on the timeline's chips, as it does in the Agenda: ☐ 💊 Med A.
+- The dotted ＋ (or emoji) on a chip you are naming keeps the name and opens the emoji strip; it did nothing
+  you could see once something was typed.
+- **Stats** for a repeating todo without an emoji, from its panel.
+- **Android:** a todo's notification has **Done** (one for each of two choices). The next one's alarm is set
+  right away, even with the app closed.
+- Select several (All Instants): entries that counted for a todo give its plan back when their emoji or they
+  go, and one still to come of a repeat counted from Done is skipped, not deleted.
+- The Todos box takes hours past midnight: "water every 3 hours 8a-2a".
+
+Fixes:
+
+- Holding a todo's box opens its details again: a finger that moved a little lost it, on an Agenda row the list
+  closed as you let go, and a repeat's later one had no row to go to. It works on any todo's box now, selected or not,
+  and no longer highlights text in what it opens (the Agenda's labels can't be selected at all; notes can).
+- Changing what was done on one done before it was due (8 back to 4) could leave the next one at its old time.
+  It always moves now, and so it does when the done todo is renamed from its row in the Todos tab.
+- A daily todo counted from Done came back a week later, not the next day, and so did one on weekdays, weekends
+  or any few days of the week. It comes on the next of its days now.
+- **A todo that chimes** can be answered like one that rings: its card has Ignore, a warning's has its Snooze
+  (what you typed there did nothing), and its Android notification has Dismiss and Snooze beside Done. Dismiss
+  stops Auto snooze too, and answering in the app takes the notification away. A plain chime still needs no answer.
+- Android: Done on a repeating todo's notification was lost (the todo read "passed") when its next one came
+  before the app was opened again.
+- A selected chip, its tools and its habit bar draw over the ＋ of the Now and Cursor tags.
+- Android: with the app closed, a snoozed alarm's "Rings at…" countdown stayed after it rang again.
+- Editing a repeating todo from the Alarms tab took its emoji off and forgot that it counted from Done.
+- An emoji couldn't be put on a repeating todo, changed or taken off (the app went round in circles).
+- An entry logged late, whose next one was already due, no longer ends the repeat: that one waits to be done.
+- Another interval picked on one occurrence counts from that one, never takes it away, and leaves earlier
+  ones still ahead as they are. **Only on** no longer sets hours.
+- A daily todo counted from done, done the day before it was due, could end up with no next one, or skip a
+  day; the toast's Done on one didn't make the next at all.
+- A selected chip's tools, when there are more than its width holds (a repeating todo's), no longer run off a
+  phone's edge.
+
 ## 0.15.3 — 2026-12-26
 
 **Android app:** web only, no need to install again.

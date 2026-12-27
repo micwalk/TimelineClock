@@ -118,12 +118,31 @@ public class AlarmPlanTest {
         s.state = AlarmSpec.RINGING;
         s.ringingSince = NOW + 1;
         s.pendingAck = true;
+        s.againOf = "i3";
         AlarmSpec back = AlarmSpec.fromJson(new JSONObject(s.toJson().toString()));
         assertNotNull(back);
         assertTrue(s.samePageFields(back));
         assertEquals(AlarmSpec.RINGING, back.state);
         assertEquals(NOW + 1, back.ringingSince);
         assertTrue(back.pendingAck);
+        assertEquals("i3", back.againOf);
+    }
+
+    @Test
+    public void answeringAChimeLetsGoOfTheOneThatRingsAgainForIt() {
+        AlarmSpec again = spec(2, NOW + MIN);
+        again.againOf = "i1";
+        AlarmSpec other = spec(3, NOW + MIN);
+        other.againOf = "i9";
+        AlarmSpec later = spec(4, NOW + 30 * MIN);
+        assertEquals(List.of(2), ids(AlarmPlan.again(stored(again, other, later).values(), spec(1, NOW))));
+        // Answered on the second one's own notification: the third goes, not itself.
+        AlarmSpec third = spec(5, NOW + 2 * MIN);
+        third.againOf = "i1";
+        assertEquals(List.of(5), ids(AlarmPlan.again(stored(again, third).values(), again)));
+        // One ringing now is answered by itself.
+        again.state = AlarmSpec.RINGING;
+        assertTrue(AlarmPlan.again(stored(again).values(), spec(1, NOW)).isEmpty());
     }
 
     @Test

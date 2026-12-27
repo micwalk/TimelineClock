@@ -1,8 +1,15 @@
-// The Cursor tag's ＋ and the instant the cursor is on (its two shapes: PlusMorphLayer).
+// A tag's ＋ (the Cursor's, or Now's while following Now) and the instant it goes into (its two
+// shapes: PlusMorphLayer).
 //
 // Dropping: tap ＋ and one glowing shell starts as the ＋ circle and stretches into the pill of
 // the new chip, which lands right there on the cursor line (the name box opens inside it), and
-// cross-fades into the chip. The ＋ is now inside that chip.
+// cross-fades into the chip. The ＋ is now inside that chip. The control bar's ＋ does the same
+// (dropNamed): it is the tag's ＋ that turns into the chip.
+//
+// Following Now (owner 2026-12-26), the new chip stays right where the Now tag's ＋ is, so the ＋
+// stays inside it (`hold`) while the chip or its tools are over its place; it comes back out, as
+// below, once Now has moved on far enough or the instant is no longer selected. Other chips still
+// pass under Now's ＋.
 //
 // Capture: whenever the cursor is on an instant (focused, or about to land on it: capture.ts),
 // the ＋ belongs inside that instant's chip, since a drop there would only duplicate it. It
@@ -30,7 +37,7 @@ import { useEntities } from '../../store/entities.ts'
 import { useView } from '../../store/view.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
-import { captureAt, captureFlowAt, settleCaptureFlow } from './capture.ts'
+import { captureAt, captureFlowAt, setFlowHold, settleCaptureFlow } from './capture.ts'
 import { setPlusObstacle } from './savedLayout.ts'
 
 /** ＋ to the new chip, ms. */
@@ -75,6 +82,16 @@ const blob: { anchor: string | null; t: number; chip: Anchored | null; home: Anc
 let namingId: string | null = null
 let pendingLand: string | null = null
 
+/** Clear of the ＋'s place by this much, the chip lets the ＋ back out, px. */
+const HOLD_CLEAR_PX = 4
+/** How often a held chip is measured against the ＋'s place, ms (Now creeps). */
+const HOLD_MEASURE_MS = 200
+/**
+ * The instant dropped at Now that the Now tag's ＋ went into. `over`: its chip or tools are over the
+ * ＋'s place, so the ＋ stays in; `ended`: no longer selected, so the ＋ is on its way out for good.
+ */
+let hold: { id: string; over: boolean; ended: boolean; perf: number } | null = null
+
 function measure(el: HTMLElement, f: Frame, ts: number | null): Anchored | null {
   if (!timeline || !el.isConnected) return null
   const r = el.getBoundingClientRect()
@@ -95,7 +112,14 @@ const tsOf = (id: string) => useEntities.getState().instants.find(i => i.id === 
 // Chips keep out of the ＋'s way while it is out on the cursor line (savedLayout.ts). Focused on an
 // instant it is going into that chip from the first frame on, before `plusHidden` says so (tick
 // runs after the layout): one frame as an obstacle would throw the chip aside (Move to cursor).
-setPlusObstacle(() => !!plusButton && plusButton.isConnected && !useUi.getState().plusHidden && useView.getState().viewFocusMode !== 'instant')
+// The Now tag's ＋ pushes nothing: chips pass under it.
+setPlusObstacle(() => !!plusButton && plusButton.isConnected && !useUi.getState().plusHidden && useView.getState().viewFocusMode === 'cursor')
+
+/** The shapes start in the colour of the ＋ they come from (or go back to): Now's or the Cursor's. */
+function tintShapes() {
+  const from = useView.getState().viewFocusMode === 'now' ? 'var(--c-now)' : 'var(--c-cursor)'
+  for (const el of [shell, blobParts?.svg]) if (el && el.style.getPropertyValue('--from') !== from) el.style.setProperty('--from', from)
+}
 
 function setPlusHidden(hidden: boolean) {
   if (useUi.getState().plusHidden !== hidden) ui.setPlusHidden(hidden)
@@ -128,6 +152,7 @@ function finishIn() {
 function drawIn(f: Frame) {
   const r = run
   if (!r || !shell) { finishIn(); return }
+  tintShapes()
   // DOM writes for this frame (the chip's transform) are done by now.
   if (!r.to) {
     const chip = chips.get(r.id)
@@ -211,6 +236,7 @@ function drawBlob(f: Frame, t: number) {
   blob.home ??= plusButton ? measure(plusButton, f, null) : null
   const home = blob.home
   if (!parts || !home) { hideBlob(); return }
+  tintShapes()
   const hc: Point = { x: home.x + home.w / 2, y: home.y + home.h / 2 }
   const rHome = home.w / 2
   if (!blob.chip && blob.anchor) {
@@ -241,8 +267,38 @@ function drawBlob(f: Frame, t: number) {
   if (!blob.drawn) { blob.drawn = true; parts.svg.classList.add('is-on') }
 }
 
+// ---------------------------------------------------------------------------
+// Dropped at Now: the ＋ stays in the chip while the chip is over its place.
+
+/** Whether the held chip, or what shows with it (its tools, note and emoji strip), is over the ＋'s place. */
+function overPlus(id: string, wasOver: boolean): boolean {
+  const group = chips.get(id)?.closest('.tl-col__chip')
+  if (!group || !plusButton) return false
+  const p = plusButton.getBoundingClientRect()
+  const gap = wasOver ? HOLD_CLEAR_PX : 0
+  return [group, ...group.querySelectorAll('.tl-col__below, .tag-strip, .chip__note-add')].some(el => {
+    const r = el.getBoundingClientRect()
+    return r.width > 0 && r.left < p.right + gap && r.right > p.left - gap && r.top < p.bottom + gap && r.bottom > p.top - gap
+  })
+}
+
+function stepHold(f: Frame) {
+  if (!hold) return
+  const v = useView.getState()
+  // Off Now, the free cursor's own rules take over (the ＋ flows out unless the cursor is on it).
+  if (v.viewFocusMode !== 'now' || tsOf(hold.id) === null) { hold = null; return }
+  if (v.currentSelectedInstantId !== hold.id && v.editingInstantId !== hold.id) hold.ended = true
+  if (hold.ended) { hold.over = false; return }
+  // A zoom draws every frame: measured now and then, and once more when it is over.
+  if (f.perf - hold.perf < HOLD_MEASURE_MS) { engine.requestFrame(); return }
+  hold.perf = f.perf
+  hold.over = overPlus(hold.id, hold.over)
+}
+setFlowHold(() => (hold?.over ? hold.id : null))
+
 function tick(f: Frame) {
   if (run) { drawIn(f); return }
+  stepHold(f)
   const cap = captureAt(f)
   // Named a dropped instant without moving: the cursor is right on it, so it lands there.
   if (pendingLand && !gesture.dragging) {
@@ -254,9 +310,10 @@ function tick(f: Frame) {
   // ＋ stays out while the cursor merges into Now.
   const flow = captureFlowAt(f)
   const inChip = flow.kind === 'instant' ? flow : null
-  const wantIn = cap?.kind === 'instant'
-  if (!plusButton) {
-    // No ＋ on screen (Now, a hidden cursor, move mode): it simply is wherever it belongs.
+  const wantIn = cap?.kind === 'instant' || !!hold?.over
+  if (!plusButton || (!hold && useView.getState().viewFocusMode === 'now')) {
+    // No ＋ on screen (a hidden cursor, move mode), or Now's with nothing dropped into it: it
+    // simply is wherever it belongs.
     blob.anchor = inChip?.id ?? null
     blob.t = inChip?.t ?? 0
     blob.chip = null
@@ -274,16 +331,18 @@ function tick(f: Frame) {
   else {
     hideBlob()
     if (blob.t === 0 || blob.t === 1) { blob.chip = null; blob.home = null }
+    if (blob.t === 0 && hold?.ended) hold = null
   }
 }
 
-/** Tap on the Cursor tag's ＋: drops an instant at the cursor and morphs the ＋ into its chip. */
-export function dropFromPlus(button: HTMLElement) {
+/** Drops an instant at `ts` with its name box open, and morphs the tag's ＋ (if one is out) into its chip. */
+function dropFromPlus(ts: number) {
   const f = engine.sample()
-  const from = reducedMotion() ? null : measure(button, f, null)
+  const from = plusButton && !reducedMotion() ? measure(plusButton, f, null) : null
   if (run) finishIn()
-  const id = act.dropAndName()
+  const id = act.dropAndName(ts)
   namingId = id
+  hold = plusButton && useView.getState().viewFocusMode === 'now' ? { id, over: true, ended: false, perf: -Infinity } : null
   if (!from) return // no animation: the chip just appears, named in place
   ui.setPlusMorph({ id, phase: 'in' })
   setPlusHidden(true)
@@ -292,12 +351,27 @@ export function dropFromPlus(button: HTMLElement) {
   engine.invalidate()
 }
 
-/** The Cursor tag's ＋ button registers itself (the morphs measure it). */
+/**
+ * A tag's ＋ or the control bar's: an instant at the free cursor, else at Now, with its name box
+ * open, the tag's ＋ growing into its chip. Where the new chip can't be seen (Now is off screen) or
+ * something is being moved, a plain drop: a name box there would be out of sight, or in the way.
+ */
+export function dropNamed() {
+  const v = useView.getState()
+  const atCursor = v.viewFocusMode === 'cursor'
+  const f = engine.sample()
+  const seen = atCursor || (f.now >= f.start && f.now <= f.end)
+  if (v.moveMode || v.movePending || !seen) act.dropInstant()
+  else dropFromPlus(atCursor ? act.cursorTime() : act.nowTime())
+}
+
+/** The ＋ of the tag that has one registers itself (the morphs measure it): the Cursor's, or Now's while following Now. */
 export function usePlusButton(ref: RefObject<HTMLElement | null>, active: boolean) {
   useLayoutEffect(() => {
     if (!active) return
     const el = ref.current
     plusButton = el
+    blob.home = null
     engine.invalidate()
     return () => { if (plusButton === el) plusButton = null }
   }, [ref, active])

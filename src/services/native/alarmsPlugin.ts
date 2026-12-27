@@ -22,13 +22,15 @@ export interface NativeSound {
 export interface AlarmsPlugin {
   /** What should ring; the native side schedules, rings and stops to match. Returns what Android allows. */
   sync(options: { alarms: NativeAlarm[]; ringMs: number; unattended: 'dismiss' | 'snooze'; snoozeMinutes: number }): Promise<ShellStatus>
-  /** Answers given from notifications since last asked (untrusted shape: sanitizeAlarmActions). */
-  takeActions(): Promise<{ actions: unknown }>
+  /** Answers given from notifications since last asked, and any the page was given but lost (`have`: handled.ts; untrusted shape: sanitizeAlarmActions). */
+  takeActions(options: { have: string[] }): Promise<{ actions: unknown }>
   getStatus(): Promise<ShellStatus>
   /** Stops the sound of every ringing alarm; they stay on the lock screen until answered. */
   silence(): Promise<void>
   /** A todo is done: its alarms stop ringing and its notifications (chimes too) go (Alarms.todoDone). */
   todoDone(options: { todoId: string }): Promise<void>
+  /** A todo's chime was answered in the app: its notification goes. */
+  clearChimes(options: { todoId: string }): Promise<void>
   /** The alarm sounds' channels as they are now. */
   getSounds(): Promise<{ sounds: NativeSound[] }>
   /**

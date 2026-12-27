@@ -5,7 +5,7 @@ import { RingingAlarms } from './RingingAlarms.tsx'
 import { entities, useEntities } from '../../store/entities.ts'
 import { useAlarms } from '../../store/alarms.ts'
 import { initialViewState, useView } from '../../store/view.ts'
-import { MINUTE } from '../../domain/time.ts'
+import { HOUR, MINUTE } from '../../domain/time.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import { getTunables } from '../../store/settings.ts'
 import * as actions from '../../store/actions.ts'
@@ -16,6 +16,9 @@ beforeEach(() => {
   useView.setState(initialViewState())
 })
 
+/** A tap on a row: its panel. */
+const openRow = (name: string) => fireEvent.click(screen.getByText(name, { selector: '.todo-row__name' }))
+
 describe('the Todos tab', () => {
   it('a name and Enter in the Add box makes an unscheduled todo', () => {
     render(<TodosList />)
@@ -24,7 +27,7 @@ describe('the Todos tab', () => {
     fireEvent.submit(box)
     expect(useEntities.getState().todos).toMatchObject([{ ownName: 'Book appointment', status: 'open' }])
     expect(screen.getByText('Unscheduled')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Schedule and more' })).toBeTruthy()
+    expect(screen.getByText('Book appointment')).toBeTruthy()
   })
 
   it('a pasted list shows each todo it read; unticked ones are left out, and nothing is made until Add', () => {
@@ -80,17 +83,27 @@ describe('the Todos tab', () => {
     expect(entities.getTodo('t1')!.status).toBe('open')
   })
 
-  it('a tap on an unscheduled row opens Schedule (nothing to go to on the timeline)', () => {
-    useEntities.setState({ todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
-    render(<TodosList />)
-    fireEvent.click(screen.getByText('Dishes'))
-    expect(screen.getByRole('button', { name: /In 1h/ })).toBeTruthy()
+  it('a tap on a row opens its panel and closes it; only one on the timeline has a button to go there (owner 2026-12-27)', () => {
+    useEntities.setState({
+      todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'open', order: 0 }, { id: 't2', ownName: 'Laundry', createdAt: 0, status: 'open', order: 1 }],
+      instants: [{ id: 'i2', tsEpochMs: Date.now() + 5 * MINUTE, ownName: 'Laundry', todo: { id: 't2', role: 'at' } }],
+    })
+    const { container } = render(<TodosList />)
+    openRow('Laundry')
+    expect(container.querySelector('.todo-when')).toBeTruthy()
+    expect(useView.getState().focusedInstantId).toBeNull()
+    openRow('Laundry')
+    expect(container.querySelector('.todo-when')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Show on timeline: Dishes' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show on timeline: Laundry' }))
+    expect(useView.getState()).toMatchObject({ viewFocusMode: 'instant', focusedInstantId: 'i2' })
+    expect(container.querySelector('.todo-when')).toBeNull()
   })
 
-  it('its stopwatch button opens one panel: Schedule on top, a box that says what it does, then its duration', () => {
+  it('a tap opens one panel: Schedule on top, a box that says what it does, then its duration', () => {
     useEntities.setState({ todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
     render(<TodosList />)
-    fireEvent.click(screen.getByRole('button', { name: 'Schedule and more' }))
+    openRow('Dishes')
     expect(screen.getByRole('button', { name: /In 1h/ })).toBeTruthy()
     const box = screen.getByRole('textbox', { name: 'Schedule' })
     fireEvent.change(box, { target: { value: '11:58pm' } })
@@ -100,26 +113,26 @@ describe('the Todos tab', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Schedule: / }))
     const at = useEntities.getState().instants.find(i => i.todo?.id === 't1')!
     expect(Math.abs(at.tsEpochMs - (Date.now() + 20 * MINUTE))).toBeLessThan(5000)
-    // Scheduled, the same button moves it, and its panel can unschedule it.
-    fireEvent.click(screen.getByRole('button', { name: 'Move and more' }))
+    // Scheduled, the same panel moves it, and can unschedule it.
+    openRow('Dishes')
     expect(screen.getByRole('textbox', { name: 'Move' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Unschedule' }))
     expect(useEntities.getState().instants.some(i => i.todo?.id === 't1' && i.todo.role === 'at')).toBe(false)
   })
 
-  it('its ✎ Rename shows only while its panel is open (left of ▶) and opens its name box', () => {
+  it('its ✎ Rename shows only while its panel is open (right after the name, its place always kept) and opens its name box', () => {
     useEntities.setState({ todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
     const { container } = render(<TodosList />)
-    const pencil = container.querySelector('.todo-btn--rename')!
+    const pencil = container.querySelector('.todo-row__pencil')!
     expect(pencil).not.toHaveClass('is-shown')
     expect(pencil.getAttribute('aria-hidden')).toBe('true')
-    expect(pencil.nextElementSibling?.getAttribute('aria-label')).toBe('Start: Dishes')
-    fireEvent.click(screen.getByRole('button', { name: 'Schedule and more' }))
+    expect(pencil.previousElementSibling).toHaveClass('todo-row__name')
+    openRow('Dishes')
     expect(pencil).toHaveClass('is-shown')
     expect(screen.queryByRole('button', { name: /^Rename$/ })).toBeNull() // not in the panel any more
     fireEvent.click(screen.getByRole('button', { name: 'Rename: Dishes' }))
     expect(screen.getByRole('textbox', { name: 'Todo name' })).toBeTruthy()
-    expect(pencil).not.toHaveClass('is-shown')
+    expect(container.querySelector('.todo-row__pencil')).toBeNull()
   })
 
   it("a done todo's panel shows when it was done, after its stretches, and goes there", () => {
@@ -134,7 +147,7 @@ describe('the Todos tab', () => {
       spans: [{ id: 's1', startInstantId: 'p1', endInstantId: 'p2', label: '', visible: true }],
     })
     render(<TodosList />)
-    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    openRow('Dishes')
     const items = screen.getAllByRole('listitem').map(e => e.textContent ?? '')
     expect(items).toHaveLength(2)
     expect(items[1]).toMatch(/^✓ Done /)
@@ -148,14 +161,15 @@ describe('the Todos tab', () => {
       instants: [{ id: 'd1', tsEpochMs: Date.now(), ownName: '✓ Dishes', todo: { id: 't1', role: 'done' } }],
     })
     render(<TodosList />)
-    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    openRow('Dishes')
     expect(screen.getAllByRole('listitem').map(e => e.textContent)).toEqual([expect.stringMatching(/^✓ Done /)])
   })
 
   it("a done todo's panel takes time worked off the timeline, then puts it on the timeline ending at the cursor", () => {
     useEntities.setState({ todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'done', order: 0, closedAt: Date.now() }] })
     render(<TodosList />)
-    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    openRow('Dishes')
+    fireEvent.click(screen.getByRole('button', { name: /^Time worked/ }))
     fireEvent.click(screen.getByRole('button', { name: '+15m' }))
     const box = screen.getByRole('textbox', { name: 'Worked' })
     fireEvent.change(box, { target: { value: '10m' } })
@@ -169,16 +183,21 @@ describe('the Todos tab', () => {
     expect(useEntities.getState().instants.map(i => i.todo?.role).sort()).toEqual(['pause', 'start'])
   })
 
-  it('its panel sets a duration from a short list, or none', () => {
+  it('its panel sets a duration on one line: 0, 5m, 20m, or one typed, which it then reads', () => {
     useEntities.setState({ todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
-    render(<TodosList />)
-    fireEvent.click(screen.getByRole('button', { name: 'Schedule and more' }))
-    expect(screen.getByRole('textbox', { name: 'Takes' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '30m' }))
-    expect(entities.getTodo('t1')!.durationMs).toBe(30 * MINUTE)
-    expect(screen.getByLabelText('takes 30m')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Schedule and more' }))
-    expect(screen.getByRole('button', { name: '30m' }).getAttribute('aria-pressed')).toBe('true')
+    const { container } = render(<TodosList />)
+    openRow('Dishes')
+    expect([...container.querySelectorAll('.todo-length button')].map(b => b.textContent)).toEqual(['0', '5m', '20m'])
+    fireEvent.click(screen.getByRole('button', { name: '20m' }))
+    expect(entities.getTodo('t1')!.durationMs).toBe(20 * MINUTE)
+    expect(screen.getByLabelText('takes 20m')).toBeTruthy()
+    openRow('Dishes')
+    expect(screen.getByRole('button', { name: '20m' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.change(screen.getByPlaceholderText('1h'), { target: { value: '1h15' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Takes 1h 15m' }))
+    expect(entities.getTodo('t1')!.durationMs).toBe(75 * MINUTE)
+    openRow('Dishes')
+    expect(container.querySelector('.todo-length__box')).toHaveTextContent('1h 15m')
     fireEvent.click(screen.getByRole('button', { name: 'No duration' }))
     expect(entities.getTodo('t1')!.durationMs).toBeUndefined()
   })
@@ -211,8 +230,8 @@ describe('a todo ringing', () => {
     })
     useAlarms.setState({ ringing: [{ instantId: 'i1', alarmId: 'a1', label: 'Feed cats', tsEpochMs: now - MINUTE, triggeredAt: now }] })
     render(<RingingAlarms />)
-    for (const name of [/^Start$/, /✓ Done$/, /^Done earlier…$/, /Snooze 5m/, /^Ignore$/, /^Unschedule$/, /Won't do/]) expect(screen.getByRole('button', { name })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /^Move/ })).toBeNull()
+    for (const name of [/^Start$/, /✓ Done$/, /Snooze 5m/, /^Ignore$/, /^Unschedule$/, /Won't do/]) expect(screen.getByRole('button', { name })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Move|^Done earlier/ })).toBeNull()
     // A time reads "until"; the todo moves there.
     const box = screen.getByRole('textbox', { name: 'Snooze for' })
     fireEvent.change(box, { target: { value: '11:59pm' } })
@@ -226,7 +245,7 @@ describe('a todo ringing', () => {
     expect(useAlarms.getState().ringing).toEqual([])
   })
 
-  it('a todo chime shows the same card, without Ignore', () => {
+  it('a todo chime shows the same card, Ignore too (owner 2026-12-27)', () => {
     const now = Date.now()
     useEntities.setState({
       todos: [{ id: 't1', ownName: 'Feed cats', createdAt: 0, status: 'open', order: 0 }],
@@ -234,8 +253,7 @@ describe('a todo ringing', () => {
     })
     useAlarms.setState({ chimes: [{ instantId: 'i1', alarmId: 'a1', label: 'Feed cats', tsEpochMs: now - MINUTE, triggeredAt: now }] })
     render(<RingingAlarms />)
-    for (const name of [/^Start$/, /✓ Done$/, /Snooze 5m/, /Won't do/]) expect(screen.getByRole('button', { name })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /^Ignore$/ })).toBeNull()
+    for (const name of [/^Start$/, /✓ Done$/, /Snooze 5m/, /Won't do/, /^Ignore$/]) expect(screen.getByRole('button', { name })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Snooze 5m/ }))
     expect(useAlarms.getState().chimes).toEqual([])
     expect(entities.getInstant('i1')!.tsEpochMs).toBeGreaterThan(now + 4 * MINUTE)
@@ -270,7 +288,7 @@ describe('a todo warning ringing', () => {
 })
 
 describe('Start and finding a todo', () => {
-  it('an open row has a green ▶ right of Schedule; a counting one has neither, nor Not a todo', () => {
+  it('an open row has a green ▶; a counting one has none, nor Not a todo', () => {
     const now = Date.now()
     useEntities.setState({
       todos: [
@@ -282,10 +300,62 @@ describe('Start and finding a todo', () => {
     })
     render(<TodosList />)
     const tools = screen.getByRole('button', { name: 'Start: Dishes' }).parentElement!
-    expect([...tools.children].map(c => c.getAttribute('aria-label') ?? c.textContent)).toEqual(['Rename: Dishes', 'Start: Dishes', 'Schedule and more'])
+    expect([...tools.children].map(c => c.getAttribute('aria-label') ?? c.textContent)).toEqual(['Start: Dishes'])
     expect(screen.queryByRole('button', { name: 'Start: Laundry' })).toBeNull()
-    fireEvent.click(screen.getAllByRole('button', { name: 'More' })[0])
+    openRow('Laundry')
     expect(screen.queryByRole('button', { name: /Not a todo/ })).toBeNull()
+  })
+
+  it("its emoji is changed from its row: a dotted ＋ while the panel is open, then a tap on the emoji; no section in the panel", () => {
+    useEntities.setState({
+      todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'open', order: 0 }],
+      tags: [{ id: '🍵', usedAt: 2, createdAt: 1 }, { id: '💊', usedAt: 1, createdAt: 1 }],
+    })
+    const { container } = render(<TodosList />)
+    const tag = () => useEntities.getState().todos[0].tag
+    const pick = (emoji: string) => fireEvent.click([...container.querySelectorAll('.todo-tag-pick button')].find(b => b.textContent === emoji)!)
+    const add = container.querySelector('.todo-row__tag-add')!
+    expect(add.getAttribute('aria-hidden')).toBe('true')
+    openRow('Dishes')
+    expect(add.getAttribute('aria-hidden')).toBe('false')
+    expect(container.querySelector('.todo-tag-pick')).toBeNull()
+    fireEvent.click(add)
+    pick('🍵')
+    expect(tag()).toBe('🍵')
+    expect(container.querySelector('.todo-tag-pick')).toBeNull()
+    // Its panel closed, the emoji still opens it, and doesn't leave for the timeline.
+    openRow('Dishes')
+    const emoji = container.querySelector('.todo-row__tag')!
+    fireEvent.pointerDown(emoji); fireEvent.pointerUp(emoji); fireEvent.click(emoji)
+    expect(container.querySelector('.todo-when--tag')).toBeTruthy()
+    pick('💊')
+    expect(tag()).toBe('💊')
+  })
+
+  it("its emoji's subcategories are picked under the emoji, and one can be added there", () => {
+    useEntities.setState({
+      todos: [{ id: 't1', ownName: 'Stuff', createdAt: 0, status: 'open', order: 0 }],
+      tags: [{ id: '💊', name: 'Meds', names: ['Med A', 'Vitamin D'], usedAt: 1, createdAt: 1 }],
+    })
+    const { container } = render(<TodosList />)
+    const label = () => useEntities.getState().todos[0].ownName
+    const open = () => { const e = container.querySelector('.todo-row__tag')!; fireEvent.pointerDown(e); fireEvent.pointerUp(e); fireEvent.click(e) }
+    openRow('Stuff')
+    fireEvent.click(container.querySelector('.todo-row__tag-add')!)
+    expect(screen.queryByRole('button', { name: 'Med A' })).toBeNull()
+    fireEvent.click([...container.querySelectorAll('.todo-tag-pick button')].find(b => b.textContent === '💊')!)
+    // It has subcategories: the picker stays for one.
+    fireEvent.click(screen.getByRole('button', { name: 'Med A' }))
+    expect(label()).toBe('Med A Stuff')
+    expect(container.querySelector('.todo-tag-pick')).toBeNull()
+    open()
+    expect(screen.getByRole('button', { name: 'Med A' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Add a subcategory' }))
+    const box = screen.getByRole('textbox', { name: 'Add a subcategory' })
+    fireEvent.change(box, { target: { value: 'Zinc' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(label()).toBe('Zinc Stuff')
+    expect(useEntities.getState().tags[0].names).toEqual(['Med A', 'Vitamin D', 'Zinc'])
   })
 
   it('findTodo opens the Todos tab and lights its row', () => {
@@ -294,21 +364,113 @@ describe('Start and finding a todo', () => {
     act(() => actions.findTodo('t1'))
     expect(useUi.getState().listTab).toBe('todos')
     expect(container.querySelector('.todo-row.is-found')).toBeTruthy()
+    expect(container.querySelector('.todo-item.is-open .todo-when')).toBeTruthy()
+  })
+
+  it("a repeat's later one, left out of the tab, shows once looked for", () => {
+    const o = (id: string, occurrence: string) => ({ id, ownName: id, createdAt: 0, status: 'open' as const, order: 0, seriesId: 's', occurrence })
+    useEntities.setState({ todos: [o('Bins one', '2030-01-01'), o('Bins two', '2030-01-02')] })
+    render(<TodosList />)
+    expect(screen.queryByTitle('Bins two')).toBeNull()
+    act(() => actions.findTodo('Bins two'))
+    expect(screen.getByTitle('Bins two')).toBeTruthy()
   })
 })
 
 describe('a todo’s Repeat section (owner 2026-12-03)', () => {
-  it('says how it repeats under Duration, the picker under that line, Once picked while it doesn\'t repeat', () => {
+  it('is one line until opened: how it repeats, then the picker, Once picked while it doesn\'t repeat', () => {
     actions.addTodo('Water plants 11:59pm 15m')
     const { container } = render(<TodosList />)
     const repeatSection = () => container.querySelector('.todo-repeat-pick') as HTMLElement
-    fireEvent.click(screen.getByRole('button', { name: 'Move and more' }))
+    openRow('Water plants')
     const section = repeatSection()
     expect(section).toHaveTextContent('Doesn’t repeat')
+    expect(screen.queryByRole('button', { name: 'Once' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Repeat/ }))
     expect(screen.getByRole('button', { name: 'Once' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Calendar' }))
     expect(repeatSection()).toHaveTextContent('Daily at 11:59p')
     fireEvent.click(screen.getByRole('button', { name: 'Once' }))
     expect(repeatSection()).toHaveTextContent('Doesn’t repeat')
+  })
+
+  const openRepeat = (name: string) => { openRow(name); fireEvent.click(screen.getByRole('button', { name: /^Repeat/ })) }
+  const mode = (name: string) => screen.getByRole('button', { name })
+  const series = () => useEntities.getState().groups[0]
+  const type = (what: string, gap: string) => {
+    fireEvent.change(screen.getByRole('textbox', { name: 'What you do' }), { target: { value: what } })
+    typeGap(gap)
+  }
+  const typeGap = (gap: string) => {
+    const box = screen.getByRole('textbox', { name: 'The next one after' })
+    fireEvent.change(box, { target: { value: gap } })
+    fireEvent.submit(box)
+  }
+
+  it('Dynamic, beside Interval: its gaps stand where Every does, always from done (owner 2026-12-27)', () => {
+    actions.addTodo('Stuff 11:59pm')
+    const { container } = render(<TodosList />)
+    openRepeat('Stuff')
+    fireEvent.click(mode('Dynamic'))
+    // Picking it only shows the boxes: nothing repeats yet.
+    expect(useEntities.getState().groups).toEqual([])
+    expect(mode('Dynamic')).toHaveAttribute('aria-pressed', 'true')
+    type('4', '3h')
+    fireEvent.click(screen.getByRole('button', { name: 'Add a choice' }))
+    type('8', '6h')
+    // Anything else: as long as after the first.
+    expect(series()).toMatchObject({ repeat: { kind: 'minutes', every: 180 }, todo: { after: 'done', gaps: [{ choice: '4', ms: 3 * HOUR }, { choice: '8', ms: 6 * HOUR }] } })
+    expect(container.querySelector('.todo-repeat-pick')).toHaveTextContent('Dynamic: 4 → 3h, 8 → 6h')
+    expect(screen.queryByText('Every')).toBeNull()
+    expect(screen.queryByText('Next from')).toBeNull()
+    expect(screen.getByRole('textbox', { name: 'Quiet from' })).toBeTruthy()
+    // Otherwise, changed; then a choice, in its place.
+    fireEvent.click(screen.getByRole('button', { name: 'Otherwise 3h' }))
+    typeGap('5h')
+    expect(series().repeat).toMatchObject({ every: 300 })
+    fireEvent.click(screen.getByRole('button', { name: '4 then 3h' }))
+    type('2', '90m')
+    expect(series().todo!.gaps).toEqual([{ choice: '2', ms: 90 * MINUTE }, { choice: '8', ms: 6 * HOUR }])
+    // To Interval: a plain one from done; back again, the gaps are as they were.
+    fireEvent.click(mode('Interval'))
+    expect(series().todo!.gaps).toBeUndefined()
+    expect(screen.getByText('Every')).toBeTruthy()
+    expect(screen.getByText('Next from')).toBeTruthy()
+    fireEvent.click(mode('Dynamic'))
+    expect(series().todo!.gaps).toHaveLength(2)
+    expect(series().repeat).toMatchObject({ every: 300 })
+    // To Calendar: nothing left of them.
+    fireEvent.click(mode('Calendar'))
+    expect(series().todo!.gaps).toBeUndefined()
+    expect(series().repeat.kind).toBe('weekly')
+  })
+
+  it('its quiet hours stay, set for either', () => {
+    actions.addTodo('Stuff every 2 hours 9a-9p')
+    render(<TodosList />)
+    openRepeat('Stuff')
+    const quiet = (series().repeat as { quiet?: unknown }).quiet
+    expect(quiet).toBeTruthy()
+    fireEvent.click(mode('Dynamic'))
+    type('4', '3h')
+    expect(series().repeat).toMatchObject({ kind: 'minutes', every: 120, quiet })
+  })
+
+  it('its snooze: how long, and Auto snooze (owner 2026-12-27)', () => {
+    actions.addTodo('Stuff every 2 hours 9a-9p')
+    render(<TodosList />)
+    openRepeat('Stuff')
+    const length = screen.getByRole('combobox', { name: 'Snooze length' })
+    const auto = screen.getByRole('checkbox', { name: 'Auto snooze' })
+    expect([(length as HTMLSelectElement).value, auto.getAttribute('aria-checked')]).toEqual(['5', 'false'])
+    fireEvent.change(length, { target: { value: '15' } })
+    expect(series().todo).toEqual({ snoozeMin: 15 })
+    fireEvent.click(auto)
+    expect(series().todo).toEqual({ snoozeMin: 15, autoSnooze: true })
+    // The usual length isn't kept; Auto stays.
+    fireEvent.change(length, { target: { value: '5' } })
+    expect(series().todo).toEqual({ autoSnooze: true })
+    fireEvent.click(auto)
+    expect(series().todo).toEqual({})
   })
 })

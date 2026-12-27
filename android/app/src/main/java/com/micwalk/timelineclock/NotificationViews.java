@@ -65,20 +65,23 @@ final class NotificationViews {
     /**
      * Takes down chimes still showing (they have sounded; Recent in the app keeps them), so a
      * ringing alarm is the app's only notification: with two, Android bundles them into one
-     * collapsed group, the alarm's Dismiss and Snooze hidden in it.
+     * collapsed group, the alarm's Dismiss and Snooze hidden in it. A todo's stays until it is
+     * answered: its Done is there, and with the app closed nowhere else.
      */
     static void cancelChimes(Context c) {
         NotificationManagerCompat nm = NotificationManagerCompat.from(c);
         for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
-            if (NotificationChannels.isChime(n.getNotification().getChannelId())) nm.cancel(n.getTag(), n.getId());
+            if (!NotificationChannels.isChime(n.getNotification().getChannelId())) continue;
+            if (n.getNotification().extras.getString(EXTRA_TODO_ID, "").isEmpty()) nm.cancel(n.getTag(), n.getId());
         }
     }
 
-    /** Takes down a todo's alarm notifications, ringing or chimed (its todo is done). */
-    static void cancelForTodo(Context c, String todoId) {
+    /** Takes down a todo's alarm notifications, ringing or chimed (its todo is done), or its chimes alone (answered in the app). */
+    static void cancelForTodo(Context c, String todoId, boolean chimesOnly) {
         if (todoId == null || todoId.isEmpty()) return;
         NotificationManagerCompat nm = NotificationManagerCompat.from(c);
         for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
+            if (chimesOnly && !NotificationChannels.isChime(n.getNotification().getChannelId())) continue;
             if (TAG_RING.equals(n.getTag()) && todoId.equals(n.getNotification().extras.getString(EXTRA_TODO_ID))) nm.cancel(n.getTag(), n.getId());
         }
     }
@@ -102,6 +105,32 @@ final class NotificationViews {
         i.setData(Uri.parse("timelineclock://alarm/" + id));
         i.putExtra(AlarmReceiver.EXTRA_ID, id);
         return PendingIntent.getBroadcast(c, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Dismiss or Snooze on a todo's chime: carries the alarm, which is over (answered as it chimed) when tapped. */
+    private static PendingIntent chimeBroadcast(Context c, String action, AlarmSpec s) {
+        Intent i = new Intent(c, AlarmReceiver.class);
+        i.setAction(action);
+        i.setData(Uri.parse("timelineclock://chimed/" + s.id));
+        i.putExtra(AlarmReceiver.EXTRA_ID, s.id);
+        try {
+            i.putExtra(AlarmReceiver.EXTRA_CHIMED, s.toJson().toString());
+        } catch (org.json.JSONException e) {
+            Log.w(TAG, "Could not carry the chime", e);
+        }
+        return PendingIntent.getBroadcast(c, s.id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /**
+     * What a notification answers: a todo's Done (one a choice), Dismiss, Snooze. Three at most: a
+     * Done for each of two choices leaves Dismiss to a swipe.
+     */
+    private static void addAnswers(NotificationCompat.Builder b, Context c, AlarmSpec s, int snoozeMinutes, PendingIntent dismiss, PendingIntent snooze) {
+        String[] dones = doneChoices(s);
+        for (String choice : dones) b.addAction(0, doneLabel(choice), todoDoneBroadcast(c, s, choice));
+        if (dones.length < 2) b.addAction(0, "Dismiss", dismiss);
+        b.addAction(0, "Snooze " + snoozeMinutes + " min", snooze);
+        b.setDeleteIntent(dismiss);
     }
 
     /** Shared by every kind: title, text, the chronometer to or from `whenMs`, and the Live Update request. */
@@ -137,7 +166,7 @@ final class NotificationViews {
     /**
      * A ringing alarm: its name, the time since it came due counting up (Android shows a
      * chronometer in the status-bar chip only while it is positive; Android 17 also shows it
-     * big, as "over"), Dismiss and Snooze. Sounds over and over (FLAG_INSISTENT) until answered
+     * big, as "over"), a todo's Done (one a choice), Dismiss and Snooze. Sounds over and over (FLAG_INSISTENT) until answered
      * or the ring time runs out, unless `silent` (after a tap on it, or Silence in the app), on
      * its tone's channel. Swiping it away dismisses it. (Not posted while the app is on screen:
      * Alarms.ringInApp.)
@@ -146,9 +175,6 @@ final class NotificationViews {
         NotificationCompat.Builder b = base(c, NotificationChannels.channelFor(c, s.sound), s.at, false, s.title, s.ringText)
             // Its own request code range, so it never shares a PendingIntent with a live notification.
             .setContentIntent(openApp(c, "alarm", s.instantId, s.id ^ 0x40000000, s.id))
-            .setDeleteIntent(alarmBroadcast(c, AlarmReceiver.ACTION_DISMISS, s.id))
-            .addAction(0, "Dismiss", alarmBroadcast(c, AlarmReceiver.ACTION_DISMISS, s.id))
-            .addAction(0, "Snooze " + snoozeMinutes + " min", alarmBroadcast(c, AlarmReceiver.ACTION_SNOOZE, s.id))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             // A group of its own: Android groups an app's ungrouped notifications once there are
@@ -156,6 +182,7 @@ final class NotificationViews {
             .setGroup("tc-ring-" + s.id)
             .addExtras(todoExtras(s))
             .setAutoCancel(false);
+        addAnswers(b, c, s, snoozeMinutes, alarmBroadcast(c, AlarmReceiver.ACTION_DISMISS, s.id), alarmBroadcast(c, AlarmReceiver.ACTION_SNOOZE, s.id));
         if (silent) b.setSilent(true).setOnlyAlertOnce(true);
         Notification n = withBigTime(c, b.build(), s.at, false, "over");
         if (!silent) n.flags |= Notification.FLAG_INSISTENT;
@@ -164,11 +191,12 @@ final class NotificationViews {
 
     /**
      * A chime: its name and line, sounding once on its chime's channel (`silent`: Ringer plays it,
-     * the app being open, or an alarm rings); nothing to answer, a tap opens the app. A group of
+     * the app being open, or an alarm rings); nothing to answer, a tap opens the app. A todo's is
+     * answered as its ringing alarm is (owner 2026-12-27): Done, Dismiss (a swipe too) and Snooze. A group of
      * its own, so it never bundles a ringing alarm's Dismiss and Snooze away.
      */
-    static Notification chime(Context c, AlarmSpec s, boolean silent) {
-        return new NotificationCompat.Builder(c, NotificationChannels.channelFor(c, s.sound))
+    static Notification chime(Context c, AlarmSpec s, int snoozeMinutes, boolean silent) {
+        NotificationCompat.Builder b = new NotificationCompat.Builder(c, NotificationChannels.channelFor(c, s.sound))
             .setSilent(silent)
             .setGroup("tc-chime-" + s.id)
             .addExtras(todoExtras(s))
@@ -184,8 +212,31 @@ final class NotificationViews {
             // An alarm's category: Android plays a channel's alarm-stream sound only for those (else
             // the notification stream, silent on vibrate; owner 2026-12-11: chimes sound on vibrate).
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setAutoCancel(true)
-            .build();
+            .setAutoCancel(true);
+        if (s.forTodo()) addAnswers(b, c, s, snoozeMinutes, chimeBroadcast(c, AlarmReceiver.ACTION_DISMISS, s), chimeBroadcast(c, AlarmReceiver.ACTION_SNOOZE, s));
+        return b.build();
+    }
+
+    /** What each Done on a todo's notification says was done: none (not a todo's), "" (just Done), or two choices (more don't fit: the app asks). */
+    static String[] doneChoices(AlarmSpec s) {
+        if (!s.done || s.todoId.isEmpty()) return new String[0];
+        String[] words = s.choices.isEmpty() ? new String[0] : s.choices.split("\n");
+        return words.length == 1 || words.length == 2 ? words : new String[] { "" };
+    }
+
+    private static String doneLabel(String choice) {
+        return choice.isEmpty() ? "Done" : "Done " + choice;
+    }
+
+    private static PendingIntent todoDoneBroadcast(Context c, AlarmSpec s, String choice) {
+        Intent i = new Intent(c, AlarmReceiver.class);
+        i.setAction(AlarmReceiver.ACTION_DONE);
+        // The data makes each button's intent distinct.
+        i.setData(new Uri.Builder().scheme("timelineclock").authority("done").appendPath(s.todoId).appendPath(choice).build());
+        i.putExtra(AlarmReceiver.EXTRA_ID, s.id);
+        i.putExtra(AlarmReceiver.EXTRA_TODO, s.todoId);
+        i.putExtra(AlarmReceiver.EXTRA_CHOICE, choice);
+        return PendingIntent.getBroadcast(c, s.id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private static android.os.Bundle todoExtras(AlarmSpec s) {

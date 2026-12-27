@@ -49,6 +49,11 @@ describe('buttons draw over labels', () => {
     expect(level).toBeLessThan(token('--z-popovers'))
   })
 
+  it('nothing lowers a selected chip whose emoji strip is open: over the ＋ of the Now and Cursor tags', () => {
+    expect(css).not.toMatch(/:has\([^{}]*\.tag-strip[^{}]*\{[^{}]*z-index/)
+    expect(selected).toBeGreaterThan(z('.tl-col--label.is-cursor'))
+  })
+
   it("a selected span's tools are over a focused chip that has none", () => {
     expect(selectedSpan).toBeGreaterThan(focusedPlain)
   })

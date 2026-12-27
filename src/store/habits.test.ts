@@ -92,7 +92,7 @@ describe('a dropped instant and a due todo (§2.6)', () => {
     expect(toast?.action?.label).toBeTruthy()
     toast!.action!.run()
     expect(entities.getTodo(id)?.status).toBe('done')
-    expect(entities.getInstant(logged)?.todo).toEqual({ id, role: 'done' })
+    expect(entities.getInstant(logged)?.todo).toEqual({ id, role: 'done', own: true })
   })
 
   it('with no due todo it goes straight to naming it at Now', () => {
@@ -105,22 +105,26 @@ describe('a dropped instant and a due todo (§2.6)', () => {
   })
 })
 
-describe('Done at (§2.7)', () => {
-  it('puts the ✓ at the time given', () => {
+describe('Done then: recorded late, done when it was due', () => {
+  it('puts the ✓ at its time, with nothing left to ask', () => {
     const { id } = dueTodo('💊 Take meds', HOUR)
-    const at = Date.now() - 30 * MINUTE
-    act.doneTodoAt(id, at)
-    const done = instants().find(i => i.todo?.id === id && i.todo.role === 'done')
+    const due = instants().find(i => i.todo?.id === id && i.todo.role === 'at')!.tsEpochMs
+    act.doneThen(id)
+    const done = instants().filter(i => i.todo?.id === id)
     expect(entities.getTodo(id)?.status).toBe('done')
-    expect(done?.tsEpochMs).toBe(at)
+    expect(done.map(i => [i.todo?.role, i.tsEpochMs])).toEqual([['done', due]])
+    expect(useUi.getState().toast?.action).toBeUndefined()
   })
 
-  it('never after Now', () => {
+  it('one that passed since too; never one still ahead', () => {
     const { id } = dueTodo('Stretch', HOUR)
-    const before = Date.now()
-    act.doneTodoAt(id, before + HOUR)
-    const done = instants().find(i => i.todo?.id === id && i.todo.role === 'done')
-    expect(done!.tsEpochMs).toBeLessThanOrEqual(Date.now())
+    entities.patchTodo(id, { status: 'passed', closedAt: Date.now() })
+    act.doneThen(id)
+    expect(entities.getTodo(id)?.status).toBe('done')
+    const later = act.addTodo('Later')!
+    act.scheduleTodo(later, Date.now() + HOUR)
+    act.doneThen(later)
+    expect(entities.getTodo(later)?.status).toBe('open')
   })
 })
 

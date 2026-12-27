@@ -95,7 +95,7 @@ interface TagRecord {
 
 ## 2. Entry
 
-Principle 8 holds: a plain drop (the big ＋, the + key) shows nothing.
+Principle 8 holds: a plain drop (a double-tap on the Cursor tag) shows nothing.
 
 ### 2.1 The quick strip (owner: above the chip, smart hiding)
 
@@ -106,7 +106,7 @@ draws over the chips it covers.
 
 There are three steps, each opened from the one before:
 
-1. **The slot**: the chip's leading slot, after the star if there is one. Untagged, it is a faint
+1. **The slot**: the chip's leading slot, after the star if there is one (and, since 0.16.0, a todo's box). Untagged, it is a faint
    dotted ＋ (only while selected). Tagged, it is the emoji.
 2. **The strip**: one tap on the slot opens it.
 3. **The picker**: ⋯ on the strip opens it (§2.2).
@@ -177,7 +177,9 @@ Each habit row has a **＋** that logs it at Now (`act.logHabit`). A toast follo
 ### 2.5 Tags on todos
 
 - **Set** by a leading emoji in its name (§2.3), by the strip on its chip (§2.1; the `at` chip's
-  slot shows the todo's tag, dimmer, with no ring), or by the slot by its name on its Todos row and panel.
+  slot shows the todo's tag, dimmer, with no ring), or by a tap on the
+  emoji leading its Todos row (untagged: the dotted ＋ there while its panel is open). The panel has
+  no section for it (owner 2026-12-26).
 - **A series has one emoji** (owner 2026-12-14: "I have no use case where a recurrence would have
   different emoji per instance"). Tagging any occurrence, a repeating todo's plan or ✓, or one of
   its todos tags the whole series, past and ahead, with nothing to confirm: the series (`tag`, or a
@@ -204,6 +206,10 @@ the next one made **from the instant's time**. One undo step with the drop. Igno
 stays a plain 💊 actual and the todo stays open.
 
 ### 2.7 Done at a past time (owner: "I took it 30 min ago, the todo was an hour ago, I never tapped it")
+
+**Replaced in 0.16.0 (owner 2026-12-26):** Done earlier… and the Done at box are gone from the
+ringing card and the panel. A Todos row whose time is gone by has **Done then** beside "since
+9:00a": done when it was due (`act.doneThen`); its box is done now. What follows is history.
 
 Two ways in, both ending in `doneTodo(todoId, { at })`, which already takes the time:
 
@@ -345,7 +351,9 @@ spread, earliest, latest. **Entries are clustered on the clock face first**: a g
 and 8:35p", not "2:28a". Each cluster gets its own usual time, and the list row shows up to two. A
 small strip of each entry's time of day over the range shows drift.
 
-**Numbers** (when names hold them): average, latest, change over 30 days, min, max, trend.
+**Numbers** (when names hold them): average, latest, change over 30 days, min, max, trend. Or added
+up (owner 2026-12-26; a switch over the chart, Total | Average, kept per habit; until picked, Total for
+what usually comes several times a day): this period, average a period, average each, latest, in all.
 
 **Todo** (when the habit has todos), from what the data already holds:
 - done of scheduled ("13 of 14", and the rate);

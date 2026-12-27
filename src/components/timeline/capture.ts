@@ -113,6 +113,13 @@ let lastFlow: { f: Frame; result: CaptureFlow } | null = null
 const tsOf = (id: string, f: Frame): number | null =>
   id === NOW_TARGET ? f.now : useEntities.getState().instants.find(i => i.id === id)?.tsEpochMs ?? null
 
+let heldId: (f: Frame) => string | null = () => null
+/**
+ * An instant the ＋ stays in though the cursor is on none: the one just dropped at Now, while it is
+ * under the Now tag's ＋ (plusMorph.ts). Only the ＋'s motion follows it; nothing is captured.
+ */
+export function setFlowHold(held: (f: Frame) => string | null) { heldId = held }
+
 /** Starts the motion already merged with `id` (the ＋ just became its chip: no flowing in again). */
 export function settleCaptureFlow(id: string) {
   flow.id = id
@@ -124,7 +131,7 @@ export function settleCaptureFlow(id: string) {
 export function captureFlowAt(f: Frame): CaptureFlow {
   if (lastFlow && lastFlow.f === f) return lastFlow.result
   const cap = captureAt(f)
-  const want = cap?.id ?? null
+  const want = cap?.id ?? heldId(f)
   // From one target to the next while merged (Previous, Next) it stays merged: no trip out and back.
   if (want && flow.id !== want && (flow.t.x > 0.5 || !flow.id)) { flow.id = want; flow.engaged = !!cap?.preview }
   // The cursor leans only toward a target a free cursor caught (and keeps to it as it lands there).

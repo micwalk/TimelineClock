@@ -52,6 +52,16 @@ export async function nativeTodoDone(todoId: string) {
   }
 }
 
+/** A todo's chime answered in the app: its notification, which waits for an answer too, goes. */
+export async function clearNativeChimes(todoId: string) {
+  if (!isNativeShell()) return
+  try {
+    await (await import('./native/alarmsPlugin.ts')).Alarms.clearChimes({ todoId })
+  } catch (err) {
+    console.warn('[Native] Could not clear the todo\'s chimes', err)
+  }
+}
+
 /** Silence in the app: the Android app's ringing alarm notifications go quiet too. */
 export async function silenceNativeAlarms() {
   if (!isNativeShell()) return

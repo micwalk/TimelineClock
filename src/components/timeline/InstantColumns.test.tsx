@@ -488,6 +488,21 @@ describe('the strip over a selected chip', () => {
     expect(open()).toBe(true)
   })
 
+  it('its slot tapped while naming keeps the name and opens the strip', () => {
+    useEntities.setState({ tags, todos: [] })
+    const { container } = render(<Columns />)
+    let id = ''
+    act(() => { id = actions.dropAndName(engine.getFrame().now + 20 * MINUTE) })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Instant name' }), { target: { value: 'Oven on' } })
+    fireEvent.click(screen.getByRole('button', { name: HABIT_UI.addWhat }))
+    expect(entities.getInstant(id)?.ownName).toBe('Oven on')
+    expect(useView.getState().editingInstantId).toBeNull()
+    expect(container.querySelector('.tag-strip')).not.toBeNull()
+    // Not naming any more, it folds it.
+    fireEvent.click(screen.getByRole('button', { name: HABIT_UI.addWhat }))
+    expect(container.querySelector('.tag-strip')).toBeNull()
+  })
+
   it('opens the first time a plain drop is selected, and on an older one not at all', () => {
     useEntities.setState({ tags, todos: [] })
     const old = entities.createInstant(engine.getFrame().now + 20 * MINUTE, '')
@@ -514,5 +529,19 @@ describe('the strip over a selected chip', () => {
     expect(emojis(container)).toHaveLength(5)
     fireEvent.click(container.querySelector('.tag-strip__tag')!)
     expect(useEntities.getState().todos[0].tag).toBe('💊')
+  })
+
+  it('a todo’s box comes first, then its emoji, then its name (owner 2026-12-27); a tap on the box only selects', () => {
+    useEntities.setState({ tags, todos: [] })
+    const id = entities.createInstant(engine.getFrame().now + 20 * MINUTE, 'Med A')
+    actions.makeInstantTodo(id)
+    actions.setTodoTag(useEntities.getState().todos[0].id, '💊')
+    const { container } = render(<Columns />)
+    const order = () => [...container.querySelector('.chip--saved')!.children].map(k => k.classList[0])
+    expect(order()).toEqual(['chip__todo-hold', 'chip__tag', 'chip__main'])
+    fireEvent.click(container.querySelector('.chip__todo-hold')!)
+    expect(useView.getState().currentSelectedInstantId).toBe(id)
+    expect(useEntities.getState().todos[0].status).toBe('open')
+    expect(order()).toEqual(['chip__todo-btn', 'chip__tag', 'chip__main'])
   })
 })

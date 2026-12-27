@@ -12,9 +12,10 @@ import { useAlarms } from '../store/alarms.ts'
 import { entities, namesIn, useEntities } from '../store/entities.ts'
 import { useShell } from '../store/shell.ts'
 import { view } from '../store/view.ts'
+import { SNOOZE_MINUTES } from '../domain/series.ts'
 import { AlarmAudioManager } from './AlarmAudioManager.ts'
 import { DONE_DING, doneCharge } from './tones.ts'
-import { isNativeShell, nativeTodoDone, playNativeInterfaceSound, requestNativeNotifications, silenceNativeAlarms } from './nativeShell.ts'
+import { clearNativeChimes, isNativeShell, nativeTodoDone, playNativeInterfaceSound, requestNativeNotifications, silenceNativeAlarms } from './nativeShell.ts'
 import { NotificationService } from './NotificationService.ts'
 import { PCM_RATE, renderPcm } from './pcm.ts'
 
@@ -35,6 +36,8 @@ let started = false
 let onNotificationClick: (instantId: string) => void = () => {}
 /** Snoozes an unanswered alarm (set by startAlarmScheduler: store/actions snoozeElsewhere, which moves a todo instead). */
 let snoozeUnanswered: (key: string) => void = key => { snooze(key) }
+/** Sets an unanswered alarm to ring again (set by startAlarmScheduler: store/actions nagElsewhere); undefined when it doesn't. */
+let nagUnanswered: (key: string) => string | undefined = () => undefined
 
 function hasRinging() {
   return useAlarms.getState().ringing.length > 0
@@ -69,14 +72,32 @@ function updateSound() {
  */
 const pageRings = () => !isNativeShell() || useShell.getState().status?.notifications === false
 
+/**
+ * In the Android app, as the page starts: what was answered on notifications meanwhile isn't read
+ * yet. Nothing rings, and nothing is given up as unanswered, before it is: a Snooze would find its
+ * alarm dismissed, and be lost with its own alarm.
+ */
+let answersPending = false
+/** The longest that waits, should the phone not say. */
+const ANSWERS_WAIT_MS = 10 * SECOND
+
+/** The answers given on notifications are read (services/native alarmSync): what is left to ring, rings. */
+export function answersRead() {
+  if (!answersPending) return
+  answersPending = false
+  check()
+}
+
 function check() {
+  if (answersPending) return
   const now = Date.now()
   const { ringing, autoDismissMs, unattended } = useAlarms.getState()
 
-  // Alarms nobody answered: dismiss or snooze, per settings.
+  // Alarms nobody answered: a repeating todo's may ring again until done; else dismiss or snooze, per settings.
   const expired = ringing.filter(r => now - r.triggeredAt > autoDismissMs)
   for (const r of expired) {
     const key = ringKey(r.instantId, r.alarmId)
+    if (nagUnanswered(key)) continue
     if (unattended === 'snooze') snoozeUnanswered(key)
     else dismiss(key)
   }
@@ -105,7 +126,8 @@ function check() {
   for (const { inst, alarm } of [...rings, ...chimes]) {
     const instantId = inst.id
     const chime = chimes.some(c => c.alarm === alarm)
-    if (chime) { answer(ringKey(instantId, alarm.id), 'chimed'); showChime(ringKey(instantId, alarm.id)) }
+    // A chime sounds once; a todo's may sound again until it is done (which answers it).
+    if (chime && !nagUnanswered(ringKey(instantId, alarm.id))) chimed(ringKey(instantId, alarm.id))
     void notifications.notifyAlarm(alarmLabel(namesIn(), inst, alarm), { instantId, key: ringKey(instantId, alarm.id), onClick: () => onNotificationClick(instantId) }, chime)
   }
   schedule()
@@ -165,11 +187,30 @@ function showChime(key: string) {
   const inst = entities.getInstant(instantId)
   const alarm = findAlarm(inst, alarmId)
   if (!inst || !alarm) return
+  // Its todo was done on the notification by now: that has a card of its own (RingingAlarms AnsweredCard).
+  if (inst.todo?.role === 'done') return
   const at = ringTime(inst, alarm)
   const { chimes, autoDismissMs } = useAlarms.getState()
   if (Date.now() - at > autoDismissMs || chimes.some(c => c.instantId === instantId && c.alarmId === alarmId)) return
-  useAlarms.setState({ chimes: [...chimes, { instantId, alarmId, label: alarmLabel(namesIn(), inst, alarm), tsEpochMs: inst.tsEpochMs, triggeredAt: at }] })
+  // One sounding again takes the place of its card from before.
+  const root = alarm.snoozeOf
+  useAlarms.setState({ chimes: [...(root ? chimes.filter(c => c.instantId !== instantId || (c.alarmId !== root && findAlarm(inst, c.alarmId)?.snoozeOf !== root)) : chimes), { instantId, alarmId, label: alarmLabel(namesIn(), inst, alarm), tsEpochMs: inst.tsEpochMs, triggeredAt: at }] })
   schedule()
+}
+
+let replaying = false
+/** Runs `fn`, which replays answers given on notifications (services/native): what still shows there is newer, so it stays. */
+export function replayingAnswers(fn: () => void) {
+  replaying = true
+  try { fn() } finally { replaying = false }
+}
+
+/** A todo's chime was answered (snoozed, ignored, started, moved): its notifications go, which wait for an answer as its card does. */
+export function clearChimeNotifications(instantId: string) {
+  const inst = entities.getInstant(instantId)
+  if (replaying || !inst?.todo) return
+  void notifications.closeAlarms((inst.alarms ?? []).filter(a => a.answered === 'chimed').map(a => ringKey(instantId, a.id)))
+  void clearNativeChimes(inst.todo.id)
 }
 
 /** Takes a chime's card away (its OK). */
@@ -202,8 +243,6 @@ export function dismissInstant(instantId: string) {
   for (const r of useAlarms.getState().ringing) if (r.instantId === instantId) dismiss(ringKey(r.instantId, r.alarmId))
 }
 
-/** Snooze length (minutes); the Android app's Snooze button uses it too. */
-export const SNOOZE_MINUTES = 5
 
 /**
  * Snoozes an alarm (by ring key) until `at`: it is answered 'snoozed' and another alarm on the
@@ -215,11 +254,13 @@ export function snoozeUntil(key: string, at: number, exact = false): string | un
   const { instantId, alarmId } = parseRingKey(key)
   const inst = entities.getInstant(instantId)
   const alarm = findAlarm(inst, alarmId)
-  if (!inst || !alarm || alarm.answered) { stopRinging(instantId, [alarmId]); return }
+  // One that chimed answered itself; a todo's can still be snoozed.
+  if (!inst || !alarm || (alarm.answered && alarm.answered !== 'chimed')) { stopRinging(instantId, [alarmId]); return }
   const landing = snoozeLanding(inst, alarm, at, getTunables().snoozeJoinSec * SECOND, exact)
   entities.answerAlarms(instantId, [alarmId], 'snoozed')
   const nextId = 'joins' in landing ? landing.joins : entities.addAlarm(instantId, { offsetMs: landing.offsetMs, snoozeOf: alarmId, ...(alarm.sound ? { sound: alarm.sound } : {}) })
   stopRinging(instantId, [alarmId])
+  if (alarm.answered) { clearChime(key); clearChimeNotifications(instantId) }
   return ringKey(instantId, nextId)
 }
 
@@ -299,9 +340,10 @@ export async function primeNotifications() {
   }
 }
 
-export function startAlarmScheduler(opts: { onNotificationClick?: (instantId: string) => void; snooze?: (key: string) => void } = {}) {
+export function startAlarmScheduler(opts: { onNotificationClick?: (instantId: string) => void; snooze?: (key: string) => void; nag?: (key: string) => string | undefined } = {}) {
   if (opts.onNotificationClick) onNotificationClick = opts.onNotificationClick
   if (opts.snooze) snoozeUnanswered = opts.snooze
+  if (opts.nag) nagUnanswered = opts.nag
   if (started) return
   started = true
   // Reschedule whenever instants change (new alarm, moved alarm, deleted alarm).
@@ -312,5 +354,9 @@ export function startAlarmScheduler(opts: { onNotificationClick?: (instantId: st
   document.addEventListener('pointerdown', onGesture, { once: true })
   document.addEventListener('keydown', onGesture, { once: true })
   if (hasRinging()) updateSound()
+  if (isNativeShell()) {
+    answersPending = true
+    setTimeout(answersRead, ANSWERS_WAIT_MS)
+  }
   check()
 }

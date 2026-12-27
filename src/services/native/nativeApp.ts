@@ -34,7 +34,8 @@ function syncAll(force = false) {
 
 /** The todo widgets: their snapshot (an app from before them has no plugin: nothing happens). */
 function syncWidgets() {
-  syncTodoWidget().catch(() => { /* an older app */ })
+  // What was done there first: the snapshot says what is still open.
+  drainTodoWidget().then(syncTodoWidget).catch(() => { /* an older app */ })
 }
 
 /** What the todo widgets asked for (quick add, a todo ticked, a tap). */
@@ -110,7 +111,7 @@ export function startNativeApp() {
 
   useEntities.subscribe((s, prev) => {
     // Habits too: an alarm for an unnamed instant is titled with its habit's name (domain/names).
-    if (s.instants !== prev.instants || s.spans !== prev.spans || s.tags !== prev.tags) syncSoon()
+    if (s.instants !== prev.instants || s.spans !== prev.spans || s.groups !== prev.groups || s.tags !== prev.tags) syncSoon()
     else if (s.todos !== prev.todos) { if (widgetDebounce) clearTimeout(widgetDebounce); widgetDebounce = setTimeout(() => { widgetDebounce = null; syncWidgets() }, DEBOUNCE_MS) }
   })
   useQuick.subscribe((s, prev) => { if (s.stopwatch !== prev.stopwatch) syncSoon() })

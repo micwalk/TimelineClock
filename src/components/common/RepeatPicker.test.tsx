@@ -8,11 +8,11 @@ import { HOUR } from '../../domain/time.ts'
 
 function Harness({ initial, onEnds, start }: { initial: Repeat | null; onEnds?: (e: RepeatEnds) => void; start?: number }) {
   const [value, setValue] = useState<Repeat | null>(initial)
-  const [time, setTime] = useState('10:00')
+  const time = '10:00'
   const [ends, setEnds] = useState<RepeatEnds>({})
   return (
     <>
-      <RepeatPicker value={value} onChange={setValue} allowOnce anchor="2026-12-10" time={time} onTime={setTime}
+      <RepeatPicker value={value} onChange={setValue} allowOnce anchor="2026-12-10" time={time}
         ends={ends} onEnds={e => { setEnds(e); onEnds?.(e) }} start={start} zone="America/Los_Angeles" />
       <output data-testid="value">{JSON.stringify(value)}</output>
       <output data-testid="time">{time}</output>
@@ -80,28 +80,59 @@ describe('RepeatPicker: Once, Calendar or Interval (owner 2026-12-10)', () => {
     expect(value()).toMatchObject({ kind: 'interval', every: 2 })
   })
 
-  it('Interval: Between sets a window; Only on ticks its days off (turning Between on)', () => {
+  const type = (label: string, text: string) => {
+    const box = screen.getByRole('textbox', { name: label })
+    fireEvent.focus(box)
+    fireEvent.change(box, { target: { value: text } })
+    fireEvent.blur(box)
+  }
+  it('Interval: quiet hours show hints that change nothing; they are set once both are typed, over midnight or not', () => {
+    render(<Harness initial={{ kind: 'minutes', every: 180 }} />)
+    const from = screen.getByRole('textbox', { name: 'Quiet from' })
+    expect(from).toHaveValue('')
+    expect(from).toHaveAttribute('placeholder', '10:00p')
+    // Going into a box and out of it sets nothing.
+    fireEvent.focus(from)
+    fireEvent.blur(from)
+    expect(value()).toEqual({ kind: 'minutes', every: 180 })
+    // Nor does one of the two.
+    type('Quiet from', '2')
+    expect(from).toHaveValue('2:00a')
+    expect(value()).toEqual({ kind: 'minutes', every: 180 })
+    type('Quiet until', '8')
+    expect(value()).toEqual({ kind: 'minutes', every: 180, quiet: [{ from: '02:00', to: '08:00' }] })
+    expect(screen.getByText('One due then waits until 8:00a')).toBeTruthy()
+    type('Quiet from', '11p')
+    expect(value()).toMatchObject({ quiet: [{ from: '23:00', to: '08:00' }] })
+    // Another interval keeps them; emptying one takes them off, the other left typed.
+    fireEvent.click(button('More'))
+    expect(value()).toMatchObject({ every: 240, quiet: [{ from: '23:00', to: '08:00' }] })
+    type('Quiet until', '')
+    expect(value()).toEqual({ kind: 'minutes', every: 240 })
+    type('Quiet until', '7')
+    expect(value()).toMatchObject({ quiet: [{ from: '23:00', to: '07:00' }] })
+    fireEvent.click(button('No quiet hours'))
+    expect(value()).toEqual({ kind: 'minutes', every: 240 })
+    expect(from).toHaveValue('')
+  })
+
+  it('Interval: Only on ticks its days off, nothing else', () => {
     render(<Harness initial={{ kind: 'minutes', every: 30 }} />)
     fireEvent.click(button('Saturday'))
     fireEvent.click(button('Sunday'))
-    expect(value()).toMatchObject({ kind: 'minutes', end: '22:00', days: [1, 2, 3, 4, 5] })
-    const end = screen.getByRole('textbox', { name: 'Ends at' })
-    fireEvent.focus(end)
-    fireEvent.change(end, { target: { value: '8' } })
-    fireEvent.blur(end)
-    // "8" after a 10:00a start is 8:00p.
-    expect(value()).toMatchObject({ end: '20:00' })
-    fireEvent.click(button('All day'))
+    expect(value()).toEqual({ kind: 'minutes', every: 30, days: [1, 2, 3, 4, 5] })
+    fireEvent.click(button('Saturday'))
+    fireEvent.click(button('Sunday'))
     expect(value()).toEqual({ kind: 'minutes', every: 30 })
   })
 })
 
 describe('RepeatPicker: Ends, any together, whichever comes first', () => {
-  it('Occurrences, Duration and Until tick on and off on their own', () => {
+  it('Occurrences, Duration and Date tick on and off on their own', () => {
     const onEnds = vi.fn()
     const start = Date.UTC(2026, 11, 10, 18)
     render(<Harness initial={{ kind: 'minutes', every: 20 }} onEnds={onEnds} start={start} />)
-    expect(screen.getByText('Never ends')).toBeTruthy()
+    expect(screen.getByText('never')).toBeTruthy()
     fireEvent.click(button('Occurrences'))
     expect(onEnds).toHaveBeenLastCalledWith({ count: 10 })
     expect(screen.getByText(/10 times/)).toBeTruthy()
@@ -116,13 +147,26 @@ describe('RepeatPicker: Ends, any together, whichever comes first', () => {
     expect(onEnds).toHaveBeenLastCalledWith({ lengthMs: 2 * HOUR })
     fireEvent.click(button('Duration'))
     expect(onEnds).toHaveBeenLastCalledWith({})
-    expect(screen.getByText('Never ends')).toBeTruthy()
+    expect(screen.getByText('never')).toBeTruthy()
   })
 
-  it('Until: a week after the first one by default', () => {
+  it('its three options stay on one line; what one needs shows only once it is ticked', () => {
+    render(<Harness initial={{ kind: 'minutes', every: 20 }} onEnds={() => {}} start={Date.UTC(2026, 11, 10, 18)} />)
+    const line = button('Occurrences').parentElement!
+    expect([...line.children].map(c => c.textContent)).toEqual(['Occurrences', 'Duration', 'Date'])
+    expect(document.querySelector('.repeat-picker__ends-set')).toBeNull()
+    fireEvent.click(button('Date'))
+    expect(screen.getByLabelText('Last day')).toBeTruthy()
+    expect(screen.queryByText('whichever comes first')).toBeNull()
+    fireEvent.click(button('Occurrences'))
+    expect(screen.getByText('whichever comes first')).toBeTruthy()
+    expect(line.children).toHaveLength(3)
+  })
+
+  it('Date: a week after the first one by default', () => {
     const onEnds = vi.fn()
     render(<Harness initial={{ kind: 'weekly', days: [0, 1, 2, 3, 4, 5, 6] }} onEnds={onEnds} start={Date.UTC(2026, 11, 10, 18)} />)
-    fireEvent.click(button('Until'))
+    fireEvent.click(button('Date'))
     expect(onEnds).toHaveBeenLastCalledWith({ until: '2026-12-17' })
     expect(screen.getByText(/8 times/)).toBeTruthy()
   })

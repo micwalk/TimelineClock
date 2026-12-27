@@ -9,8 +9,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -52,8 +53,85 @@ final class TodoWidgetFilter {
         }
     }
 
+    /**
+     * The page's snapshot with what was answered since, while it wasn't running: each of `dones`
+     * ({ id, at, choice, next, nextAt, title, moved }: TodoWidgetStore) done, saying which choice it was, and
+     * its repeat's next one, whose alarm the app set itself (Alarms.setNext), those put ahead by hand
+     * where they moved; and todos snoozed on
+     * their notification at their new times (`moved`, by todo). As the page will write them itself.
+     */
+    static JSONObject answered(JSONObject snapshot, JSONArray dones, Map<String, Long> moved, ZoneId zone) {
+        JSONArray todos = snapshot == null ? null : snapshot.optJSONArray("todos");
+        if (todos == null) return snapshot;
+        try {
+            List<JSONObject> list = new ArrayList<>();
+            for (int k = 0; k < todos.length(); k++) {
+                JSONObject t = todos.optJSONObject(k);
+                if (t != null) list.add(new JSONObject(t.toString()));
+            }
+            JSONObject repeats = snapshot.optJSONObject("repeats");
+            // Oldest first: the next one made by one may be done by a later one.
+            for (int k = 0; k < dones.length(); k++) {
+                JSONObject d = dones.optJSONObject(k);
+                JSONObject t = d == null ? null : find(list, d.optString("id"));
+                if (t == null) continue;
+                String choice = d.optString("choice", "");
+                if (!choice.isEmpty()) t.put("label", withChoice(t.optString("label", ""), choice, repeats, d.optString("id")));
+                if ("open".equals(t.optString("status", "open"))) t.put("status", "done").put("closedAt", d.optLong("at", 0));
+                JSONArray movedOn = d.optJSONArray("moved");
+                for (int j = 0; movedOn != null && j < movedOn.length(); j++) {
+                    JSONObject m = movedOn.optJSONObject(j);
+                    JSONObject there = m == null ? null : find(list, m.optString("id"));
+                    if (there != null) there.put("at", m.optLong("at")).put("clock", clock(m.optLong("at"), zone));
+                }
+                String next = d.optString("next", "");
+                long at = d.optLong("nextAt", 0);
+                if (next.isEmpty() || at <= 0 || find(list, next) != null) continue;
+                JSONObject n = new JSONObject().put("id", next).put("label", d.optString("title", "")).put("status", "open")
+                    .put("at", at).put("clock", clock(at, zone)).put("order", 0).put("repeats", true);
+                if (t.has("durationMs")) n.put("durationMs", t.optLong("durationMs"));
+                list.add(n);
+            }
+            for (JSONObject t : list) {
+                Long at = moved.get(t.optString("id"));
+                if (at != null && "open".equals(t.optString("status", "open"))) t.put("at", at.longValue()).put("clock", clock(at, zone));
+            }
+            return new JSONObject().put("todos", new JSONArray(list));
+        } catch (JSONException e) {
+            return snapshot;
+        }
+    }
+
+    private static JSONObject find(List<JSONObject> list, String id) {
+        for (JSONObject t : list) if (id.equals(t.optString("id"))) return t;
+        return null;
+    }
+
+    /** A todo's name saying `choice`, instead of the one its plan said at its end (src/domain/choices.ts withChoice). */
+    private static String withChoice(String label, String choice, JSONObject repeats, String id) {
+        String series = Repeats.seriesOfTodo(repeats, id);
+        JSONArray gaps = series.isEmpty() ? null : repeats.optJSONObject(series).optJSONArray("gaps");
+        String name = label;
+        for (int k = 0; gaps != null && k < gaps.length(); k++) {
+            JSONObject g = gaps.optJSONObject(k);
+            String said = g == null ? "" : g.optString("choice");
+            if (said.isEmpty()) continue;
+            if (name.equals(said)) name = "";
+            else if (name.endsWith(" " + said)) name = name.substring(0, name.length() - said.length() - 1);
+            if (!name.equals(label)) break;
+        }
+        return name.isEmpty() ? choice : name + " " + choice;
+    }
+
+    /** "4:00p", as the page writes it (src/domain/format.ts formatClockCompact). */
+    static String clock(long at, ZoneId zone) {
+        ZonedDateTime t = Instant.ofEpochMilli(at).atZone(zone);
+        int h = t.getHour();
+        return (h % 12 == 0 ? 12 : h % 12) + String.format(Locale.ROOT, ":%02d", t.getMinute()) + (h >= 12 ? "p" : "a");
+    }
+
     /** The rows a widget shows: `statuses` (NOW | SCHEDULED | …), scheduled ones within `days` (0: all). */
-    static List<Row> rows(JSONObject snapshot, int statuses, int days, long now, Set<String> pendingDone, ZoneId zone) {
+    static List<Row> rows(JSONObject snapshot, int statuses, int days, long now, ZoneId zone) {
         List<Row> out = new ArrayList<>();
         JSONArray todos = snapshot == null ? null : snapshot.optJSONArray("todos");
         if (todos == null) return out;
@@ -69,11 +147,10 @@ final class TodoWidgetFilter {
             String status = t.optString("status", "open");
             long dur = t.optLong("durationMs", 0);
             String len = dur > 0 ? " · " + length(dur) : "";
-            boolean ticked = pendingDone != null && pendingDone.contains(id);
-            if (ticked || !"open".equals(status)) {
-                long closed = ticked ? now : t.optLong("closedAt", 0);
+            if (!"open".equals(status)) {
+                long closed = t.optLong("closedAt", 0);
                 if ((statuses & DONE) == 0 || closed < dayStart) continue;
-                String word = ticked || "done".equals(status) ? "✓ done" : "dropped".equals(status) ? "won't do" : "passed";
+                String word = "done".equals(status) ? "✓ done" : "dropped".equals(status) ? "won't do" : "passed";
                 out.add(new Row(id, name, word, true, DONE, -closed));
                 continue;
             }
