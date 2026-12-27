@@ -1439,7 +1439,7 @@ export function enterMove(id: string) {
   const series = inst.occurrence ? entities.getGroup(inst.seriesId) : undefined
   // After done, one ahead moves alone: those after it follow by themselves.
   const which = series && !movesAlone(series) && !isProjection(inst) ? (isIntervalRepeat(series.repeat) ? 'future' : 'one') : undefined
-  startMoveAfterGlide(inst.tsEpochMs, { instantId: id, originalCenter: frame().center, ...(which ? { series: which, ...(which === 'future' ? blockRiders(inst) : {}) } : {}) })
+  startMoveAfterGlide(inst.tsEpochMs, { instantId: id, originalCenter: frame().center, ...(which ? { series: which, ...(which === 'future' ? blockRiders(inst) : {}) } : movesAlone(series) ? forecastRiders(series!, inst) : {}) })
 }
 
 /**
@@ -1490,6 +1490,20 @@ function blockRiders(inst: InstantRecord): Pick<MoveMode, 'riders' | 'virtuals'>
   const f = frame()
   const virtuals = virtualOccurrences([series], all, now, inst.tsEpochMs + 1, inst.tsEpochMs + Math.max(BLOCK_REACH_MS, 8 * (f.end - f.start)), useEntities.getState().todos ?? [])
   return { riders: Object.fromEntries([...later, ...virtuals].map(i => [i.id, i.tsEpochMs - inst.tsEpochMs])), virtuals }
+}
+
+/**
+ * After done, the forecasts worked out from `inst` ride along while it moves (owner 2026-12-27), as they
+ * will follow it once it lands: those after it, up to the next one put ahead by hand, which stays.
+ */
+function forecastRiders(series: SeriesRecord, inst: InstantRecord): Pick<MoveMode, 'riders' | 'virtuals'> {
+  const now = Date.now()
+  const { instants, todos } = useEntities.getState()
+  const placed = storedInstants(instants).filter(i => i.seriesId === series.id && i.id !== inst.id && i.todo?.role === 'at' && i.tsEpochMs > inst.tsEpochMs && entities.getTodo(i.todo.id)?.status === 'open')
+  const f = frame()
+  const to = Math.min(inst.tsEpochMs + Math.max(BLOCK_REACH_MS, 8 * (f.end - f.start)), ...placed.map(i => i.tsEpochMs - 1))
+  const virtuals = virtualOccurrences([series], instants, now, inst.tsEpochMs + 1, to, todos ?? [])
+  return virtuals.length > 0 ? { riders: Object.fromEntries(virtuals.map(i => [i.id, i.tsEpochMs - inst.tsEpochMs])), virtuals } : {}
 }
 
 /** Move mode on a repeat's occurrence: move it alone, or with its later ones (they ride along). */
@@ -1567,7 +1581,9 @@ function viewTargetCenter(): number {
 }
 
 /** Ends a move at `ts`: the moving instant goes there and its riders keep their distance. */
-function landMove(mm: MoveMode, ts: number) {
+function landMove(mode: MoveMode, ts: number) {
+  // Forecasts riding along are only drawn so: they are worked out again from where it lands.
+  const mm: MoveMode = mode.series !== 'future' && mode.virtuals ? { ...mode, riders: undefined, virtuals: undefined } : mode
   const was = entities.getInstant(mm.instantId)?.tsEpochMs ?? ts
   for (const id of [mm.instantId, ...Object.keys(mm.riders ?? {})]) if (mm.series !== 'future') placeForecast(id)
   setInstantTime(mm.instantId, ts)

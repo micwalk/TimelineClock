@@ -63,6 +63,13 @@ describe('layoutItems', () => {
     expect(only(items, 'mv').pos).toBe(400)
   })
 
+  it('places a moving instant from where the others are counted, so it crowds only what is by it', () => {
+    // Positions counted from 300 px on: the cursor (at time 4000, the center) is at 100.
+    const items = layoutItems([inst('mv', 100), inst('rider', 200)], ctx({ movingId: 'mv', center: 4000, riders: { rider: 1000 }, pos: ts => ts / 10 - 300 }))
+    expect(only(items, 'mv').pos).toBe(100)
+    expect(only(items, 'rider').pos).toBe(200)
+  })
+
   it('in vertical, chips are CHIP_HEIGHT along time and as wide as measured across it', () => {
     const items = layoutItems([inst('abc', 0), inst('measured', 0)], ctx({ orientation: 'vertical', widths: { measured: 123 } }))
     expect(only(items, 'abc')).toMatchObject({ mainExtent: 28, crossExtent: estimateChipWidth('abc') })

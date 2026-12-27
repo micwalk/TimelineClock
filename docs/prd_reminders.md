@@ -85,12 +85,14 @@ bring the next too close. The usual gap is its **Otherwise**.
 ### 2.3 Looking ahead
 
 The timeline shows the next one and those after it, worked out as if each is logged on time with the
-last choice. The next one's alarm is set; the others are forecasts (dashed).
+last choice. The next one's alarm is set; the others are forecasts (dashed). A choice picked ahead goes on for all those
+after it, as it will once done, and while one is moved those after it move along (owner 2026-12-27).
 
 - **Tap any of them** to change its choice, move it, or skip it. A change makes it a real instant that
   **stays put** (solid), with its alarm set. The ones after it follow on from it.
 - **A skipped one is a time let go**, not a turn: it only takes a turn that comes about then (less than
-  the shortest gap from it), and the one after comes as far on again. With another choice the turn is
+  the shortest gap from it). That turn goes by and the rest keep the beat, counted from the one before,
+  not from the time skipped. With another choice the turn is
   somewhere else, and comes as it would with nothing skipped.
 - **Reset** (↶, as a sunset you changed has) puts it back where it is worked out to be.
 - It is moved with the timeline's own move and ± steps, not with buttons of its own.

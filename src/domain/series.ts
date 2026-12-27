@@ -817,31 +817,33 @@ const MAX_CHAIN_STEPS = 2000
  */
 function* forecasts(s: SeriesRecord, chain: Chain, from: number, to: number, now: number): Generator<{ key: string; ts: number }> {
   let ts = chain.head.tsEpochMs
+  // The last choice there is goes on for those after it, done or only picked ahead (owner 2026-12-27),
+  // so they are where they will be once it is done.
   let gap = gapIn(s, chain.head.ownName) ?? chain.gap
   let ahead = chain.ahead
   let late = (nextOccurrence(restartWithGap(s, ts, gap), ts)?.ts ?? Infinity) <= now
   for (let n = 0; ahead.length > 0 && n < MAX_CHAIN_STEPS; n++) {
     const first = nextOccurrence(restartWithGap(s, ts, gap), ts)
     if (!first || first.ts > to) return
-    const k = takesTurn(s, ahead, first.ts, stepMs(s.repeat, chain.gap))
+    const k = takesTurn(s, ahead, first.ts, stepMs(s.repeat, gap))
     if (k >= 0) {
       const { inst: at, skipped } = ahead[k]
       ahead = ahead.slice(k + 1)
-      ts = Math.max(ts, at.tsEpochMs)
-      // One skipped passes its turn on, the gap before it with it.
-      if (!skipped) { gap = gapIn(s, at.ownName) ?? chain.gap; late = false }
+      // One skipped lets that turn go by, and the rest keep the beat: they follow the one before it
+      // wherever it goes, not the time that was skipped.
+      ts = skipped ? first.ts : Math.max(ts, at.tsEpochMs)
+      if (!skipped) { gap = gapIn(s, at.ownName) ?? gap; late = false }
       continue
     }
     ahead = ahead.filter(a => !a.skipped || a.inst.tsEpochMs > first.ts)
     if (first.ts > from && !late) yield { key: first.date, ts: first.ts }
     ts = first.ts
-    gap = chain.gap
   }
-  // Past the last stored one: its gap, then on and on with what was done last.
+  // Past the last stored one: on and on.
   const first = nextOccurrence(restartWithGap(s, ts, gap), ts)
   if (!first || first.ts > to || late) return
   if (first.ts > from) yield { key: first.date, ts: first.ts }
-  yield* occurrencesBetween(restartAfterDone(withGap(s, chain.gap), first.ts), Math.max(from, first.ts), to)
+  yield* occurrencesBetween(restartAfterDone(withGap(s, gap), first.ts), Math.max(from, first.ts), to)
 }
 
 /**
@@ -884,8 +886,8 @@ export interface NextPlan {
 
 /**
  * The next one after `ts`, `gap` on (undefined: the repeat's own), out of quiet hours. One stored
- * ahead that stands for it is it; one skipped about then passes its turn on (`takesTurn`), as far
- * again. Null: the repeat is over.
+ * ahead that stands for it is it; one skipped about then lets that turn go by (`takesTurn`): the
+ * next is as far on again from it. Null: the repeat is over.
  */
 export function planNext(s: SeriesRecord, ts: number, gap: number | undefined, ahead: readonly PlannedAhead[], usual?: number): NextPlan | null {
   let rest = [...ahead].sort((a, b) => a.inst.tsEpochMs - b.inst.tsEpochMs)
@@ -902,7 +904,7 @@ export function planNext(s: SeriesRecord, ts: number, gap: number | undefined, a
         return { rule, keep: { inst: at.inst, ...(first && least > at.inst.tsEpochMs ? { to: least, date: first.date } : {}) } }
       }
       rest = rest.slice(k + 1)
-      t = Math.max(t, at.inst.tsEpochMs)
+      t = first!.ts
       continue
     }
     return first ? { rule, make: first } : null

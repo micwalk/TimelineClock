@@ -421,7 +421,8 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
             <HourglassIcon className="chip__plan-icon" aria-hidden />{formatDurationShort(spanFolded, spanUnits)}
           </span>
         )}
-        {showRelative && !moving && <LiveText className="chip__rel" watch={bySecond} compute={f => `· ${formatRelativeShort(ts - f.now, units)}`} />}
+        {showRelative && !moving && (ride !== undefined ? <LiveText className="chip__rel" compute={f => `· ${formatRelativeShort(f.center + ride - f.now, units)}`} />
+          : <LiveText className="chip__rel" watch={bySecond} compute={f => `· ${formatRelativeShort(ts - f.now, units)}`} />)}
         {/* Its ✓, folded in: when it was done, "· +12m". */}
         {doneFoldTs !== undefined && <span className="chip__rel">· {TODO_COPY.foldAfter(formatDurationShort(doneFoldTs - ts))}</span>}
         {moving && <LiveText className="chip__rel" compute={f => `· ${formatRelativeShort(f.center - f.now)}`} />}

@@ -111,7 +111,8 @@ final class Repeats {
             if (skipped) {
                 // A time let go: it only takes a turn that comes about then (series.ts takesTurn).
                 if (Math.abs(first - at) >= shortest) continue;
-                from = Math.max(from, at);
+                // That turn goes by, the beat kept: as far on again from it, not from the time skipped.
+                from = first;
                 first = after(from, usual, quiet, zone);
                 continue;
             }

@@ -187,11 +187,13 @@ describe('what was done sets the gap', () => {
     const next = open(r.seriesId)[0]
     act.setChoice(next.id, '8')
     expect(inst(next.id).ownName).toBe('Med A 8')
-    expect(forecastTs(r.seriesId)).toEqual([T(10, 18), T(10, 21), T(11, 0), T(11, 3), T(11, 6), T(11, 9)])
+    expect(forecastTs(r.seriesId)).toEqual([T(10, 18), T(11, 0), T(11, 6)])
     vi.setSystemTime(T(10, 12))
     act.doneTodo(next.todo!.id)
     expect(toast()?.action?.label).not.toBe('4')
     expect(openTs(r.seriesId)).toEqual([T(10, 18)])
+    // Just where they were shown before it was done.
+    expect(forecastTs(r.seriesId, T(11, 6))).toEqual([T(11, 0), T(11, 6)])
   })
 
   it('setting the choices up recounts the next one', () => {
@@ -235,7 +237,7 @@ describe('looking ahead', () => {
     expect(toast()?.text).toContain('moves on to')
   })
 
-  it('skipped: it stays to say so, without alarms, and the next keeps its time', () => {
+  it('skipped: it stays to say so, without alarms, and the next keeps to the beat', () => {
     const r = reminder('💊 Med A', T(10, 10))
     const id = hold(r.seriesId, T(10, 13))
     act.skipOccurrence(id)
@@ -244,7 +246,7 @@ describe('looking ahead', () => {
     expect(forecastTs(r.seriesId, T(10, 19))).toEqual([T(10, 16), T(10, 19)])
     vi.setSystemTime(T(10, 10, 5))
     act.doneTodo(r.id)
-    expect(openTs(r.seriesId)).toEqual([T(10, 16)])
+    expect(openTs(r.seriesId)).toEqual([T(10, 16, 5)])
   })
 
   it('with one skipped, the next one’s choice still moves those after it, and Done sets what they said', () => {
@@ -259,6 +261,49 @@ describe('looking ahead', () => {
       act.doneTodo(r.id, { choice })
       expect(openTs(r.seriesId)).toEqual([first])
     }
+  })
+
+  it('the next one’s choice sets all those after it: one skipped, taken back or not (owner 2026-12-27: 2m/4m)', () => {
+    const r = reminder('Water', T(10, 9, 2), { kind: 'minutes', every: 2 }, [{ choice: 'H', ms: 2 * MINUTE }, { choice: 'G', ms: 4 * MINUTE }])
+    const next = () => open(r.seriesId)[0].id
+    const ahead = () => forecastTs(r.seriesId, T(10, 10)).slice(0, 4).map(t => (t - T(10, 9)) / MINUTE)
+    const both = () => ['G', 'H'].map(c => { act.selectInstant(next()); act.setChoice(next(), c); return ahead() })
+    const plain = [[6, 10, 14, 18], [4, 6, 8, 10]]
+    expect(both()).toEqual(plain)
+    for (const [at, skipped] of [[4, [[6, 10, 14, 18], [6, 8, 10, 12]]], [6, [[10, 14, 18, 22], [4, 8, 10, 12]]]] as const) for (const back of ['undo', 'reset']) {
+      const id = hold(r.seriesId, T(10, 9, at))
+      act.skipOccurrence(id)
+      expect(both()).toEqual(skipped)
+      if (back === 'reset') act.resetOccurrence(id)
+      else while (entities.getInstant(id)?.seriesEdited) act.undo()
+      expect(both()).toEqual(plain)
+    }
+  })
+
+  it('moving the next one, those after it ride along, and stay so far from it once it lands', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    act.skipOccurrence(hold(r.seriesId, T(10, 13)))
+    const before = forecasts(r.seriesId, T(10, 22))
+    expect(before.map(i => i.tsEpochMs)).toEqual([T(10, 16), T(10, 19), T(10, 22)])
+    const id = open(r.seriesId)[0].id
+    act.enterMove(id); engine.cancelTransition()
+    const mm = useView.getState().moveMode!
+    expect(before.map(i => mm.riders?.[i.id])).toEqual([6 * HOUR, 9 * HOUR, 12 * HOUR])
+    act.moveInstantTo(T(10, 10, 40))
+    expect(useView.getState().moveMode).toBeNull()
+    expect(forecastTs(r.seriesId, T(10, 23))).toEqual([T(10, 16, 40), T(10, 19, 40), T(10, 22, 40)])
+    // Only it was moved: none of those that rode along is made.
+    expect(openTs(r.seriesId)).toEqual([T(10, 10, 40)])
+  })
+
+  it('moving the next one, those after one put ahead by hand stay with that one', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    const placed = hold(r.seriesId, T(10, 16))
+    move(placed, T(10, 17))
+    act.enterMove(open(r.seriesId)[0].id); engine.cancelTransition()
+    expect(Object.values(useView.getState().moveMode!.riders ?? {})).toEqual([3 * HOUR])
+    act.cancelMove()
+    expect(openTs(r.seriesId)).toEqual([T(10, 10), T(10, 17)])
   })
 
   it('the next one skipped: the one after is counted from it; Reset takes that back', () => {

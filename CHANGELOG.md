@@ -33,7 +33,8 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
   from when it was; one older than the last changes nothing. Change its emoji, take it off or delete it,
   and the plan is back. With two repeats on one emoji the toast still asks.
 - **Look ahead, and change it.** The ones after the next can be moved (Move to here too), or **Skipped**,
-  before they come. One you changed stays put and the rest follow on from it; **↶ Reset** puts it back.
+  before they come. One you changed stays put and the rest follow on from it, as you
+  drag it too, and a choice picked ahead sets the times of all those after it; **↶ Reset** puts it back.
   Done late, one you moved gives way only if it would come too soon, and the toast says so.
 - **Quiet hours** in place of Between, on repeats every N minutes or hours: say when *not* to ring, over
   midnight too ("2:00a–8:00a"). One due then waits until they end, and it goes on from there. The hours
@@ -71,6 +72,8 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
 - **The control bar's ＋** (and the + key) opens the new instant's name box, as the timeline's ＋ does. At Now
   too, the timeline's ＋ turns into the new chip instead of sitting on it; it comes back once Now has moved on
   from the chip, or you deselect it. Double-tap the Cursor tag to drop one without naming it.
+- While something is moved, no chip further along turns into a mark for it any more, and those moving along
+  say how far they are from now as they go.
 - A todo's box comes before its emoji on the timeline's chips, as it does in the Agenda: ☐ 💊 Med A.
 - The dotted ＋ (or emoji) on a chip you are naming keeps the name and opens the emoji strip; it did nothing
   you could see once something was typed.

@@ -25,7 +25,11 @@ export interface MoveMode {
    * Absent: not an occurrence.
    */
   series?: 'one' | 'future'
-  /** With 'future': its later occurrences past the horizon (computed, virtual) riding along; the timeline draws them (timelineInstants). */
+  /**
+   * With 'future': its later occurrences past the horizon (computed, virtual) riding along; the timeline
+   * draws them (timelineInstants). So do the forecasts after one of a repeat counted from done, moved alone:
+   * they follow it anyway, and are worked out again once it lands.
+   */
   virtuals?: readonly InstantRecord[]
 }
 
