@@ -23,12 +23,17 @@
 // instead; Done is a quiet link there. Its Snooze is a reminder before its time, and so is its box
 // while what's typed lands before it; typed to its time or later, the todo moves there. Making an alarm a todo is in its bell's tools, before it
 // rings (owner, 2026-11-22: on the card it comes too late).
+import { useEffect } from 'react'
+import type { InstantRecord } from '../../domain/entities.ts'
+import { SNOOZE_MINUTES, snoozeMinOf } from '../../domain/series.ts'
+import type { GapChoice } from '../../domain/choices.ts'
+import type { AnsweredElsewhere } from '../../store/alarms.ts'
 import { startLeads } from '../../domain/reminders.ts'
 import { SpeakerXMarkIcon } from '@heroicons/react/24/solid'
 import { ChimeBellIcon, ToneBellIcon } from '../common/BellIcons.tsx'
 import { EyeSlashIcon, PlayIcon } from '@heroicons/react/20/solid'
 import { LiveText } from '../../engine/LiveText.tsx'
-import { formatClockCompact, formatRelativeShort } from '../../domain/format.ts'
+import { formatClockCompact, formatDurationShort, formatRelativeShort } from '../../domain/format.ts'
 import type { RingingAlarm } from '../../domain/alarms.ts'
 import { ringKey } from '../../domain/alarms.ts'
 import { MINUTE } from '../../domain/time.ts'
@@ -67,6 +72,29 @@ const typedWhen = (now: number) => (text: string): SnoozeTyped | null => {
 }
 
 /**
+ * What was done sets the next one (docs/prd_reminders.md §2.2): a Done for each, saying when that
+ * would be; the one it was planned to be leads.
+ */
+function DoneEach({ todoId, inst, gaps }: { todoId: string; inst: InstantRecord | undefined; gaps: readonly GapChoice[] }) {
+  // eslint-disable-next-line no-restricted-syntax -- which choice it says, read from what was typed
+  const planned = choiceIn(inst?.ownName, gaps)?.choice
+  return (
+    <div className="alarm-card__actions alarm-card__choices">
+      {gaps.map(g => {
+        const next = act.nextIfDone(todoId, g.choice)
+        return (
+          <button key={g.choice} type="button" className={`alarm-btn alarm-btn--todo-done alarm-btn--choice glow-box${planned && planned !== g.choice ? ' is-other' : ''}`}
+            onClick={e => act.completeTodo(todoId, doneOrigin(e.currentTarget, { box: false }), g.choice)}>
+            <span>{MARKS.todoDone} {CHOICE_UI.done(g.choice)}</span>
+            {next !== null && <small className="mono">{CHOICE_UI.next(clock(next))}</small>}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
  * A todo's ringing alarm: Start or Done, the Snooze row (the todo itself moves), then Ignore,
  * Unschedule or Won't do. `chime`: its chime sounded (answered already, but the todo isn't): the same card.
  */
@@ -100,25 +128,8 @@ function TodoCard({ alarm, todoId, chime = false }: { alarm: RingingAlarm; todoI
     <button key="start" type="button" className={`alarm-btn alarm-btn--start glow-box${timed ? '' : ' is-second'}`} title={warning ? TODO_UI.startNowTitle : TODO_UI.startCardTitle}
       onClick={() => act.startTodo(todoId, warning ? {} : { fromAlarm: true })}><PlayIcon aria-hidden /> {warning ? TODO_UI.startNow : TODO_UI.start}</button>
   )
-  // What was done sets the next one (docs/prd_reminders.md §2.2): a Done for each, saying when that
-  // would be; the one it was planned to be leads.
   const gaps = useEntities(() => (inst ? act.gapsOf(inst) : undefined))
-  // eslint-disable-next-line no-restricted-syntax -- which choice it says, read from what was typed
-  const planned = choiceIn(inst?.ownName, gaps)?.choice
-  const doneEach = !gaps ? null : (
-    <div className="alarm-card__actions alarm-card__choices" key="done-each">
-      {gaps.map(g => {
-        const next = act.nextIfDone(todoId, g.choice)
-        return (
-          <button key={g.choice} type="button" className={`alarm-btn alarm-btn--todo-done alarm-btn--choice glow-box${planned && planned !== g.choice ? ' is-other' : ''}`}
-            onClick={e => act.completeTodo(todoId, doneOrigin(e.currentTarget, { box: false }), g.choice)}>
-            <span>{MARKS.todoDone} {CHOICE_UI.done(g.choice)}</span>
-            {next !== null && <small className="mono">{CHOICE_UI.next(clock(next))}</small>}
-          </button>
-        )
-      })}
-    </div>
-  )
+  const doneEach = gaps ? <DoneEach todoId={todoId} inst={inst} gaps={gaps} /> : null
   const done = (
     <button key="done" type="button" className={`alarm-btn alarm-btn--todo-done glow-box${timed ? ' is-second' : ''}`} title={TODO_UI.doneAlready}
       onClick={e => act.completeTodo(todoId, doneOrigin(e.currentTarget, { box: false }))}>{MARKS.todoDone} {TODO_UI.done}</button>
@@ -236,17 +247,105 @@ function PlainChimeCard({ chime }: { chime: RingingAlarm }) {
   )
 }
 
+/**
+ * How a todo's alarm was answered on its notification (owner 2026-12-27), and the way to change it:
+ * done, which choice it was, when the next one is, or Not done; else its Done and Snooze. It says what
+ * is so now, whatever was tapped since, and goes with OK or once it was on screen for the Ring for time.
+ */
+function AnsweredCard({ answer }: { answer: AnsweredElsewhere }) {
+  const { todoId } = answer
+  const todo = useEntities(s => s.todos?.find(t => t.id === todoId))
+  const inst = useEntities(s => s.instants.find(i => i.todo?.id === todoId && i.todo.role === (todo?.status === 'done' ? 'done' : 'at')))
+  const next = useEntities(s => (todo?.seriesId ? s.instants.reduce((min, i) => (i.seriesId === todo.seriesId && i.todo?.role === 'at' && i.todo.id !== todoId && i.tsEpochMs > (inst?.tsEpochMs ?? Infinity) ? Math.min(min, i.tsEpochMs) : min), Infinity) : Infinity))
+  const gaps = useEntities(() => (inst ? act.gapsOf(inst) : undefined))
+  const series = useEntities(s => (todo?.seriesId ? s.groups?.find(g => g.id === todo.seriesId) : undefined))
+  const known = useKnownName(inst)
+  const stay = useAlarms(s => s.autoDismissMs)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const seen = () => {
+      clearTimeout(timer)
+      if (document.visibilityState === 'visible') timer = setTimeout(() => act.clearAnswered(todoId), stay)
+    }
+    seen()
+    document.addEventListener('visibilitychange', seen)
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', seen) }
+  }, [todoId, stay])
+  if (!todo || !inst) return null
+  const ts = inst.tsEpochMs
+  const now = act.nowTime()
+  const ok = <button type="button" className="alarm-link alarm-link--ok glow-box" onClick={() => act.clearAnswered(todoId)}>{TODO_UI.ok}</button>
+  const head = (
+    <div className="alarm-card__head">
+      <span className="alarm-card__label"><TodoBoxIcon className="alarm-card__todo" state={todo.status === 'done' ? 'done' : 'open'} aria-hidden />{known ?? clock(ts)}</span>
+      <span className="alarm-card__time mono">{clock(todo.plannedTs ?? ts)}</span>
+    </div>
+  )
+  if (todo.status === 'done') {
+    // eslint-disable-next-line no-restricted-syntax -- which choice it says, read from what was typed
+    const choice = choiceIn(inst.ownName, gaps)?.choice
+    return (
+      <div className="alarm-card alarm-card--todo">
+        {head}
+        <p className="alarm-card__answer"><b>{MARKS.todoDone} {TODO_UI.answeredDone(clock(ts))}</b>{Number.isFinite(next) && <> · {TODO_UI.answeredNext(clock(next))}</>}</p>
+        {gaps && (
+          <div className="alarm-card__which" role="group" aria-label={CHOICE_UI.row}>
+            {gaps.map(g => (
+              <button key={g.choice} type="button" className={`choice-row__btn${g.choice === choice ? ' is-on' : ''}`} aria-pressed={g.choice === choice}
+                title={CHOICE_UI.pick(g.choice, formatDurationShort(g.ms))} onClick={() => act.setChoice(inst.id, g.choice)}>
+                {g.choice}<span className="choice-row__gap" aria-hidden>{formatDurationShort(g.ms)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="alarm-card__chime-row">
+          <button type="button" className="alarm-link alarm-link--wont glow-box" title={TODO_UI.notDoneTitle} onClick={() => act.reopenTodo(todoId)}>{TODO_UI.notDone}</button>
+          {ok}
+        </div>
+      </div>
+    )
+  }
+  const minutes = series ? snoozeMinOf(series) : SNOOZE_MINUTES
+  return (
+    <div className="alarm-card alarm-card--todo">
+      {head}
+      <p className="alarm-card__answer"><b>{ts > now ? TODO_UI.answeredSnooze(clock(ts)) : TODO_UI.answeredStopped}</b></p>
+      {gaps ? <DoneEach todoId={todoId} inst={inst} gaps={gaps} /> : (
+        <div className="alarm-card__actions">
+          <button type="button" className="alarm-btn alarm-btn--todo-done glow-box" onClick={e => act.completeTodo(todoId, doneOrigin(e.currentTarget, { box: false }))}>{MARKS.todoDone} {TODO_UI.done}</button>
+        </div>
+      )}
+      <SnoozeRow quick={{ text: ALARM_UI.snooze(minutes), at: now + minutes * MINUTE, run: () => act.snoozeTodoUntil(todoId, act.nowTime() + minutes * MINUTE) }} parse={typedWhen(now)} onTyped={at => act.snoozeTodoUntil(todoId, at)} />
+      <div className="alarm-card__chime-row"><span />{ok}</div>
+    </div>
+  )
+}
+
+/** The answers to show: of todos still there, open or done, and not ringing (or chiming) again by now. */
+function useAnswered(): AnsweredElsewhere[] {
+  const answered = useAlarms(s => s.answered)
+  const ringing = useAlarms(s => s.ringing)
+  const chimes = useAlarms(s => s.chimes)
+  const todos = useEntities(s => s.todos)
+  const instants = useEntities(s => s.instants)
+  if (answered.length === 0) return answered
+  const up = new Set([...ringing, ...chimes].map(a => instants.find(i => i.id === a.instantId)?.todo?.id))
+  return answered.filter(a => { const st = todos?.find(t => t.id === a.todoId)?.status; return (st === 'open' || st === 'done') && !up.has(a.todoId) })
+}
+
 export function RingingAlarms() {
+  const answered = useAnswered()
   const ringing = useAlarms(s => s.ringing)
   const chimes = useAlarms(s => s.chimes)
   const muted = useAlarms(s => s.muted)
-  if (ringing.length === 0 && chimes.length === 0) return null
+  if (ringing.length === 0 && chimes.length === 0 && answered.length === 0) return null
   const ringingNow = ringing.length > 0
+  const title = ringingNow ? 'Alarm' : chimes.length > 0 ? 'Chime' : TODO_UI.answered
   return (
-    <aside className={`alarm-panel glow-box${ringingNow ? '' : ' is-chime'}${muted ? ' is-muted' : ''}`} role={ringingNow ? 'alertdialog' : 'status'} aria-label={ringingNow ? 'Alarm ringing' : 'Chime'}>
+    <aside className={`alarm-panel glow-box${ringingNow ? '' : ' is-chime'}${muted ? ' is-muted' : ''}`} role={ringingNow ? 'alertdialog' : 'status'} aria-label={ringingNow ? 'Alarm ringing' : title}>
       <header className="alarm-panel__header glow-text">
         {ringingNow ? <ToneBellIcon className="alarm-panel__bell" /> : <ChimeBellIcon className="alarm-panel__bell" />}
-        <span>{ringingNow ? 'Alarm' : 'Chime'}</span>
+        <span>{title}</span>
         {/* Mute every ringing alarm (in the Android app, its sound and vibration): the cards stay, to answer. */}
         {ringingNow && (
           <button type="button" className={`alarm-panel__mute glow-box${muted ? ' is-on' : ''}`} aria-pressed={muted}
@@ -258,6 +357,7 @@ export function RingingAlarms() {
       </header>
       {ringing.map(alarm => <AlarmCard key={ringKey(alarm.instantId, alarm.alarmId)} alarm={alarm} />)}
       {chimes.map(c => <ChimeCard key={ringKey(c.instantId, c.alarmId)} chime={c} />)}
+      {answered.map(a => <AnsweredCard key={a.todoId} answer={a} />)}
     </aside>
   )
 }

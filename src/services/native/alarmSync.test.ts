@@ -200,7 +200,7 @@ describe('syncAlarms', () => {
 
     it('the app’s own next one ringing again is the page’s', async () => {
       const done1 = now - 2 * HOUR - 10 * MINUTE
-      const next = Math.ceil((done1 + 2 * HOUR) / MINUTE) * MINUTE
+      const next = Math.round((done1 + 2 * HOUR) / MINUTE) * MINUTE
       const again = Math.round((now + 10 * MINUTE) / 1000) * 1000
       fake.inbox = { dones: [{ id: 't1', at: done1, choice: '4' }] }
       fake.actions = [{ type: 'nag', instantId: `next:s1:${next}`, at: again }]

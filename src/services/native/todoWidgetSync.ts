@@ -39,7 +39,7 @@ export async function drainTodoWidget() {
     const id = next ? act.dueTodoOf(next.seriesId) : d.id
     // Passed counts too: waking up, a repeat's next one may have passed it before this was read (services/todoSync).
     const status = id && entities.getTodo(id)?.status
-    if (id && (status === 'open' || status === 'passed')) { diag(`done from outside (${status})`); act.doneTodo(id, { at: d.at, choice: d.choice, outside: true }) }
+    if (id && (status === 'open' || status === 'passed')) { diag(`done from outside (${status})`); act.doneElsewhere(id, d.at, d.choice) }
   }
   if (inbox.adds.length > 0) {
     diag(`quick add (${inbox.adds.length})`)

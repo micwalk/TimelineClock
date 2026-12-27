@@ -148,3 +148,47 @@ describe('the snooze box', () => {
     expect(entities.getInstant(id)!.tsEpochMs).toBe(NOW + 10 * MINUTE)
   })
 })
+
+describe('answered on its notification', () => {
+  const T0 = new Date(2026, 11, 26, 20, 46).getTime()
+  const open = () => useEntities.getState().instants.find(i => i.todo?.role === 'at')!
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 - 5 * MINUTE })
+    engine.cancelTransition()
+    useEntities.setState({ instants: [], spans: [], groups: [], todos: [] })
+    useView.setState(initialViewState())
+    useAlarms.setState({ ringing: [], chimes: [], answered: [] })
+  })
+  afterEach(() => { vi.useRealTimers(); useAlarms.setState({ ringing: [], chimes: [], answered: [] }) })
+
+  it('says what was done and lets it be changed: another choice, or not done', () => {
+    const id = act.addTodo('Water')!
+    act.scheduleTodo(id, T0)
+    act.setDynamicRepeat(open().id, [{ choice: 'Short', ms: 2 * MINUTE }, { choice: 'Long', ms: 4 * MINUTE }], MINUTE)
+    vi.setSystemTime(T0 + MINUTE)
+    act.doneElsewhere(id, T0 + 8000, 'Long')
+    render(<RingingAlarms />)
+    expect(screen.getByRole('status', { name: 'Answered' })).toBeTruthy()
+    expect(document.querySelector('.alarm-card__answer')!.textContent).toContain('Done 8:46p · next 8:50p')
+    expect(screen.getByRole('button', { name: /Long/ }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: /Short/ }))
+    expect(document.querySelector('.alarm-card__answer')!.textContent).toContain('next 8:48p')
+    expect(screen.getByRole('button', { name: /Short/ }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Not done' }))
+    expect(entities.getTodo(id)!.status).toBe('open')
+    expect(screen.getAllByRole('button', { name: /Done/ })).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('snoozed: says until when, with Done still to tap', () => {
+    const id = act.addTodo('Water')!
+    act.scheduleTodo(id, T0)
+    const at = open()
+    vi.setSystemTime(T0 + MINUTE)
+    act.snoozeFromNotification(`${at.id}|${at.alarms![0].id}`, T0 + 6 * MINUTE)
+    render(<RingingAlarms />)
+    expect(screen.getByText('Snoozed until 8:52p')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Done/ })).toBeTruthy()
+  })
+})

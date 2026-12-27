@@ -641,9 +641,14 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .alarm-panel.is-chime { --accent: var(--c-alarm); background: color-mix(in srgb, var(--c-alarm) 16%, var(--surface-strong)); animation: popover-in 200ms ease-out; }
 .alarm-panel.is-chime .alarm-panel__bell { animation: none; }
 .alarm-card__chime-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.snooze-row + .alarm-card__chime-row { margin-top: 10px; }
 .alarm-card__chime-row .alarm-card__rel { margin: 0; }
 .alarm-card .alarm-link--ok { flex: none; padding: 0 18px; min-height: 30px; }
 .alarm-card--chime:last-child { margin-bottom: 0; }
+/* How it was answered on its notification (AnsweredCard), and its choices to change it. */
+.alarm-card__answer { margin: 6px 0 8px; font-size: 14px; color: var(--ink-dim); }
+.alarm-card__answer > b { color: var(--ink); }
+.alarm-card__which { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
 .alarm-card__rel { display: block; margin: 3px 0 10px; color: var(--ink-dim); font: 600 13px/1 var(--font-ui); }
 .alarm-btn__at { font-weight: 600; opacity: 0.8; }
 .alarm-card__links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
@@ -1529,6 +1534,7 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 .choice-setup__form { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--ink-dim); font-size: 13px; }
 .choice-setup__box { width: 76px; height: 36px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--c-todo) 55%, transparent); border-radius: 9px; background: var(--box-bg); color: var(--ink); font-size: 15px; }
 .choice-setup__box::placeholder { color: var(--ink-faint); }
+.choice-setup__form .repeat-unit { height: 36px; padding: 0 14px; border-radius: 9px; }
 .choice-setup__form .repeat-unit:disabled { opacity: 0.45; cursor: default; }
 
 /* Time worked, not on the timeline (WorkedPick): its amount with a ×, then where to put it. */

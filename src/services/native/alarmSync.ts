@@ -11,7 +11,7 @@ import { entities, namesIn, useEntities } from '../../store/entities.ts'
 import { useShell } from '../../store/shell.ts'
 import { chimed, replayingAnswers } from '../AlarmScheduler.ts'
 import { SNOOZE_MINUTES } from '../../domain/series.ts'
-import { dismissElsewhere, isChimeOpen, nagElsewhere, nativeNextKey, snoozeElsewhere } from '../../store/actions.ts'
+import { dismissElsewhere, isChimeOpen, nagElsewhere, nativeNextKey, snoozeFromNotification } from '../../store/actions.ts'
 import { parseNativeNext, todoAlarm } from '../../domain/nativeRepeats.ts'
 import { drainTodoWidget } from './todoWidgetSync.ts'
 import { useSettings } from '../../store/settings.ts'
@@ -43,7 +43,7 @@ async function syncOnce() {
     dismiss: dismissElsewhere,
     chimed,
     // A todo's alarm at its time moves the todo, as the card's Snooze does.
-    snooze: (key, at) => snoozeElsewhere(key, at),
+    snooze: (key, at) => snoozeFromNotification(key, at),
     nag: (key, at) => nagElsewhere(key, at),
     // One the app set by itself (Done there with the page not running): the page's own for it.
     find: key => { const next = parseNativeNext(key); return next ? nativeNextKey(next.seriesId, next.at) : undefined },

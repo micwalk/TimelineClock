@@ -32,9 +32,10 @@ public class RepeatsTest {
     @Test
     public void whatWasDoneSetsTheNextOne() throws JSONException {
         long done = t("2026-12-26T12:00:20");
-        assertEquals(t("2026-12-26T15:01:00"), Repeats.nextAt(repeat(), "4", done));
-        assertEquals(t("2026-12-26T18:01:00"), Repeats.nextAt(repeat(), "8", done));
-        assertEquals(t("2026-12-26T15:01:00"), Repeats.nextAt(repeat(), "", done));
+        assertEquals(t("2026-12-26T15:00:00"), Repeats.nextAt(repeat(), "4", done));
+        assertEquals(t("2026-12-26T18:00:00"), Repeats.nextAt(repeat(), "8", done));
+        assertEquals(t("2026-12-26T15:00:00"), Repeats.nextAt(repeat(), "", done));
+        assertEquals("the nearest minute", t("2026-12-26T15:01:00"), Repeats.nextAt(repeat(), "4", t("2026-12-26T12:00:30")));
     }
 
     @Test

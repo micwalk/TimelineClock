@@ -31,6 +31,7 @@ import { readsRelative } from '../domain/places.ts'
 import { ui, useUi } from './ui.ts'
 import { closeTopLayer } from '../services/backLayers.ts'
 import type { ListTab } from './ui.ts'
+import type { AnsweredElsewhere } from './alarms.ts'
 import { sanitizeAlarmPrefs, useAlarms } from './alarms.ts'
 import type { Backup, ImportMode } from '../domain/backup.ts'
 import { BACKUP_FORMAT, BACKUP_VERSION, importedData } from '../domain/backup.ts'
@@ -2737,9 +2738,9 @@ export const makeInstantTodo = undoable('Make a todo', function makeInstantTodo(
  * rang is let go. The record is done, and it is celebrated (glow, confetti, a ding): at `origin`,
  * the box that was tapped, when given. `at`: when it was done (a charged tap's moment), else Now.
  * `then`: done when it was due (doneThen), one passed since too. `outside`: done on a notification
- * or a widget with the page asleep, which may have passed it before hearing.
+ * or a widget with the page asleep, which may have passed it before hearing. `quiet`: no toast (a card says it).
  */
-export const doneTodo = undoable('Done', function doneTodo(tapped: string, opts: { at?: number; origin?: DoneOrigin; instantId?: string; then?: boolean; entry?: boolean; choice?: string; outside?: boolean } = {}): string | undefined {
+export const doneTodo = undoable('Done', function doneTodo(tapped: string, opts: { at?: number; origin?: DoneOrigin; instantId?: string; then?: boolean; entry?: boolean; choice?: string; outside?: boolean; quiet?: boolean } = {}): string | undefined {
   const todoId = dueFirst(tapped)
   const todo = entities.getTodo(todoId)
   if (!todo || (todo.status !== 'open' && !((opts.then || opts.outside) && todo.status === 'passed'))) return
@@ -2798,7 +2799,7 @@ export const doneTodo = undoable('Done', function doneTodo(tapped: string, opts:
   const which = gaps && !opts.entry && !choiceIn(name, gaps) ? gaps.map(g => ({ label: g.choice, run: () => setChoice(doneId, g.choice) })) : []
   const [action, ...more] = [...which, ...(itWasAt ? [itWasAt] : [])]
   const movedOn = moved !== undefined ? ` · ${CHOICE_UI.movedOn(formatClockCompact(moved, false))}` : ''
-  if (action || movedOn) ui.showToast(`${TODO_COPY.doneName(said ? named : called)} ${formatClockCompact(now, false)}${movedOn}${which.length > 0 ? ` · ${CHOICE_UI.which}` : ''}`, action, more, 10_000)
+  if (!opts.quiet && (action || movedOn)) ui.showToast(`${TODO_COPY.doneName(said ? named : called)} ${formatClockCompact(now, false)}${movedOn}${which.length > 0 ? ` · ${CHOICE_UI.which}` : ''}`, action, more, 10_000)
   return doneId
 })
 
@@ -3103,6 +3104,43 @@ export const ignoreChime = (key: string) => untracked(() => {
   clearChimeNotifications(instantId)
 })
 
+/** An answer given on a notification longer ago than this gets no card. */
+const ANSWERED_CARD_MS = 60 * MINUTE
+
+/** Shows how a todo's alarm was answered on its notification (RingingAlarms AnsweredCard; owner 2026-12-27); one card a repeat, its latest. */
+function noteAnswered(todoId: string, how: AnsweredElsewhere['how']) {
+  const series = entities.getTodo(todoId)?.seriesId
+  useAlarms.setState(s => ({ answered: [...s.answered.filter(a => a.todoId !== todoId && (!series || entities.getTodo(a.todoId)?.seriesId !== series)), { todoId, how }] }))
+}
+
+/** Takes that card away (its OK, or it is old). */
+export const clearAnswered = (todoId: string) => useAlarms.setState(s => ({ answered: s.answered.filter(a => a.todoId !== todoId) }))
+
+/** Done with the page asleep: on its alarm's notification (a card says so, and what it set), or a widget. */
+export function doneElsewhere(todoId: string, at: number, choice?: string) {
+  const plan = todoAt(todoInstants(todoId))
+  const card = !!plan?.alarms?.some(a => plan.tsEpochMs - a.offsetMs <= at) && nowTime() - at <= ANSWERED_CARD_MS
+  const done = doneTodo(todoId, { at, choice, outside: true, quiet: card })
+  const which = done && entities.getInstant(done)?.todo?.id
+  if (card && which) noteAnswered(which, 'done')
+}
+
+/** The open todo whose alarm (not a warning before it) a ring key names. */
+function todoRung(key: string): string | undefined {
+  const { instantId, alarmId } = parseRingKey(key)
+  const inst = entities.getInstant(instantId)
+  const alarm = findAlarm(inst, alarmId)
+  return inst?.todo?.role === 'at' && alarm && alarm.offsetMs <= 0 ? openTodoOf(inst)?.id : undefined
+}
+
+/** Snooze on an Android notification: as the card's, and a card says until when. */
+export function snoozeFromNotification(key: string, at?: number): string | undefined {
+  const todoId = todoRung(key)
+  const next = snoozeElsewhere(key, at)
+  if (todoId && (at ?? Infinity) > nowTime()) noteAnswered(todoId, 'snooze')
+  return next
+}
+
 /** Whether a chime (by ring key) can still be answered from its notification: an open todo's. */
 export function isChimeOpen(key: string): boolean {
   const { instantId, alarmId } = parseRingKey(key)
@@ -3115,6 +3153,8 @@ export function dismissElsewhere(key: string) {
   const { instantId, alarmId } = parseRingKey(key)
   const inst = entities.getInstant(instantId)
   const alarm = findAlarm(inst, alarmId)
+  const todoId = todoRung(key)
+  if (todoId && nowTime() - (inst!.tsEpochMs - alarm!.offsetMs) <= ANSWERED_CARD_MS) noteAnswered(todoId, 'stopped')
   if (inst && alarm && (alarm.answered === 'chimed' || (alarm.snoozeOf && !isSnooze(alarm, inst.alarms) && isArmed(inst, alarm, Date.now())))) ignoreChime(key)
   else dismiss(key)
 }
@@ -3209,16 +3249,17 @@ function laterOpenOccurrences(seriesId: string, after?: Pick<TodoRecord, 'id' | 
  * next one is made, one step on (as long as what was done asks for: domain/series planNext). One put
  * ahead by hand stays, and is the next when no other fits before it. Not while one that has come is
  * still open, nor past its end: a count of Occurrences counts those made; Duration and Until as they
- * say. Returns where one put ahead moved to, when it would have come too soon.
+ * say. Returns where one put ahead moved to, when it would have come too soon. `follow`: the next one
+ * as it was counted until now (doneMoved): it moves to where the new one would be made, the same one still.
  */
-function makeNextAfterDone(todoId: string, ts: number): number | undefined {
+function makeNextAfterDone(todoId: string, ts: number, follow?: { inst: InstantRecord; moved?: boolean }): number | undefined {
   const todo = entities.getTodo(todoId)
   const series = entities.getGroup(todo?.seriesId)
   if (!todo || !series || series.paused || !nextAfterDone(series)) return
   const { todos, instants } = useEntities.getState()
   // One before then, or being done, is still the one to do; those put ahead by hand are looked at below.
-  const stored = storedInstants(instants)
-  const open = (todos ?? []).filter(t => t.seriesId === series.id && t.status === 'open')
+  const stored = storedInstants(instants).filter(i => i.id !== follow?.inst.id)
+  const open = (todos ?? []).filter(t => t.seriesId === series.id && t.status === 'open' && t.id !== follow?.inst.todo?.id)
   if (open.some(t => { const at = todoAt(stored.filter(i => i.todo?.id === t.id)); return !!t.startedId || !at || at.tsEpochMs <= ts })) return
   // Each one made (a plan, or the ✓ that took its place); two could share a date in 0.15.3.
   const made = new Set(stored.filter(i => i.seriesId === series.id && !!i.todo && !!i.occurrence).map(i => i.todo!.id)).size
@@ -3245,11 +3286,18 @@ function makeNextAfterDone(todoId: string, ts: number): number | undefined {
     }
     if (to === undefined) return
     setInstantTime(inst.id, to)
+    // It stands for its new slot, so a sooner one brings it back.
+    if (plan.keep.date) takeSlot(series, inst.id, plan.keep.date)
     return to
   }
   entities.putGroup(next)
   if (count !== undefined && made >= count) return
   const first = plan.make!
+  if (follow && takeSlot(series, follow.inst.id, first.date)) {
+    setInstantTime(follow.inst.id, first.ts)
+    follow.moved = true
+    return
+  }
   const there = storedInstants(useEntities.getState().instants).filter(i => i.seriesId === series.id && i.occurrence === first.date)
   // Its slot is held by one already closed (tomorrow's, done today; 0.15.3 could leave several there): that one goes by when it was.
   const closed = there.filter(i => i.todo && entities.getTodo(i.todo.id)?.status !== 'open')
@@ -3281,9 +3329,34 @@ function freeSlot(series: SeriesRecord, inst: InstantRecord) {
   if (inst.todo) entities.patchTodo(inst.todo.id, { occurrence })
 }
 
+/** Gives an open occurrence the slot `date`, one closed there making way; false when another open one has it. */
+function takeSlot(series: SeriesRecord, id: string, date: string): boolean {
+  const there = storedInstants(useEntities.getState().instants).filter(i => i.id !== id && i.seriesId === series.id && i.occurrence === date)
+  if (there.some(i => !i.todo || entities.getTodo(i.todo.id)?.status === 'open')) return false
+  for (const i of there) freeSlot(series, i)
+  entities.patchInstant(id, () => ({ occurrence: date }))
+  const todo = entities.getInstant(id)?.todo
+  if (todo) entities.patchTodo(todo.id, { occurrence: date })
+  return true
+}
+
+/**
+ * The next one, counted from `todoId`'s ✓ at `was`: the first still open after it, while it is where
+ * it was counted to (only named, or given a choice: not moved by hand), not started or answered.
+ */
+function countedNext(series: SeriesRecord, todoId: string, was: number): InstantRecord | undefined {
+  const { instants, todos, spans } = useEntities.getState()
+  const open = new Map((todos ?? []).filter(t => t.seriesId === series.id && t.status === 'open' && t.id !== todoId).map(t => [t.id, t]))
+  const next = storedInstants(instants).filter(i => i.seriesId === series.id && !!i.occurrence && i.todo?.role === 'at' && open.has(i.todo.id))
+    .sort((a, b) => a.tsEpochMs - b.tsEpochMs)[0]
+  if (!next || next.tsEpochMs <= was || open.get(next.todo!.id)!.startedId || next.alarms?.some(a => a.answered)) return undefined
+  if (spans.some(sp => sp.startInstantId === next.id || sp.endInstantId === next.id)) return undefined
+  return !next.seriesEdited || next.tsEpochMs === slotOf(series, next) ? next : undefined
+}
+
 /** Takes away the untouched open ones after `todo` (or after `ts`, when it was done), and their todos (made anew when it is closed again). */
-function dropLaterOnes(seriesId: string, todo: Pick<TodoRecord, 'id' | 'occurrence'>, ts?: number) {
-  const next = laterOpenOccurrences(seriesId, todo, ts)
+function dropLaterOnes(seriesId: string, todo: Pick<TodoRecord, 'id' | 'occurrence'>, ts?: number, but?: string) {
+  const next = laterOpenOccurrences(seriesId, todo, ts).filter(id => id !== but)
   const ids = new Set(next.map(id => entities.getInstant(id)?.todo?.id))
   for (const id of next) { dismissInstant(id); view.forgetInstant(id) }
   entities.deleteInstants(next)
@@ -3292,8 +3365,9 @@ function dropLaterOnes(seriesId: string, todo: Pick<TodoRecord, 'id' | 'occurren
 
 /**
  * A repeating todo's ✓ moved (owner 2026-12-14: done at 9, recorded at 11), counted from done: its
- * next one counts from the ✓'s new time (or its new choice). Only for the latest one closed; one
- * started, answered or changed on its own stays (moved on if it would come too soon). `was`: when
+ * next one counts from the ✓'s new time (or its new choice), sooner or later, and is still the same
+ * one (its row stays open, its name and choice kept). Only for the latest one closed; one started,
+ * answered or moved by hand stays (moved on if it would come too soon). `was`: when
  * it was done until now, which the next one there is was counted from.
  */
 function doneMoved(todoId: string, ts: number, was = ts) {
@@ -3303,8 +3377,12 @@ function doneMoved(todoId: string, ts: number, was = ts) {
   const { todos, instants } = useEntities.getState()
   const own = (todos ?? []).filter(t => t.seriesId === series.id && t.id !== todoId)
   if (lastClosedTs(own, instants) > ts) return
-  dropLaterOnes(series.id, todo, was)
-  makeNextAfterDone(todoId, ts)
+  const inst = countedNext(series, todoId, was)
+  const follow = inst && { inst, moved: false }
+  dropLaterOnes(series.id, todo, was, inst?.id)
+  makeNextAfterDone(todoId, ts, follow)
+  // Nothing to make in its place (the repeat is over, or one put ahead is next).
+  if (follow && !follow.moved) dropLaterOnes(series.id, todo, was)
 }
 
 /**

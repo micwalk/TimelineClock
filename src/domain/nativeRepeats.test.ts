@@ -44,8 +44,9 @@ describe('nativeRepeats', () => {
   })
   it('the page makes the same next ones (RepeatsTest)', () => {
     const next = (ts: number, gap?: number) => planNext(series(), ts, gap, [], gap)!.make!.ts
-    expect(next(t(26, 12, 0, 20), 3 * HOUR)).toBe(t(26, 15, 1))
-    expect(next(t(26, 12, 0, 20), 6 * HOUR)).toBe(t(26, 18, 1))
+    expect(next(t(26, 12, 0, 20), 3 * HOUR)).toBe(t(26, 15))
+    expect(next(t(26, 12, 0, 20), 6 * HOUR)).toBe(t(26, 18))
+    expect(next(t(26, 12, 0, 30), 3 * HOUR)).toBe(t(26, 15, 1))
     expect(next(t(26, 19), 6 * HOUR)).toBe(t(27, 8))
     expect(next(t(27, 1), 3 * HOUR)).toBe(t(27, 8))
   })

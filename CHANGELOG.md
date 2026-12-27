@@ -18,7 +18,8 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
   choices, each with its own gap: "4 then 3h, 8 then 6h", "short then 4h, long then 7h", and **Otherwise**
   for anything else. It always counts from when you finish. Its ringing card has a **Done** for each, saying when the next would be,
   and so does the row over its chip. A choice is a word in the name ("Med A 4"); a number is also the
-  entry's number, for its chart.
+  entry's number, for its chart. Pick another on the ✓ and the next one comes sooner or later, even one
+  you already gave a choice; it lands on the nearest minute (done at 8:50:10, two minutes on is 8:52).
 - **Any entry counts.** Give an instant the todo's emoji (or tap the habit's ＋) and it is that todo done,
   however early, with nothing to confirm; the next one counts from it. One logged after the fact counts
   from when it was; one older than the last changes nothing. Change its emoji, take it off or delete it,
@@ -37,6 +38,8 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
 - **Snooze, per repeating todo:** how long its Snooze is (5m to 1h, on its ringing card and its notification), and
   **Auto snooze**: not answered, it rings again after that long, never in its quiet hours, until you do it, ignore
   it or skip it. It keeps its time.
+- **Answered on the notification** (Android app): open the app and a card says what you tapped, Done (which
+  choice, when the next is), Snoozed or not done yet, and lets you change it.
 - **Timed ones:** a running stopwatch given the emoji is that todo started. Stop (or its Done) finishes
   it, and the next one counts from when it ended. ⏸ stops the stopwatch too. On a todo's ringing card
   ▶ Start leads for what you time, ✓ Done for the rest.

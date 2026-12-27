@@ -63,10 +63,10 @@ describe('ones changed ahead', () => {
   it('done late: one that would come too soon moves on, one put sooner on purpose stays as much sooner', () => {
     const p = one('p', at(12, 12, 30), key(12, 12))
     expect(plan(at(12, 9), p)?.keep).toEqual({ inst: p })
-    expect(plan(at(12, 10), p)?.keep).toEqual({ inst: p, to: at(12, 13) })
+    expect(plan(at(12, 10), p)?.keep).toEqual({ inst: p, to: at(12, 13), date: key(12, 13) })
     const soon = one('p', at(12, 11), key(12, 12))
     expect(plan(at(12, 9), soon)?.keep).toEqual({ inst: soon })
-    expect(plan(at(12, 9, 20), soon)?.keep).toEqual({ inst: soon, to: at(12, 11, 20) })
+    expect(plan(at(12, 9, 20), soon)?.keep).toEqual({ inst: soon, to: at(12, 11, 20), date: key(12, 12, 20) })
   })
   it('a skipped one passes its turn on; done late, its place is where it was', () => {
     const p = one('p', at(12, 12), key(12, 12))

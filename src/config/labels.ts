@@ -74,6 +74,14 @@ export const TODO_COPY = {
  * are changed in one place.
  */
 export const TODO_UI = {
+  /** The card saying how its alarm was answered on its notification (owner 2026-12-27), to change it. */
+  answered: 'Answered',
+  answeredDone: (at: string) => `Done ${at}`,
+  answeredNext: (at: string) => `next ${at}`,
+  answeredSnooze: (at: string) => `Snoozed until ${at}`,
+  answeredStopped: 'Not done yet',
+  notDone: 'Not done',
+  notDoneTitle: 'Open it again: it waits, as before',
   /** The toast after a ✓ that took its plan's place well after it: done then, only recorded late. */
   itWasAt: (time: string) => `It was at ${time}`,
   schedule: 'Schedule',

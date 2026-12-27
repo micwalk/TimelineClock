@@ -170,6 +170,8 @@ function showChime(key: string) {
   const inst = entities.getInstant(instantId)
   const alarm = findAlarm(inst, alarmId)
   if (!inst || !alarm) return
+  // Its todo was done on the notification by now: that has a card of its own (RingingAlarms AnsweredCard).
+  if (inst.todo?.role === 'done') return
   const at = ringTime(inst, alarm)
   const { chimes, autoDismissMs } = useAlarms.getState()
   if (Date.now() - at > autoDismissMs || chimes.some(c => c.instantId === instantId && c.alarmId === alarmId)) return

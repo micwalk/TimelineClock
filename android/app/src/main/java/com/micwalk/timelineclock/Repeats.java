@@ -113,7 +113,8 @@ final class Repeats {
     }
 
     private static long after(long from, long gap, String quiet, ZoneId zone) {
-        return hold((from + gap + MINUTE - 1) / MINUTE * MINUTE, quiet, zone);
+        // On the nearest minute, as the page's (series.ts restartAfterDone).
+        return hold((from + gap + MINUTE / 2) / MINUTE * MINUTE, quiet, zone);
     }
 
     static String nextKey(String seriesId, long at) {

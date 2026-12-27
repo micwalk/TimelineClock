@@ -547,8 +547,9 @@ export function restartAfterDone(s: SeriesRecord, doneTs: number): SeriesRecord 
   const { fromTs: _f, ...rest } = s
   void _f
   if (r.kind === 'minutes') {
-    // Its beat starts there, or when the quiet hours it falls in end.
-    const ts = holdQuiet(r, Math.ceil((doneTs + Math.max(1, r.every) * MINUTE) / MINUTE) * MINUTE, zone)
+    // Its beat starts there, on the nearest minute (done at 8:50:10, two minutes on is 8:52; Repeats.java
+    // rounds the same), or when the quiet hours it falls in end.
+    const ts = holdQuiet(r, Math.round((doneTs + Math.max(1, r.every) * MINUTE) / MINUTE) * MINUTE, zone)
     return { ...rest, from: dateKey(ts, zone), time: clockKey(ts, zone) }
   }
   const [y, m, d] = parseKey(dateKey(doneTs, zone))
@@ -815,8 +816,8 @@ export interface NextPlan {
   rule: SeriesRecord
   /** A new one to make, at its key. */
   make?: { date: string; ts: number }
-  /** Or the one put there by hand that is next; `to`: it would come sooner than the gap asks for, so it moves there. */
-  keep?: { inst: InstantRecord; to?: number }
+  /** Or the one put there by hand that is next; `to`: it would come sooner than the gap asks for, so it moves there (`date`: the slot it then stands for). */
+  keep?: { inst: InstantRecord; to?: number; date?: string }
 }
 
 /**
@@ -835,7 +836,7 @@ export function planNext(s: SeriesRecord, ts: number, gap: number | undefined, a
       if (!at.skipped) {
         // Done late, it would come too soon: it moves as far as it must (sooner than its gap on purpose, it stays that much sooner).
         const least = first ? first.ts + Math.min(0, at.inst.tsEpochMs - at.slot) : -Infinity
-        return { rule, keep: { inst: at.inst, ...(least > at.inst.tsEpochMs ? { to: least } : {}) } }
+        return { rule, keep: { inst: at.inst, ...(first && least > at.inst.tsEpochMs ? { to: least, date: first.date } : {}) } }
       }
       rest.shift()
       if (at.inst.tsEpochMs > t) { t = at.inst.tsEpochMs; g = usual }
