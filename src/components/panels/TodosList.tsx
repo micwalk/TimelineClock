@@ -529,17 +529,26 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
         </button>
         <span className="todo-row__main">
           <span className="todo-row__line">
-            {/* Its emoji: a tap changes it (a hold opens its habit). While it has none, a dotted ＋ in its place as long as the panel is open. */}
-            {todo.tag
-              ? <HabitEmoji tag={todo.tag} className={`todo-row__tag${picking ? ' is-open' : ''}`} aria-label={`${todo.tag} ${tagName ?? ''}`.trim()} title={HABIT_UI.tapToChange}
-                aria-expanded={picking} onTap={() => setPicking(o => !o)} />
-              : <button type="button" className={`todo-row__tag-add${panel ? ' is-shown' : ''}${picking ? ' is-open' : ''}`} aria-label={HABIT_UI.addTag} title={HABIT_UI.addTag}
-                aria-expanded={picking} aria-hidden={!panel} tabIndex={panel ? 0 : -1} onClick={e => { e.stopPropagation(); setPicking(o => !o) }}><PlusIcon aria-hidden /></button>}
+            {/* Its emoji: a tap changes it (a hold opens its habit). */}
+            {todo.tag && <HabitEmoji tag={todo.tag} className={`todo-row__tag${picking ? ' is-open' : ''}`} aria-label={`${todo.tag} ${tagName ?? ''}`.trim()} title={HABIT_UI.tapToChange}
+              aria-expanded={picking} onTap={() => setPicking(o => !o)} />}
             {renaming ? (
               <span className="todo-row__rename" onClick={e => e.stopPropagation()}>
                 <InlineInput initial={todo.label} ariaLabel="Todo name" multiline className="todo-row__input chip-input glow-box" onCommit={v => { act.renameTodo(todo.id, v); setRenaming(false) }} onCancel={() => setRenaming(false)} />
               </span>
-            ) : <span className="todo-row__name" title={name}>{name || tagName}</span>}
+            ) : (<>
+              <span className="todo-row__name" title={name}>{name || tagName}</span>
+              {/* ✎ Rename, right after the name while the panel is open. Its place is always kept, so
+                  opening the panel moves nothing (owner 2026-12-27). */}
+              <button type="button" className={`todo-row__pencil${panel ? ' is-shown' : ''}`} aria-label={`${TODO_UI.rename}: ${name}`} title={TODO_UI.rename}
+                aria-hidden={!panel} tabIndex={panel ? 0 : -1}
+                onClick={e => { e.stopPropagation(); setRenaming(true); setPanel(false); setPicking(false) }}><PencilIcon aria-hidden /></button>
+              {/* No emoji yet: a dotted ＋ after that, so it doesn't push the name along. */}
+              {!todo.tag && (
+                <button type="button" className={`todo-row__tag-add${panel ? ' is-shown' : ''}${picking ? ' is-open' : ''}`} aria-label={HABIT_UI.addTag} title={HABIT_UI.addTag}
+                  aria-expanded={picking} aria-hidden={!panel} tabIndex={panel ? 0 : -1} onClick={e => { e.stopPropagation(); setPicking(o => !o) }}><PlusIcon aria-hidden /></button>
+              )}
+            </>)}
           </span>
           {state === 'counting' ? (
             <LiveText className="todo-row__sub mono" watch={bySecond}
@@ -551,12 +560,6 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
           )}
         </span>
         <span className="todo-row__tools" onClick={e => e.stopPropagation()}>
-          {/* Rename: only while its panel is open, left of ▶ (or Done). Always mounted, so it can
-              unfold: a vertical line that widens to the left into the button, and folds back. */}
-          <button type="button" className={`todo-btn todo-btn--rename glow-box${panel && !renaming ? ' is-shown' : ''}`}
-            aria-label={`${TODO_UI.rename}: ${name}`} title={TODO_UI.rename}
-            aria-hidden={!panel || renaming} tabIndex={panel && !renaming ? 0 : -1}
-            onClick={() => { setRenaming(true); setPanel(false); setPicking(false) }}><PencilIcon aria-hidden /></button>
           {/* ▶ Start: it counts until its ⏸ or ✓ (from now; one not due yet moves to Now; a paused one goes on). */}
           {open && state !== 'counting' && (
             <button type="button" className="todo-btn todo-btn--start glow-box" aria-label={`${TODO_UI.start}: ${name}`} title={state === 'paused' ? TODO_UI.startAgainTitle : TODO_UI.startTitle}
@@ -579,10 +582,11 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
         {/* Its grip: the row's right edge, its whole height (out of the flow, so tools wrapping under a long name never move it). */}
         {drag && <span className="todo-row__grip" aria-label="Drag to reorder" onPointerDown={drag} onClick={e => e.stopPropagation()} data-no-pan><Bars2Icon aria-hidden /></span>}
       </div>
-      {/* One picked, it folds away, as a chip's strip does. A repeating todo's goes on its whole series (owner 2026-12-14). */}
+      {/* One picked, it folds away, as a chip's strip does, unless it has subcategories to pick from. A repeating todo's go on its whole series (owner 2026-12-14). */}
       {picking && (
         <div className="todo-when todo-when--tag" onClick={e => e.stopPropagation()}>
-          <TagPickRow id={`tag-${todo.id}`} current={todo.tag} onSet={tag => { act.setTodoTag(todo.id, tag); setPicking(false) }} />
+          <TagPickRow id={`tag-${todo.id}`} current={todo.tag} onSet={tag => { act.setTodoTag(todo.id, tag); if (!tag || !act.hasNames(tag)) setPicking(false) }}
+            sub={{ label: todo.label, plan: true, onPick: (n, add) => { act.nameTodo(todo.id, n, add); if (n) setPicking(false) } }} />
         </div>
       )}
       {panel && <TodoPanel row={row} verb={verb} onClose={() => { setPanel(false); setPicking(false) }} />}

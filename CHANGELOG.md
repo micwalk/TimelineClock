@@ -32,7 +32,8 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
   They show as a shaded band while one of that repeat is selected.
 - **Subcategories of an emoji:** 💊 can be Med A and Vitamin D. Add them on its habit page (it offers what you
   already wrote); after that a new 💊 offers them in one tap, and the page shows all of it or just one.
-  An entry of one counts for the todo of that one, and never for another's.
+  An entry of one counts for the todo of that one, and never for another's. Under the emoji on a todo's or an
+  Agenda row you can pick or add one too; a repeating todo's goes on all still to come.
 - **Snooze, per repeating todo:** how long its Snooze is (5m to 1h, on its ringing card and its notification), and
   **Auto snooze**: not answered, it rings again after that long, never in its quiet hours, until you do it, ignore
   it or skip it. It keeps its time.
@@ -46,8 +47,8 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
 - **A calmer todo panel:** Repeat (all of it) and Time worked are one line each, with an arrow that opens them.
   Duration is one line too: 0, 5m, 20m or your own, always for the later ones of a repeat as well. A repeat's
   **Ends** options share a line, and open only once ticked.
-  Its Emoji section is gone: tap the emoji on the todo's row to change it, or the dotted ＋ there while the
-  panel is open.
+  Its Emoji section is gone: tap the emoji on the todo's row to change it, or the dotted ＋ after its name
+  while the panel is open. The pencil is there too, small, so opening the panel no longer moves the row about.
 - **Numbers** in entries' names are read wherever they are: "5 mg", "5mg" and "Med A 5 mg" are 5, "10,000 steps"
   10,000. When the entries agree on a unit, the Numbers tile and chart show it. Choices can have one too ("4 mg").
 - **Numbers added up:** a habit's Numbers can be a **Total** (bars: mg a day, steps a week) or an **Average**, a

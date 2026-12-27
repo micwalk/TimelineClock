@@ -448,16 +448,17 @@ button.habit-stack-key__row:hover { background: var(--box-bg-raised); }
 .todo-tag-pick__anchor { position: relative; }
 .tag-picker--panel { position: absolute; z-index: 30; right: 0; top: calc(100% + 6px); }
 .todo-when--tag > .todo-tag-pick { padding-top: 0; border-top: 0; }
+/* Its emoji's subcategories, under it (common/TagNames). */
+.tag-names { margin-top: 8px; }
 .todo-item.is-open > .todo-when--tag + .todo-when { border-top: 1px solid color-mix(in srgb, var(--c-todo) 25%, transparent); border-radius: 0; }
 /* As wide and high as a finger wants, drawn no bigger than the emoji. */
 .todo-row__tag { position: relative; flex: none; margin-right: 6px; padding: 0; border: 0; border-radius: 6px; background: none; font: 400 16px/19px var(--font-ui); cursor: pointer; }
 .todo-row__tag::after { content: ''; position: absolute; inset: -9px -5px; }
 .todo-row__tag.is-open { background: color-mix(in srgb, var(--c-tag) 30%, transparent); }
-/* None yet: the chip slot's dotted ＋ where the emoji will be, widening in as the panel opens (as ✎ does) and folding back. */
-.todo-row__tag-add { position: relative; flex: none; display: grid; place-items: center; box-sizing: border-box; width: 0; height: 20px; margin: 0; padding: 0; overflow: hidden; border: 0 dotted color-mix(in srgb, var(--c-tag) 70%, var(--ink-faint)); border-radius: 50%; background: none; color: color-mix(in srgb, var(--c-tag) 80%, var(--ink)); opacity: 0; pointer-events: none; cursor: pointer;
-  transition: width 180ms cubic-bezier(0.4, 0, 0.2, 1), margin-right 180ms cubic-bezier(0.4, 0, 0.2, 1), opacity 120ms; }
-.todo-row__tag-add.is-shown { width: 20px; margin-right: 6px; overflow: visible; border-width: 1.5px; opacity: 1; pointer-events: auto; }
-.todo-row__tag-add.is-shown::after { content: ''; position: absolute; inset: -9px -6px; }
+/* None yet: the chip slot's dotted ＋, after the name's ✎; as that, it keeps its place while hidden. */
+.todo-row__tag-add { position: relative; flex: none; display: grid; place-items: center; box-sizing: border-box; width: 19px; height: 19px; margin: 0 0 0 5px; padding: 0; border: 1.5px dotted color-mix(in srgb, var(--c-tag) 70%, var(--ink-faint)); border-radius: 50%; background: none; color: color-mix(in srgb, var(--c-tag) 80%, var(--ink)); opacity: 0; scale: 0.6; pointer-events: none; cursor: pointer; transition: opacity 140ms, scale 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.todo-row__tag-add.is-shown { opacity: 1; scale: 1; pointer-events: auto; }
+.todo-row__tag-add.is-shown::after { content: ''; position: absolute; inset: -11px -4px -11px -3px; }
 .todo-row__tag-add > svg { width: 13px; height: 13px; }
 .todo-row__tag-add.is-open { background: color-mix(in srgb, var(--c-tag) 30%, transparent); }
 @media (prefers-reduced-motion: reduce) { .todo-row__tag-add { transition: none; } }

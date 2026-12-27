@@ -120,19 +120,19 @@ describe('the Todos tab', () => {
     expect(useEntities.getState().instants.some(i => i.todo?.id === 't1' && i.todo.role === 'at')).toBe(false)
   })
 
-  it('its ✎ Rename shows only while its panel is open (left of ▶) and opens its name box', () => {
+  it('its ✎ Rename shows only while its panel is open (right after the name, its place always kept) and opens its name box', () => {
     useEntities.setState({ todos: [{ id: 't1', label: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
     const { container } = render(<TodosList />)
-    const pencil = container.querySelector('.todo-btn--rename')!
+    const pencil = container.querySelector('.todo-row__pencil')!
     expect(pencil).not.toHaveClass('is-shown')
     expect(pencil.getAttribute('aria-hidden')).toBe('true')
-    expect(pencil.nextElementSibling?.getAttribute('aria-label')).toBe('Start: Dishes')
+    expect(pencil.previousElementSibling).toHaveClass('todo-row__name')
     openRow('Dishes')
     expect(pencil).toHaveClass('is-shown')
     expect(screen.queryByRole('button', { name: /^Rename$/ })).toBeNull() // not in the panel any more
     fireEvent.click(screen.getByRole('button', { name: 'Rename: Dishes' }))
     expect(screen.getByRole('textbox', { name: 'Todo name' })).toBeTruthy()
-    expect(pencil).not.toHaveClass('is-shown')
+    expect(container.querySelector('.todo-row__pencil')).toBeNull()
   })
 
   it("a done todo's panel shows when it was done, after its stretches, and goes there", () => {
@@ -301,7 +301,7 @@ describe('Start and finding a todo', () => {
     })
     render(<TodosList />)
     const tools = screen.getByRole('button', { name: 'Start: Dishes' }).parentElement!
-    expect([...tools.children].map(c => c.getAttribute('aria-label') ?? c.textContent)).toEqual(['Rename: Dishes', 'Start: Dishes'])
+    expect([...tools.children].map(c => c.getAttribute('aria-label') ?? c.textContent)).toEqual(['Start: Dishes'])
     expect(screen.queryByRole('button', { name: 'Start: Laundry' })).toBeNull()
     openRow('Laundry')
     expect(screen.queryByRole('button', { name: /Not a todo/ })).toBeNull()
@@ -331,6 +331,32 @@ describe('Start and finding a todo', () => {
     expect(container.querySelector('.todo-when--tag')).toBeTruthy()
     pick('💊')
     expect(tag()).toBe('💊')
+  })
+
+  it("its emoji's subcategories are picked under the emoji, and one can be added there", () => {
+    useEntities.setState({
+      todos: [{ id: 't1', label: 'Stuff', createdAt: 0, status: 'open', order: 0 }],
+      tags: [{ id: '💊', name: 'Meds', names: ['Med A', 'Vitamin D'], usedAt: 1, createdAt: 1 }],
+    })
+    const { container } = render(<TodosList />)
+    const label = () => useEntities.getState().todos[0].label
+    const open = () => { const e = container.querySelector('.todo-row__tag')!; fireEvent.pointerDown(e); fireEvent.pointerUp(e); fireEvent.click(e) }
+    openRow('Stuff')
+    fireEvent.click(container.querySelector('.todo-row__tag-add')!)
+    expect(screen.queryByRole('button', { name: 'Med A' })).toBeNull()
+    fireEvent.click([...container.querySelectorAll('.todo-tag-pick button')].find(b => b.textContent === '💊')!)
+    // It has subcategories: the picker stays for one.
+    fireEvent.click(screen.getByRole('button', { name: 'Med A' }))
+    expect(label()).toBe('Med A Stuff')
+    expect(container.querySelector('.todo-tag-pick')).toBeNull()
+    open()
+    expect(screen.getByRole('button', { name: 'Med A' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Add a subcategory' }))
+    const box = screen.getByRole('textbox', { name: 'Add a subcategory' })
+    fireEvent.change(box, { target: { value: 'Zinc' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(label()).toBe('Zinc Stuff')
+    expect(useEntities.getState().tags[0].names).toEqual(['Med A', 'Vitamin D', 'Zinc'])
   })
 
   it('findTodo opens the Todos tab and lights its row', () => {

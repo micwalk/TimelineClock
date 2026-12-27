@@ -67,6 +67,10 @@ The emoji stays the habit's key. An entry and a reminder may carry a **name unde
 💊 *Vitamin D*, 🏋️ *Legs*. One level, never nested. A reminder follows its own name, so Vitamin D
 never resets Med A. A reminder with no name follows every entry of its emoji.
 
+It is read from what a thing is called, as whole words anywhere in it ("Med A 8"); nothing else is
+stored. It is picked over a chip, or under the emoji in a Todos or Agenda row's picker, where one can
+be added too. A repeating todo's goes on the repeat and every one still to do.
+
 ### 2.2 What you did sets the gap
 
 A reminder may have **choices**, each with its own gap: *4 → 3h, 8 → 6h*; *short → 4h, long → 7h*. A

@@ -69,7 +69,7 @@ import { findAlarm, hasArmedAlarm, isArmed, nextFreeOffset, openAlarms as liveAl
 import { quick, useQuick } from './quick.ts'
 import { history, undoable, untracked } from './history.ts'
 import type { TagReviewRow } from '../domain/habits.ts'
-import { entryDurations, matchDueTodo, periodView, repeatOfPage, repeatPageId, splitLeadingTag, syncTags, tagFilterHidden } from '../domain/habits.ts'
+import { canonicalTag, entryDurations, matchDueTodo, periodView, repeatOfPage, repeatPageId, splitLeadingTag, syncTags, tagFilterHidden } from '../domain/habits.ts'
 import { entryCountsFor, firstOpen, habitNames, lastClosed, lastClosedTs, nagAt, notOther } from '../domain/reminders.ts'
 import type { GapChoice } from '../domain/choices.ts'
 import { choiceIn, cleanGaps, cleanNames, nameIn, withChoice, withName } from '../domain/choices.ts'
@@ -1040,11 +1040,22 @@ export const setTagNames = undoable('Names', function setTagNames(tag: string, n
   entities.putTag(next ? { ...rest, names: next } : rest)
 })
 
-/** Calls an entry (or a plan) one of its emoji's names, whatever else it says kept: "8" → "Med A 8". Null: none. */
-export const pickName = undoable('Name', function pickName(id: string, name: string | null) {
+/** Whether an emoji has names of its own to pick from. */
+export const hasNames = (tag: string): boolean => !!useEntities.getState().tags.find(t => t.id === canonicalTag(tag))?.names?.length
+
+/** Adds a name to an emoji's, unless it has it. */
+const addTagName = (tag: string, name: string) => setTagNames(tag, [...(useEntities.getState().tags.find(t => t.id === tag)?.names ?? []), name])
+
+/**
+ * Calls an entry one of its emoji's names, whatever else it says kept: "8" → "Med A 8" (a plan: its
+ * todo, nameTodo). Null: none. `add`: a new one, added to the emoji's.
+ */
+export const pickName = undoable('Name', function pickName(id: string, name: string | null, add = false) {
   const inst = entities.getInstant(id)
   const tag = inst && familyTag(inst)
   if (!inst || !tag) return
+  if (inst.todo && inst.todo.role !== 'done') { nameTodo(inst.todo.id, name, add); return }
+  if (add && name) addTagName(tag, name)
   const { groups, tags } = useEntities.getState()
   const label = withName(inst.label, habitNames(tag, { groups: groups ?? [], tags: tags ?? [] }), name)
   if (label !== inst.label) renameInstant(id, label)
@@ -3361,6 +3372,33 @@ export const renameTodo = undoable('Rename todo', function renameTodo(todoId: st
     entities.setInstantLabel(done.id, doneLabel(name, done.label !== was))
     entryRenamed(done.id, done.label)
   }
+})
+
+/**
+ * Calls a todo one of its emoji's subcategories (owner 2026-12-27), whatever else its name says kept;
+ * null: none. A repeating one's go on its series and every one still to do, as its emoji does: an
+ * entry counts for the repeat its name is of. `add`: a new one, added to the emoji's.
+ */
+export const nameTodo = undoable('Name', function nameTodo(todoId: string, name: string | null, add = false) {
+  const todo = entities.getTodo(todoId)
+  const tag = todo?.tag
+  if (!todo || !tag) return
+  if (add && name) addTagName(tag, name)
+  const { names: own = [], name: habit = '' } = useEntities.getState().tags.find(t => t.id === tag) ?? {}
+  // The habit's own name gives way to one, and comes back when none is left: "Meds" ↔ "Med A".
+  const named = (label: string) => {
+    const rest = withName(label, own, null)
+    return (rest && rest.toLowerCase() !== habit.toLowerCase() ? withName(label, own, name) : name || habit) || label
+  }
+  const series = entities.getGroup(todo.seriesId)
+  if (!series?.todo || todo.status !== 'open') { renameTodo(todoId, named(todo.label)); return }
+  // All in one write, as an emoji goes on a series (tagSeries): saving it plans again at once.
+  const open = new Set((useEntities.getState().todos ?? []).filter(t => t.seriesId === series.id && t.status === 'open').map(t => t.id))
+  useEntities.setState(st => ({
+    groups: (st.groups ?? []).map(g => (g.id === series.id ? { ...g, label: named(g.label) } : g)),
+    todos: (st.todos ?? []).map(t => (open.has(t.id) ? { ...t, label: named(t.label) } : t)),
+    instants: st.instants.map(i => (i.todo?.role === 'at' && open.has(i.todo.id) ? { ...i, label: named(i.label) } : i)),
+  }))
 })
 
 /**

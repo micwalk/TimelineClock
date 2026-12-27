@@ -332,7 +332,8 @@ function RowEditor({ inst, name }: { inst: InstantRecord; name: string }) {
           </div>
         )}
         {panel('repeat') && <div className="row-edit__panel row-edit__panel--alarm"><InstantRepeatEditor inst={inst} onDone={() => ui.setRowPart(null)} /></div>}
-        {panel('tag') && <div className="row-edit__panel"><TagPickRow id={`row-tag-${inst.id}`} current={tagOf(inst)} onSet={t => act.setTag(inst.id, t)} /></div>}
+        {panel('tag') && <div className="row-edit__panel"><TagPickRow id={`row-tag-${inst.id}`} current={tagOf(inst)} onSet={t => act.setTag(inst.id, t)}
+          sub={inst.virtual ? undefined : { label: inst.label, plan: inst.todo?.role === 'at' || inst.todo?.role === 'was', onPick: (n, add) => act.pickName(inst.id, n, add) }} /></div>}
         {panel('visibility') && <div className="row-edit__panel"><VisibilityEditor inst={inst} /></div>}
         {panel('lane') && inst.favorite && <div className="row-edit__panel"><FavoriteLaneEditor instantId={inst.id} /></div>}
       </div>

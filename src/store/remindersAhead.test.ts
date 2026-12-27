@@ -357,6 +357,46 @@ describe('names under one emoji', () => {
   })
 })
 
+describe("a todo's subcategory", () => {
+  it("a repeating one's goes on the repeat and all still to do, as its emoji does, in one undo step", () => {
+    const r = reminder('💊 Stuff', T(10, 10))
+    act.setTagNames('💊', ['Med A', 'Vitamin D'])
+    act.nameTodo(r.id, 'Med A')
+    expect(entities.getGroup(r.seriesId)?.label).toBe('Med A Stuff')
+    expect(entities.getTodo(r.id)?.label).toBe('Med A Stuff')
+    expect(atOf(r.id)).toMatchObject({ label: 'Med A Stuff' })
+    expect(atOf(r.id)?.seriesEdited).toBeFalsy()
+    expect(forecasts(r.seriesId)[0].label).toBe('Med A Stuff')
+    // An entry of the other is not its Done.
+    const id = entities.createInstant(Date.now(), 'Vitamin D'); act.setTag(id, '💊')
+    expect(entities.getTodo(r.id)?.status).toBe('open')
+    act.nameTodo(r.id, null)
+    expect(entities.getGroup(r.seriesId)?.label).toBe('Stuff')
+    act.undo()
+    expect(entities.getGroup(r.seriesId)?.label).toBe('Med A Stuff')
+  })
+
+  it("the habit's own name gives way to it and comes back; what was done keeps what it says", () => {
+    const r = reminder('💊 Meds', T(10, 10))
+    act.renameTag('💊', 'Meds')
+    act.setTagNames('💊', ['Med A'])
+    act.doneTodo(r.id)
+    const next = open(r.seriesId)[0].todo!.id
+    act.pickName(atOf(next)!.id, 'Med A')
+    expect(entities.getTodo(next)?.label).toBe('Med A')
+    expect(entities.getTodo(r.id)?.label).toBe('Meds')
+    act.nameTodo(next, null)
+    expect(entities.getTodo(next)?.label).toBe('Meds')
+  })
+
+  it('added with it', () => {
+    const id = act.addTodo('💊 Stuff')!
+    act.nameTodo(id, 'Zinc', true)
+    expect(entities.getTodo(id)?.label).toBe('Zinc Stuff')
+    expect(useEntities.getState().tags[0].names).toEqual(['Zinc'])
+  })
+})
+
 describe('minutes apart, not the clock', () => {
   it('one logged at 9:07 has its next at 12:07', () => {
     const r = reminder('💊 Med A', T(10, 10))
