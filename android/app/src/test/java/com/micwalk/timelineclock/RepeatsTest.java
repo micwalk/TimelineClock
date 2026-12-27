@@ -57,6 +57,10 @@ public class RepeatsTest {
         assertEquals("it has its own alarm", 0, Repeats.nextAt(repeat().put("ahead", new JSONArray().put(placed)), "4", done));
         JSONObject skipped = new JSONObject().put("at", t("2026-12-26T15:00:00")).put("slot", t("2026-12-26T15:00:00")).put("skipped", true);
         assertEquals(t("2026-12-26T18:00:00"), Repeats.nextAt(repeat().put("ahead", new JSONArray().put(skipped)), "4", done));
+        assertEquals("a time let go: the bigger one's turn comes later than it", t("2026-12-26T18:00:00"), Repeats.nextAt(repeat().put("ahead", new JSONArray().put(skipped)), "8", done));
+        JSONObject skipped8 = new JSONObject().put("at", t("2026-12-26T18:00:00")).put("slot", t("2026-12-26T18:00:00")).put("skipped", true);
+        assertEquals("the small one's comes before it", t("2026-12-26T15:00:00"), Repeats.nextAt(repeat().put("ahead", new JSONArray().put(skipped8)), "4", done));
+        assertEquals("passed on, out of quiet hours", t("2026-12-27T08:00:00"), Repeats.nextAt(repeat().put("ahead", new JSONArray().put(skipped8)), "8", done));
         JSONObject later = new JSONObject().put("at", t("2026-12-26T21:00:00")).put("slot", t("2026-12-26T21:00:00"));
         assertEquals(t("2026-12-26T15:00:00"), Repeats.nextAt(repeat().put("ahead", new JSONArray().put(later)), "4", done));
     }

@@ -789,6 +789,24 @@ export function chainOf(s: SeriesRecord, instants: readonly InstantRecord[], tod
  */
 const standsFor = (at: PlannedAhead, first: number, step: number) => first >= at.slot || first > at.inst.tsEpochMs - step
 
+/** The shortest a repeat's gaps get: its own, or a choice's. */
+const shortestGap = (s: SeriesRecord): number => Math.min(stepMs(s.repeat), ...(takesGaps(s.repeat) ? s.todo?.gaps ?? [] : []).map(g => g.ms))
+
+/**
+ * Which of those stored ahead (in time order) takes the turn that would come at `first`; -1: none,
+ * it is a new one. One put there by hand: `standsFor`. One skipped is a time let go, so it only
+ * takes a turn that comes about then (less than the shortest gap from it, either way): with another
+ * choice the turn is somewhere else, and comes as it would with nothing skipped.
+ */
+function takesTurn(s: SeriesRecord, ahead: readonly PlannedAhead[], first: number, step: number): number {
+  const near = shortestGap(s)
+  for (let k = 0; k < ahead.length; k++) {
+    if (!ahead[k].skipped) return standsFor(ahead[k], first, step) ? k : -1
+    if (Math.abs(first - ahead[k].inst.tsEpochMs) < near) return k
+  }
+  return -1
+}
+
 /** Steps looked through between stored ones (a guard: past the last, the rule is worked out at once). */
 const MAX_CHAIN_STEPS = 2000
 
@@ -800,19 +818,21 @@ const MAX_CHAIN_STEPS = 2000
 function* forecasts(s: SeriesRecord, chain: Chain, from: number, to: number, now: number): Generator<{ key: string; ts: number }> {
   let ts = chain.head.tsEpochMs
   let gap = gapIn(s, chain.head.ownName) ?? chain.gap
-  const ahead = [...chain.ahead]
+  let ahead = chain.ahead
   let late = (nextOccurrence(restartWithGap(s, ts, gap), ts)?.ts ?? Infinity) <= now
   for (let n = 0; ahead.length > 0 && n < MAX_CHAIN_STEPS; n++) {
     const first = nextOccurrence(restartWithGap(s, ts, gap), ts)
     if (!first || first.ts > to) return
-    const { inst: at, skipped } = ahead[0]
-    if (standsFor(ahead[0], first.ts, stepMs(s.repeat, chain.gap))) {
-      ahead.shift()
+    const k = takesTurn(s, ahead, first.ts, stepMs(s.repeat, chain.gap))
+    if (k >= 0) {
+      const { inst: at, skipped } = ahead[k]
+      ahead = ahead.slice(k + 1)
       ts = Math.max(ts, at.tsEpochMs)
-      gap = (skipped ? undefined : gapIn(s, at.ownName)) ?? chain.gap
-      if (!skipped) late = false
+      // One skipped passes its turn on, the gap before it with it.
+      if (!skipped) { gap = gapIn(s, at.ownName) ?? chain.gap; late = false }
       continue
     }
+    ahead = ahead.filter(a => !a.skipped || a.inst.tsEpochMs > first.ts)
     if (first.ts > from && !late) yield { key: first.date, ts: first.ts }
     ts = first.ts
     gap = chain.gap
@@ -864,24 +884,25 @@ export interface NextPlan {
 
 /**
  * The next one after `ts`, `gap` on (undefined: the repeat's own), out of quiet hours. One stored
- * ahead that stands for it is it; one skipped passes its turn on. Null: the repeat is over.
+ * ahead that stands for it is it; one skipped about then passes its turn on (`takesTurn`), as far
+ * again. Null: the repeat is over.
  */
 export function planNext(s: SeriesRecord, ts: number, gap: number | undefined, ahead: readonly PlannedAhead[], usual?: number): NextPlan | null {
-  const rest = [...ahead].sort((a, b) => a.inst.tsEpochMs - b.inst.tsEpochMs)
+  let rest = [...ahead].sort((a, b) => a.inst.tsEpochMs - b.inst.tsEpochMs)
   let t = ts
-  let g = gap
   for (;;) {
-    const rule = restartWithGap(s, t, g)
+    const rule = restartWithGap(s, t, gap)
     const first = nextOccurrence(rule, t)
-    const at = rest[0]
-    if (at && (!first || standsFor(at, first.ts, stepMs(s.repeat, usual)))) {
+    const k = first ? takesTurn(s, rest, first.ts, stepMs(s.repeat, usual)) : rest.findIndex(a => !a.skipped)
+    if (k >= 0) {
+      const at = rest[k]
       if (!at.skipped) {
         // Done late, it would come too soon: it moves as far as it must (sooner than its gap on purpose, it stays that much sooner).
         const least = first ? first.ts + Math.min(0, at.inst.tsEpochMs - at.slot) : -Infinity
         return { rule, keep: { inst: at.inst, ...(first && least > at.inst.tsEpochMs ? { to: least, date: first.date } : {}) } }
       }
-      rest.shift()
-      if (at.inst.tsEpochMs > t) { t = at.inst.tsEpochMs; g = usual }
+      rest = rest.slice(k + 1)
+      t = Math.max(t, at.inst.tsEpochMs)
       continue
     }
     return first ? { rule, make: first } : null

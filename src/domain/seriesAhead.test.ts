@@ -73,6 +73,18 @@ describe('ones changed ahead', () => {
     expect(plan(at(12, 9, 10), p, 'dropped')?.make?.ts).toBe(at(12, 15))
     expect(plan(at(12, 11), p, 'dropped')?.make?.ts).toBe(at(12, 15))
   })
+  it('a skipped one is a time let go: a turn that comes elsewhere now comes all the same', () => {
+    // The next is 09:00; 12:00 is skipped. After the bigger one the turn is at 15:00, and stays there.
+    const p = one('p', at(12, 12), key(12, 12))
+    expect(plan(at(12, 9), p, 'dropped', 6 * HOUR)?.make?.ts).toBe(at(12, 15))
+    expect(times(meds(), [{ ...head, ownName: 'Med A 8' }, p], [todo('h'), todo('p', 'dropped')])).toEqual([at(12, 15), at(12, 18), at(12, 21), at(13, 0)])
+    // 15:00 is skipped (the bigger one was meant); after the small one, 12:00 comes between.
+    const q = one('p', at(12, 15), key(12, 15))
+    expect(plan(at(12, 9), q, 'dropped', 3 * HOUR)?.make?.ts).toBe(at(12, 12))
+    // The turn it does take is passed on by the gap before it, as the forecasts say.
+    expect(plan(at(12, 9), q, 'dropped', 6 * HOUR)?.make?.ts).toBe(at(12, 21))
+    expect(times(meds(), [{ ...head, ownName: 'Med A 8' }, q], [todo('h'), todo('p', 'dropped')])).toEqual([at(12, 21), at(13, 0)])
+  })
   it('after the bigger one, the small one’s place goes by', () => {
     const p = one('p', at(12, 16), key(12, 15))
     expect(plan(at(12, 9), p, 'open', 6 * HOUR)?.keep).toEqual({ inst: p })

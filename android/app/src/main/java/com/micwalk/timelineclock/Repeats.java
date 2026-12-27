@@ -94,6 +94,11 @@ final class Repeats {
         String quiet = r.optString("quiet", "");
         ZoneId zone = zone(r.optString("zone", ""));
         long usual = gap != null ? gap.optLong("ms", every) : every;
+        long shortest = every;
+        for (int k = 0; gaps != null && k < gaps.length(); k++) {
+            JSONObject g = gaps.optJSONObject(k);
+            if (g != null) shortest = Math.min(shortest, g.optLong("ms", every));
+        }
         long from = done;
         long first = after(from, usual, quiet, zone);
         JSONArray ahead = r.optJSONArray("ahead");
@@ -103,11 +108,16 @@ final class Repeats {
             long at = a.optLong("at", 0);
             boolean skipped = a.optBoolean("skipped", false);
             if (skipped && at <= done) continue;
+            if (skipped) {
+                // A time let go: it only takes a turn that comes about then (series.ts takesTurn).
+                if (Math.abs(first - at) >= shortest) continue;
+                from = Math.max(from, at);
+                first = after(from, usual, quiet, zone);
+                continue;
+            }
             // It stands for this one: put there in its place, or less than a step after it.
             if (first < a.optLong("slot", at) && first <= at - usual) break;
-            if (!skipped) return 0;
-            from = Math.max(from, at);
-            first = after(from, usual, quiet, zone);
+            return 0;
         }
         return until > 0 && first > until ? 0 : first;
     }

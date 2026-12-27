@@ -89,6 +89,9 @@ last choice. The next one's alarm is set; the others are forecasts (dashed).
 
 - **Tap any of them** to change its choice, move it, or skip it. A change makes it a real instant that
   **stays put** (solid), with its alarm set. The ones after it follow on from it.
+- **A skipped one is a time let go**, not a turn: it only takes a turn that comes about then (less than
+  the shortest gap from it), and the one after comes as far on again. With another choice the turn is
+  somewhere else, and comes as it would with nothing skipped.
 - **Reset** (↶, as a sunset you changed has) puts it back where it is worked out to be.
 - It is moved with the timeline's own move and ± steps, not with buttons of its own.
 - **Logged late:** forecasts shift. One you moved stays, unless it would now come sooner than the gap

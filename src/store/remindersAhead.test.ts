@@ -247,6 +247,20 @@ describe('looking ahead', () => {
     expect(openTs(r.seriesId)).toEqual([T(10, 16)])
   })
 
+  it('with one skipped, the next one’s choice still moves those after it, and Done sets what they said', () => {
+    for (const skip of [T(10, 13), T(10, 16)]) for (const [choice, first] of [['4', skip === T(10, 13) ? T(10, 16) : T(10, 13)], ['8', skip === T(10, 13) ? T(10, 16) : T(10, 22)]] as const) {
+      useEntities.setState({ instants: [], spans: [], groups: [], todos: [] })
+      vi.setSystemTime(T(10, 9))
+      const r = reminder('💊 Med A', T(10, 10))
+      act.skipOccurrence(hold(r.seriesId, skip))
+      act.setChoice(open(r.seriesId)[0].id, choice)
+      expect(forecastTs(r.seriesId, T(10, 23))[0]).toBe(first)
+      vi.setSystemTime(T(10, 10))
+      act.doneTodo(r.id, { choice })
+      expect(openTs(r.seriesId)).toEqual([first])
+    }
+  })
+
   it('the next one skipped: the one after is counted from it; Reset takes that back', () => {
     const r = reminder('💊 Med A', T(10, 9))
     act.doneTodo(r.id)

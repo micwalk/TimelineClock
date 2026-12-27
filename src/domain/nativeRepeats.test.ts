@@ -49,6 +49,11 @@ describe('nativeRepeats', () => {
     expect(next(t(26, 12, 0, 30), 3 * HOUR)).toBe(t(26, 15, 1))
     expect(next(t(26, 19), 6 * HOUR)).toBe(t(27, 8))
     expect(next(t(27, 1), 3 * HOUR)).toBe(t(27, 8))
+    const past = (h: number, gap: number) => planNext(series(), t(26, 12), gap, [{ inst: at('t2', t(26, h), `2026-12-26T${h}:00`), skipped: true, slot: t(26, h) }], gap)!.make!.ts
+    expect(past(15, 3 * HOUR)).toBe(t(26, 18))
+    expect(past(15, 6 * HOUR)).toBe(t(26, 18))
+    expect(past(18, 3 * HOUR)).toBe(t(26, 15))
+    expect(past(18, 6 * HOUR)).toBe(t(27, 8))
   })
 })
 
