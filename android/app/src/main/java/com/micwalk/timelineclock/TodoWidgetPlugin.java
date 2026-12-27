@@ -30,7 +30,7 @@ public class TodoWidgetPlugin extends Plugin {
     public void drain(PluginCall call) {
         try {
             JSObject out = new JSObject();
-            out.put("inbox", JSObject.fromJSONObject(TodoWidgetStore.drain(getContext())));
+            out.put("inbox", JSObject.fromJSONObject(TodoWidgetStore.drain(getContext(), Handed.have(call.getArray("have", null)))));
             call.resolve(out);
         } catch (JSONException e) {
             call.reject("Could not read the inbox", e);

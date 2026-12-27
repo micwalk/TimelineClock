@@ -239,7 +239,7 @@ export function clockKey(ts: number, zone?: string): string {
  * When a series' occurrence `key` is: a date's at the series' time (NaN for a sun time on a day
  * without one), or a minutes repeat's slot (NaN when it isn't on its beat).
  */
-export function occurrenceTs(s: Pick<SeriesRecord, 'time' | 'sun' | 'zone'> & Partial<Pick<SeriesRecord, 'repeat' | 'from'>>, key: string): number {
+export function occurrenceTs(s: Pick<SeriesRecord, 'time' | 'sun' | 'zone'> & Partial<Pick<SeriesRecord, 'repeat' | 'from' | 'fromTs'>>, key: string): number {
   const [y, m, d] = parseKey(key.slice(0, 10))
   const zone = seriesZone(s)
   if (isSlotKey(key)) {
@@ -247,7 +247,7 @@ export function occurrenceTs(s: Pick<SeriesRecord, 'time' | 'sun' | 'zone'> & Pa
     const wall = wallToEpoch(y, m, d, hh, mm, 0, 0, zone)
     if (s.repeat?.kind !== 'minutes' || !s.from) return wall
     // The moment on its beat with this key (a wall time that comes round twice: "~").
-    const beat = { time: s.time, zone: s.zone, from: s.from }
+    const beat = { time: s.time, zone: s.zone, from: s.from, fromTs: s.fromTs }
     for (const dt of [0, -HOUR, HOUR, -HOUR / 2, HOUR / 2]) {
       const t = wall + dt
       if (slotKey(t, zone) === key && onBeat(beat, s.repeat, t)) return t
@@ -285,11 +285,16 @@ export function slotKey(ts: number, zone?: string): string {
 /** Minutes since midnight of "HH:MM". */
 export const minutesOfDay = (clock: string) => { const [h, m] = clock.split(':').map(Number); return h * 60 + m }
 
-/** A minutes repeat's first moment: its first date at its time. */
-export function firstSlotTs(s: Pick<SeriesRecord, 'time' | 'zone' | 'from'>): number {
+type Beat = Pick<SeriesRecord, 'time' | 'zone' | 'from' | 'fromTs'>
+
+/** A minutes repeat's first moment: its first date at its time; the second time the clock reads it (the hour the clocks go back), when its `fromTs` says so. */
+export function firstSlotTs(s: Beat): number {
   const [y, m, d] = parseKey(s.from)
   const [hh, mm] = s.time.split(':').map(Number)
-  return wallToEpoch(y, m, d, hh, mm, 0, 0, seriesZone(s))
+  const zone = seriesZone(s)
+  const ts = wallToEpoch(y, m, d, hh, mm, 0, 0, zone)
+  const again = s.fromTs !== undefined && [HOUR, HOUR / 2].some(dt => s.fromTs === ts + dt) && dateKey(s.fromTs, zone) === s.from && clockKey(s.fromTs, zone) === s.time
+  return again ? s.fromTs! : ts
 }
 
 /** Quiet hours as moments over [from, to] (a day more either side), joined where they overlap. */
@@ -351,7 +356,7 @@ const WALK_MARK_MS = 7 * DAY
  * is always held in them, so it goes on from when they last ended; else it skips a day at a time, from
  * the last place it was this far (`walked`).
  */
-function* beatAfter(s: Pick<SeriesRecord, 'time' | 'zone' | 'from'>, r: MinutesRepeat, after: number): Generator<number, never> {
+function* beatAfter(s: Beat, r: MinutesRepeat, after: number): Generator<number, never> {
   const first = firstSlotTs(s)
   const step = Math.max(1, r.every) * MINUTE
   if (!r.quiet?.length) for (let k = Math.max(0, Math.floor((after - first) / step) + 1); ; k++) yield first + k * step
@@ -374,7 +379,7 @@ function* beatAfter(s: Pick<SeriesRecord, 'time' | 'zone' | 'from'>, r: MinutesR
 }
 
 /** Whether `ts` is on a minutes repeat's beat. */
-const onBeat = (s: Pick<SeriesRecord, 'time' | 'zone' | 'from'>, r: MinutesRepeat, ts: number) => beatAfter(s, r, ts - 1).next().value === ts
+const onBeat = (s: Beat, r: MinutesRepeat, ts: number) => beatAfter(s, r, ts - 1).next().value === ts
 
 /**
  * How far back the beat that runs through `ts` goes without changing: whole steps back to `since`, or
@@ -551,7 +556,9 @@ export function restartAfterDone(s: SeriesRecord, doneTs: number): SeriesRecord 
     // Its beat starts there, on the nearest minute (done at 8:50:10, two minutes on is 8:52; Repeats.java
     // rounds the same), or when the quiet hours it falls in end.
     const ts = holdQuiet(r, Math.round((doneTs + Math.max(1, r.every) * MINUTE) / MINUTE) * MINUTE, zone)
-    return { ...rest, from: dateKey(ts, zone), time: clockKey(ts, zone) }
+    const next = { ...rest, from: dateKey(ts, zone), time: clockKey(ts, zone) }
+    // In the hour the clocks go back to, its time comes round twice: this is the second.
+    return firstSlotTs(next) === ts ? next : { ...next, fromTs: ts }
   }
   const [y, m, d] = parseKey(dateKey(doneTs, zone))
   const n = repeatEvery(r)
@@ -606,9 +613,9 @@ export const virtualId = (seriesId: string, date: string) => `v:${seriesId}@${da
 /** An occurrence's key: a date ("YYYY-MM-DD") or a minutes repeat's slot ("YYYY-MM-DDTHH:MM", a repeated wall time "THH~MM"). */
 export const OCCURRENCE_KEY = /^\d{4}-\d{2}-\d{2}(T([01]\d|2[0-3])[:~][0-5]\d)?$/
 
-/** The series and occurrence key (`date`) a computed occurrence's id names, or null. */
+/** The series and occurrence key (`date`) a computed occurrence's id names (one ending in "~" where a stored one has that id), or null. */
 export function parseVirtualId(id: string): { seriesId: string; date: string } | null {
-  const m = /^v:(.+)@(\d{4}-\d{2}-\d{2}(?:T\d{2}[:~]\d{2})?)$/.exec(id)
+  const m = /^v:(.+)@(\d{4}-\d{2}-\d{2}(?:T\d{2}[:~]\d{2})?)~*$/.exec(id)
   return m ? { seriesId: m[1], date: m[2] } : null
 }
 
@@ -619,7 +626,7 @@ export function parseVirtualId(id: string): { seriesId: string; date: string } |
  */
 export function virtualOccurrences(groups: readonly GroupRecord[], instants: readonly InstantRecord[], now: number, from: number, to: number, todos: readonly TodoRecord[] = []): InstantRecord[] {
   const have = new Set(instants.filter(isOccurrence).map(i => `${i.seriesId}@${i.occurrence}`))
-  const ids = new Set(instants.map(i => i.id))
+  const ids = new Map(instants.map(i => [i.id, i]))
   const out: InstantRecord[] = []
   for (const s of groups) {
     if (s.kind !== 'series' || s.paused) continue
@@ -632,9 +639,12 @@ export function virtualOccurrences(groups: readonly GroupRecord[], instants: rea
     const after = Math.max(now, from - 1)
     for (const { key: date, ts } of chain ? forecasts(s, chain, after, to, now) : occurrencesBetween(s, after, to)) {
       if (out.length - start >= most) break
-      if (have.has(`${s.id}@${date}`)) continue
-      const id = virtualId(s.id, date)
-      // A stored one keeps the id it had as a virtual one.
+      // After done, the walk knows which are taken: one that left its slot (the next one, moved a gap
+      // sooner; one done before its time) leaves it free, as it is once that is done (actions makeNext).
+      if (!chain && have.has(`${s.id}@${date}`)) continue
+      let id = virtualId(s.id, date)
+      // A stored one keeps the id it had as a virtual one: after done, that one may be somewhere else now.
+      while (chain && ids.has(id) && !ids.get(id)!.virtual) id += '~'
       if (ids.has(id)) continue
       out.push({
         id,
@@ -726,7 +736,10 @@ export function slotOf(s: SeriesRecord, inst: InstantRecord): number {
   if (!isSlotKey(key)) { const ts = s.repeat.kind === 'minutes' ? NaN : occurrenceTs(s, key); return Number.isFinite(ts) ? ts : inst.tsEpochMs }
   const [y, m, d] = parseKey(key.slice(0, 10))
   const [hh, mm] = key.slice(11, 16).split(/[:~]/).map(Number)
-  return wallToEpoch(y, m, d, hh, mm, 0, 0, seriesZone(s))
+  const zone = seriesZone(s)
+  const wall = wallToEpoch(y, m, d, hh, mm, 0, 0, zone)
+  // The second time round ("01~20").
+  return key[13] === '~' ? [HOUR, HOUR / 2].map(dt => wall + dt).find(t => slotKey(t, zone) === key) ?? wall : wall
 }
 
 export interface Chain {
@@ -734,6 +747,11 @@ export interface Chain {
   head: InstantRecord
   /** Those stored after it, in time order. */
   ahead: PlannedAhead[]
+  /**
+   * Those skipped before it, in time order: the head is one put ahead by hand, or the next came past
+   * them. Still times let go for whatever is counted from before them (planNext).
+   */
+  before: PlannedAhead[]
   /** What was done last says how far apart the forecasts are. */
   gap?: number
   /** How many more its count of Occurrences allows. */
@@ -778,9 +796,11 @@ export function chainOf(s: SeriesRecord, instants: readonly InstantRecord[], tod
   if (!latest) return null
   open.sort((a, b) => a.tsEpochMs - b.tsEpochMs)
   const head = open[0] ?? latest
-  const ahead = [...open.slice(1).map(inst => ({ inst, skipped: false, slot: slotOf(s, inst) })), ...skipped.filter(i => i.tsEpochMs > head.tsEpochMs).map(inst => ({ inst, skipped: true, slot: slotOf(s, inst) }))]
-    .sort((a, b) => a.inst.tsEpochMs - b.inst.tsEpochMs)
-  return { head, ahead, gap: lastGap(s, instants, own), left: s.endsBy?.count !== undefined ? s.endsBy.count + (s.endsBy.before ?? 0) - made.size : Infinity }
+  const inOrder = (a: PlannedAhead, b: PlannedAhead) => a.inst.tsEpochMs - b.inst.tsEpochMs
+  const letGo = skipped.filter(i => i !== head).map(inst => ({ inst, skipped: true, slot: slotOf(s, inst) }))
+  const ahead = [...open.slice(1).map(inst => ({ inst, skipped: false, slot: slotOf(s, inst) })), ...letGo.filter(a => a.inst.tsEpochMs > head.tsEpochMs)].sort(inOrder)
+  const before = letGo.filter(a => a.inst.tsEpochMs <= head.tsEpochMs).sort(inOrder)
+  return { head, ahead, before, gap: lastGap(s, instants, own), left: s.endsBy?.count !== undefined ? s.endsBy.count + (s.endsBy.before ?? 0) - made.size : Infinity }
 }
 
 /**
@@ -836,7 +856,8 @@ function* forecasts(s: SeriesRecord, chain: Chain, from: number, to: number, now
       continue
     }
     ahead = ahead.filter(a => !a.skipped || a.inst.tsEpochMs > first.ts)
-    if (first.ts > from && !late) yield { key: first.date, ts: first.ts }
+    // One put ahead, further on, may still have its slot.
+    if (first.ts > from && !late && !ahead.some(a => !a.skipped && a.inst.occurrence === first.date)) yield { key: first.date, ts: first.ts }
     ts = first.ts
   }
   // Past the last stored one: on and on.
@@ -882,6 +903,8 @@ export interface NextPlan {
   make?: { date: string; ts: number }
   /** Or the one put there by hand that is next; `to`: it would come sooner than the gap asks for, so it moves there (`date`: the slot it then stands for). */
   keep?: { inst: InstantRecord; to?: number; date?: string }
+  /** With `to`, those put ahead after it that would then come too soon in their turn: where they move, the one before done on time. */
+  then?: { inst: InstantRecord; to: number; date: string }[]
 }
 
 /**
@@ -901,7 +924,12 @@ export function planNext(s: SeriesRecord, ts: number, gap: number | undefined, a
       if (!at.skipped) {
         // Done late, it would come too soon: it moves as far as it must (sooner than its gap on purpose, it stays that much sooner).
         const least = first ? first.ts + Math.min(0, at.inst.tsEpochMs - at.slot) : -Infinity
-        return { rule, keep: { inst: at.inst, ...(first && least > at.inst.tsEpochMs ? { to: least, date: first.date } : {}) } }
+        if (!first || least <= at.inst.tsEpochMs) return { rule, keep: { inst: at.inst } }
+        // Those after it keep their gaps too: else two would come at once, or this one after them.
+        const next = gapIn(s, at.inst.ownName) ?? usual
+        const after = planNext(s, least, next, rest.slice(k + 1).filter(a => a.inst.tsEpochMs > least || !a.skipped), next)
+        const moved = after?.keep?.to === undefined ? [] : [{ inst: after.keep.inst, to: after.keep.to, date: after.keep.date! }, ...(after.then ?? [])]
+        return { rule, keep: { inst: at.inst, to: least, date: first.date }, ...(moved.length > 0 ? { then: moved } : {}) }
       }
       rest = rest.slice(k + 1)
       t = first!.ts

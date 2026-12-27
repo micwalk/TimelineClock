@@ -65,12 +65,14 @@ final class NotificationViews {
     /**
      * Takes down chimes still showing (they have sounded; Recent in the app keeps them), so a
      * ringing alarm is the app's only notification: with two, Android bundles them into one
-     * collapsed group, the alarm's Dismiss and Snooze hidden in it.
+     * collapsed group, the alarm's Dismiss and Snooze hidden in it. A todo's stays until it is
+     * answered: its Done is there, and with the app closed nowhere else.
      */
     static void cancelChimes(Context c) {
         NotificationManagerCompat nm = NotificationManagerCompat.from(c);
         for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
-            if (NotificationChannels.isChime(n.getNotification().getChannelId())) nm.cancel(n.getTag(), n.getId());
+            if (!NotificationChannels.isChime(n.getNotification().getChannelId())) continue;
+            if (n.getNotification().extras.getString(EXTRA_TODO_ID, "").isEmpty()) nm.cancel(n.getTag(), n.getId());
         }
     }
 

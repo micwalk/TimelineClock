@@ -12,7 +12,7 @@ import { flipTimeMode } from '../domain/spanReading.ts'
 import { resolveTimeRef, spanChain } from '../domain/spans.ts'
 import { DAY, MINUTE, SECOND, TIME_INCREMENT_OPTIONS, incrementOption } from '../domain/time.ts'
 import type { LengthUnits } from '../domain/format.ts'
-import { atClockTimeOnDay, formatClockCompact, formatDurationShort, parseDurationInput, to24h, truncateText } from '../domain/format.ts'
+import { atClockTimeOnDay, formatClockCompact, formatClockOnDay, formatDurationShort, parseDurationInput, to24h, truncateText } from '../domain/format.ts'
 import { entities, namesIn, shownInstants, useEntities } from './entities.ts'
 import type { EntitiesState } from './entities.ts'
 import { initialViewState, useView, view } from './view.ts'
@@ -44,7 +44,7 @@ import { liveTapTarget } from '../domain/nativeNotifications.ts'
 import { cancelAlarms as cancelAlarmsNow, chimed, clearChime as clearChimeCard, clearChimeNotifications, clearTodoNotifications, dismiss, dismissInstant, isAlarmRinging, primeNotifications, snoozeUntil } from '../services/AlarmScheduler.ts'
 import type { AlarmSound } from '../domain/sounds.ts'
 import { isChime, isFrequent, soundOf } from '../domain/sounds.ts'
-import type { GroupRecord, Repeat, RepeatEnds, SeriesRecord } from '../domain/series.ts'
+import type { Chain, GroupRecord, PlannedAhead, Repeat, RepeatEnds, SeriesRecord } from '../domain/series.ts'
 import {
   LOCAL_ZONE, OCCURRENCE_HORIZON_MS, beatStart, holdQuiet, firstSlotTs, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, addDaysToKey, daysMoved, moveSeriesDays, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, madeBefore, seriesTag, chainOf, dynamicRepeat, gapIn, isDynamic, planNext, slotOf, takesGaps, SNOOZE_LEAST, SNOOZE_MINUTES, SNOOZE_MOST, snoozeMinOf,
 } from '../domain/series.ts'
@@ -68,7 +68,7 @@ import { parseSeasonVirtualId, seasonName } from '../domain/seasons.ts'
 import { addCalendarDays, addCalendarMonths, describeShift, dstShifts, isFixedTime, parseDstVirtualId } from '../domain/dst.ts'
 import { findAlarm, hasArmedAlarm, isArmed, isSnooze, nextFreeOffset, openAlarms as liveAlarms, parseRingKey, rearmAfterMove, ringKey, ringingChoices, snoozeLanding, syncAlarmVisibility, ringTime } from '../domain/alarms.ts'
 import { quick, useQuick } from './quick.ts'
-import { history, undoable, untracked } from './history.ts'
+import { history, undoable, untracked, useHistory } from './history.ts'
 import type { TagReviewRow } from '../domain/habits.ts'
 import { canonicalTag, entryDurations, matchDueTodo, periodView, repeatOfPage, repeatPageId, splitLeadingTag, syncTags, tagFilterHidden } from '../domain/habits.ts'
 import { entryCountsFor, firstOpen, habitNames, lastClosed, lastClosedTs, nagAt, notOther } from '../domain/reminders.ts'
@@ -1254,7 +1254,7 @@ export function canReset(inst: InstantRecord): boolean {
 function isFirstEver(inst: InstantRecord): boolean {
   const { todos, instants } = useEntities.getState()
   const others = (todos ?? []).filter(t => t.seriesId === inst.seriesId && t.id !== inst.todo?.id)
-  return !lastClosed(others, instants) && !others.some(t => t.status === 'open' && (t.occurrence ?? '') < (inst.occurrence ?? ''))
+  return !lastClosed(others, instants) && !others.some(t => t.status === 'open' && (t.occurrence ?? '') <= (inst.occurrence ?? ''))
 }
 
 /** ↶ Reset: one changed or skipped ahead goes, and is worked out again from the one before it. */
@@ -1403,8 +1403,8 @@ export const setInstantCollection = undoable('Move to group', function setInstan
 // ---------------------------------------------------------------------------
 // Move mode: the instant follows the cursor until confirmed or cancelled.
 
-/** Moves an instant; alarms it already answered whose time is ahead again ring again (domain/alarms rearmAfterMove). */
-function setInstantTime(id: string, ts: number) {
+/** Moves an instant; alarms it already answered whose time is ahead again (of `now`) ring again (domain/alarms rearmAfterMove). */
+function setInstantTime(id: string, ts: number, now = Date.now()) {
   const before = entities.getInstant(id)
   entities.setInstantTime(id, ts)
   if (before?.todo?.role === 'done') {
@@ -1415,7 +1415,7 @@ function setInstantTime(id: string, ts: number) {
     return
   }
   const inst = entities.getInstant(id)
-  const alarms = inst && rearmAfterMove(inst, Date.now())
+  const alarms = inst && rearmAfterMove(inst, now)
   if (alarms) entities.patchInstant(id, () => ({ alarms }))
 }
 
@@ -2775,7 +2775,7 @@ export const makeInstantTodo = undoable('Make a todo', function makeInstantTodo(
  * or a widget with the page asleep, which may have passed it before hearing. `quiet`: no toast (a card says it).
  */
 export const doneTodo = undoable('Done', function doneTodo(tapped: string, opts: { at?: number; origin?: DoneOrigin; instantId?: string; then?: boolean; entry?: boolean; choice?: string; outside?: boolean; quiet?: boolean } = {}): string | undefined {
-  const todoId = dueFirst(tapped)
+  const todoId = dueFirst(tapped, opts.at)
   const todo = entities.getTodo(todoId)
   if (!todo || (todo.status !== 'open' && !((opts.then || opts.outside) && todo.status === 'passed'))) return
   // An instant that was already dropped for it (a tag matching it, docs/prd_habits.md §2.6) is its ✓, where it is.
@@ -2833,7 +2833,7 @@ export const doneTodo = undoable('Done', function doneTodo(tapped: string, opts:
   // With choices and none said (its box, a widget): which one, a tap each; until then the next comes after the repeat's own gap.
   const which = gaps && !opts.entry && !choiceIn(name, gaps) ? gaps.map(g => ({ label: g.choice, run: () => setChoice(doneId, g.choice) })) : []
   const [action, ...more] = [...which, ...(itWasAt ? [itWasAt] : [])]
-  const movedOn = moved !== undefined ? ` · ${CHOICE_UI.movedOn(formatClockCompact(moved, false))}` : ''
+  const movedOn = moved !== undefined ? ` · ${CHOICE_UI.movedOn(formatClockOnDay(moved, nowTime()))}` : ''
   if (!opts.quiet && (action || movedOn)) ui.showToast(`${TODO_COPY.doneName(said ? named : called)} ${formatClockCompact(now, false)}${movedOn}${which.length > 0 ? ` · ${CHOICE_UI.which}` : ''}`, action, more, 10_000)
   return doneId
 })
@@ -2844,28 +2844,31 @@ export function nextIfDone(todoId: string, choice?: string): number | null {
   if (!series || series.paused || !nextAfterDone(series)) return null
   const now = nowTime()
   const gap = series.todo?.gaps?.find(g => g.choice === choice)?.ms
-  const plan = planNext(series, now, gap, (chain(series)?.ahead ?? []).filter(a => a.inst.tsEpochMs > now || !a.skipped), gap)
+  const plan = planNext(series, now, gap, aheadOf(chain(series)).filter(a => a.inst.tsEpochMs > now || !a.skipped), gap)
   return plan ? plan.make?.ts ?? plan.keep?.to ?? plan.keep?.inst.tsEpochMs ?? null : null
 }
+
+/** What is stored beside a repeat's one to do, for what comes after it (domain/series planNext). */
+const aheadOf = (c: Chain | null): PlannedAhead[] => (c ? [...c.before, ...c.ahead] : [])
 
 /** A repeat's one to do now, for a Done given while the page wasn't running (services/native). */
 export const dueTodoOf = (seriesId: string): string | undefined =>
   firstOpen((useEntities.getState().todos ?? []).filter(t => t.seriesId === seriesId))?.id
 
 /** The ring key of the page's own alarm for the one the Android app set by itself at `at` (domain/nativeRepeats parseNativeNext). */
-export function nativeNextKey(seriesId: string, at: number): string | undefined {
+export function nativeNextKey(seriesId: string, at: number, offsetMs = 0): string | undefined {
   const inst = storedInstants(useEntities.getState().instants).find(i => i.seriesId === seriesId && i.todo?.role === 'at' && Math.abs(i.tsEpochMs - at) < MINUTE)
-  const alarm = inst?.alarms?.find(a => a.offsetMs === 0 && !a.answered)
+  const alarm = inst?.alarms?.find(a => a.offsetMs === offsetMs && !a.answered)
   return inst && alarm ? ringKey(inst.id, alarm.id) : undefined
 }
 
-/** Done on a later one of a repeat counted from done, still ahead: it is the one to do now that was done. */
-function dueFirst(todoId: string): string {
+/** Done on a later one of a repeat counted from done, still ahead at `then`: it is the one to do now that was done. */
+function dueFirst(todoId: string, then = nowTime()): string {
   const todo = entities.getTodo(todoId)
   const series = entities.getGroup(todo?.seriesId)
   if (!todo || todo.status !== 'open' || todo.startedId || !series || !nextAfterDone(series)) return todoId
   const at = todoAt(todoInstants(todoId))
-  if (!at || at.tsEpochMs <= nowTime()) return todoId
+  if (!at || at.tsEpochMs <= then) return todoId
   return firstOpen((useEntities.getState().todos ?? []).filter(t => t.seriesId === series.id))?.id ?? todoId
 }
 
@@ -3253,16 +3256,25 @@ export const reopenTodo = undoable('Open again', function reopenTodo(todoId: str
   const mine = todoInstants(todoId)
   const doneAt = mine.find(i => i.todo?.role === 'done')?.tsEpochMs
   const done = todo.plannedTs !== undefined && !todoAt(mine) ? mine.filter(i => i.todo?.role === 'done').sort((a, b) => b.tsEpochMs - a.tsEpochMs)[0] : undefined
+  const series = entities.getGroup(todo.seriesId)
   if (done && todo.plannedTs !== undefined) {
     const at = todo.plannedTs
+    // Still ahead, it rings then, as it would have.
+    const again = alarmsAgain(series, at, nowTime())
     entities.patchInstant(done.id, i => ({
-      tsEpochMs: at, todo: { id: todoId, role: 'at' as const }, alarms: keepRingTimes(i.alarms, at - i.tsEpochMs),
+      tsEpochMs: at, todo: { id: todoId, role: 'at' as const }, alarms: again.length > 0 ? [...(keepRingTimes(i.alarms, at - i.tsEpochMs) ?? []), ...again] : keepRingTimes(i.alarms, at - i.tsEpochMs),
       ...(isDoneNameOf(i.ownName, todo.ownName) || isDoneNameOf(i.ownName, saidName(todo)) ? { ownName: todo.ownName } : {}), ...(i.tag === todo.tag ? { tag: undefined } : {}),
     }))
   }
   // After done: the next one made when it closed goes again (made anew when it is done again).
-  const series = entities.getGroup(todo.seriesId)
-  if (series && nextAfterDone(series)) dropLaterOnes(series.id, todo, doneAt)
+  if (series && nextAfterDone(series)) {
+    dropLaterOnes(series.id, todo, doneAt)
+    // One you changed goes too when it comes before this one, which is the one to do again: they would be two.
+    const plan = todoAt(todoInstants(todoId))
+    const { todos, instants } = useEntities.getState()
+    const open = new Set((todos ?? []).filter(t => t.seriesId === series.id && t.status === 'open' && t.id !== todoId && !t.startedId).map(t => t.id))
+    if (plan) dropOccurrences(storedInstants(instants).filter(i => i.todo?.role === 'at' && open.has(i.todo.id) && i.tsEpochMs > (doneAt ?? Infinity) && i.tsEpochMs <= plan.tsEpochMs).map(i => i.id))
+  }
 })
 
 /**
@@ -3287,10 +3299,12 @@ function laterOpenOccurrences(seriesId: string, after?: Pick<TodoRecord, 'id' | 
  * say. Returns where one put ahead moved to, when it would have come too soon. `follow`: the next one
  * as it was counted until now (doneMoved): it moves to where the new one would be made, the same one still.
  * `ring`: due by then already, it rings now (ringOverdue); not after a Done given while the page slept,
- * when the Android app rang it.
+ * when the Android app rang it. `waits`: one that has come is still to do (it stays, moved on when it
+ * would come too soon), so none is made before it. After a Done given while the page slept, one moved
+ * on by it rings if it was ahead then, even if its time has come since.
  */
-function makeNextAfterDone(todoId: string, ts: number, follow?: { inst: InstantRecord; moved?: boolean }, ring = true): number | undefined {
-  const moved = makeNext(todoId, ts, follow)
+function makeNextAfterDone(todoId: string, ts: number, follow?: { inst: InstantRecord; moved?: boolean }, ring = true, waits = false): number | undefined {
+  const moved = makeNext(todoId, ts, follow, waits, ring ? Date.now() : ts)
   const seriesId = entities.getTodo(todoId)?.seriesId
   if (ring && seriesId) ringOverdue(seriesId)
   return moved
@@ -3344,7 +3358,7 @@ function unringLate(id: string) {
   entities.patchInstant(id, () => ({ alarms }))
 }
 
-function makeNext(todoId: string, ts: number, follow?: { inst: InstantRecord; moved?: boolean }): number | undefined {
+function makeNext(todoId: string, ts: number, follow?: { inst: InstantRecord; moved?: boolean }, waits = false, asOf = Date.now()): number | undefined {
   const todo = entities.getTodo(todoId)
   const series = entities.getGroup(todo?.seriesId)
   if (!todo || !series || series.paused || !nextAfterDone(series)) return
@@ -3356,7 +3370,7 @@ function makeNext(todoId: string, ts: number, follow?: { inst: InstantRecord; mo
   // The gap: what was done says it, else the repeat's own. One put ahead by hand may be the next.
   const said = gapIn(series, todoInstants(todoId).find(i => i.todo?.role === 'done')?.ownName)
   const all = chainOf(series, stored, todos ?? [])
-  const ahead = all ? [...(openAt(all.head, open) ? [{ inst: all.head, skipped: false, slot: slotOf(series, all.head) }] : []), ...all.ahead] : []
+  const ahead = all ? [...(openAt(all.head, open) ? [{ inst: all.head, skipped: false, slot: slotOf(series, all.head) }] : []), ...aheadOf(all)] : []
   const plan = planNext(series, ts, todo.status === 'dropped' ? all?.gap : said, ahead.filter(a => a.inst.tsEpochMs > ts || !a.skipped), all?.gap)
   if (!plan) return
   const next = plan.rule
@@ -3370,13 +3384,17 @@ function makeNext(todoId: string, ts: number, follow?: { inst: InstantRecord; mo
       if (out.instants[0].todo) entities.setInstantTodo(inst.id, out.instants[0].todo)
     }
     if (to === undefined) return
-    // What rang for it is over: it comes later now, and rings again then.
-    quietTodoAlarms(inst.id)
-    setInstantTime(inst.id, to)
-    // It stands for its new slot, so a sooner one brings it back.
-    if (plan.keep.date) takeSlot(series, inst.id, plan.keep.date)
+    // The last first: each one's new slot may be the next one's old one.
+    for (const m of [{ inst, to, date: plan.keep.date }, ...(plan.then ?? [])].reverse()) {
+      // What rang for it is over: it comes later now, and rings again then.
+      quietTodoAlarms(m.inst.id)
+      setInstantTime(m.inst.id, m.to, asOf)
+      // It stands for its new slot, so a sooner one brings it back.
+      if (m.date) takeSlot(series, m.inst.id, m.date)
+    }
     return to
   }
+  if (waits) return
   entities.putGroup(next)
   // As many as its Occurrences were made (each a todo; two could share a date in 0.15.3).
   if ((all?.left ?? Infinity) <= 0) return
@@ -3403,6 +3421,12 @@ function makeNext(todoId: string, ts: number, follow?: { inst: InstantRecord; mo
   const out = todoOccurrences([newOccurrence(next, first.date, { instant: newInstantId, alarm: newAlarmId })], [next], newTodoId, Date.now())
   entities.addTodos(out.todos)
   entities.addInstants(out.instants)
+}
+
+/** The alarms still ahead of a plan put back at `planTs`: done before its time, they had been let go. */
+function alarmsAgain(series: SeriesRecord | undefined, planTs: number, now: number): AlarmRecord[] {
+  const offsets = series ? series.alarms : todoAlarms(planTs, now).map(a => a.offsetMs)
+  return offsets.filter(o => planTs - o > now).map(offsetMs => ({ id: newAlarmId(), offsetMs, ...(series?.sound ? { sound: series.sound } : {}) }))
 }
 
 /** Whether an instant is one of these open todos' plans. */
@@ -3445,7 +3469,11 @@ function countedNext(series: SeriesRecord, todoId: string, was: number): Instant
 
 /** Takes away the untouched open ones after `todo` (or after `ts`, when it was done), and their todos (made anew when it is closed again). */
 function dropLaterOnes(seriesId: string, todo: Pick<TodoRecord, 'id' | 'occurrence'>, ts?: number, but?: string) {
-  const next = laterOpenOccurrences(seriesId, todo, ts).filter(id => id !== but)
+  dropOccurrences(laterOpenOccurrences(seriesId, todo, ts).filter(id => id !== but))
+}
+
+/** Takes these away with their todos, skipping nothing: the repeat may make them again. */
+function dropOccurrences(next: string[]) {
   const ids = new Set(next.map(id => entities.getInstant(id)?.todo?.id))
   for (const id of next) { dismissInstant(id); view.forgetInstant(id) }
   entities.deleteInstants(next)
@@ -3472,7 +3500,10 @@ function doneMoved(todoId: string, ts: number, was = ts) {
   const inst = countedNext(series, todoId, was)
   const follow = inst && { inst, moved: false }
   dropLaterOnes(series.id, todo, was, inst?.id)
-  makeNextAfterDone(from.id, from.ts, follow)
+  const left = useEntities.getState()
+  const open = new Set((left.todos ?? []).filter(t => t.seriesId === series.id && t.status === 'open' && t.id !== todoId).map(t => t.id))
+  const waits = !inst && storedInstants(left.instants).some(i => i.todo?.role === 'at' && open.has(i.todo.id) && i.tsEpochMs > ts && i.tsEpochMs <= nowTime())
+  makeNextAfterDone(from.id, from.ts, follow, true, waits)
   // Nothing to make in its place (the repeat is over, or one put ahead is next).
   if (follow && !follow.moved) dropLaterOnes(series.id, todo, was)
 }
@@ -3826,6 +3857,34 @@ function afterHistoryStep() {
   if (seriesHint && !ids.has(seriesHint)) ui.showSeriesHint(null)
 }
 
+/**
+ * After each operation (undo and redo too): a forecast held because it is selected, was selected
+ * before or is focused, whose repeat no longer comes then (a choice picked before it, a Reset, a
+ * Done), is let go. Kept, it would show as one still to come. One made there now takes its place.
+ */
+function dropStaleForecasts() {
+  if (v().moveMode) return
+  const { instants, todos } = useEntities.getState()
+  const held = instants.filter(i => i.virtual && i.seriesId)
+  if (held.length === 0) return
+  const now = nowTime()
+  const stored = storedInstants(instants)
+  for (const h of held) {
+    const series = entities.getGroup(h.seriesId)
+    if (series && !nextAfterDone(series)) continue
+    if (series && virtualOccurrences([series], stored, now, now, h.tsEpochMs, todos ?? []).some(i => i.id === h.id && i.tsEpochMs === h.tsEpochMs)) continue
+    const s = v()
+    const focused = s.viewFocusMode === 'instant' && s.focusedInstantId === h.id
+    const selected = s.currentSelectedInstantId === h.id
+    const made = stored.find(i => i.seriesId === h.seriesId && i.tsEpochMs === h.tsEpochMs)
+    if (focused) { if (made) focusInstant(made.id, false); else focusCursorAt(h.tsEpochMs, false) }
+    view.forgetInstant(h.id)
+    if (selected && made) selectInstant(made.id)
+  }
+  releaseVirtuals()
+}
+useHistory.subscribe(dropStaleForecasts)
+
 /** Takes back the last operation that changed data (the Undo button, Ctrl+Z, U). */
 export function undo() {
   beforeHistoryStep()
@@ -4171,10 +4230,8 @@ function giveBack(instantId: string) {
   if (todo.plannedTs === undefined || todoAt(todoInstants(todo.id))) return
   // Its plan went when the entry took its place: again where it was, what rang where it rang, the rest to ring if still ahead.
   const planTs = todo.plannedTs
-  const offsets = series ? series.alarms : todoAlarms(planTs, now).map(a => a.offsetMs)
-  const ahead = offsets.filter(o => planTs - o > now).map(offsetMs => ({ id: newAlarmId(), offsetMs, ...(series?.sound ? { sound: series.sound } : {}) }))
   const id = entities.createInstant(planTs, bare)
-  const alarms = [...(keepRingTimes(rang, planTs - inst.tsEpochMs) ?? []), ...ahead]
+  const alarms = [...(keepRingTimes(rang, planTs - inst.tsEpochMs) ?? []), ...alarmsAgain(series, planTs, now)]
   entities.patchInstant(id, () => ({
     todo: { id: todo.id, role: 'at' as const }, ...(alarms.length > 0 ? { alarms } : {}),
     ...(todo.seriesId && todo.occurrence ? { seriesId: todo.seriesId, occurrence: todo.occurrence } : {}),

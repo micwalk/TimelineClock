@@ -327,10 +327,12 @@ Netlify builds for every pull request).
     at all on silent, vibrate or Do Not Disturb. The page renders them (`src/services/pcm.ts`)
     and hands them over (`playInterfaceSound`), since a WebView plays its own audio as media,
     which all three let through.
-  - A ringing alarm is kept the app's only notification (in a group of its own, chimes still
-    showing taken down, a chime due while it rings only sounded): Android 16 bundles two
-    ungrouped notifications of an app into one collapsed group and posts them silently, so
-    the alarm would neither sound nor show Dismiss and Snooze.
+  - A ringing alarm is kept the app's only notification: Android 16 bundles two ungrouped
+    notifications of an app into one collapsed group and posts them silently, so the alarm
+    would neither sound nor show Dismiss and Snooze. It is in a group of its own, chimes still
+    showing are taken down, and one due while it rings is posted silently (Ringer sounds it).
+    A todo's chime stays, in its own group under the alarm: its Done is there, and with the app
+    closed nowhere else.
   - `NotificationViews.java`: the notifications, all Live Updates (promoted ongoing:
     `setRequestPromotedOngoing`, the `POST_PROMOTED_NOTIFICATIONS` permission). Promotion
     rules out custom layouts and colorized notifications, so Android draws the time, which
@@ -344,15 +346,26 @@ Netlify builds for every pull request).
     `AlarmStore.java` (SharedPreferences), and the pure, unit-tested `AlarmPlan.java`.
     Answers given from a notification are kept until the page replays them
     (`replayAlarmActions`); until then a sync leaves those alarms alone.
+    As the page starts, its own alarm check waits for them (`AlarmScheduler.answersRead`, 10 s at most):
+    it would give up an alarm it had ringing as unanswered, and a Snooze of it would be lost.
     A todo's chime is over as it sounds, so its Dismiss and Snooze carry the alarm themselves
     (`EXTRA_CHIMED`); the one auto snooze would sound again names it (`againOf`) and goes too.
   - `Repeats.java` (pure, unit tested; the page's side is `src/domain/nativeRepeats.ts`, and the two
     tests share their cases): a repeating todo with the page not running. Done outside the page (a
     notification, a widget's box: `Alarms.doneOutside`) waits in the widgets' inbox
-    (`TodoWidgetStore`), and the next one's alarm is set from the page's snapshot (`repeats`) under a
-    key of its own, `next:<series>:<when>`. When the page runs it takes the ✓ in, makes the real one
-    at the same time, and the next sync drops the app's. A `nag` answer (rang unanswered, rings again
-    at `at`) replays as `act.nagElsewhere`.
+    (`TodoWidgetStore`), and the next one's alarms are set from the page's snapshot (`repeats`) under a
+    key of its own, `next:<series>:<when>` (`…#<ms>` for a warning). `Repeats.next` is the page's whole
+    rule (`planNext`, `makeNext`): a choice picked ahead (`says`), those put ahead by hand (`ahead`, with
+    their todos: one that would come too soon moves on, and those after it), those skipped, quiet hours,
+    the days it runs on. A repeat counted in days looks its next one up by the day it is done (`turns`,
+    worked out by the page two weeks ahead; past them, as long after). When the page runs it takes the ✓
+    in, makes the real one at the same time, and the next sync drops the app's. A `nag` answer (rang
+    unanswered, rings again at `at`) replays as `act.nagElsewhere`.
+  - `Handed.java` (pure, unit tested; the page's side is `src/services/native/handled.ts`): what the page
+    saves reaches the disk up to a few seconds later, so an answer it has just taken in is lost when the
+    app is killed then. Each answer has a key; the page keeps the keys it took in with its data
+    (`timeline.outside.v1`) and says which it has when it asks for more. The app keeps what it handed
+    over until it has started anew and the page still has it, and hands over again what it lost.
   - `Diag.java`: the diagnostics log (300 lines in SharedPreferences) and a main-thread
     watchdog; the page adds its own lines (`src/services/native/diagLog.ts`) and Settings
     copies both (`AlarmsPlugin.getLog`). `AlarmReceiver` does its work off the main thread

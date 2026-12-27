@@ -112,13 +112,16 @@ public class AlarmsPlugin extends Plugin {
         call.resolve();
     }
 
-    /** Answers given from notifications since last asked: [{ type: "dismiss" | "snooze" | "chime", instantId, at?, t }]. */
+    /**
+     * Answers given from notifications since last asked: [{ type: "dismiss" | "snooze" | "chime" | "nag", instantId, at?, t, key }].
+     * `have`: the keys of those the page has; any it was given and lost comes again (Handed).
+     */
     @PluginMethod
     public void takeActions(PluginCall call) {
         try {
             JSONArray actions;
             synchronized (AlarmStore.LOCK) {
-                actions = AlarmStore.takeActions(getContext());
+                actions = AlarmStore.takeActions(getContext(), Handed.have(call.getArray("have", null)));
             }
             if (actions.length() > 0) Diag.log(getContext(), "page took " + actions.length() + " answer(s)");
             JSObject result = new JSObject();

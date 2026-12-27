@@ -97,7 +97,8 @@ after it, as it will once done, and while one is moved those after it move along
 - **Reset** (↶, as a sunset you changed has) puts it back where it is worked out to be.
 - It is moved with the timeline's own move and ± steps, not with buttons of its own.
 - **Logged late:** forecasts shift. One you moved stays, unless it would now come sooner than the gap
-  asks for: then it moves to the earliest that does, and says so.
+  asks for: then it moves to the earliest that does, and says so. So do others you moved after it, each
+  in its turn: two never come at once.
 - **Moved sooner than its gap by hand:** allowed, and says so ("Sooner than the 6h the one before asks
   for"). The app says what it sees; it doesn't decide.
 - **At night:** quiet hours are a shaded band on the timeline; one due in them shows at their end, "waits for 7a". Moved into the night

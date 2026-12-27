@@ -16,6 +16,7 @@ import { ui } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
 import { TodoWidget } from './todoWidgetPlugin.ts'
 import { diag } from './diagLog.ts'
+import { handledKeys, takeIn } from './handled.ts'
 
 let last = ''
 
@@ -32,11 +33,13 @@ export async function syncTodoWidget() {
 
 /** Takes what the widgets asked for. */
 export async function drainTodoWidget() {
-  const inbox = sanitizeInbox((await TodoWidget.drain()).inbox)
+  const inbox = sanitizeInbox((await TodoWidget.drain({ have: handledKeys() })).inbox)
   for (const d of inbox.dones) {
-    // One the app set by itself while the page slept: by now, its repeat's one to do.
-    const next = parseNativeNext(d.id)
-    const id = next ? act.dueTodoOf(next.seriesId) : d.id
+    if (!takeIn(d.key)) continue
+    // One the app set by itself while the page slept, or one the page lost with its last changes
+    // (killed before they were saved): by now, its repeat's one to do.
+    const seriesId = parseNativeNext(d.id)?.seriesId ?? (entities.getTodo(d.id) ? undefined : d.series)
+    const id = seriesId ? act.dueTodoOf(seriesId) : d.id
     // Passed counts too: waking up, a repeat's next one may have passed it before this was read (services/todoSync).
     const status = id && entities.getTodo(id)?.status
     if (id && (status === 'open' || status === 'passed')) { diag(`done from outside (${status})`); act.doneElsewhere(id, d.at, d.choice) }

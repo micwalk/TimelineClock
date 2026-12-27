@@ -22,8 +22,8 @@ export interface NativeSound {
 export interface AlarmsPlugin {
   /** What should ring; the native side schedules, rings and stops to match. Returns what Android allows. */
   sync(options: { alarms: NativeAlarm[]; ringMs: number; unattended: 'dismiss' | 'snooze'; snoozeMinutes: number }): Promise<ShellStatus>
-  /** Answers given from notifications since last asked (untrusted shape: sanitizeAlarmActions). */
-  takeActions(): Promise<{ actions: unknown }>
+  /** Answers given from notifications since last asked, and any the page was given but lost (`have`: handled.ts; untrusted shape: sanitizeAlarmActions). */
+  takeActions(options: { have: string[] }): Promise<{ actions: unknown }>
   getStatus(): Promise<ShellStatus>
   /** Stops the sound of every ringing alarm; they stay on the lock screen until answered. */
   silence(): Promise<void>

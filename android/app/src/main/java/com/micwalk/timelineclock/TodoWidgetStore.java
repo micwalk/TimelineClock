@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
@@ -23,6 +24,7 @@ final class TodoWidgetStore {
     private static final String SNAPSHOT = "snapshot";
     private static final String ADDS = "adds";
     private static final String DONES = "dones";
+    private static final String HANDED = "handed";
     private static final String OPEN = "open";
     private static final Object LOCK = new Object();
 
@@ -113,8 +115,11 @@ final class TodoWidgetStore {
         }
     }
 
-    /** A todo done at `at`, on a list widget or its alarm's notification (`choice`: what was done, "" not said). False when it was already. */
-    static boolean addDone(Context c, String id, long at, String choice) {
+    /**
+     * A todo done at `at`, on a list widget or its alarm's notification (`choice`: what was done, "" not
+     * said; `series`: the repeat counted from done it is of, "" none). False when it was already.
+     */
+    static boolean addDone(Context c, String id, long at, String choice, String series) {
         synchronized (LOCK) {
             SharedPreferences p = prefs(c);
             JSONArray dones = array(p, DONES);
@@ -123,7 +128,7 @@ final class TodoWidgetStore {
                 if (d != null && id.equals(d.optString("id"))) return false;
             }
             try {
-                dones.put(new JSONObject().put("id", id).put("at", at).put("choice", choice));
+                dones.put(new JSONObject().put("id", id).put("at", at).put("choice", choice).put("series", series));
             } catch (JSONException e) {
                 return false;
             }
@@ -132,15 +137,23 @@ final class TodoWidgetStore {
         }
     }
 
-    /** What `id`, done, brought: its repeat's next one, whose alarm the app set (`key`, Repeats.nextKey), for the widgets to show. */
-    static void setNext(Context c, String id, String key, long at, String title) {
+    /**
+     * What `id`, done, brought, for the widgets to show and the next Done to count from: its repeat's next
+     * one (`all`'s first), whose alarm the app set (`key`: Repeats.nextKey, or the todo of one put ahead by
+     * hand), and those put ahead by hand that moved (`moved`: { id, at, slot }).
+     */
+    static void setNext(Context c, String id, String key, String title, List<Repeats.Next> all) {
         synchronized (LOCK) {
             SharedPreferences p = prefs(c);
             JSONArray dones = array(p, DONES);
             try {
+                JSONArray moved = new JSONArray();
+                for (Repeats.Next n : all) if (n.by != 0) moved.put(new JSONObject().put("id", n.todo).put("at", n.at).put("slot", n.slot));
                 for (int k = 0; k < dones.length(); k++) {
                     JSONObject d = dones.optJSONObject(k);
-                    if (d != null && id.equals(d.optString("id"))) d.put("next", key).put("nextAt", at).put("title", title);
+                    if (d == null || !id.equals(d.optString("id"))) continue;
+                    d.put("next", key).put("nextAt", all.get(0).at).put("title", title);
+                    if (moved.length() > 0) d.put("moved", moved);
                 }
             } catch (JSONException e) {
                 return;
@@ -167,29 +180,37 @@ final class TodoWidgetStore {
 
     /**
      * What the widgets asked for, for the page; then forgotten (ticks stay marked as taken, so
-     * the widget keeps them ticked until the page's next snapshot says they are done).
+     * the widget keeps them ticked until the page's next snapshot says they are done). A Done it was
+     * given before but lost comes again (Handed; `have`: the keys it has, null when it doesn't say).
      */
-    static JSONObject drain(Context c) {
+    static JSONObject drain(Context c, Set<String> have) {
         synchronized (LOCK) {
             SharedPreferences p = prefs(c);
             JSONObject out = new JSONObject();
             JSONArray dones = array(p, DONES);
             JSONArray fresh = new JSONArray();
             JSONArray marked = new JSONArray();
+            JSONArray keep;
             try {
                 for (int k = 0; k < dones.length(); k++) {
                     JSONObject d = dones.optJSONObject(k);
                     if (d == null) continue;
-                    if (!d.optBoolean("taken", false)) fresh.put(new JSONObject().put("id", d.optString("id")).put("at", d.optLong("at")).put("choice", d.optString("choice", "")));
+                    if (!d.optBoolean("taken", false)) {
+                        fresh.put(new JSONObject().put("id", d.optString("id")).put("at", d.optLong("at")).put("choice", d.optString("choice", ""))
+                            .put("series", d.optString("series", "")).put("key", d.optString("id") + "@" + d.optLong("at")));
+                    }
                     marked.put(d.put("taken", true));
                 }
                 out.put("adds", array(p, ADDS));
-                out.put("dones", fresh);
+                Handed h = new Handed(array(p, HANDED), fresh, have, Handed.RUN);
+                keep = h.keep;
+                if (h.give.length() > fresh.length()) Diag.log(c, "the page had lost " + (h.give.length() - fresh.length()) + " done: given again");
+                out.put("dones", h.give);
                 if (p.contains(OPEN)) out.put("open", p.getString(OPEN, ""));
             } catch (JSONException e) {
                 return out;
             }
-            p.edit().remove(ADDS).remove(OPEN).putString(DONES, marked.toString()).apply();
+            p.edit().remove(ADDS).remove(OPEN).putString(DONES, marked.toString()).putString(HANDED, keep.toString()).apply();
             return out;
         }
     }

@@ -9,7 +9,7 @@ import { desiredNativeAlarms, localSeriesTimes, replayAlarmActions, sanitizeAlar
 import { useAlarms } from '../../store/alarms.ts'
 import { entities, namesIn, useEntities } from '../../store/entities.ts'
 import { useShell } from '../../store/shell.ts'
-import { chimed, replayingAnswers } from '../AlarmScheduler.ts'
+import { answersRead, chimed, replayingAnswers } from '../AlarmScheduler.ts'
 import { SNOOZE_MINUTES } from '../../domain/series.ts'
 import { dismissElsewhere, isChimeOpen, nagElsewhere, nativeNextKey, snoozeFromNotification } from '../../store/actions.ts'
 import { parseNativeNext, todoAlarm } from '../../domain/nativeRepeats.ts'
@@ -17,6 +17,7 @@ import { drainTodoWidget } from './todoWidgetSync.ts'
 import { useSettings } from '../../store/settings.ts'
 import { Alarms } from './alarmsPlugin.ts'
 import { diag, timed } from './diagLog.ts'
+import { handledKeys, takeIn } from './handled.ts'
 
 let running = false
 let again = false
@@ -30,8 +31,8 @@ async function syncOnce() {
 
   // Done on a notification first: its repeat's next one is made before the app's own is let go.
   await drainTodoWidget().catch(() => { /* an older app */ })
-  const { actions } = await timed('takeActions', Alarms.takeActions())
-  const answers = sanitizeAlarmActions(actions)
+  const { actions } = await timed('takeActions', Alarms.takeActions({ have: handledKeys() }))
+  const answers = sanitizeAlarmActions(actions).filter(a => takeIn(a.key))
   if (answers.length > 0) diag(`replaying ${answers.map(a => a.type).join(', ')}`)
   replayingAnswers(() => replayAlarmActions(answers, {
     isOn: key => {
@@ -46,8 +47,9 @@ async function syncOnce() {
     snooze: (key, at) => snoozeFromNotification(key, at),
     nag: (key, at) => nagElsewhere(key, at),
     // One the app set by itself (Done there with the page not running): the page's own for it.
-    find: key => { const next = parseNativeNext(key); return next ? nativeNextKey(next.seriesId, next.at) : undefined },
+    find: key => { const next = parseNativeNext(key); return next ? nativeNextKey(next.seriesId, next.at, next.offsetMs) : undefined },
   }))
+  answersRead()
 
   const { spans, groups, todos } = useEntities.getState()
   const instants = storedInstants(useEntities.getState().instants)
@@ -74,6 +76,7 @@ export async function syncAlarms() {
       } catch (err) {
         console.error('[Native] Alarm sync failed', err)
       }
+      answersRead()
     } while (again)
   } finally {
     running = false

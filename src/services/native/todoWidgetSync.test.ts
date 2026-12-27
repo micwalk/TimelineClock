@@ -9,6 +9,7 @@ vi.mock('./todoWidgetPlugin.ts', () => ({
 }))
 
 import { drainTodoWidget, syncTodoWidget } from './todoWidgetSync.ts'
+import { handledKeys, reloadHandled } from './handled.ts'
 import { useEntities } from '../../store/entities.ts'
 import { useUi } from '../../store/ui.ts'
 
@@ -36,6 +37,40 @@ describe('todo widgets', () => {
     expect(useEntities.getState().instants.find(i => i.todo?.role === 'done')?.tsEpochMs).toBe(tapped)
     expect(useUi.getState().todoDraft).toBe('buy milk\ncall mom\nfeed cats')
     expect(useUi.getState().listTab).toBe('todos')
+  })
+
+  it('an answer given again counts once; killed before it was saved, it counts then', async () => {
+    const todos = [{ id: 't1', ownName: 'Laundry', createdAt: 0, status: 'open' as const, order: 0 }]
+    useEntities.setState({ todos })
+    const done = { id: 't1', at: Date.now() - 60_000, key: `t1@${Date.now()}` }
+    const status = () => useEntities.getState().todos![0].status
+    fake.inbox = { dones: [done] }
+    await drainTodoWidget()
+    expect(status()).toBe('done')
+    expect(handledKeys()).toContain(done.key)
+    // Opened again in the app, the same answer handed over once more changes nothing.
+    useEntities.setState({ todos })
+    fake.inbox = { dones: [done] }
+    await drainTodoWidget()
+    expect(status()).toBe('open')
+    // The page's storage as it was before: neither the todo done nor the key.
+    localStorage.removeItem('timeline.outside.v1')
+    reloadHandled()
+    fake.inbox = { dones: [done] }
+    await drainTodoWidget()
+    expect(status()).toBe('done')
+  })
+
+  it('one of a repeat the page lost with its last changes is done as its one to do', async () => {
+    const act = await import('../../store/actions.ts')
+    act.addTodo('Water every 5 min')
+    const series = useEntities.getState().groups![0].id
+    act.setTodoRepeatAfter(series, 'done')
+    const first = useEntities.getState().instants.find(i => i.todo?.role === 'at')!
+    fake.inbox = { dones: [{ id: 't_gone', at: Date.now(), series }, { id: 't_other', at: Date.now(), series: 'g_gone' }, { id: 't_plain', at: Date.now() }] }
+    await drainTodoWidget()
+    expect(useEntities.getState().todos!.find(t => t.id === first.todo!.id)?.status).toBe('done')
+    expect(useEntities.getState().todos!.filter(t => t.status === 'open')).toHaveLength(1)
   })
 
   it('a tap on the next one the app set by itself opens the real one', async () => {

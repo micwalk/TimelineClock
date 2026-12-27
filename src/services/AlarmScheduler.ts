@@ -72,7 +72,24 @@ function updateSound() {
  */
 const pageRings = () => !isNativeShell() || useShell.getState().status?.notifications === false
 
+/**
+ * In the Android app, as the page starts: what was answered on notifications meanwhile isn't read
+ * yet. Nothing rings, and nothing is given up as unanswered, before it is: a Snooze would find its
+ * alarm dismissed, and be lost with its own alarm.
+ */
+let answersPending = false
+/** The longest that waits, should the phone not say. */
+const ANSWERS_WAIT_MS = 10 * SECOND
+
+/** The answers given on notifications are read (services/native alarmSync): what is left to ring, rings. */
+export function answersRead() {
+  if (!answersPending) return
+  answersPending = false
+  check()
+}
+
 function check() {
+  if (answersPending) return
   const now = Date.now()
   const { ringing, autoDismissMs, unattended } = useAlarms.getState()
 
@@ -337,5 +354,9 @@ export function startAlarmScheduler(opts: { onNotificationClick?: (instantId: st
   document.addEventListener('pointerdown', onGesture, { once: true })
   document.addEventListener('keydown', onGesture, { once: true })
   if (hasRinging()) updateSound()
+  if (isNativeShell()) {
+    answersPending = true
+    setTimeout(answersRead, ANSWERS_WAIT_MS)
+  }
   check()
 }

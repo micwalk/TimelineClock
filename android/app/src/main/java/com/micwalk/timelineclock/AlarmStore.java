@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.util.Log;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -23,6 +24,7 @@ final class AlarmStore {
     private static final String PREFS = "native_alarms";
     private static final String KEY_ALARMS = "alarms";
     private static final String KEY_ACTIONS = "actions";
+    private static final String KEY_HANDED = "handed";
     private static final String KEY_RING_MS = "ringMs";
     private static final String KEY_UNATTENDED = "unattended";
     private static final String KEY_SNOOZE_MIN = "snoozeMinutes";
@@ -110,16 +112,34 @@ final class AlarmStore {
         }
     }
 
-    /**
-     * Hands the waiting actions to the page and forgets them; the alarms they changed go back to
-     * following the page (dismissed ones are dropped).
-     */
-    static JSONArray takeActions(Context c) {
-        JSONArray arr;
+    private static JSONArray list(Context c, String key) {
         try {
-            arr = new JSONArray(prefs(c).getString(KEY_ACTIONS, "[]"));
+            return new JSONArray(prefs(c).getString(key, "[]"));
         } catch (JSONException e) {
-            arr = new JSONArray();
+            return new JSONArray();
+        }
+    }
+
+    /**
+     * Hands the waiting actions to the page, and those it was given before but lost (Handed; `have`:
+     * the keys it has, null when it doesn't say); the alarms they changed go back to following the page
+     * (dismissed ones are dropped).
+     */
+    static JSONArray takeActions(Context c, Set<String> have) {
+        JSONArray fresh = list(c, KEY_ACTIONS);
+        JSONArray arr = fresh;
+        JSONArray keep = new JSONArray();
+        try {
+            for (int k = 0; k < fresh.length(); k++) {
+                JSONObject a = fresh.optJSONObject(k);
+                if (a != null) a.put("key", a.optString("type") + ":" + a.optString("instantId") + "@" + a.optLong("t"));
+            }
+            Handed h = new Handed(list(c, KEY_HANDED), fresh, have, Handed.RUN);
+            arr = h.give;
+            keep = h.keep;
+            if (arr.length() > fresh.length()) Diag.log(c, "the page had lost " + (arr.length() - fresh.length()) + " answer(s): given again");
+        } catch (JSONException e) {
+            Log.e(TAG, "Could not keep what the page takes", e);
         }
         Map<Integer, AlarmSpec> all = alarms(c);
         boolean changed = false;
@@ -132,8 +152,7 @@ final class AlarmStore {
                 s.snoozes = 0;
             }
         }
-        SharedPreferences.Editor e = prefs(c).edit().putString(KEY_ACTIONS, "[]");
-        e.commit();
+        prefs(c).edit().putString(KEY_ACTIONS, "[]").putString(KEY_HANDED, keep.toString()).commit();
         if (changed) saveAlarms(c, all);
         return arr;
     }

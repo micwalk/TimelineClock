@@ -6,7 +6,7 @@ import { desiredNativeAlarms } from '../domain/nativeNotifications.ts'
 import { virtualOccurrences } from '../domain/series.ts'
 import * as act from './actions.ts'
 import { useAlarms } from './alarms.ts'
-import { namesIn, useEntities } from './entities.ts'
+import { entities, namesIn, useEntities } from './entities.ts'
 import { useUi } from './ui.ts'
 
 const T0 = new Date(2026, 11, 26, 20, 46, 0).getTime()
@@ -154,6 +154,15 @@ describe('counted to a time gone by, the next one still rings', () => {
     expect(open()[0].tsEpochMs).toBe(T0 + 2 * MINUTE)
     expect(native()).toEqual([T0 + 15 * MINUTE + 2000])
   })
+  it('its next one rang and was answered, but not done: that is still the one to do, no second one', () => {
+    const { done } = doneAs('Short')
+    const next = open()[0]
+    vi.setSystemTime(next.tsEpochMs + 30_000)
+    entities.patchInstant(next.id, i => ({ alarms: i.alarms!.map(a => ({ ...a, answered: 'dismissed' as const })) }))
+    act.setInstantAt(done, inst(done).tsEpochMs - 10 * MINUTE)
+    expect(open().map(i => [i.id, i.tsEpochMs])).toEqual([[next.id, next.tsEpochMs]])
+  })
+
   it('moved back before an earlier ✓, the next counts from that one', () => {
     const first = doneAs('Short')
     vi.setSystemTime(T0 + 2 * MINUTE)

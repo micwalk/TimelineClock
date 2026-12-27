@@ -55,8 +55,9 @@ final class TodoWidgetFilter {
 
     /**
      * The page's snapshot with what was answered since, while it wasn't running: each of `dones`
-     * ({ id, at, choice, next, nextAt, title }: TodoWidgetStore) done, saying which choice it was, and
-     * its repeat's next one, whose alarm the app set itself (Alarms.setNext); and todos snoozed on
+     * ({ id, at, choice, next, nextAt, title, moved }: TodoWidgetStore) done, saying which choice it was, and
+     * its repeat's next one, whose alarm the app set itself (Alarms.setNext), those put ahead by hand
+     * where they moved; and todos snoozed on
      * their notification at their new times (`moved`, by todo). As the page will write them itself.
      */
     static JSONObject answered(JSONObject snapshot, JSONArray dones, Map<String, Long> moved, ZoneId zone) {
@@ -77,6 +78,12 @@ final class TodoWidgetFilter {
                 String choice = d.optString("choice", "");
                 if (!choice.isEmpty()) t.put("label", withChoice(t.optString("label", ""), choice, repeats, d.optString("id")));
                 if ("open".equals(t.optString("status", "open"))) t.put("status", "done").put("closedAt", d.optLong("at", 0));
+                JSONArray movedOn = d.optJSONArray("moved");
+                for (int j = 0; movedOn != null && j < movedOn.length(); j++) {
+                    JSONObject m = movedOn.optJSONObject(j);
+                    JSONObject there = m == null ? null : find(list, m.optString("id"));
+                    if (there != null) there.put("at", m.optLong("at")).put("clock", clock(m.optLong("at"), zone));
+                }
                 String next = d.optString("next", "");
                 long at = d.optLong("nextAt", 0);
                 if (next.isEmpty() || at <= 0 || find(list, next) != null) continue;

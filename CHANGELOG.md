@@ -25,9 +25,19 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
   about when the last one is, ticking it later counts from there, and raising it once they are all done goes on.
 - **The Todos widget follows notifications.** With the app closed, Done there now shows which choice it was and the
   next one, and Snooze moves the todo to its new time (it showed the old one until the app was opened).
+- **Done with the app closed sets the same next one as in the app** (Android app). On a notification or the
+  widget it now goes by a choice you picked ahead, by those you moved or skipped, by the days it runs on, and a
+  daily one by the day you did it, however many times in a row; its warnings ring too. An answer the app
+  had only just read is no longer lost when it is closed right then, and one that moved on and is ringing
+  as you open the app keeps ringing. An alarm that was ringing in the app as you closed it, then snoozed on its
+  notification, still rings again when you open the app late (it was given up as unanswered first).
 - **The next one always rings.** Move a ✓ back in time (or log one late) and the next may already be overdue:
   it rings right away, keeping its time, where it stayed silent and the repeat went quiet with it. While one is
   overdue, those after it are drawn only until the first of them would have come: they wait for you to do it.
+  A todo's chime keeps its notification, with its Done, when an alarm rings after it (it was cleared away).
+  One that rang and is still to do stays the only one, wherever you move the ✓ before it. A todo done
+  before its time and opened again rings when it was planned (it came back silent), and so does one moved, done
+  and both undone. Opened again after you changed the next one, there is still one to do, not two.
 - **Any entry counts.** Give an instant the todo's emoji (or tap the habit's ＋) and it is that todo done,
   however early, with nothing to confirm; the next one counts from it. One logged after the fact counts
   from when it was; one older than the last changes nothing. Change its emoji, take it off or delete it,
@@ -35,7 +45,9 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
 - **Look ahead, and change it.** The ones after the next can be moved (Move to here too), or **Skipped**,
   before they come. One you changed stays put and the rest follow on from it, as you
   drag it too, and a choice picked ahead sets the times of all those after it; **↶ Reset** puts it back.
-  Done late, one you moved gives way only if it would come too soon, and the toast says so.
+  One you had tapped goes with them, no longer left behind where nothing comes.
+  Done late, one you moved gives way only if it would come too soon, and the toast says so; those you moved
+  after it go on too, so two never come at once.
 - **Quiet hours** in place of Between, on repeats every N minutes or hours: say when *not* to ring, over
   midnight too ("2:00a–8:00a"). One due then waits until they end, and it goes on from there. The hours
   shown first are hints: nothing changes until both are typed. Repeats that had Between keep their hours.
@@ -48,7 +60,7 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
   **Auto snooze**: not answered, it rings again after that long, never in its quiet hours, until you do it, ignore
   it or skip it. It keeps its time.
 - **Answered on the notification** (Android app): open the app and a card says what you tapped, Done (which
-  choice, when the next is), Snoozed or not done yet, and lets you change it.
+  choice, when the next is, with its date on another day), Snoozed or not done yet, and lets you change it.
   No confetti or ding for those: they are for a Done you tap in the app.
 - **Timed ones:** a running stopwatch given the emoji is that todo started. Stop (or its Done) finishes
   it, and the next one counts from when it ended. ⏸ stops the stopwatch too. On a todo's ringing card

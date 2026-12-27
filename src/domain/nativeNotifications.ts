@@ -225,6 +225,8 @@ export interface NativeAlarmAction {
   instantId: string
   /** Snooze, or nag (nobody answered a todo that rings until done): when it rings again. */
   at?: number
+  /** What it is known by (services/native/handled). */
+  key?: string
 }
 
 /** Untrusted actions from the native side, with junk dropped. */
@@ -235,7 +237,7 @@ export function sanitizeAlarmActions(raw: unknown): NativeAlarmAction[] {
     const r = x as Record<string, unknown>
     if ((r.type !== 'dismiss' && r.type !== 'snooze' && r.type !== 'chime' && r.type !== 'nag') || typeof r.instantId !== 'string') return []
     const at = typeof r.at === 'number' && Number.isFinite(r.at) ? r.at : undefined
-    return [{ type: r.type, instantId: r.instantId, ...(at !== undefined ? { at } : {}) }]
+    return [{ type: r.type, instantId: r.instantId, ...(at !== undefined ? { at } : {}), ...(typeof r.key === 'string' && r.key ? { key: r.key } : {}) }]
   })
 }
 

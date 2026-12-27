@@ -33,7 +33,7 @@ import { SpeakerXMarkIcon } from '@heroicons/react/24/solid'
 import { ChimeBellIcon, ToneBellIcon } from '../common/BellIcons.tsx'
 import { EyeSlashIcon, PlayIcon } from '@heroicons/react/20/solid'
 import { LiveText } from '../../engine/LiveText.tsx'
-import { formatClockCompact, formatDurationShort, formatRelativeShort } from '../../domain/format.ts'
+import { formatClockCompact, formatClockOnDay, formatDurationShort, formatRelativeShort } from '../../domain/format.ts'
 import type { RingingAlarm } from '../../domain/alarms.ts'
 import { ringKey } from '../../domain/alarms.ts'
 import { MINUTE } from '../../domain/time.ts'
@@ -86,7 +86,7 @@ function DoneEach({ todoId, inst, gaps }: { todoId: string; inst: InstantRecord 
           <button key={g.choice} type="button" className={`alarm-btn alarm-btn--todo-done alarm-btn--choice glow-box${planned && planned !== g.choice ? ' is-other' : ''}`}
             onClick={e => act.completeTodo(todoId, doneOrigin(e.currentTarget, { box: false }), g.choice)}>
             <span>{MARKS.todoDone} {CHOICE_UI.done(g.choice)}</span>
-            {next !== null && <small className="mono">{CHOICE_UI.next(clock(next))}</small>}
+            {next !== null && <small className="mono">{CHOICE_UI.next(formatClockOnDay(next, act.nowTime()))}</small>}
           </button>
         )
       })}
@@ -287,7 +287,7 @@ function AnsweredCard({ answer }: { answer: AnsweredElsewhere }) {
     return (
       <div className="alarm-card alarm-card--todo">
         {head}
-        <p className="alarm-card__answer"><b>{MARKS.todoDone} {TODO_UI.answeredDone(clock(ts))}</b>{Number.isFinite(next) && <> · {TODO_UI.answeredNext(clock(next))}</>}</p>
+        <p className="alarm-card__answer"><b>{MARKS.todoDone} {TODO_UI.answeredDone(clock(ts))}</b>{Number.isFinite(next) && <> · {TODO_UI.answeredNext(formatClockOnDay(next, now))}</>}</p>
         {gaps && (
           <div className="alarm-card__which" role="group" aria-label={CHOICE_UI.row}>
             {gaps.map(g => (

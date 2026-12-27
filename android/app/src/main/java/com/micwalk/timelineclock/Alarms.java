@@ -207,31 +207,54 @@ final class Alarms {
     static void doneOutside(Context c, String todoId, String choice) {
         if (todoId == null || todoId.isEmpty()) return;
         long now = System.currentTimeMillis();
-        boolean first = TodoWidgetStore.addDone(c, todoId, now, choice);
+        JSONObject repeats = TodoWidgetStore.snapshot(c).optJSONObject("repeats");
+        String series = Repeats.seriesOfTodo(repeats, todoId);
+        boolean first = TodoWidgetStore.addDone(c, todoId, now, choice, series);
         todoDone(c, todoId);
-        if (first) setNext(c, todoId, choice, now);
+        if (first && !series.isEmpty()) setNext(c, todoId, choice, now, series, repeats.optJSONObject(series));
         TodoListWidget.refreshAll(c);
         AlarmsPlugin.announceActions();
     }
 
-    /** Sets the next one's alarm, for the one done being its repeat's to do (Repeats.nextAt). */
-    private static void setNext(Context c, String todoId, String choice, long done) {
-        JSONObject repeats = TodoWidgetStore.snapshot(c).optJSONObject("repeats");
-        String series = Repeats.seriesOfTodo(repeats, todoId);
-        if (series.isEmpty()) return;
-        JSONObject r = repeats.optJSONObject(series);
-        long at = Repeats.allMade(r, TodoWidgetStore.dones(c), series) ? 0 : Repeats.nextAt(r, choice, done);
-        if (at <= 0) {
+    /**
+     * Sets the next one's alarm, for one done of a repeat counted from done (Repeats.next): a new one's.
+     * One put ahead by hand has its own; it moves when it must, and so do those after it.
+     */
+    private static void setNext(Context c, String todoId, String choice, long done, String series, JSONObject r) {
+        List<Repeats.Next> all = Repeats.next(r, series, todoId, choice, done, TodoWidgetStore.dones(c));
+        if (all.isEmpty()) {
             Diag.log(c, "done outside: no next one to set");
             return;
         }
+        Repeats.Next next = all.get(0);
         synchronized (AlarmStore.LOCK) {
-            AlarmSpec s = Repeats.nextSpec(series, r, at, "Due " + clock(c, at));
-            AlarmStore.put(c, s);
+            for (Repeats.Next n : all) {
+                if (n.todo.isEmpty()) {
+                    for (AlarmSpec s : Repeats.nextSpecs(series, r, n.at, clock(c, n.at), done)) {
+                        AlarmStore.put(c, s);
+                        schedule(c, s);
+                    }
+                } else if (n.by != 0) {
+                    moveTodo(c, n);
+                }
+            }
+        }
+        TodoWidgetStore.setNext(c, todoId, next.todo.isEmpty() ? Repeats.nextKey(series, next.at) : next.todo, r.optString("title", ""), all);
+        Diag.log(c, "done outside: the next one at " + clock(c, next.at) + (next.todo.isEmpty() ? "" : next.by == 0 ? " (put there by hand)" : " (moved on)"));
+    }
+
+    /** The alarms still to ring of a todo put ahead by hand, as much later as it is now: a warning keeps its distance. */
+    private static void moveTodo(Context c, Repeats.Next n) {
+        Map<Integer, AlarmSpec> stored = AlarmStore.alarms(c);
+        for (AlarmSpec s : stored.values()) {
+            if (!n.todo.equals(s.todoId) || !AlarmSpec.SCHEDULED.equals(s.state)) continue;
+            s.at += n.by;
+            // Its words end in when its todo is: "Due 3:00p", "15m to go · 3:00p".
+            int dot = s.ringText.lastIndexOf(" · ");
+            s.ringText = (dot < 0 ? "Due " : s.ringText.substring(0, dot + 3)) + clock(c, n.at);
             schedule(c, s);
         }
-        TodoWidgetStore.setNext(c, todoId, Repeats.nextKey(series, at), at, r.optString("title", ""));
-        Diag.log(c, "done outside: the next one at " + clock(c, at));
+        AlarmStore.saveAlarms(c, stored);
     }
 
     /** A chime of a todo's, answered from its notification: what rings again only because it wasn't goes. */

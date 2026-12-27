@@ -161,6 +161,10 @@ export function formatMonthDay(ts: number, now: number, withYear = false): strin
   return monthDayFmt().format(ts) + (other || withYear ? `, ${yearFmt().format(ts)}` : '')
 }
 
+/** "4:20p", with its date when it isn't today: "Jan 3 12:00a". */
+export const formatClockOnDay = (ts: number, now: number): string =>
+  (sameDispDay(ts, now) ? '' : `${formatMonthDay(ts, now)} `) + formatClockCompact(ts, false)
+
 /**
  * How a chip states its time at a zoom (`visibleMs` on screen): the time ("7:20a"); with the date
  * from 2 days on screen ("Oct 24 7:20a"); only the date from 2 months ("Oct 24"); the year when it

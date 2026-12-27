@@ -84,8 +84,11 @@ const rank = (t: WidgetTodo) => (t.status !== 'open' ? 3e15 - (t.closedAt ?? 0) 
 export interface WidgetInbox {
   /** Text from quick add, oldest first. */
   adds: string[]
-  /** Todos done on the list widget or an alarm's notification: when, and what (its Done's choice). */
-  dones: { id: string; at: number; choice?: string }[]
+  /**
+   * Todos done on the list widget or an alarm's notification: when, and what (its Done's choice); the
+   * repeat counted from done it is of, and the key it is known by (services/native/handled).
+   */
+  dones: { id: string; at: number; choice?: string; series?: string; key?: string }[]
   /** A todo to open ('' for the Todos tab), from a tap on a widget. */
   open: string | null
 }
@@ -94,13 +97,14 @@ export interface WidgetInbox {
 export function sanitizeInbox(raw: unknown): WidgetInbox {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const list = (v: unknown) => (Array.isArray(v) ? v : [])
+  const text = <K extends string>(o: Record<string, unknown>, k: K) => { const v = o[k]; return (typeof v === 'string' && v ? { [k]: v } : {}) as { [P in K]?: string } }
   const adds = list(r.adds).flatMap(a => {
-    const text = a && typeof a === 'object' ? (a as Record<string, unknown>).text : a
-    return typeof text === 'string' && text.trim() ? [text.trim().slice(0, 5000)] : []
+    const said = a && typeof a === 'object' ? (a as Record<string, unknown>).text : a
+    return typeof said === 'string' && said.trim() ? [said.trim().slice(0, 5000)] : []
   })
   const dones = list(r.dones).flatMap(d => {
     const o = (d && typeof d === 'object' ? d : {}) as Record<string, unknown>
-    return typeof o.id === 'string' && o.id && typeof o.at === 'number' && Number.isFinite(o.at) ? [{ id: o.id, at: o.at, ...(typeof o.choice === 'string' && o.choice ? { choice: o.choice } : {}) }] : []
+    return typeof o.id === 'string' && o.id && typeof o.at === 'number' && Number.isFinite(o.at) ? [{ id: o.id, at: o.at, ...text(o, 'choice'), ...text(o, 'series'), ...text(o, 'key') }] : []
   })
   return { adds, dones, open: typeof r.open === 'string' ? r.open : null }
 }

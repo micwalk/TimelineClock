@@ -237,6 +237,48 @@ describe('looking ahead', () => {
     expect(toast()?.text).toContain('moves on to')
   })
 
+  it('done late, the ones put ahead after it move on in their turn, never two at once', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    move(hold(r.seriesId, T(10, 13)), T(10, 13, 20))
+    move(hold(r.seriesId, T(10, 16, 20)), T(10, 16, 30))
+    vi.setSystemTime(T(10, 13, 10))
+    act.doneTodo(r.id, { choice: '4' })
+    expect(openTs(r.seriesId)).toEqual([T(10, 16, 10), T(10, 19, 10)])
+  })
+
+  it('one skipped stays skipped, with a later one moved or given a choice', () => {
+    for (const change of ['move', 'choice']) {
+      useEntities.setState({ instants: [], spans: [], groups: [], todos: [] })
+      vi.setSystemTime(T(10, 9))
+      const r = reminder('💊 Med A', T(10, 10))
+      act.skipOccurrence(hold(r.seriesId, T(10, 13)))
+      const later = hold(r.seriesId, T(10, 16))
+      if (change === 'move') move(later, T(10, 17))
+      else act.setChoice(later, '4')
+      const at = inst(later).tsEpochMs
+      expect(forecastTs(r.seriesId, T(10, 15))).toEqual([])
+      vi.setSystemTime(T(10, 10))
+      act.doneTodo(r.id, { choice: '4' })
+      expect(openTs(r.seriesId)).toEqual([at])
+    }
+  })
+
+  it('the next one moved a whole gap sooner: one still shows where it was, and Done makes it', () => {
+    const r = reminder('💊 Med A', T(10, 13))
+    move(open(r.seriesId)[0].id, T(10, 10))
+    expect(forecastTs(r.seriesId, T(10, 19))).toEqual([T(10, 13), T(10, 16), T(10, 19)])
+    // It can be changed like any other, though that was the id and the slot of the one moved.
+    const shown = forecasts(r.seriesId)
+    expect(new Set([...instants(), ...shown].map(i => i.id)).size).toBe(instants().length + shown.length)
+    act.setChoice(hold(r.seriesId, T(10, 13)), '8')
+    expect(openTs(r.seriesId)).toEqual([T(10, 10), T(10, 13)])
+    expect(forecastTs(r.seriesId, T(10, 19))).toEqual([T(10, 19)])
+    act.syncSeries()
+    vi.setSystemTime(T(10, 10))
+    act.doneTodo(r.id, { choice: '4' })
+    expect(openTs(r.seriesId)).toEqual([T(10, 13)])
+  })
+
   it('skipped: it stays to say so, without alarms, and the next keeps to the beat', () => {
     const r = reminder('💊 Med A', T(10, 10))
     const id = hold(r.seriesId, T(10, 13))
@@ -667,5 +709,98 @@ describe('an entry logged late', () => {
     act.setTag(entry, '💊')
     act.passTodos()
     expect(openTs(seriesId)).toEqual([T(10, 4)])
+  })
+})
+
+describe('taken back', () => {
+  it('a next one moved sooner and done, both undone: it rings at its own time again', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    move(atOf(r.id)!.id, T(10, 9, 30))
+    vi.setSystemTime(T(10, 9, 30))
+    act.doneTodo(r.id, { choice: '4' })
+    act.undo()
+    act.undo()
+    expect(openTs(r.seriesId)).toEqual([T(10, 10)])
+    expect(atOf(r.id)!.alarms!.map(a => a.answered)).toEqual([undefined])
+  })
+  it('done early by mistake, the next one changed, then opened again: one to do, not two', () => {
+    const r = reminder('💊 Med A', T(10, 15))
+    act.doneTodo(r.id, { choice: '4' })
+    act.setChoice(open(r.seriesId)[0].id, '8')
+    move(open(r.seriesId)[0].id, T(10, 13))
+    act.reopenTodo(r.id)
+    expect(openTs(r.seriesId)).toEqual([T(10, 15)])
+    expect(entities.getGroup(r.seriesId)!.skips ?? []).toEqual([])
+    // One put after it stays, ahead.
+    act.doneTodo(r.id, { choice: '4' })
+    move(open(r.seriesId)[0].id, T(10, 17))
+    act.reopenTodo(r.id)
+    expect(openTs(r.seriesId)).toEqual([T(10, 15), T(10, 17)])
+  })
+
+  it('done early by mistake, one after it skipped, then opened again: Reset on the skipped one leaves one to do', () => {
+    const r = reminder('💊 Med A', T(10, 15))
+    act.doneTodo(r.id, { choice: '4' })
+    // The one after the next comes when this one was planned.
+    const skipped = hold(r.seriesId, T(10, 15))
+    act.skipOccurrence(skipped)
+    act.reopenTodo(r.id)
+    act.resetOccurrence(skipped)
+    expect(openTs(r.seriesId)).toEqual([T(10, 15)])
+  })
+})
+
+describe('done on its notification, one put ahead by hand moves on', () => {
+  it('opened when that one has come too: it still rings, though the page rang it at its old time first', () => {
+    const r = reminder('💊 Med A', T(10, 10), every(1), [{ choice: '4', ms: 4 * MINUTE }])
+    act.setChoice(open(r.seriesId)[0].id, '4')
+    move(hold(r.seriesId, T(10, 10, 4)), T(10, 10, 5))
+    const placed = open(r.seriesId)[1] ?? instants().find(i => i.seriesId === r.seriesId && i.tsEpochMs === T(10, 10, 5))!
+    // Done at 10:02 with the app closed, so it moves on to 10:06; opened at 10:07, before that is taken in.
+    vi.setSystemTime(T(10, 10, 7))
+    useAlarms.setState({ ringing: [{ instantId: placed.id, alarmId: placed.alarms![0].id, at: T(10, 10, 5) }] as never })
+    act.doneElsewhere(r.id, T(10, 10, 2), '4')
+    expect(inst(placed.id).tsEpochMs).toBe(T(10, 10, 6))
+    expect(inst(placed.id).alarms!.map(a => a.answered)).toEqual([undefined])
+  })
+})
+
+describe('a forecast you had selected, once the repeat no longer comes then', () => {
+  /** Everything the timeline draws ahead: stored, held and computed. */
+  const drawn = (seriesId: string, to = T(11, 0)) => [...instants().filter(i => i.seriesId === seriesId && i.todo?.role !== 'done' && i.tsEpochMs > Date.now()), ...forecasts(seriesId, to)]
+    .map(i => i.tsEpochMs).filter(ts => ts <= to).sort((a, b) => a - b)
+
+  it('goes when the next one is given a longer choice, and is not left there', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    hold(r.seriesId, T(10, 13))
+    act.selectInstant(open(r.seriesId)[0].id)
+    act.setChoice(open(r.seriesId)[0].id, '8')
+    expect(drawn(r.seriesId)).toEqual([T(10, 10), T(10, 16), T(10, 22)])
+    act.setChoice(open(r.seriesId)[0].id, '4')
+    expect(drawn(r.seriesId)).toEqual([T(10, 10), T(10, 13), T(10, 16), T(10, 19), T(10, 22)])
+  })
+  it('still selected or focused as the choice is taken back: nothing is, and the view stays there', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    act.setChoice(open(r.seriesId)[0].id, '8')
+    const id = hold(r.seriesId, T(10, 16))
+    act.focusInstant(id, false)
+    act.undo()
+    // Without the 8 there is one at 4p too: it stays.
+    expect(useView.getState().focusedInstantId).toBe(id)
+    act.redo()
+    act.setChoice(open(r.seriesId)[0].id, null)
+    const at13 = hold(r.seriesId, T(10, 13))
+    act.focusInstant(at13, false)
+    act.setChoice(open(r.seriesId)[0].id, '8')
+    expect(useView.getState()).toMatchObject({ viewFocusMode: 'cursor', timeCenter: T(10, 13), currentSelectedInstantId: null })
+    expect(drawn(r.seriesId)).toEqual([T(10, 10), T(10, 16), T(10, 22)])
+  })
+  it('done, the one made there takes its place, still selected, and is drawn once', () => {
+    const r = reminder('💊 Med A', T(10, 10))
+    hold(r.seriesId, T(10, 13))
+    vi.setSystemTime(T(10, 10))
+    act.doneTodo(r.id, { choice: '4' })
+    expect(drawn(r.seriesId)).toEqual([T(10, 13), T(10, 16), T(10, 19), T(10, 22)])
+    expect(useView.getState().currentSelectedInstantId).toBe(open(r.seriesId)[0].id)
   })
 })

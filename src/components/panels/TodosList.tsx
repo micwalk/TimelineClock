@@ -34,7 +34,7 @@ import { todoIndex, useTodoSections } from '../../hooks/useTodos.ts'
 import type { SeriesRecord } from '../../domain/series.ts'
 import { clockKey, dateKey, describeRepeatShort, describeSeries, endsOf, endsText, isDynamic, nextAfterDone } from '../../domain/series.ts'
 import { RepeatPicker } from '../common/RepeatPicker.tsx'
-import { formatClockCompact, formatDuration, formatDurationShort, formatMonthDay } from '../../domain/format.ts'
+import { formatClockCompact, formatClockOnDay, formatDuration, formatDurationShort, formatMonthDay } from '../../domain/format.ts'
 import { parseTimerInput } from '../../domain/quickCreate.ts'
 import { DAY, MINUTE } from '../../domain/time.ts'
 import { useEntities, useNames } from '../../store/entities.ts'
@@ -59,7 +59,7 @@ import { useDragReorder } from '../../hooks/useDragReorder.ts'
 
 const byMinute = (f: { now: number }) => Math.floor(f.now / 60_000)
 /** When, plainly: the clock time today, else with its date ("Nov 22 9:00a"). */
-const whenText = (ts: number, now: number) => (sameDispDay(ts, now) ? clock(ts) : `${formatMonthDay(ts, now)} ${clock(ts)}`)
+const whenText = formatClockOnDay
 const bySecond = (f: { now: number }) => Math.floor(f.now / 1000)
 const clock = (ts: number) => formatClockCompact(ts, false)
 const length = (ms: number) => formatDurationShort(ms)

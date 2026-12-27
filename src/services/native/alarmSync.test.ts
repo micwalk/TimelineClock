@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InstantRecord, SpanRecord } from '../../domain/entities.ts'
 import type { NativeAlarm } from '../../domain/nativeNotifications.ts'
 import type { TodoRecord } from '../../domain/todos.ts'
@@ -55,6 +55,38 @@ beforeEach(() => {
   fake.actions = []
   fake.requested = 0
   fake.inbox = {}
+})
+
+describe('the app opened again, an alarm of its answered meanwhile on its notification', () => {
+  const win = window as Window & { Capacitor?: unknown }
+  const setUp = async (action: Record<string, unknown>) => {
+    const tea = inst('tea', -7 * MINUTE, { alarm: true })
+    const m = await load([tea])
+    const { useAlarms } = await import('../../store/alarms.ts')
+    const { startAlarmScheduler } = await import('../AlarmScheduler.ts')
+    const alarm = tea.alarms![0]
+    // It was ringing in the app as that closed, longer ago than alarms ring for.
+    useAlarms.setState({ ringing: [{ instantId: 'tea', alarmId: alarm.id, label: 'tea', tsEpochMs: tea.tsEpochMs, triggeredAt: tea.tsEpochMs }] })
+    win.Capacitor = { isNativePlatform: () => true }
+    startAlarmScheduler()
+    fake.actions = [{ instantId: `tea|${alarm.id}`, t: now - 6 * MINUTE, ...action }]
+    const ringingBefore = useAlarms.getState().ringing.length
+    await m.syncAlarms()
+    return { ...m, useAlarms, ringingBefore, alarms: () => m.entities.getInstant('tea')!.alarms! }
+  }
+  afterEach(() => { delete win.Capacitor })
+
+  it('snoozed: the snooze holds, and still rings', async () => {
+    const { alarms } = await setUp({ type: 'snooze', at: now + 20 * MINUTE })
+    expect(alarms().map(a => a.answered)).toEqual(['snoozed', undefined])
+    expect(fake.synced?.alarms.map(a => a.at)).toEqual([now + 20 * MINUTE])
+  })
+  it('nothing is given up on, or rings, until the answers are read; then what nobody answered is', async () => {
+    const { useAlarms, ringingBefore, alarms } = await setUp({ type: 'nothing' })
+    expect(ringingBefore).toBe(1)
+    expect(useAlarms.getState().ringing).toEqual([])
+    expect(alarms().map(a => a.answered)).toEqual(['dismissed'])
+  })
 })
 
 describe('syncAlarms', () => {

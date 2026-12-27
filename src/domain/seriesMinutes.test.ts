@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { SeriesRecord } from './series.ts'
 import {
   OCCURRENCE_KEY, clockKey, countOccurrences, describeRepeat, describeRepeatShort, endsText, firstSlotTs, nextOccurrence, nthOccurrenceTs,
-  occurrenceTs, occurrencesBetween, occursAheadBefore, occursOn, parseVirtualId, planOccurrences, refreshOccurrence, sanitizeGroups, sanitizeRepeat,
+  occurrenceTs, occurrencesBetween, occursAheadBefore, occursOn, parseVirtualId, planOccurrences, refreshOccurrence, restartAfterDone, sanitizeGroups, sanitizeRepeat,
   slotKey, splitSeries, SUBDAILY_MAX_STORED, virtualId, virtualOccurrences,
 } from './series.ts'
 import { DAY, HOUR, MINUTE } from './time.ts'
@@ -187,6 +187,7 @@ describe('planning and virtual occurrences', () => {
     const v = virtualOccurrences([series()], [], now, now, now + 3 * HOUR)
     expect(v.map(i => i.id)).toEqual(['v:g@2026-12-10T10:00', 'v:g@2026-12-10T12:00'])
     expect(parseVirtualId(virtualId('g', '2026-11-01T01~20'))).toEqual({ seriesId: 'g', date: '2026-11-01T01~20' })
+    expect(parseVirtualId(`${virtualId('g', '2026-11-01T01~20')}~`)).toEqual({ seriesId: 'g', date: '2026-11-01T01~20' })
     expect(parseVirtualId('v:g@2026-12-10')).toEqual({ seriesId: 'g', date: '2026-12-10' })
   })
   it('a rule change drops the slots off the new rule and keeps the rest', () => {
@@ -245,5 +246,18 @@ describe('storage and words', () => {
     expect(describeRepeatShort(w({ quiet: [{ from: '22:00', to: '10:00' }] }))).toBe('2h not 10p–10a')
     expect(describeRepeatShort(w({ quiet: [{ from: '22:00', to: '10:00' }], days: [1, 2, 3, 4, 5] }))).toBe('2h not 10p–10a Wkdays')
     expect(describeRepeatShort(w({ every: 60 }))).toBe('Hourly')
+  })
+})
+
+describe('counted from done, in the hour the clocks go back', () => {
+  // Nov 1 2026: 1:00a to 2:00a comes twice in Los Angeles.
+  const first = la(2026, 11, 1, 1)
+  const next = (done: number, every: number) => nextOccurrence(restartAfterDone(series({ repeat: { kind: 'minutes', every } }), done), done)!
+  it('the gap is as long as ever: never an hour early, ringing as soon as it was done', () => {
+    for (const every of [10, 30, 60, 90, 180]) for (let m = -60; m <= 150; m += 10) expect(next(first + m * MINUTE, every).ts).toBe(first + (m + every) * MINUTE)
+  })
+  it('and the ones after it keep the beat', () => {
+    const s = restartAfterDone(series({ repeat: { kind: 'minutes', every: 30 } }), first + 40 * MINUTE)
+    expect(all(s, first + 41 * MINUTE, first + 170 * MINUTE).map(o => (o.ts - first) / MINUTE)).toEqual([70, 100, 130, 160])
   })
 })

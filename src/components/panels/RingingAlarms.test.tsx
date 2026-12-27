@@ -185,6 +185,16 @@ describe('answered on its notification', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
+  it('the next one on another day says which', () => {
+    const id = act.addTodo('Water')!
+    act.scheduleTodo(id, T0)
+    act.setDynamicRepeat(open().id, [{ choice: 'Short', ms: 2 * MINUTE }, { choice: 'Long', ms: 1440 * MINUTE }], MINUTE)
+    vi.setSystemTime(T0 + MINUTE)
+    act.doneElsewhere(id, T0 + 8000, 'Long')
+    render(<RingingAlarms />)
+    expect(document.querySelector('.alarm-card__answer')!.textContent).toContain('next Dec 27 8:46p')
+  })
+
   it('snoozed: says until when, with Done still to tap', () => {
     const id = act.addTodo('Water')!
     act.scheduleTodo(id, T0)
