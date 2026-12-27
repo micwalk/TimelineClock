@@ -188,10 +188,10 @@ export function TickLayer({ axis }: { axis: number }) {
       // side of the label away from the axis, the same size, in its own colour.
       if (!secondary || !tick.labelUnit) continue
       // The longest form that fits on screen (a day's date, then shorter: "Fri 4", "Fri"); in
-      // vertical, a date none of whose forms fit beside its label goes whole under it.
+      // vertical, a wide one none of whose forms fit beside its label goes whole under it.
       const forms = secondary === RELATIVE ? [relativeTickLabel(tick.t, f.now, tick.labelUnit)] : zoneTickLabels(tick.t, tick.labelUnit, secondary)
-      // A date (day ticks and coarser) keeps clear of the context spine, or goes under its label.
-      const wide = f.orientation === 'vertical' && tick.labelUnit.ms >= DAY
+      // A wide label (a date, or a time with seconds) keeps clear of the context spine, or goes under its label.
+      const wide = f.orientation === 'vertical' && (tick.labelUnit.ms >= DAY || tick.labelUnit.ms < MINUTE)
       const minX = wide ? ZONE_LABEL_MIN_X : 0
       const width2 = (text2: string) => {
         const key2 = `${f2}|${text2}`

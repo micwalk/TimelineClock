@@ -177,4 +177,13 @@ describe('numbers added up or averaged', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Week' }))
     expect(tile()).toContain('Avg a week24')
   })
+
+  it('shows numbers noted only lately, their average a day from when they began', () => {
+    useEntities.setState(s => ({ instants: s.instants.map((i, k) => ({ ...i, ownName: k < 6 ? 'Med A 4' : 'Med A' })) }))
+    useSettings.setState({ habitNumbers: { '💊': 'sum' } })
+    render(<HabitsList />)
+    const tile = screen.getByRole('radio', { name: /Numbers/ }).textContent
+    expect(tile).toContain('In all24')
+    expect(tile).toContain('Avg a day4')
+  })
 })

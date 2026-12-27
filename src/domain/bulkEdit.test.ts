@@ -3,13 +3,46 @@ import type { InstantRecord, SpanRecord } from './entities.ts'
 import type { TodoRecord } from './todos.ts'
 import type { GroupRecord } from './series.ts'
 import { virtualSeasons } from './seasons.ts'
-import { pickRange, pickState, planDelete, planTag, togglePicks } from './bulkEdit.ts'
+import { pickRange, pickState, planDelete, planRename, planTag, togglePicks } from './bulkEdit.ts'
 
 const inst = (id: string, x: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: 1, ownName: id, ...x })
 const span = (a: string, b: string, x: Partial<SpanRecord> = {}): SpanRecord => ({ id: `${a}-${b}`, startInstantId: a, endInstantId: b, label: '', visible: true, endIsNow: false, ...x })
 const todo = (id: string, x: Partial<TodoRecord> = {}) => ({ id, name: id, status: 'open', order: 0, ...x }) as TodoRecord
 const series = (id: string, x = {}) => ({ id, kind: 'series', label: id, ...x }) as unknown as GroupRecord
 const all = (list: InstantRecord[]) => new Set(list.map(i => i.id))
+
+describe('planRename', () => {
+  const names = (list: string[], edit: Parameters<typeof planRename>[1]) => {
+    const instants = list.map((n, k) => inst(`${k}`, { ownName: n }))
+    const plan = planRename(all(instants), edit, instants)
+    return { ...plan, to: list.map((n, k) => plan.changes.find(c => c.id === `${k}`)?.to ?? n) }
+  }
+
+  it('adds a unit after the numbers, once', () => {
+    const p = names(['Med A 4', '8', 'Med A 4 mg', 'Med A 4MG', '8mg', 'Med A', ''], { how: 'end', text: 'mg', numbersOnly: true })
+    expect(p.to).toEqual(['Med A 4 mg', '8 mg', 'Med A 4 mg', 'Med A 4MG', '8mg', 'Med A', ''])
+    expect(p).toMatchObject({ already: 3, unnamed: 1, numbered: 2, others: 1 })
+    expect(names(['Med A', 'Omg'], { how: 'end', text: 'mg' }).to).toEqual(['Med A mg', 'Omg mg'])
+    expect(names(['Battery 80'], { how: 'end', text: '%' }).to).toEqual(['Battery 80%'])
+    expect(names(['Med A 4'], { how: 'end', text: '  ' }).changes).toEqual([])
+  })
+
+  it('finds in any case and replaces; a number only whole', () => {
+    expect(names(['med a 4', 'Med A 14', 'Med A 4.5', 'Med A 40', '4, then 4'], { how: 'replace', find: '4', text: '4 mg' }).to)
+      .toEqual(['med a 4 mg', 'Med A 14', 'Med A 4.5', 'Med A 40', '4 mg, then 4 mg'])
+    expect(names(['med a 4', 'Gym'], { how: 'replace', find: 'Med A', text: 'Med B' }).to).toEqual(['Med B 4', 'Gym'])
+    // Read as it says already, it stays; nothing to put takes it out.
+    expect(names(['Med A 4 mg', 'Med A 4'], { how: 'replace', find: '4', text: '4 mg' }).to).toEqual(['Med A 4 mg', 'Med A 4 mg'])
+    expect(names(['Med A old 4', 'old'], { how: 'replace', find: 'old', text: '' }).to).toEqual(['Med A 4', ''])
+    expect(names(['a.b', 'axb'], { how: 'replace', find: 'a.b', text: '$&' }).to).toEqual(['$&', 'axb'])
+    expect(names(['Gym'], { how: 'replace', find: '', text: 'x' }).changes).toEqual([])
+  })
+
+  it('leaves the sun\'s and the clocks\' names', () => {
+    const season = { ...virtualSeasons([], Date.UTC(2026, 11, 1), Date.UTC(2026, 11, 31))[0], virtual: undefined }
+    expect(planRename(new Set([season.id]), { how: 'end', text: 'x' }, [season]).changes).toEqual([])
+  })
+})
 
 describe('planTag', () => {
   it('leaves out a session\'s end when its start is picked, but not a lap that starts the next', () => {

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SavedInstantColumns } from './InstantColumns.tsx'
 import { savedLayoutAt, useSavedLayoutSource } from './savedLayout.ts'
@@ -24,7 +24,7 @@ beforeEach(() => {
   // No sky location (the zone's city would add sunrise and sunset chips).
   useSettings.setState({ tunables: {}, skyLocation: null })
   engine.cancelTransition()
-  useEntities.setState({ instants: [], spans: [] })
+  useEntities.setState({ instants: [], spans: [], groups: [] })
   useView.setState(initialViewState())
   useAlarms.setState({ ringing: [] })
   useLayout.setState({ orientation: 'horizontal', dir: 1 })
@@ -442,7 +442,14 @@ describe('a repeating todo’s length typed on its chip', () => {
 describe('the strip over a selected chip', () => {
   const tags = ['💊', '🏋️', '🧘', '🚿', '📖', '☕'].map((id, n) => ({ id, usedAt: 100 - n, createdAt: 0 }))
   const box = () => screen.queryByRole('button', { name: 'Make it a todo' })
+  const notTodo = () => screen.queryByRole('button', { name: TODO_UI.notTodo })
   const emojis = (c: HTMLElement) => [...c.querySelectorAll('.tag-strip__tag')].map(e => e.textContent)
+  /** A tap `ms` after now, clear of a double tap's window. */
+  const tapLater = (el: HTMLElement, ms = 5000) => {
+    const e = createEvent.click(el)
+    Object.defineProperty(e, 'timeStamp', { value: performance.now() + ms })
+    fireEvent(el, e)
+  }
 
   it('☐ first makes it a todo and stays open for its habit', () => {
     useEntities.setState({ tags, todos: [] })
@@ -456,8 +463,10 @@ describe('the strip over a selected chip', () => {
     fireEvent.click(box()!)
     const todo = useEntities.getState().todos[0]
     expect(entities.getInstant(id)?.todo).toEqual({ id: todo.id, role: 'at' })
-    // Gone (folding away), the emoji where they were; a double tap's second tap picks nothing.
+    // Not a todo in its place, the emoji where they were; a double tap's second tap does nothing.
     expect(box()).toBeNull()
+    fireEvent.click(notTodo()!)
+    expect(entities.getInstant(id)?.todo).toEqual({ id: todo.id, role: 'at' })
     expect(emojis(container)).toEqual(['💊', '🏋️', '🧘', '🚿'])
     fireEvent.click(container.querySelector('.tag-strip__tag')!)
     expect(entities.getTodo(todo.id)?.tag).toBeUndefined()
@@ -519,10 +528,50 @@ describe('the strip over a selected chip', () => {
     expect(open()).toBe(false)
   })
 
-  it('a todo has all the recents and no ☐', () => {
+  it('Not a todo, in the ☐’s place, keeps the instant, its alarm and its habit (owner 2026-12-27)', () => {
     useEntities.setState({ tags, todos: [] })
     const id = entities.createInstant(engine.getFrame().now + 20 * MINUTE, 'Meds')
     actions.makeInstantTodo(id)
+    actions.setTag(id, '💊')
+    const { container } = render(<Columns />)
+    act(() => { actions.selectInstant(id); ui.setTagStrip(id, true) })
+    tapLater(notTodo()!)
+    expect(useEntities.getState().todos).toEqual([])
+    const inst = entities.getInstant(id)!
+    expect([inst.todo, inst.ownName, inst.tag, inst.alarms?.length]).toEqual([undefined, 'Meds', '💊', 1])
+    // A switch: the strip stays, its ☐ back.
+    expect(container.querySelector('.tag-strip')).not.toBeNull()
+    expect(notTodo()).toBeNull()
+    tapLater(box()!, 9000)
+    expect(entities.getInstant(id)?.todo?.role).toBe('at')
+  })
+
+  it('no Not a todo on a repeating todo, one worked on, or a done one', () => {
+    useEntities.setState({ tags, todos: [] })
+    const now = engine.getFrame().now
+    const d = new Date(now + 20 * MINUTE)
+    actions.addTodo(`feed cats ${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}${d.getHours() < 12 ? 'a' : 'p'} daily`)
+    const occurrence = useEntities.getState().instants.filter(i => i.seriesId).sort((a, b) => a.tsEpochMs - b.tsEpochMs)[0].id
+    const single = entities.createInstant(now + 30 * MINUTE, 'Laundry')
+    const todoId = actions.makeInstantTodo(single)!
+    render(<Columns />)
+    const open = (id: string) => act(() => { actions.selectInstant(id); ui.setTagStrip(id, true) })
+    open(occurrence)
+    expect(notTodo()).toBeNull()
+    expect(box()).toBeNull()
+    open(single)
+    expect(notTodo()).not.toBeNull()
+    act(() => entities.patchTodo(todoId, { startedId: single }))
+    expect(notTodo()).toBeNull()
+    act(() => entities.patchTodo(todoId, { startedId: undefined, status: 'done' }))
+    expect(notTodo()).toBeNull()
+  })
+
+  it('a repeating todo has all the recents and no ☐', () => {
+    useEntities.setState({ tags, todos: [] })
+    const d = new Date(engine.getFrame().now + 20 * MINUTE)
+    actions.addTodo(`meds ${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}${d.getHours() < 12 ? 'a' : 'p'} daily`)
+    const id = useEntities.getState().instants.filter(i => i.seriesId).sort((a, b) => a.tsEpochMs - b.tsEpochMs)[0].id
     const { container } = render(<Columns />)
     act(() => { actions.selectInstant(id); ui.setTagStrip(id, true) })
     expect(box()).toBeNull()

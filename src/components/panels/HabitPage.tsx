@@ -106,8 +106,9 @@ function Page({ habit: h, names }: { habit: Habit; names?: ReactNode }) {
   const spentTrend = h.durations && comparable(h.durations.since) ? trend(spentUsual.slice(0, -1), 4) : undefined
   const summed = h.numbersAs === 'sum'
   const sums = sumByBucket(bs)
-  const sumPer = avgPerPeriod(sums, bs, now, h.recent.since)
-  const sumTrend = comparable(h.recent.since) ? trend(sums.slice(0, -1), 4) : undefined
+  // From when its numbers began: the entries before had none to add up.
+  const sumPer = avgPerPeriod(sums, bs, now, h.numbers?.since)
+  const sumTrend = comparable(h.numbers?.since) ? trend(sums.slice(0, -1), 4) : undefined
   const tile = (v: ChartView) => ({ on: view === v, pick: () => settings.setHabitChart(tag, v === 'frequency' ? null : v) })
   // Unset, a tagged repeat's default (by how often it comes), else a named instant's by itself.
   const repeatOf = useEntities(st => st.groups?.find(g => seriesTag(g) === tag))
@@ -184,7 +185,7 @@ function Page({ habit: h, names }: { habit: Habit; names?: ReactNode }) {
         {view === 'frequency' && <CountChart buckets={ext} win={win} period={period} />}
         {view === 'time' && <TimeChart buckets={ext} win={win} times={dayTimes} period={period} />}
         {view === 'spent' && <SpentChart buckets={ext} win={win} period={period} now={now} durations={h.durations} />}
-        {view === 'numbers' && summed && <SumChart buckets={ext} win={win} period={period} now={now} since={h.recent.since} unit={h.numbers?.unit} />}
+        {view === 'numbers' && summed && <SumChart buckets={ext} win={win} period={period} now={now} since={h.numbers?.since} unit={h.numbers?.unit} />}
         {view === 'numbers' && !summed && <NumbersChart buckets={ext} win={win} period={period} unit={h.numbers?.unit} />}
         {view === 'todo' && <DoneChart buckets={ext} win={win} done={done} period={period} />}
         {view === 'snoozes' && <SnoozeChart buckets={ext} win={win} snoozed={snoozed} period={period} />}

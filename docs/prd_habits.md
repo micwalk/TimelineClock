@@ -100,7 +100,7 @@ Principle 8 holds: a plain drop (a double-tap on the Cursor tag) shows nothing.
 ### 2.1 The quick strip (owner: above the chip, smart hiding)
 
 The quick strip is one row: **☐ Make it a todo**, a rule, the **most recently used tags**
-(`recentTagCount`, 5; one fewer while the ☐ shows, so it fits a phone) and a ⋯. It floats
+(`recentTagCount`, 5; one fewer while the ☐ or Not a todo shows, so it fits a phone) and a ⋯. It floats
 **above the chip**, on its earlier side, with the tools staying under the chip. It takes no room and
 draws over the chips it covers.
 
@@ -124,7 +124,9 @@ There are three steps, each opened from the one before:
 - **☐ is a switch, not one of the habits** (owner 2026-12-23; it was among a bell's tools): a todo can
   be a habit too. In the todo colour, set apart; a tap (`act.makeInstantTodo`) leaves the strip open,
   so ☐ then 💊 is a todo that counts for Meds. A tag the instant had goes to its todo (the plan shows
-  it hollow, the ✓ counts). Once a todo it folds away: the chip's own box is its Done. Not on fixed
+  it hollow, the ✓ counts). On an open todo that
+  doesn't repeat its place is **Not a todo** (the struck-through box, `act.untodo`; owner 2026-12-27),
+  until time was worked on it; on any other todo it folds away. Not on fixed
   times (sun, clock changes), and not in the picker.
 
 ### 2.2 The tag picker

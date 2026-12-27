@@ -29,14 +29,14 @@ final class NotificationViews {
 
     /** Live notifications (the running timer and stopwatch). */
     static final String TAG_LIVE = "tc-live";
-    /** Ringing alarms. */
+    /** Chimes. A ringing alarm's has no tag: a service's notification (RingService) can't. */
     static final String TAG_RING = "tc-ring";
 
     /** A tap opens the app with this action, the kind and the instant (handled by LiveNotificationsPlugin). */
     static final String ACTION_OPEN = "com.micwalk.timelineclock.OPEN_LIVE";
     static final String EXTRA_INSTANT_ID = "instantId";
     static final String EXTRA_KIND = "kind";
-    /** On a ringing alarm's tap: which alarm to silence. */
+    /** On a ringing alarm's tap: which alarm (for the diagnostics log). */
     static final String EXTRA_ALARM_ID = "alarmId";
     /** On a ringing alarm's or a chime's notification: the todo it is for, if any (cancelForTodo). */
     static final String EXTRA_TODO_ID = "todoId";
@@ -62,6 +62,12 @@ final class NotificationViews {
         NotificationManagerCompat.from(c).cancel(tag, id);
     }
 
+    /** Takes down alarm `id`'s notification, ringing or chimed. (Not one RingService holds: that goes with it.) */
+    static void cancelRing(Context c, int id) {
+        cancel(c, TAG_RING, id);
+        cancel(c, null, id);
+    }
+
     /**
      * Takes down chimes still showing (they have sounded; Recent in the app keeps them), so a
      * ringing alarm is the app's only notification: with two, Android bundles them into one
@@ -82,7 +88,7 @@ final class NotificationViews {
         NotificationManagerCompat nm = NotificationManagerCompat.from(c);
         for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
             if (chimesOnly && !NotificationChannels.isChime(n.getNotification().getChannelId())) continue;
-            if (TAG_RING.equals(n.getTag()) && todoId.equals(n.getNotification().extras.getString(EXTRA_TODO_ID))) nm.cancel(n.getTag(), n.getId());
+            if (!TAG_LIVE.equals(n.getTag()) && todoId.equals(n.getNotification().extras.getString(EXTRA_TODO_ID))) nm.cancel(n.getTag(), n.getId());
         }
     }
 
@@ -166,13 +172,14 @@ final class NotificationViews {
     /**
      * A ringing alarm: its name, the time since it came due counting up (Android shows a
      * chronometer in the status-bar chip only while it is positive; Android 17 also shows it
-     * big, as "over"), a todo's Done (one a choice), Dismiss and Snooze. Sounds over and over (FLAG_INSISTENT) until answered
-     * or the ring time runs out, unless `silent` (after a tap on it, or Silence in the app), on
-     * its tone's channel. Swiping it away dismisses it. (Not posted while the app is on screen:
-     * Alarms.ringInApp.)
+     * big, as "over"), a todo's Done (one a choice), Dismiss and Snooze. Swiping it away dismisses it. (Not posted while
+     * the app is on screen: Alarms.sound.) Quiet itself, on a channel of its own: Ringer sounds it,
+     * unless it was silenced (Silence in the app). `insistent`: the app can't, so it
+     * sounds over and over itself (FLAG_INSISTENT) on its tone's channel, until another notification does.
      */
-    static Notification ringing(Context c, AlarmSpec s, int snoozeMinutes, boolean silent) {
-        NotificationCompat.Builder b = base(c, NotificationChannels.channelFor(c, s.sound), s.at, false, s.title, s.ringText)
+    static Notification ringing(Context c, AlarmSpec s, int snoozeMinutes, boolean insistent) {
+        String channel = !insistent && NotificationChannels.canSoundItself(c, s.sound) ? NotificationChannels.RINGING : NotificationChannels.channelFor(c, s.sound);
+        NotificationCompat.Builder b = base(c, channel, s.at, false, s.title, s.ringText)
             // Its own request code range, so it never shares a PendingIntent with a live notification.
             .setContentIntent(openApp(c, "alarm", s.instantId, s.id ^ 0x40000000, s.id))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -183,9 +190,11 @@ final class NotificationViews {
             .addExtras(todoExtras(s))
             .setAutoCancel(false);
         addAnswers(b, c, s, snoozeMinutes, alarmBroadcast(c, AlarmReceiver.ACTION_DISMISS, s.id), alarmBroadcast(c, AlarmReceiver.ACTION_SNOOZE, s.id));
-        if (silent) b.setSilent(true).setOnlyAlertOnce(true);
+        // Pops up once; RingService and Alarms.silence post it over.
+        if (!insistent) b.setOnlyAlertOnce(true).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE);
+        if (s.silenced) b.setSilent(true);
         Notification n = withBigTime(c, b.build(), s.at, false, "over");
-        if (!silent) n.flags |= Notification.FLAG_INSISTENT;
+        if (insistent) n.flags |= Notification.FLAG_INSISTENT;
         return n;
     }
 

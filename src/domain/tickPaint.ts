@@ -48,8 +48,8 @@ export function zoneLabelBox(orientation: Orientation, label: Box, along: number
 export const ZONE_LABEL_MIN_X = 26
 
 /**
- * A second label that doesn't fit beside a wide label (a day's date in vertical): under the label,
- * its right edge on the label's. Day ticks are far enough apart for it.
+ * A second label that doesn't fit beside a wide label (a day's date or a time with seconds, in
+ * vertical): under the label, its right edge on the label's. Labeled ticks are far enough apart for it.
  */
 export function zoneLabelBelow(label: Box, textWidth: number): Box {
   const w = textWidth + TICK_LABEL.padX * 2

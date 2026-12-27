@@ -12,8 +12,11 @@
     <!-- Live Updates: the running timer / stopwatch and a ringing alarm pinned at the top of the
          lock screen and the shade, and shown as a status-bar chip. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
-    <!-- While the app is open it rings an alarm itself (Ringer), vibrating as its channel would. -->
+    <!-- It rings an alarm itself (Ringer), vibrating as its channel would. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- With the app closed too (RingService): the type is for alarms that go on in the background. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <!-- Alarms are set again after a restart (AlarmReceiver). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -51,6 +54,12 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- Sounds a ringing alarm with the app closed, so another app's notification can't silence it. -->
+        <service
+            android:name=".RingService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted" />
 
         <!-- Todo widgets (docs/prd_todo_import_widgets.md): quick add and the filtered list. -->
         <activity

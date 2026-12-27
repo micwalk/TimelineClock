@@ -36,6 +36,8 @@ final class NotificationChannels {
     static final String[] CHIMES = { CHIME, CHIME_2 };
     /** The running timer and stopwatch: ongoing and silent (LiveNotificationsPlugin). */
     static final String LIVE = "live";
+    /** A ringing alarm's notification while the app sounds it (RingService): it pops up, and is quiet itself. */
+    static final String RINGING = "ringing";
 
     /** Channels from before the tones: one sound for every alarm, twice (with the app open, without a pop-up). */
     private static final String[] OLD = { "alarms", "alarms_in_app" };
@@ -93,6 +95,20 @@ final class NotificationChannels {
         List<String> out = new ArrayList<>();
         for (NotificationChannel ch : nm.getNotificationChannels()) out.add(ch.getId());
         return out;
+    }
+
+    /**
+     * Whether the app may sound a tone itself with the app closed (RingService): only where its
+     * notification would show, with its Dismiss, and the user hasn't made the tone's channel silent
+     * or turned it off.
+     */
+    static boolean canSoundItself(Context context, String sound) {
+        NotificationManager nm = context.getSystemService(NotificationManager.class);
+        if (nm == null || !NotificationViews.canPost(context)) return false;
+        NotificationChannel shown = nm.getNotificationChannel(RINGING);
+        NotificationChannel tone = nm.getNotificationChannel(channelFor(context, sound));
+        return shown != null && shown.getImportance() != NotificationManager.IMPORTANCE_NONE
+            && tone != null && tone.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT;
     }
 
     /** A chime's own sound to start with (res/raw). */
@@ -199,6 +215,13 @@ final class NotificationChannels {
                     "Alarms set to Chime " + (i + 1) + " sound once and need no answer. Pick any sound for it here.",
                     raw(context, CHIME_RAW[i]), AudioAttributes.USAGE_ALARM, new long[] { 0, 250 }, false);
             }
+
+            NotificationChannel ringing = new NotificationChannel(RINGING, "Ringing alarms", NotificationManager.IMPORTANCE_HIGH);
+            ringing.setDescription("Shows a ringing alarm with its buttons. Its sound and vibration are its Alarm tone's.");
+            ringing.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+            ringing.setSound(null, null);
+            ringing.enableVibration(false);
+            nm.createNotificationChannel(ringing);
 
             NotificationChannel live = new NotificationChannel(LIVE, "Running timers and stopwatch", NotificationManager.IMPORTANCE_DEFAULT);
             live.setDescription("Counts down a running timer and counts up the stopwatch.");

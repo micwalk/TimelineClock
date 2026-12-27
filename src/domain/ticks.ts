@@ -177,10 +177,10 @@ const pad2 = (n: number) => n.toString().padStart(2, '0')
 export function formatTickLabel(t: number, unit: TickUnit, zone?: string): string {
   const d = zone ? wallParts(t, zone) : dispParts(t)
   if (unit.ms < SECOND) return `${pad2(d.minute)}:${pad2(d.second)}.${pad2(Math.floor(d.ms / 10))}`
-  if (unit.ms < MINUTE) return `${pad2(d.minute)}:${pad2(d.second)}`
   if (unit.ms < HOUR) {
-    const h = d.hour
-    return `${pad2(h === 0 ? 12 : h > 12 ? h - 12 : h)}:${pad2(d.minute)}`
+    const hm = `${pad2(d.hour % 12 || 12)}:${pad2(d.minute)}`
+    // Seconds keep the hour ("08:32:15"): "32:15" after "08:32" read as another time.
+    return unit.ms < MINUTE ? `${hm}:${pad2(d.second)}` : hm
   }
   if (unit.ms < DAY) {
     const h = d.hour

@@ -63,7 +63,7 @@ final class AlarmSpec {
     boolean pendingAck;
     /** Snoozes from the notification since the page last caught up. */
     int snoozes;
-    /** Ringing without sound: its notification was tapped, or Silence in the app. */
+    /** Ringing without sound: Silence in the app. */
     boolean silenced;
 
     /** Snoozed from its notification, the page not having heard yet: its todo is at `at` now (a todo's Snooze moves it; a warning's doesn't). */

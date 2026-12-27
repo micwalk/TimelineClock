@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { addCalendar, firstCalendarBoundaryAtOrBefore, firstDurationBoundaryAtOrBefore, formatTickLabel, generateTicks, labelSpacingPx, nearestFinestTick, pickTickTiers, TICK_UNITS } from './ticks.ts'
-import { DAY, HOUR, MINUTE } from './time.ts'
+import { DAY, HOUR, MINUTE, SECOND } from './time.ts'
 import { setViewZone } from './zones.ts'
 
 const SCREEN = 1400
@@ -117,6 +117,9 @@ describe('generateTicks', () => {
   it('labels quarter-second ticks with hundredths', () => {
     const t = new Date(2026, 9, 2, 12, 44, 10, 750).getTime()
     expect(formatTickLabel(t, { ms: 250 })).toBe('44:10.75')
+    // Whole seconds keep the hour.
+    expect(formatTickLabel(new Date(2026, 9, 15, 20, 32, 15).getTime(), { ms: 15 * SECOND })).toBe('08:32:15')
+    expect(formatTickLabel(new Date(2026, 9, 15, 0, 5, 1).getTime(), { ms: SECOND })).toBe('12:05:01')
   })
 
   it('caps tick count per tier', () => {

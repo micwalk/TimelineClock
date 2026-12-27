@@ -4,6 +4,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.media.AudioAttributes;
+import android.media.AudioManager;
 import android.media.Ringtone;
 import android.media.RingtoneManager;
 import android.net.Uri;
@@ -14,8 +15,9 @@ import android.os.Vibrator;
 import android.util.Log;
 
 /**
- * Plays an alarm's sound in the app itself, while the app is on screen: then no notification is
- * posted (the page shows its ringing card), so the sound has to come from here. It is the sound
+ * Plays an alarm's sound in the app itself: on screen no notification is posted (the page shows
+ * its ringing card), and closed (RingService keeps the app running) another app's notification
+ * would silence one that sounds by itself. It is the sound
  * of the alarm's channel (NotificationChannels), whatever the user picked for it in Android's
  * settings, so it sounds the same as the notification would. A tone loops on the alarm stream
  * until stopped; the chime plays once, on the alarm stream too (heard on vibrate). Also plays previews (Settings).
@@ -33,6 +35,10 @@ final class Ringer {
     private static Ringtone once;
     /** The Vibrator that started the vibration going now (the one that can cancel it), or null. */
     private static Vibrator vibrating;
+    /** How loud a tone is in a call, of the alarm volume. */
+    private static final float IN_CALL_VOLUME = 0.1f;
+    /** Turns the tone down and up as a call starts and ends; set the first time one rings. */
+    private static AudioManager.OnModeChangedListener callWatch;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private Ringer() {}
@@ -40,11 +46,13 @@ final class Ringer {
     /**
      * Loops alarm `id`'s tone and vibration (replacing whatever rang before). A channel turned off
      * or set to no sound stays quiet, but it is still alarm `id` ringing (it may vibrate), so
-     * stop(c, id) stops it and ringInApp doesn't ring it again.
+     * stop(c, id) stops it and Alarms.sound doesn't ring it again. In a call it plays low, as Android
+     * does for a notification, and up again after it.
      */
     static void ring(Context c, int id, String sound) {
         synchronized (LOCK) {
             stop(c, 0);
+            watchCalls(c);
             ringing = play(c, sound, true);
             ringingId = id;
             vibrate(c, sound, true);
@@ -116,6 +124,16 @@ final class Ringer {
         once = null;
     }
 
+    private static float volumeIn(int mode) {
+        return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION ? IN_CALL_VOLUME : 1f;
+    }
+
+    private static void watchCalls(Context c) {
+        if (callWatch != null) return;
+        callWatch = mode -> { synchronized (LOCK) { if (ringing != null) ringing.setVolume(volumeIn(mode)); } };
+        c.getApplicationContext().getSystemService(AudioManager.class).addOnModeChangedListener(MAIN::post, callWatch);
+    }
+
     /** The channel's sound, playing (looping for a tone); null when it has none or is off. */
     private static Ringtone play(Context c, String sound, boolean loop) {
         try {
@@ -131,6 +149,7 @@ final class Ringer {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build());
             r.setLooping(loop);
+            if (loop) r.setVolume(volumeIn(c.getSystemService(AudioManager.class).getMode()));
             r.play();
             return r;
         } catch (RuntimeException e) {

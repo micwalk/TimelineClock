@@ -1,6 +1,7 @@
 package com.micwalk.timelineclock;
 
 import android.app.AlarmManager;
+import android.app.Notification;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.text.format.DateFormat;
@@ -17,9 +18,9 @@ import org.json.JSONObject;
 
 /**
  * The native alarms: what the page wants rung (AlarmsPlugin.sync), scheduled with
- * AlarmManager.setAlarmClock (exact, wakes the phone, not delayed by Doze), rung as an insistent
- * notification with Dismiss and Snooze (NotificationViews.ringing), and answered from that
- * notification without the page. Answers are recorded for the page to replay (AlarmStore) and
+ * AlarmManager.setAlarmClock (exact, wakes the phone, not delayed by Doze), rung as a
+ * notification with Dismiss and Snooze (NotificationViews.ringing) that RingService keeps sounding
+ * (Ringer plays it), and answered from that notification without the page. Answers are recorded for the page to replay (AlarmStore) and
  * announced to it if it is running (AlarmsPlugin).
  *
  * Every entry point catches its own errors: a failure here must not crash the app.
@@ -44,19 +45,6 @@ final class Alarms {
         WORK.execute(work);
     }
 
-    /** Silences alarm `id` off the main thread (it reads and writes storage). */
-    static void silenceLater(Context c, int id) {
-        Context app = c.getApplicationContext();
-        WORK.execute(() -> {
-            try {
-                silence(app, id);
-            } catch (RuntimeException e) {
-                Log.e(TAG, "Could not silence " + id, e);
-                Diag.log(app, "silence " + id + " failed: " + e);
-            }
-        });
-    }
-
     // ---------------------------------------------------------------------------------------
     // From the page
 
@@ -75,7 +63,7 @@ final class Alarms {
                 d.state = AlarmSpec.SCHEDULED;
                 stored.put(d.id, d);
                 // It chimed, and rings again at another time now: its notification from then goes.
-                if (NotificationChannels.isChime(d.sound)) NotificationViews.cancel(c, NotificationViews.TAG_RING, d.id);
+                if (NotificationChannels.isChime(d.sound)) NotificationViews.cancelRing(c, d.id);
                 schedule(c, d);
             }
             for (AlarmSpec d : plan.update) {
@@ -99,7 +87,7 @@ final class Alarms {
             }
             AlarmStore.saveAlarms(c, stored);
             for (AlarmSpec d : plan.ringNow) ring(c, d, now);
-            if (!plan.cancel.isEmpty()) ringInApp(c);
+            if (!plan.cancel.isEmpty()) sound(c);
             if (!plan.cancel.isEmpty() || !plan.schedule.isEmpty() || !plan.ringNow.isEmpty()) {
                 Diag.log(c, "sync: " + desired.size() + " wanted, cancel " + plan.cancel.size() + ", schedule " + plan.schedule.size() + ", ring now " + plan.ringNow.size());
             }
@@ -128,7 +116,7 @@ final class Alarms {
     /**
      * Stops the sound of alarm `id` (or of every ringing alarm, for 0) but keeps it ringing:
      * still on the lock screen with Dismiss and Snooze, ending as usual when the ring time runs
-     * out. From a tap on its notification, or Silence in the app.
+     * out. From Silence in the app; a tap on its notification only opens the app, sounding on (owner 2026-12-27).
      */
     static void silence(Context c, int id) {
         synchronized (AlarmStore.LOCK) {
@@ -138,11 +126,12 @@ final class Alarms {
                 AlarmStore.put(c, s);
                 Diag.log(c, "silence " + s.id);
                 Ringer.stop(c, s.id);
-                // Cancelling is what stops an insistent sound for sure; the quiet copy replaces it.
-                NotificationViews.cancel(c, NotificationViews.TAG_RING, s.id);
+                // Cancelling is what stops an insistent sound for sure; the quiet copy replaces it
+                // (one RingService holds can't be cancelled: the copy goes over it).
+                NotificationViews.cancelRing(c, s.id);
                 if (!appOpen) post(c, s);
             }
-            ringInApp(c);
+            sound(c);
         }
     }
 
@@ -150,19 +139,19 @@ final class Alarms {
     static void appOpened(Context c) {
         synchronized (AlarmStore.LOCK) {
             for (AlarmSpec s : AlarmStore.alarms(c).values()) {
-                if (AlarmSpec.RINGING.equals(s.state)) NotificationViews.cancel(c, NotificationViews.TAG_RING, s.id);
+                if (AlarmSpec.RINGING.equals(s.state)) NotificationViews.cancelRing(c, s.id);
             }
-            ringInApp(c);
+            sound(c);
         }
     }
 
-    /** The app left the screen: the ringing alarms go back to their notifications (rung again; silenced ones quiet). */
+    /** The app left the screen: the ringing alarms go back to their notifications, sounding on (silenced ones quiet). */
     static void appLeft(Context c) {
         synchronized (AlarmStore.LOCK) {
-            Ringer.stop(c, 0);
             for (AlarmSpec s : AlarmStore.alarms(c).values()) {
                 if (AlarmSpec.RINGING.equals(s.state)) post(c, s);
             }
+            sound(c);
         }
     }
 
@@ -182,7 +171,7 @@ final class Alarms {
     private static void nag(Context c, AlarmSpec s, long at) {
         synchronized (AlarmStore.LOCK) {
             // A chime keeps its notification until it sounds again; a ringing one stops.
-            if (!NotificationChannels.isChime(s.sound)) NotificationViews.cancel(c, NotificationViews.TAG_RING, s.id);
+            if (!NotificationChannels.isChime(s.sound)) NotificationViews.cancelRing(c, s.id);
             cancelAlarm(c, AlarmReceiver.ACTION_RING_END, s.id);
             Ringer.stop(c, s.id);
             s.at = at;
@@ -193,7 +182,7 @@ final class Alarms {
             schedule(c, s);
             record(c, "nag", s, at);
             Diag.log(c, "not done, " + s.id + " rings again at " + clock(c, at));
-            ringInApp(c);
+            sound(c);
         }
         AlarmsPlugin.announceActions();
     }
@@ -272,7 +261,7 @@ final class Alarms {
     static void dismiss(Context c, int id, AlarmSpec chimed) {
         synchronized (AlarmStore.LOCK) {
             AlarmSpec s = AlarmStore.get(c, id);
-            NotificationViews.cancel(c, NotificationViews.TAG_RING, id);
+            NotificationViews.cancelRing(c, id);
             cancelAlarm(c, AlarmReceiver.ACTION_RING_END, id);
             Ringer.stop(c, id);
             if (chimed != null) dropAgain(c, chimed);
@@ -290,7 +279,7 @@ final class Alarms {
             AlarmStore.put(c, s);
             record(c, "dismiss", s, 0);
             Diag.log(c, "dismissed " + s.id);
-            ringInApp(c);
+            sound(c);
         }
         AlarmsPlugin.announceActions();
     }
@@ -321,7 +310,7 @@ final class Alarms {
     static void snooze(Context c, int id, AlarmSpec chimed) {
         synchronized (AlarmStore.LOCK) {
             AlarmSpec s = AlarmStore.get(c, id);
-            NotificationViews.cancel(c, NotificationViews.TAG_RING, id);
+            NotificationViews.cancelRing(c, id);
             cancelAlarm(c, AlarmReceiver.ACTION_RING_END, id);
             Ringer.stop(c, id);
             if (chimed != null) dropAgain(c, chimed);
@@ -340,7 +329,7 @@ final class Alarms {
             schedule(c, s);
             record(c, "snooze", s, at);
             Diag.log(c, "snoozed " + s.id + " to " + clock(c, at));
-            ringInApp(c);
+            sound(c);
             int liveId = liveIdOf(s);
             NotificationViews.post(c, NotificationViews.TAG_LIVE, liveId,
                 NotificationViews.live(c, liveId, true, s.title, "Rings at " + clock(c, at), at, s.instantId));
@@ -404,7 +393,7 @@ final class Alarms {
     // ---------------------------------------------------------------------------------------
 
     /**
-     * Rings `s` from `since`: ringing notification (with the app open, Ringer plays instead),
+     * Rings `s` from `since`: ringing notification (not with the app open), its sound,
      * countdown gone, and the unanswered timeout. A chime only sounds once (chime).
      */
     private static void ring(Context c, AlarmSpec s, long since) {
@@ -422,8 +411,8 @@ final class Alarms {
         s.ringingSince = since;
         AlarmStore.put(c, s);
         NotificationViews.cancel(c, NotificationViews.TAG_LIVE, liveIdOf(s));
-        if (appOpen) ringInApp(c);
-        else post(c, s);
+        if (!appOpen) post(c, s);
+        sound(c);
         setWhileIdle(c, AlarmReceiver.ACTION_RING_END, s.id, since + AlarmStore.ringMs(c));
     }
 
@@ -456,18 +445,14 @@ final class Alarms {
     }
 
     /**
-     * With the app open, the latest ringing alarm that isn't silenced plays (Ringer); none, quiet.
-     * Call it after the store has the change (it reads what is ringing from there).
+     * The latest ringing alarm that isn't silenced plays (Ringer), with the app open or RingService
+     * holding; none, quiet. Call it after the store has the change (it reads what is ringing there).
      */
-    private static void ringInApp(Context c) {
-        if (!appOpen) return;
-        AlarmSpec latest = null;
-        for (AlarmSpec s : AlarmStore.alarms(c).values()) {
-            if (!AlarmSpec.RINGING.equals(s.state) || s.silenced) continue;
-            if (latest == null || s.ringingSince > latest.ringingSince) latest = s;
-        }
-        if (latest == null) Ringer.stop(c, 0);
-        else if (Ringer.ringingId() != latest.id) Ringer.ring(c, latest.id, latest.sound);
+    static void sound(Context c) {
+        AlarmSpec s = AlarmPlan.sounding(AlarmStore.alarms(c).values());
+        if (s == null) Ringer.stop(c, 0);
+        else if ((appOpen || RingService.holding()) && Ringer.ringingId() != s.id) Ringer.ring(c, s.id, s.sound);
+        RingService.update();
     }
 
     /** Its countdown notification: its timer's, else the one its Snooze shows. */
@@ -480,15 +465,25 @@ final class Alarms {
         return false;
     }
 
-    /** The ringing notification for `s`, sounding unless it was silenced. */
+    /**
+     * Posts the ringing notification for `s`. Unless it was silenced it sounds: played by the app
+     * (RingService, then sound()), or by the notification itself where Android won't have that.
+     */
     private static void post(Context c, AlarmSpec s) {
         try {
             NotificationViews.cancelChimes(c);
-            NotificationViews.post(c, NotificationViews.TAG_RING, s.id, NotificationViews.ringing(c, s, s.snoozeMinutes(AlarmStore.snoozeMinutes(c)), s.silenced));
+            boolean insistent = !s.silenced && !RingService.hold(c, s);
+            if (insistent) Ringer.stop(c, s.id);
+            NotificationViews.post(c, null, s.id, notificationFor(c, s, insistent));
         } catch (RuntimeException e) {
             Log.e(TAG, "Could not post the ringing notification", e);
             Diag.log(c, "ringing notification failed: " + e);
         }
+    }
+
+    /** The ringing notification for `s`; `insistent`: it sounds by itself. */
+    static Notification notificationFor(Context c, AlarmSpec s, boolean insistent) {
+        return NotificationViews.ringing(c, s, s.snoozeMinutes(AlarmStore.snoozeMinutes(c)), insistent);
     }
 
     /**
@@ -500,7 +495,7 @@ final class Alarms {
         cancelAlarm(c, AlarmReceiver.ACTION_FIRE, s.id);
         cancelAlarm(c, AlarmReceiver.ACTION_RING_END, s.id);
         boolean chimed = NotificationChannels.isChime(s.sound) && (s.forTodo() || AlarmSpec.DISMISSED.equals(s.state));
-        if (!chimed) NotificationViews.cancel(c, NotificationViews.TAG_RING, s.id);
+        if (!chimed) NotificationViews.cancelRing(c, s.id);
         Ringer.stop(c, s.id);
     }
 

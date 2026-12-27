@@ -151,4 +151,34 @@ public class AlarmPlanTest {
         assertNull(AlarmSpec.fromJson(new JSONObject().put("id", 1)));
         assertNull(AlarmSpec.fromJson(new JSONObject().put("id", 1).put("at", NOW)));
     }
+
+    private static AlarmSpec ringing(int id, long since, boolean silenced) {
+        AlarmSpec s = spec(id, since);
+        s.state = AlarmSpec.RINGING;
+        s.ringingSince = since;
+        s.silenced = silenced;
+        return s;
+    }
+
+    @Test
+    public void theLatestRingingAlarmSoundsUnlessSilenced() {
+        assertNull(AlarmPlan.sounding(stored(spec(1, NOW)).values()));
+        assertEquals(2, AlarmPlan.sounding(stored(ringing(1, NOW, false), ringing(2, NOW + 1, false), spec(3, NOW + 2)).values()).id);
+        assertEquals(1, AlarmPlan.sounding(stored(ringing(1, NOW, false), ringing(2, NOW + 1, true)).values()).id);
+        assertNull(AlarmPlan.sounding(stored(ringing(1, NOW, true)).values()));
+    }
+
+    @Test
+    public void theServiceHoldsOneNotificationForAsLongAsItsAlarmRings() {
+        // The first one's, though a later one sounds, and even once it is silenced itself.
+        assertEquals(1, AlarmPlan.held(stored(ringing(1, NOW, false)).values(), 0).id);
+        assertEquals(1, AlarmPlan.held(stored(ringing(1, NOW, false), ringing(2, NOW + 1, false)).values(), 1).id);
+        assertEquals(1, AlarmPlan.held(stored(ringing(1, NOW, true), ringing(2, NOW + 1, false)).values(), 1).id);
+        // Answered (gone, or snoozed): the other's.
+        assertEquals(2, AlarmPlan.held(stored(ringing(2, NOW + 1, false)).values(), 1).id);
+        assertEquals(2, AlarmPlan.held(stored(spec(1, NOW + MIN), ringing(2, NOW + 1, false)).values(), 1).id);
+        // Nothing sounds: nothing to hold.
+        assertNull(AlarmPlan.held(stored(ringing(1, NOW, true)).values(), 1));
+        assertNull(AlarmPlan.held(stored(spec(1, NOW)).values(), 1));
+    }
 }
