@@ -234,7 +234,7 @@ the site the app is running (it updates by itself); Y is the installed Android a
   the copy saved; the page retries once by itself before showing this, from 0.8.1.) Tap **Retry**
   once you're online. Alarms you already set
   still ring while offline. Settings › Copy diagnostics log includes an "Offline copy:" line.
-- **An alarm goes quiet when another notification arrives**: update the app (0.16.1 or later), and
+- **An alarm goes quiet when another notification arrives**: update the app (0.16.2 or later), and
   check that Settings › Apps › Timeline Clock › Notifications › **Ringing alarms** is on.
 - **No alarm sound**: check the Settings checklist, the **alarm** volume, and Do Not Disturb
   (it lets alarms through by default).
