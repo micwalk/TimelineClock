@@ -731,7 +731,7 @@ export const lapStopwatch = undoable('Lap', function lapStopwatch() {
 export const stopStopwatch = undoable('Stop stopwatch', function stopStopwatch() { stopRun() })
 
 /** The stop itself; a todo counting from the stopwatch's start is done at it (`done`: how it was tapped). Returns the stop's id. */
-function stopRun(done: { at?: number; origin?: DoneOrigin } = {}): string | undefined {
+function stopRun(done: { at?: number; origin?: DoneOrigin; outside?: boolean } = {}): string | undefined {
   if (stopwatchPhase(stopwatch()) !== 'running') return
   const { marks } = stopwatch()
   const start = marks[0]
@@ -744,7 +744,7 @@ function stopRun(done: { at?: number; origin?: DoneOrigin } = {}): string | unde
   if (todo?.startedId === start) {
     if (done.at !== undefined && done.at > (entities.getInstant(start)?.tsEpochMs ?? 0)) entities.setInstantTime(stop, done.at)
     entities.setInstantLabel(stop, '')
-    doneTodo(todo.id, { instantId: stop, origin: done.origin })
+    doneTodo(todo.id, { instantId: stop, origin: done.origin, outside: done.outside })
   }
   return stop
 }
@@ -2770,7 +2770,7 @@ export const doneTodo = undoable('Done', function doneTodo(tapped: string, opts:
   const called = todoName(todo, at)
   const counting = countingInstant(mine, now, todo.startedId)
   // Counting from a running stopwatch's start: the stopwatch stops, and its stop is the ✓.
-  if (counting && !own && isRunStart(counting.id)) return stopRun({ at: opts.at, origin: opts.origin })
+  if (counting && !own && isRunStart(counting.id)) return stopRun({ at: opts.at, origin: opts.origin, outside: opts.outside })
   // An entry of its habit (countEntry) may be being named: it goes on.
   if (!opts.entry) endNaming()
   ui.closeLaneTools()
@@ -2809,7 +2809,8 @@ export const doneTodo = undoable('Done', function doneTodo(tapped: string, opts:
   // The next one counts from when it ended: an entry already timed ends with its span.
   const moved = makeNextAfterDone(todoId, own ? entryEnd(own.id, now) : now, undefined, !opts.outside)
   ui.markDropped(doneId)
-  ui.celebrate(doneId, todoId, opts.origin)
+  // Not when it was done on a notification or a widget (owner 2026-12-27): confetti and a ding on opening the app later are only in the way.
+  if (!opts.outside) ui.celebrate(doneId, todoId, opts.origin)
   // Recorded late (done at 9 but tapped at 11): one tap puts it where it was planned.
   const was = plan && !own && !opts.then && now - plan.tsEpochMs >= getTunables().lateShiftMin * MINUTE ? plan.tsEpochMs : undefined
   const itWasAt = was !== undefined ? { label: TODO_UI.itWasAt(formatClockCompact(was, false)), run: () => setInstantAt(doneId, was) } : undefined

@@ -48,6 +48,7 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
   it or skip it. It keeps its time.
 - **Answered on the notification** (Android app): open the app and a card says what you tapped, Done (which
   choice, when the next is), Snoozed or not done yet, and lets you change it.
+  No confetti or ding for those: they are for a Done you tap in the app.
 - **Timed ones:** a running stopwatch given the emoji is that todo started. Stop (or its Done) finishes
   it, and the next one counts from when it ended. ⏸ stops the stopwatch too. On a todo's ringing card
   ▶ Start leads for what you time, ✓ Done for the rest.

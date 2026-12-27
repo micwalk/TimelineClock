@@ -4,6 +4,7 @@ import { RingingAlarms } from './RingingAlarms.tsx'
 import { useAlarms } from '../../store/alarms.ts'
 import { entities, useEntities } from '../../store/entities.ts'
 import { initialViewState, useView } from '../../store/view.ts'
+import { useUi } from '../../store/ui.ts'
 import { useSettings } from '../../store/settings.ts'
 import { DEFAULT_RING_DEFAULTS } from '../../domain/alarmPicker.ts'
 import { MINUTE } from '../../domain/time.ts'
@@ -157,6 +158,7 @@ describe('answered on its notification', () => {
     engine.cancelTransition()
     useEntities.setState({ instants: [], spans: [], groups: [], todos: [] })
     useView.setState(initialViewState())
+    useUi.setState({ celebrating: null })
     useAlarms.setState({ ringing: [], chimes: [], answered: [] })
   })
   afterEach(() => { vi.useRealTimers(); useAlarms.setState({ ringing: [], chimes: [], answered: [] }) })
@@ -167,6 +169,8 @@ describe('answered on its notification', () => {
     act.setDynamicRepeat(open().id, [{ choice: 'Short', ms: 2 * MINUTE }, { choice: 'Long', ms: 4 * MINUTE }], MINUTE)
     vi.setSystemTime(T0 + MINUTE)
     act.doneElsewhere(id, T0 + 8000, 'Long')
+    // Its card says so; no confetti or ding (owner 2026-12-27).
+    expect(useUi.getState().celebrating).toBeNull()
     render(<RingingAlarms />)
     expect(screen.getByRole('status', { name: 'Answered' })).toBeTruthy()
     expect(document.querySelector('.alarm-card__answer')!.textContent).toContain('Done 8:46p · next 8:50p')
