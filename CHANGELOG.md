@@ -30,6 +30,8 @@ change is in this one.
 - **Not a todo is back on a selected chip**: tap its emoji (or ＋), and the struck-through box is first in the row, where
   ☐ Make it a todo was. The instant stays, with its alarms and its habit. Not on repeating todos, nor once you
   worked on it.
+- **Zoomed in to seconds, the timeline's labels keep the hour**: 08:32:15, not 32:15. In vertical a second time zone's
+  label goes under them, where there is no room beside.
 
 ## 0.16.0 — 2026-12-26
 
