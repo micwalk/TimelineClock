@@ -537,8 +537,8 @@ export function* occurrencesBetween(s: SeriesRecord, from: number, to: number, m
 /**
  * A repeat counted again from `doneTs` (a repeating todo done or dropped then, after done): its
  * next one is one step on, every N minutes from that moment, else N days, weeks, months or years
- * from that date at its time of day (a weekly one on the first of its days from there; a monthly or
- * yearly one on that date's day, a short month's last day standing in), its cadence counting from
+ * from that date at its time of day (a weekly one on several days, as daily and weekdays are, on the
+ * next of them; on one day, the first of it a week on or later; a monthly or yearly one on that date's day, a short month's last day standing in), its cadence counting from
  * there. Its occurrences before then are history and keep their keys.
  */
 export function restartAfterDone(s: SeriesRecord, doneTs: number): SeriesRecord {
@@ -556,7 +556,12 @@ export function restartAfterDone(s: SeriesRecord, doneTs: number): SeriesRecord 
   const phase = (date: string) => (n > 1 ? { every: n, anchor: date } : {})
   switch (r.kind) {
     case 'interval': { const date = keyOfUtc(y, m, d + n); return { ...rest, from: date, repeat: { kind: 'interval', every: r.every } } }
-    case 'weekly': { const date = keyOfUtc(y, m, d + 7 * n); return { ...rest, from: date, repeat: { kind: 'weekly', days: r.days, ...phase(date) } } }
+    case 'weekly': {
+      // Several days: the next of them, the rest of this week's first, then `every` weeks on.
+      if (r.days.length > 1) return { ...rest, from: keyOfUtc(y, m, d + 1), repeat: { kind: 'weekly', days: r.days, ...phase(keyOfUtc(y, m, d)) } }
+      const date = keyOfUtc(y, m, d + 7 * n)
+      return { ...rest, from: date, repeat: { kind: 'weekly', days: r.days, ...phase(date) } }
+    }
     case 'monthly': {
       const [ty, tm] = parseKey(keyOfUtc(y, m + n, 1))
       const date = keyOfUtc(ty, tm, Math.min(d, daysIn(ty, tm)))
@@ -650,10 +655,17 @@ export function virtualOccurrences(groups: readonly GroupRecord[], instants: rea
 // done on time, with what was done last. One you changed (moved, its choice, skipped) is stored and
 // stays put; the rest are worked out from the one before, so they follow it.
 
-/** How long after one of a repeat the next is, about: `gap` when what was done has its own. */
+/** The fewest days between two of a week's `days` (more than one), around the weekend too. */
+function closestDays(days: readonly number[]): number {
+  const sorted = [...days].sort((a, b) => a - b)
+  return Math.min(...sorted.map((x, i) => (sorted[i + 1] ?? sorted[0] + 7) - x))
+}
+
+/** How long after one of a repeat the next is, at least about: `gap` when what was done has its own. */
 export function stepMs(r: Repeat, gap?: number): number {
   if (gap !== undefined) return gap
   if (r.kind === 'minutes') return Math.max(1, r.every) * MINUTE
+  if (r.kind === 'weekly' && r.days.length > 1) return closestDays(r.days) * DAY
   return repeatEvery(r) * { interval: 1, weekly: 7, monthly: 28, yearly: 365 }[r.kind] * DAY
 }
 

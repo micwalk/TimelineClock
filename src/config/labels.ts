@@ -238,7 +238,7 @@ export const REPEAT_UI = {
   occurrences: 'Occurrences',
   duration: 'Duration',
   durationPlaceholder: '4h, 3d',
-  until: 'Until',
+  until: 'Date',
   onTimePlaceholder: 'time',
   /** Beside Ends: where it ends. */
   never: 'never',

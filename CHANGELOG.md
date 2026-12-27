@@ -46,7 +46,7 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
   timeline (they were the other way round, on a stopwatch button).
 - **A calmer todo panel:** Repeat (all of it) and Time worked are one line each, with an arrow that opens them.
   Duration is one line too: 0, 5m, 20m or your own, always for the later ones of a repeat as well. A repeat's
-  **Ends** options share a line, and open only once ticked.
+  **Ends** options share a line, and open only once ticked; Until is called **Date** there.
   Its Emoji section is gone: tap the emoji on the todo's row to change it, or the dotted ＋ after its name
   while the panel is open. The pencil is there too, small, so opening the panel no longer moves the row about.
 - **Numbers** in entries' names are read wherever they are: "5 mg", "5mg" and "Med A 5 mg" are 5, "10,000 steps"
@@ -73,6 +73,8 @@ Fixes:
   and no longer highlights text in what it opens (the Agenda's labels can't be selected at all; notes can).
 - Changing what was done on one done before it was due (8 back to 4) could leave the next one at its old time.
   It always moves now, and so it does when the done todo is renamed from its row in the Todos tab.
+- A daily todo counted from Done came back a week later, not the next day, and so did one on weekdays, weekends
+  or any few days of the week. It comes on the next of its days now.
 - Editing a repeating todo from the Alarms tab took its emoji off and forgot that it counted from Done.
 - An emoji couldn't be put on a repeating todo, changed or taken off (the app went round in circles).
 - An entry logged late, whose next one was already due, no longer ends the repeat: that one waits to be done.

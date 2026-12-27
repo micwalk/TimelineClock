@@ -357,6 +357,32 @@ describe('names under one emoji', () => {
   })
 })
 
+describe('daily as the picker makes it (every day of the week), counted from done', () => {
+  const daily: Repeat = { kind: 'weekly', days: [0, 1, 2, 3, 4, 5, 6] }
+  it('comes the next day, and the timeline shows one a day', () => {
+    const r = reminder('Daily test', T(10, 22), daily, [])
+    expect(forecastTs(r.seriesId, T(13, 23))).toEqual([T(11, 22), T(12, 22), T(13, 22)])
+    act.doneTodo(r.id)
+    expect(openTs(r.seriesId)).toEqual([T(11, 22)])
+    // Done early again: still the day after.
+    act.doneTodo(open(r.seriesId)[0].todo!.id)
+    expect(openTs(r.seriesId)).toEqual([T(11, 22)])
+  })
+  it('one put a week out before this was fixed: moved to tomorrow and done, it is daily again', () => {
+    const r = reminder('Daily test', T(17, 22), daily, [])
+    act.rescheduleTodo(r.id, T(11, 22))
+    vi.setSystemTime(T(11, 22, 5))
+    act.doneTodo(r.id)
+    expect(openTs(r.seriesId)).toEqual([T(12, 22)])
+  })
+  it('one of the next moved a day on doesn’t swallow the one before it', () => {
+    const r = reminder('Daily test', T(10, 22), daily, [])
+    move(hold(r.seriesId, T(12, 22)), T(12, 23))
+    act.doneTodo(r.id)
+    expect(openTs(r.seriesId)).toEqual([T(11, 22), T(12, 23)])
+  })
+})
+
 describe('data from 0.15.3, whose early ones could share a date', () => {
   it('each keeps its place, counts once, and the next is still made; opened again, only it is open', () => {
     const r = reminder('Pill', T(11, 12), { kind: 'interval', every: 1 }, [])

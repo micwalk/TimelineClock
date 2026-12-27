@@ -9,7 +9,7 @@
 //   on the number types one); whole hours read as hours.
 // - Dynamic (a todo's, with `dynamic`; owner 2026-12-27): an interval set by what was done, always
 //   from when it was done. Its gaps (panels/RepeatChoices) stand where Every does.
-// Ends (every repeat, with `onEnds`): Occurrences, Duration and Until on one line, any together, the
+// Ends (every repeat, with `onEnds`): Occurrences, Duration and Date on one line, any together, the
 // first one reached ending it (domain/series RepeatEnds, endsFrom); what a ticked one needs shows
 // under them, and beside the title where it ends.
 // Used by a chip's Repeat tool, a todo's panel and the Alarm button's picker. `anchor` is the
@@ -326,7 +326,7 @@ function QuietRow({ repeat, onChange }: { repeat: MinutesRepeat; onChange: (r: R
 }
 
 /**
- * Ends: Occurrences, Duration and Until on one line, each ticked on its own (owner 2026-12-27); the
+ * Ends: Occurrences, Duration and Date on one line, each ticked on its own (owner 2026-12-27); the
  * first one reached ends it, none ticked runs on. What the ticked ones need shows under them, and
  * where it ends beside the title ("Last one Sat 9:40p · 10 times").
  */

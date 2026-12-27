@@ -128,7 +128,7 @@ describe('RepeatPicker: Once, Calendar or Interval (owner 2026-12-10)', () => {
 })
 
 describe('RepeatPicker: Ends, any together, whichever comes first', () => {
-  it('Occurrences, Duration and Until tick on and off on their own', () => {
+  it('Occurrences, Duration and Date tick on and off on their own', () => {
     const onEnds = vi.fn()
     const start = Date.UTC(2026, 11, 10, 18)
     render(<Harness initial={{ kind: 'minutes', every: 20 }} onEnds={onEnds} start={start} />)
@@ -153,9 +153,9 @@ describe('RepeatPicker: Ends, any together, whichever comes first', () => {
   it('its three options stay on one line; what one needs shows only once it is ticked', () => {
     render(<Harness initial={{ kind: 'minutes', every: 20 }} onEnds={() => {}} start={Date.UTC(2026, 11, 10, 18)} />)
     const line = button('Occurrences').parentElement!
-    expect([...line.children].map(c => c.textContent)).toEqual(['Occurrences', 'Duration', 'Until'])
+    expect([...line.children].map(c => c.textContent)).toEqual(['Occurrences', 'Duration', 'Date'])
     expect(document.querySelector('.repeat-picker__ends-set')).toBeNull()
-    fireEvent.click(button('Until'))
+    fireEvent.click(button('Date'))
     expect(screen.getByLabelText('Last day')).toBeTruthy()
     expect(screen.queryByText('whichever comes first')).toBeNull()
     fireEvent.click(button('Occurrences'))
@@ -163,10 +163,10 @@ describe('RepeatPicker: Ends, any together, whichever comes first', () => {
     expect(line.children).toHaveLength(3)
   })
 
-  it('Until: a week after the first one by default', () => {
+  it('Date: a week after the first one by default', () => {
     const onEnds = vi.fn()
     render(<Harness initial={{ kind: 'weekly', days: [0, 1, 2, 3, 4, 5, 6] }} onEnds={onEnds} start={Date.UTC(2026, 11, 10, 18)} />)
-    fireEvent.click(button('Until'))
+    fireEvent.click(button('Date'))
     expect(onEnds).toHaveBeenLastCalledWith({ until: '2026-12-17' })
     expect(screen.getByText(/8 times/)).toBeTruthy()
   })
