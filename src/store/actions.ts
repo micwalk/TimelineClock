@@ -1399,7 +1399,7 @@ function setInstantTime(id: string, ts: number) {
     // A ✓ moved (recorded late, or by hand): what rang stays where it rang, and a repeat counted from done counts from here.
     const alarms = keepRingTimes(before.alarms, ts - before.tsEpochMs)
     if (alarms) entities.patchInstant(id, () => ({ alarms }))
-    doneMoved(before.todo.id, entryEnd(id, ts))
+    doneMoved(before.todo.id, entryEnd(id, ts), before.tsEpochMs)
     return
   }
   const inst = entities.getInstant(id)
@@ -3116,6 +3116,7 @@ export const reopenTodo = undoable('Open again', function reopenTodo(todoId: str
   entities.patchTodo(todoId, { status: 'open', closedAt: undefined, startedId: undefined, plannedTs: undefined, order: nextOrder(useEntities.getState().todos ?? []) })
   // Its ✓ took its plan's place: it is the plan again, where it was planned.
   const mine = todoInstants(todoId)
+  const doneAt = mine.find(i => i.todo?.role === 'done')?.tsEpochMs
   const done = todo.plannedTs !== undefined && !todoAt(mine) ? mine.filter(i => i.todo?.role === 'done').sort((a, b) => b.tsEpochMs - a.tsEpochMs)[0] : undefined
   if (done && todo.plannedTs !== undefined) {
     const at = todo.plannedTs
@@ -3126,14 +3127,18 @@ export const reopenTodo = undoable('Open again', function reopenTodo(todoId: str
   }
   // After done: the next one made when it closed goes again (made anew when it is done again).
   const series = entities.getGroup(todo.seriesId)
-  if (series && nextAfterDone(series)) dropLaterOnes(series.id, todo.occurrence)
+  if (series && nextAfterDone(series)) dropLaterOnes(series.id, todo.occurrence, doneAt)
 })
 
-/** A repeating todo's open occurrences after `key` that nothing was done to (no edit, alarm answered, stretch). */
-function laterOpenOccurrences(seriesId: string, key: string | undefined): string[] {
+/**
+ * A repeating todo's open occurrences after `key` that nothing was done to (no edit, alarm answered,
+ * stretch); with `ts`, those after that time too: one done before it was due keeps its plan's key,
+ * and the next one, counted from when it was done, may come before that.
+ */
+function laterOpenOccurrences(seriesId: string, key: string | undefined, ts = Infinity): string[] {
   const { instants, todos, spans } = useEntities.getState()
   const open = new Set((todos ?? []).filter(t => t.seriesId === seriesId && t.status === 'open').map(t => t.id))
-  return storedInstants(instants).filter(i => i.seriesId === seriesId && i.todo?.role === 'at' && open.has(i.todo.id) && !!i.occurrence && (key === undefined || i.occurrence > key)
+  return storedInstants(instants).filter(i => i.seriesId === seriesId && i.todo?.role === 'at' && open.has(i.todo.id) && !!i.occurrence && (key === undefined || i.occurrence > key || (i.tsEpochMs > ts && i.occurrence !== key))
     && !i.seriesEdited && !i.alarms?.some(a => a.answered) && !spans.some(sp => sp.startInstantId === i.id || sp.endInstantId === i.id)).map(i => i.id)
 }
 
@@ -3216,9 +3221,9 @@ function freeSlot(series: SeriesRecord, inst: InstantRecord) {
   if (inst.todo) entities.patchTodo(inst.todo.id, { occurrence })
 }
 
-/** Takes away the untouched open ones after `key`, and their todos (made anew when it is closed again). */
-function dropLaterOnes(seriesId: string, key: string | undefined) {
-  const next = laterOpenOccurrences(seriesId, key)
+/** Takes away the untouched open ones after `key` (or after `ts`, when it was done), and their todos (made anew when it is closed again). */
+function dropLaterOnes(seriesId: string, key: string | undefined, ts?: number) {
+  const next = laterOpenOccurrences(seriesId, key, ts)
   const ids = new Set(next.map(id => entities.getInstant(id)?.todo?.id))
   for (const id of next) { dismissInstant(id); view.forgetInstant(id) }
   entities.deleteInstants(next)
@@ -3228,16 +3233,17 @@ function dropLaterOnes(seriesId: string, key: string | undefined) {
 /**
  * A repeating todo's ✓ moved (owner 2026-12-14: done at 9, recorded at 11), counted from done: its
  * next one counts from the ✓'s new time (or its new choice). Only for the latest one closed; one
- * started, answered or changed on its own stays (moved on if it would come too soon).
+ * started, answered or changed on its own stays (moved on if it would come too soon). `was`: when
+ * it was done until now, which the next one there is was counted from.
  */
-function doneMoved(todoId: string, ts: number) {
+function doneMoved(todoId: string, ts: number, was = ts) {
   const todo = entities.getTodo(todoId)
   const series = entities.getGroup(todo?.seriesId)
   if (!todo?.occurrence || todo.status === 'open' || !series || series.paused || !nextAfterDone(series)) return
   const { todos, instants } = useEntities.getState()
   const own = (todos ?? []).filter(t => t.seriesId === series.id && t.id !== todoId)
   if (lastClosedTs(own, instants) > ts) return
-  dropLaterOnes(series.id, todo.occurrence)
+  dropLaterOnes(series.id, todo.occurrence, was)
   makeNextAfterDone(todoId, ts)
 }
 
@@ -3310,15 +3316,22 @@ export const deleteTodo = undoable('Delete todo', function deleteTodo(todoId: st
   entities.removeTodo(todoId)
 })
 
-/** Renames a todo (and its `at`, which carries its name). */
+/** Renames a todo (and its `at`, or its ✓, which carry its name; a ✓ given another choice moves the next one, as its chip's row does). */
 export const renameTodo = undoable('Rename todo', function renameTodo(todoId: string, label: string) {
   const split = splitLeadingTag(label.trim())
   if (split.tag) setTodoTagNow(todoId, split.tag)
   const name = split.tag ? split.name : label.trim()
-  if (!name) return
+  const was = entities.getTodo(todoId)?.label
+  if (!name || was === undefined) return
   entities.patchTodo(todoId, { label: name })
   const at = todoAt(todoInstants(todoId))
   if (at && at.label !== name) { entities.setInstantLabel(at.id, name); touchOccurrence(at.id) }
+  // Its ✓ says the same, unless it was given a name of its own.
+  const done = todoInstants(todoId).find(i => i.todo?.role === 'done')
+  if (done && (done.label === was || isDoneNameOf(done.label, was)) && was !== name) {
+    entities.setInstantLabel(done.id, doneLabel(name, done.label !== was))
+    entryRenamed(done.id, done.label)
+  }
 })
 
 /**
@@ -3862,7 +3875,7 @@ function giveBack(instantId: string) {
       entities.removeTodo(todo.id)
       return
     }
-    dropLaterOnes(series.id, todo.occurrence)
+    dropLaterOnes(series.id, todo.occurrence, inst.tsEpochMs)
   }
   const bare = withChoice(todo.label, series?.todo?.gaps, null)
   entities.patchTodo(todo.id, { status: 'open', closedAt: undefined, startedId: undefined, plannedTs: undefined, label: bare })

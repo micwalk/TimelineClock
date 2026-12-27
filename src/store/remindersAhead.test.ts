@@ -94,6 +94,75 @@ describe('what was done sets the gap', () => {
     expect(todos().filter(x => x.seriesId === r.seriesId)).toHaveLength(2)
   })
 
+  it('done before it was due, changing what was done still moves the next one, either way', () => {
+    // Planned for 3p, done at 9a.
+    const r = reminder('💊 Med A', T(10, 15))
+    const done = act.doneTodo(r.id, { choice: '8' })!
+    expect(openTs(r.seriesId)).toEqual([T(10, 15)])
+    act.setChoice(done, '4')
+    expect(openTs(r.seriesId)).toEqual([T(10, 12)])
+    act.setChoice(done, '8')
+    expect(openTs(r.seriesId)).toEqual([T(10, 15)])
+    // And again: the next one's slot is before the one just done by now.
+    act.setChoice(done, '4')
+    expect(openTs(r.seriesId)).toEqual([T(10, 12)])
+    act.setChoice(done, '8')
+    expect(openTs(r.seriesId)).toEqual([T(10, 15)])
+    act.setChoice(done, null)
+    expect(openTs(r.seriesId)).toEqual([T(10, 12)])
+    expect(todos().filter(x => x.seriesId === r.seriesId)).toHaveLength(2)
+  })
+
+  it('done before it was due with the short one, taken for the long one by mistake, and back', () => {
+    const r = reminder('💊 Med A', T(10, 15))
+    const done = act.doneTodo(r.id, { choice: '4' })!
+    act.setChoice(done, '8')
+    expect(openTs(r.seriesId)).toEqual([T(10, 15)])
+    act.setChoice(done, '4')
+    expect(openTs(r.seriesId)).toEqual([T(10, 12)])
+  })
+
+  it('done before it was due: its ✓ moved moves the next one, and Open again takes that away', () => {
+    const r = reminder('💊 Med A', T(10, 15))
+    const done = act.doneTodo(r.id, { choice: '4' })!
+    act.setInstantAt(done, T(10, 8))
+    expect(openTs(r.seriesId)).toEqual([T(10, 11)])
+    act.setInstantAt(done, T(10, 8, 30))
+    expect(openTs(r.seriesId)).toEqual([T(10, 11, 30)])
+    act.reopenTodo(r.id)
+    expect(openTs(r.seriesId)).toEqual([T(10, 15)])
+  })
+
+  it('an entry logged before it was due, then changed, or taken back', () => {
+    const r = reminder('💊 Med A', T(10, 15))
+    const id = entities.createInstant(NOW, '8')
+    act.setTag(id, '💊')
+    expect(openTs(r.seriesId)).toEqual([T(10, 15)])
+    act.setChoice(id, '4')
+    expect(openTs(r.seriesId)).toEqual([T(10, 12)])
+    act.setTag(id, undefined)
+    expect(openTs(r.seriesId)).toEqual([T(10, 15)])
+  })
+
+  it('days apart too', () => {
+    const r = reminder('🏋️ Lift', T(12, 9), { kind: 'interval', every: 2 }, [{ choice: 'light', ms: DAY }, { choice: 'heavy', ms: 3 * DAY }])
+    const done = act.doneTodo(r.id, { choice: 'heavy' })!
+    expect(openTs(r.seriesId)).toEqual([T(13, 9)])
+    act.setChoice(done, 'light')
+    expect(openTs(r.seriesId)).toEqual([T(11, 9)])
+    act.setChoice(done, 'heavy')
+    expect(openTs(r.seriesId)).toEqual([T(13, 9)])
+  })
+
+  it('renamed from its row in the Todos tab, its ✓ says it too and the next one moves', () => {
+    const r = reminder('💊 Med A', NOW)
+    const done = act.doneTodo(r.id, { choice: '8' })!
+    act.renameTodo(r.id, 'Med A 4')
+    expect(inst(done).label).toBe('Med A 4')
+    expect(entities.getTodo(r.id)?.label).toBe('Med A 4')
+    expect(openTs(r.seriesId)).toEqual([T(10, 12)])
+  })
+
   it('logged as an entry named with it, or given it after', () => {
     const r = reminder('💊 Med A', T(10, 10))
     const id = entities.createInstant(NOW, '')

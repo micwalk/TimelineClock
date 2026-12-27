@@ -65,6 +65,8 @@ Fixes:
 - Holding a todo's box opens its details again: a finger that moved a little lost it, on an Agenda row the list
   closed as you let go, and a repeat's later one had no row to go to. It works on any todo's box now, selected or not,
   and no longer highlights text in what it opens (the Agenda's labels can't be selected at all; notes can).
+- Changing what was done on one done before it was due (8 back to 4) could leave the next one at its old time.
+  It always moves now, and so it does when the done todo is renamed from its row in the Todos tab.
 - An emoji couldn't be put on a repeating todo, changed or taken off (the app went round in circles).
 - An entry logged late, whose next one was already due, no longer ends the repeat: that one waits to be done.
 - Another interval picked on one occurrence counts from that one, never takes it away, and leaves earlier
