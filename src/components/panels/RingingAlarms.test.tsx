@@ -106,4 +106,45 @@ describe('the snooze box', () => {
     expect(NOW - snooze.offsetMs).toBe(local(21, 15))
     expect(entities.getInstant(id)!.tsEpochMs).toBe(NOW)
   })
+
+  /** The same, having chimed: answered as it sounded, its card up. */
+  function chimedTodo(ts: number, offsetMs = 0) {
+    const id = ringingTodo(ts, offsetMs)
+    const alarmId = useAlarms.getState().ringing[0].alarmId
+    useAlarms.setState({ ringing: [] })
+    entities.answerAlarms(id, [alarmId], 'chimed')
+    useAlarms.setState({ chimes: [{ instantId: id, alarmId, label: 'Sprouts prep', tsEpochMs: ts, triggeredAt: NOW }] })
+    return id
+  }
+  const buttons = () => screen.getAllByRole('button').map(b => b.textContent!.trim()).filter(Boolean)
+
+  it.each([['at its time', 0], ['a warning', 10 * MINUTE]])('a todo that chimed has a ringing one’s buttons, %s (owner 2026-12-27)', (_n, offset) => {
+    ringingTodo(NOW + offset, offset)
+    const ring = render(<RingingAlarms />)
+    const want = buttons()
+    ring.unmount()
+    useEntities.setState({ instants: [], spans: [], groups: [], todos: [] })
+    chimedTodo(NOW + offset, offset)
+    render(<RingingAlarms />)
+    expect(buttons()).toEqual(want)
+    expect(want.some(b => b.startsWith('Snooze 5m'))).toBe(true)
+  })
+
+  it('Ignore on a chimed todo takes the card away and leaves it waiting', () => {
+    const id = chimedTodo(NOW)
+    render(<RingingAlarms />)
+    fireEvent.click(screen.getByRole('button', { name: /Ignore/ }))
+    expect(useAlarms.getState().chimes).toEqual([])
+    expect(useEntities.getState().todos![0].status).toBe('open')
+    expect(entities.getInstant(id)!.tsEpochMs).toBe(NOW)
+  })
+
+  it('Snooze on a chimed warning reminds again before its time', () => {
+    const id = chimedTodo(NOW + 10 * MINUTE, 10 * MINUTE)
+    render(<RingingAlarms />)
+    fireEvent.click(screen.getByRole('button', { name: /^Snooze 5m/ }))
+    expect(snoozes(id).map(a => [a.offsetMs, a.answered])).toEqual([[5 * MINUTE, undefined]])
+    expect(useAlarms.getState().chimes).toEqual([])
+    expect(entities.getInstant(id)!.tsEpochMs).toBe(NOW + 10 * MINUTE)
+  })
 })

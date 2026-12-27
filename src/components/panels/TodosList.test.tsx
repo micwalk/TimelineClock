@@ -245,7 +245,7 @@ describe('a todo ringing', () => {
     expect(useAlarms.getState().ringing).toEqual([])
   })
 
-  it('a todo chime shows the same card, without Ignore', () => {
+  it('a todo chime shows the same card, Ignore too (owner 2026-12-27)', () => {
     const now = Date.now()
     useEntities.setState({
       todos: [{ id: 't1', ownName: 'Feed cats', createdAt: 0, status: 'open', order: 0 }],
@@ -253,8 +253,7 @@ describe('a todo ringing', () => {
     })
     useAlarms.setState({ chimes: [{ instantId: 'i1', alarmId: 'a1', label: 'Feed cats', tsEpochMs: now - MINUTE, triggeredAt: now }] })
     render(<RingingAlarms />)
-    for (const name of [/^Start$/, /✓ Done$/, /Snooze 5m/, /Won't do/]) expect(screen.getByRole('button', { name })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /^Ignore$/ })).toBeNull()
+    for (const name of [/^Start$/, /✓ Done$/, /Snooze 5m/, /Won't do/, /^Ignore$/]) expect(screen.getByRole('button', { name })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Snooze 5m/ }))
     expect(useAlarms.getState().chimes).toEqual([])
     expect(entities.getInstant('i1')!.tsEpochMs).toBeGreaterThan(now + 4 * MINUTE)

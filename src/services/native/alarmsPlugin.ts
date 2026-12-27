@@ -29,6 +29,8 @@ export interface AlarmsPlugin {
   silence(): Promise<void>
   /** A todo is done: its alarms stop ringing and its notifications (chimes too) go (Alarms.todoDone). */
   todoDone(options: { todoId: string }): Promise<void>
+  /** A todo's chime was answered in the app: its notification goes. */
+  clearChimes(options: { todoId: string }): Promise<void>
   /** The alarm sounds' channels as they are now. */
   getSounds(): Promise<{ sounds: NativeSound[] }>
   /**

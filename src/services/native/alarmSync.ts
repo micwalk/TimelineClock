@@ -9,9 +9,9 @@ import { desiredNativeAlarms, localSeriesTimes, replayAlarmActions, sanitizeAlar
 import { useAlarms } from '../../store/alarms.ts'
 import { entities, namesIn, useEntities } from '../../store/entities.ts'
 import { useShell } from '../../store/shell.ts'
-import { chimed, dismiss } from '../AlarmScheduler.ts'
+import { chimed, replayingAnswers } from '../AlarmScheduler.ts'
 import { SNOOZE_MINUTES } from '../../domain/series.ts'
-import { nagElsewhere, nativeNextKey, snoozeElsewhere } from '../../store/actions.ts'
+import { dismissElsewhere, isChimeOpen, nagElsewhere, nativeNextKey, snoozeElsewhere } from '../../store/actions.ts'
 import { parseNativeNext, todoAlarm } from '../../domain/nativeRepeats.ts'
 import { drainTodoWidget } from './todoWidgetSync.ts'
 import { useSettings } from '../../store/settings.ts'
@@ -33,20 +33,21 @@ async function syncOnce() {
   const { actions } = await timed('takeActions', Alarms.takeActions())
   const answers = sanitizeAlarmActions(actions)
   if (answers.length > 0) diag(`replaying ${answers.map(a => a.type).join(', ')}`)
-  replayAlarmActions(answers, {
+  replayingAnswers(() => replayAlarmActions(answers, {
     isOn: key => {
       const { instantId, alarmId } = parseRingKey(key)
       const alarm = findAlarm(entities.getInstant(instantId), alarmId)
       return !!alarm && !alarm.answered
     },
-    dismiss,
+    chimeOpen: isChimeOpen,
+    dismiss: dismissElsewhere,
     chimed,
     // A todo's alarm at its time moves the todo, as the card's Snooze does.
     snooze: (key, at) => snoozeElsewhere(key, at),
     nag: (key, at) => nagElsewhere(key, at),
     // One the app set by itself (Done there with the page not running): the page's own for it.
     find: key => { const next = parseNativeNext(key); return next ? nativeNextKey(next.seriesId, next.at) : undefined },
-  })
+  }))
 
   const { spans, groups, todos } = useEntities.getState()
   const instants = storedInstants(useEntities.getState().instants)

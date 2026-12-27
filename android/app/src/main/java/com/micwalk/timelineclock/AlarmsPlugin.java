@@ -105,6 +105,13 @@ public class AlarmsPlugin extends Plugin {
         call.resolve();
     }
 
+    /** A todo's chime answered in the app (snoozed, ignored, started, moved): its notification goes. */
+    @PluginMethod
+    public void clearChimes(PluginCall call) {
+        NotificationViews.cancelForTodo(getContext(), call.getString("todoId", ""), true);
+        call.resolve();
+    }
+
     /** Answers given from notifications since last asked: [{ type: "dismiss" | "snooze" | "chime", instantId, at?, t }]. */
     @PluginMethod
     public void takeActions(PluginCall call) {

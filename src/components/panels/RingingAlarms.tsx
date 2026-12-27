@@ -17,8 +17,8 @@
 // until its ✓) or ✓ Done (finished already), then the same Snooze row, where Snooze moves the
 // todo itself and the box takes a length, a time or "tomorrow" (what Move did: owner,
 // 2026-11-22, snooze and delay are one thing), then Ignore (it stops and waits in the Todos tab's
-// Now, not started), Unschedule and Won't do, quieter boxes. A todo's chime shows the same card,
-// without Ignore (it goes by itself after the Ring for time). A warning before it ("in 10m · get
+// Now, not started), Unschedule and Won't do, quieter boxes. A todo's chime shows the same card
+// (owner 2026-12-27), gone by itself after the Ring for time. A warning before it ("in 10m · get
 // ready") asks ▶ Start now (the plan moves to Now and counts) or OK (it rings again at its time)
 // instead; Done is a quiet link there. Its Snooze is a reminder before its time, and so is its box
 // while what's typed lands before it; typed to its time or later, the todo moves there. Making an alarm a todo is in its bell's tools, before it
@@ -68,7 +68,7 @@ const typedWhen = (now: number) => (text: string): SnoozeTyped | null => {
 
 /**
  * A todo's ringing alarm: Start or Done, the Snooze row (the todo itself moves), then Ignore,
- * Unschedule or Won't do. `chime`: its chime sounded (answered already): the same card without Ignore.
+ * Unschedule or Won't do. `chime`: its chime sounded (answered already, but the todo isn't): the same card.
  */
 function TodoCard({ alarm, todoId, chime = false }: { alarm: RingingAlarm; todoId: string; chime?: boolean }) {
   const key = ringKey(alarm.instantId, alarm.alarmId)
@@ -85,7 +85,6 @@ function TodoCard({ alarm, todoId, chime = false }: { alarm: RingingAlarm; todoI
   // (act.snoozeTodoTyped).
   const snooze: SnoozeQuick | null = !warning
     ? { text: ALARM_UI.snooze(minutes), at: now + minutes * MINUTE, run: () => act.snoozeTodo(key) }
-    : chime ? null
     : choices?.snooze
     ? { text: ALARM_UI.snooze(minutes), at: choices.snooze.ringTs, run: () => act.snoozeAlarm(key, minutes) }
     : choices?.untilStart
@@ -93,8 +92,8 @@ function TodoCard({ alarm, todoId, chime = false }: { alarm: RingingAlarm; todoI
       : null
   const parse = typedWhen(now)
   const onTyped = (at: number) => act.snoozeTodoTyped(key, at)
-  // OK on a warning: it rings again at its time (a chime's card just goes).
-  const ok = () => (chime ? act.clearChime(key) : act.dismissAlarm(key))
+  // Ignore, and OK on a warning (it rings again at its time).
+  const ignore = () => (chime ? act.ignoreChime(key) : act.dismissAlarm(key))
   // Start leads on what you time (the gym), Done on what you just do (domain/reminders; owner 2026-12-26).
   const timed = useEntities(s => { const t = s.todos?.find(x => x.id === todoId); return !!t && startLeads(t, { todos: s.todos ?? [], instants: s.instants, spans: s.spans }, now) })
   const start = (
@@ -137,7 +136,7 @@ function TodoCard({ alarm, todoId, chime = false }: { alarm: RingingAlarm; todoI
         {warning
           ? (<>
             {timed ? start : doneEach ? null : done}
-            <button type="button" className="alarm-btn alarm-btn--dismiss glow-box" onClick={ok} title={TODO_UI.okTitle}>{TODO_UI.ok}</button>
+            <button type="button" className="alarm-btn alarm-btn--dismiss glow-box" onClick={ignore} title={TODO_UI.okTitle}>{TODO_UI.ok}</button>
           </>)
           : doneEach ? (timed ? start : null) : timed ? <>{start}{done}</> : <>{done}{start}</>}
       </div>
@@ -147,8 +146,8 @@ function TodoCard({ alarm, todoId, chime = false }: { alarm: RingingAlarm; todoI
         {warning && (timed
           ? <button type="button" className="alarm-link alarm-link--quiet" onClick={() => act.doneTodo(todoId)}>{MARKS.todoDone} {TODO_UI.doneAlready}</button>
           : <button type="button" className="alarm-link alarm-link--quiet" onClick={() => act.startTodo(todoId)} title={TODO_UI.startNowTitle}><PlayIcon aria-hidden /> {TODO_UI.startNow}</button>)}
-        {!warning && !chime && (
-          <button type="button" className="alarm-link alarm-link--wont glow-box" onClick={() => act.dismissAlarm(key)} title={TODO_UI.ignoreTitle}>
+        {!warning && (
+          <button type="button" className="alarm-link alarm-link--wont glow-box" onClick={ignore} title={TODO_UI.ignoreTitle}>
             <EyeSlashIcon aria-hidden /> {TODO_UI.ignore}
           </button>
         )}
@@ -212,7 +211,7 @@ function PlainAlarmCard({ alarm }: { alarm: RingingAlarm }) {
 
 /** A chime that sounded: its name and time, how long ago, and OK. */
 function ChimeCard({ chime }: { chime: RingingAlarm }) {
-  // A todo's chime: its full card (Start, Done, Snooze, Later, Won't do).
+  // A todo's chime: its full card (Start, Done, Snooze, Ignore, Unschedule, Won't do).
   const todoId = useOpenTodoAt(chime.instantId)
   if (todoId) return <TodoCard alarm={chime} todoId={todoId} chime />
   return <PlainChimeCard chime={chime} />

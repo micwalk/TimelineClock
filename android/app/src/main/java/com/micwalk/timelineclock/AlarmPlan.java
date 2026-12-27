@@ -1,6 +1,7 @@
 package com.micwalk.timelineclock;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +52,18 @@ final class AlarmPlan {
             else if (now - d.at < ringMs) r.ringNow.add(d);
         }
         return r;
+    }
+
+    /**
+     * The alarms still to ring that only ring because `s` wasn't answered (auto snooze, as the page
+     * set them): answered after all, they go.
+     */
+    static List<AlarmSpec> again(Collection<AlarmSpec> stored, AlarmSpec s) {
+        List<AlarmSpec> out = new ArrayList<>();
+        for (AlarmSpec o : stored) {
+            if (o.id != s.id && AlarmSpec.SCHEDULED.equals(o.state) && !o.againOf.isEmpty() && o.againOf.equals(s.root())) out.add(o);
+        }
+        return out;
     }
 
     private static final Pattern SNOOZE_PREFIX = Pattern.compile("^(?:Snooze\\s+\\d+:\\s*)+", Pattern.CASE_INSENSITIVE);

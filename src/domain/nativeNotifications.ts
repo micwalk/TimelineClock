@@ -118,6 +118,8 @@ export interface NativeAlarm extends TodoAlarm {
    * (Alarms.todoDone), before the page hears of it.
    */
   todoId?: string
+  /** It rings again by itself for one not answered (a todo's auto snooze): that one's ring key, so answering that one's chime lets this go (Alarms.dropAgain). */
+  againOf?: string
 }
 
 /**
@@ -147,7 +149,8 @@ export function desiredNativeAlarms(
     const at = time === SLOT_TIME ? (key && key[13] === ':' ? { date: key.slice(0, 10), time: key.slice(11, 16) } : null) : key && time ? { date: key, time } : null
     const wall = at && !inst?.seriesEdited && !alarm.snoozeOf ? { wallDate: at.date, wallTime: at.time, wallOffsetMs: alarm.offsetMs } : {}
     const todoId = inst?.todo && (inst.todo.role === 'at' || inst.todo.role === 'was') ? inst.todo.id : undefined
-    return { ...n, sound: soundOf(alarm, defaultSound), ...wall, ...(todoId ? { todoId } : {}), ...(inst && todoOf ? todoOf(inst, alarm) : {}) }
+    return { ...n, sound: soundOf(alarm, defaultSound), ...wall, ...(todoId ? { todoId } : {}),
+      ...(inst && alarm.snoozeOf && !isSnooze(alarm, inst.alarms) ? { againOf: ringKey(inst.id, alarm.snoozeOf) } : {}), ...(inst && todoOf ? todoOf(inst, alarm) : {}) }
   })
 }
 
@@ -245,6 +248,8 @@ export function replayAlarmActions(
   actions: readonly NativeAlarmAction[],
   ops: {
     isOn: (key: string) => boolean
+    /** A todo's chime, sounded (so answered) but still open: its notification's Snooze and Dismiss count. */
+    chimeOpen?: (key: string) => boolean
     dismiss: (key: string) => void
     /** It chimed (answered as it sounded). */
     chimed: (key: string) => void
@@ -259,7 +264,7 @@ export function replayAlarmActions(
   const now = new Map<string, string>()
   for (const a of actions) {
     const id = now.get(a.instantId) ?? ops.find?.(a.instantId) ?? a.instantId
-    if (!ops.isOn(id)) continue
+    if (!ops.isOn(id) && !((a.type === 'snooze' || a.type === 'dismiss') && ops.chimeOpen?.(id))) continue
     if (a.type === 'dismiss') ops.dismiss(id)
     else if (a.type === 'chime') ops.chimed(id)
     else {

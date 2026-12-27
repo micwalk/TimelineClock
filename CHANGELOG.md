@@ -9,7 +9,7 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 
 ## 0.16.0 — 2026-12-26
 
-**Android app:** install again (Done on a todo's notification, Auto snooze). The rest is web
+**Android app:** install again (Done on a todo's notification, Auto snooze, a chime todo's buttons). The rest is web
 only.
 
 Reminders: a better next time for repeating todos, mostly those whose **Next from** is Done.
@@ -75,6 +75,10 @@ Fixes:
   It always moves now, and so it does when the done todo is renamed from its row in the Todos tab.
 - A daily todo counted from Done came back a week later, not the next day, and so did one on weekdays, weekends
   or any few days of the week. It comes on the next of its days now.
+- **A todo that chimes** can be answered like one that rings: its card has Ignore, a warning's has its Snooze
+  (what you typed there did nothing), and its Android notification has Dismiss and Snooze beside Done. Dismiss
+  stops Auto snooze too, and answering in the app takes the notification away. A plain chime still needs no answer.
+- Android: with the app closed, a snoozed alarm's "Rings at…" countdown stayed after it rang again.
 - Editing a repeating todo from the Alarms tab took its emoji off and forgot that it counted from Done.
 - An emoji couldn't be put on a repeating todo, changed or taken off (the app went round in circles).
 - An entry logged late, whose next one was already due, no longer ends the repeat: that one waits to be done.

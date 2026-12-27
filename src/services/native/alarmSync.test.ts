@@ -129,6 +129,44 @@ describe('syncAlarms', () => {
     expect(laundry.alarms!.map(a => a.answered ?? a.snoozeOf)).toEqual(['snoozed', 'w'])
   })
 
+  describe('a todo’s chime, answered from its notification after it counted as answered', () => {
+    const todo: TodoRecord = { id: 't1', ownName: 'Water', createdAt: 0, status: 'open', order: 0 }
+    const water = (alarms: InstantRecord['alarms']) => [inst('water', -MINUTE, { ownName: 'Water', todo: { id: 't1', role: 'at' }, alarms })]
+    const chimedOne = { id: 'c', offsetMs: 0, sound: 'chime' as const, answered: 'chimed' as const }
+
+    it('Snooze moves the todo, whether the page heard the chime before or with it', async () => {
+      const at = Math.round((now + 4 * MINUTE) / 1000) * 1000
+      for (const heard of [true, false]) {
+        fake.actions = [...(heard ? [] : [{ type: 'chime', instantId: 'water|c' }]), { type: 'snooze', instantId: 'water|c', at }]
+        const { syncAlarms, entities } = await load(water([heard ? chimedOne : { id: 'c', offsetMs: 0, sound: 'chime' }]), [], [todo])
+        await syncAlarms()
+        expect(entities.getInstant('water')).toMatchObject({ tsEpochMs: at, alarms: [{ id: 'c', offsetMs: 0 }] })
+        expect(fake.synced?.alarms.map(a => [a.instantId, a.at])).toEqual([['water|c', at]])
+      }
+    })
+
+    it('Dismiss lets go of the one that would chime again by itself, and only that one', async () => {
+      const again = { id: 'c2', offsetMs: -14 * MINUTE, sound: 'chime' as const, snoozeOf: 'c' }
+      const later = { id: 'l', offsetMs: -30 * MINUTE }
+      const first = await load(water([chimedOne, again, later]), [], [todo])
+      await first.syncAlarms()
+      // The app knows which one it rings again for, so it can let it go with the page asleep.
+      expect(fake.synced?.alarms.map(a => [a.instantId, a.againOf])).toEqual([['water|c2', 'water|c'], ['water|l', undefined]])
+      fake.actions = [{ type: 'dismiss', instantId: 'water|c' }]
+      await first.syncAlarms()
+      expect(first.entities.getInstant('water')!.alarms!.map(a => a.id)).toEqual(['c', 'l'])
+      expect(first.useEntities.getState().todos![0].status).toBe('open')
+    })
+
+    it('a plain chime, or a todo done since, has nothing left to answer', async () => {
+      fake.actions = [{ type: 'snooze', instantId: 'water|c', at: now + 4 * MINUTE }]
+      const { syncAlarms, entities } = await load(water([chimedOne]), [], [{ ...todo, status: 'done' }])
+      await syncAlarms()
+      expect(entities.getInstant('water')!.tsEpochMs).toBe(now - MINUTE)
+      expect(fake.synced?.alarms).toEqual([])
+    })
+  })
+
   describe('a repeat counted from done', () => {
     const HOUR = 60 * MINUTE
     const key = (ts: number) => new Date(ts - new Date(ts).getTimezoneOffset() * MINUTE).toISOString().slice(0, 16)

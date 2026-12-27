@@ -25,6 +25,7 @@ What it adds:
   Repeats are sent 14 days ahead; one every N minutes or hours sends its next 12 (Android allows
   the app 64 alarms in all), so left closed long enough it goes quiet until the app runs again.
   Chimes (Glass, Clock strike) are their own channels, "Chime 1" and "Chime 2", sounding once.
+  A todo's chime has a ringing todo's buttons (Done, Dismiss, Snooze) and keeps its notification until answered.
 - **Live notifications**: a running timer counts down, and a running stopwatch counts up, on
   the lock screen and in the notification shade. At zero a timer's countdown turns into its
   ringing alarm.
@@ -342,6 +343,8 @@ Netlify builds for every pull request).
     `AlarmStore.java` (SharedPreferences), and the pure, unit-tested `AlarmPlan.java`.
     Answers given from a notification are kept until the page replays them
     (`replayAlarmActions`); until then a sync leaves those alarms alone.
+    A todo's chime is over as it sounds, so its Dismiss and Snooze carry the alarm themselves
+    (`EXTRA_CHIMED`); the one auto snooze would sound again names it (`againOf`) and goes too.
   - `Repeats.java` (pure, unit tested; the page's side is `src/domain/nativeRepeats.ts`, and the two
     tests share their cases): a repeating todo with the page not running. Done outside the page (a
     notification, a widget's box: `Alarms.doneOutside`) waits in the widgets' inbox

@@ -15,7 +15,7 @@ import { view } from '../store/view.ts'
 import { SNOOZE_MINUTES } from '../domain/series.ts'
 import { AlarmAudioManager } from './AlarmAudioManager.ts'
 import { DONE_DING, doneCharge } from './tones.ts'
-import { isNativeShell, nativeTodoDone, playNativeInterfaceSound, requestNativeNotifications, silenceNativeAlarms } from './nativeShell.ts'
+import { clearNativeChimes, isNativeShell, nativeTodoDone, playNativeInterfaceSound, requestNativeNotifications, silenceNativeAlarms } from './nativeShell.ts'
 import { NotificationService } from './NotificationService.ts'
 import { PCM_RATE, renderPcm } from './pcm.ts'
 
@@ -179,6 +179,21 @@ function showChime(key: string) {
   schedule()
 }
 
+let replaying = false
+/** Runs `fn`, which replays answers given on notifications (services/native): what still shows there is newer, so it stays. */
+export function replayingAnswers(fn: () => void) {
+  replaying = true
+  try { fn() } finally { replaying = false }
+}
+
+/** A todo's chime was answered (snoozed, ignored, started, moved): its notifications go, which wait for an answer as its card does. */
+export function clearChimeNotifications(instantId: string) {
+  const inst = entities.getInstant(instantId)
+  if (replaying || !inst?.todo) return
+  void notifications.closeAlarms((inst.alarms ?? []).filter(a => a.answered === 'chimed').map(a => ringKey(instantId, a.id)))
+  void clearNativeChimes(inst.todo.id)
+}
+
 /** Takes a chime's card away (its OK). */
 export function clearChime(key: string) {
   useAlarms.setState(s => ({ chimes: s.chimes.filter(c => ringKey(c.instantId, c.alarmId) !== key) }))
@@ -220,11 +235,13 @@ export function snoozeUntil(key: string, at: number, exact = false): string | un
   const { instantId, alarmId } = parseRingKey(key)
   const inst = entities.getInstant(instantId)
   const alarm = findAlarm(inst, alarmId)
-  if (!inst || !alarm || alarm.answered) { stopRinging(instantId, [alarmId]); return }
+  // One that chimed answered itself; a todo's can still be snoozed.
+  if (!inst || !alarm || (alarm.answered && alarm.answered !== 'chimed')) { stopRinging(instantId, [alarmId]); return }
   const landing = snoozeLanding(inst, alarm, at, getTunables().snoozeJoinSec * SECOND, exact)
   entities.answerAlarms(instantId, [alarmId], 'snoozed')
   const nextId = 'joins' in landing ? landing.joins : entities.addAlarm(instantId, { offsetMs: landing.offsetMs, snoozeOf: alarmId, ...(alarm.sound ? { sound: alarm.sound } : {}) })
   stopRinging(instantId, [alarmId])
+  if (alarm.answered) { clearChime(key); clearChimeNotifications(instantId) }
   return ringKey(instantId, nextId)
 }
 

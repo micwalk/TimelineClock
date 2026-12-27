@@ -46,6 +46,8 @@ final class AlarmSpec {
     boolean done;
     /** …one for each of these (one a line), when what was done sets the next one. */
     String choices = "";
+    /** Rings again by itself for one not answered (auto snooze): that one's ring key; "" it doesn't. */
+    String againOf = "";
     /** How long its Snooze is (0: the usual, AlarmStore.snoozeMinutes). */
     long snoozeMs;
     /** A repeating todo that snoozes itself: not answered, it rings again this much later (0: it doesn't)… */
@@ -82,11 +84,22 @@ final class AlarmSpec {
         return snoozeMs > 0 ? (int) Math.max(1, Math.round(snoozeMs / 60_000d)) : usual;
     }
 
+    /** The alarm it is, or rings again for (its ring key). */
+    String root() {
+        return againOf.isEmpty() ? instantId : againOf;
+    }
+
+    /** Whether it is a todo's: one that chimes still asks for an answer (NotificationViews.chime). */
+    boolean forTodo() {
+        return !todoId.isEmpty();
+    }
+
     /** Same alarm as far as the page is concerned (it doesn't know about native state). */
     boolean samePageFields(AlarmSpec o) {
         return id == o.id && at == o.at && instantId.equals(o.instantId) && title.equals(o.title) && ringText.equals(o.ringText) && liveId == o.liveId && sound.equals(o.sound)
             && wallDate.equals(o.wallDate) && wallTime.equals(o.wallTime) && wallOffsetMs == o.wallOffsetMs && todoId.equals(o.todoId)
-            && done == o.done && choices.equals(o.choices) && snoozeMs == o.snoozeMs && nagMs == o.nagMs && nagUntil == o.nagUntil && quiet.equals(o.quiet) && zone.equals(o.zone);
+            && done == o.done && choices.equals(o.choices) && snoozeMs == o.snoozeMs && nagMs == o.nagMs && nagUntil == o.nagUntil && quiet.equals(o.quiet) && zone.equals(o.zone)
+            && againOf.equals(o.againOf);
     }
 
     JSONObject toJson() throws JSONException {
@@ -104,6 +117,7 @@ final class AlarmSpec {
             .put("todoId", todoId)
             .put("done", done)
             .put("choices", choices)
+            .put("againOf", againOf)
             .put("snoozeMs", snoozeMs)
             .put("nagMs", nagMs)
             .put("nagUntil", nagUntil)
@@ -133,6 +147,7 @@ final class AlarmSpec {
         s.todoId = o.optString("todoId", "");
         s.done = o.optBoolean("done", false);
         s.choices = o.optString("choices", "");
+        s.againOf = o.optString("againOf", "");
         s.snoozeMs = o.optLong("snoozeMs", 0);
         s.nagMs = o.optLong("nagMs", 0);
         s.nagUntil = o.optLong("nagUntil", 0);

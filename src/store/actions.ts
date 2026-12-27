@@ -40,7 +40,7 @@ import { orderSpans, syncFavorites } from '../domain/entities.ts'
 import { NOW_TARGET, findCapture } from '../domain/capture.ts'
 import type { NotificationKind } from '../domain/nativeNotifications.ts'
 import { liveTapTarget } from '../domain/nativeNotifications.ts'
-import { cancelAlarms as cancelAlarmsNow, chimed, clearChime as clearChimeCard, clearTodoNotifications, dismiss, dismissInstant, isAlarmRinging, primeNotifications, snoozeUntil } from '../services/AlarmScheduler.ts'
+import { cancelAlarms as cancelAlarmsNow, chimed, clearChime as clearChimeCard, clearChimeNotifications, clearTodoNotifications, dismiss, dismissInstant, isAlarmRinging, primeNotifications, snoozeUntil } from '../services/AlarmScheduler.ts'
 import type { AlarmSound } from '../domain/sounds.ts'
 import { isChime, isFrequent, soundOf } from '../domain/sounds.ts'
 import type { GroupRecord, Repeat, RepeatEnds, SeriesRecord } from '../domain/series.ts'
@@ -65,7 +65,7 @@ import { sunEventName } from '../domain/sun.ts'
 import { computedSunFor, isAtSun, parseSunVirtualId } from '../domain/sunEvents.ts'
 import { parseSeasonVirtualId, seasonName } from '../domain/seasons.ts'
 import { addCalendarDays, addCalendarMonths, describeShift, dstShifts, isFixedTime, parseDstVirtualId } from '../domain/dst.ts'
-import { findAlarm, hasArmedAlarm, isArmed, nextFreeOffset, openAlarms as liveAlarms, parseRingKey, rearmAfterMove, ringKey, ringingChoices, snoozeLanding, syncAlarmVisibility } from '../domain/alarms.ts'
+import { findAlarm, hasArmedAlarm, isArmed, isSnooze, nextFreeOffset, openAlarms as liveAlarms, parseRingKey, rearmAfterMove, ringKey, ringingChoices, snoozeLanding, syncAlarmVisibility } from '../domain/alarms.ts'
 import { quick, useQuick } from './quick.ts'
 import { history, undoable, untracked } from './history.ts'
 import type { TagReviewRow } from '../domain/habits.ts'
@@ -2490,6 +2490,7 @@ function silenceTodo(todoId: string) {
 function quietTodoAlarms(instantId: string) {
   for (const r of useAlarms.getState().ringing) if (r.instantId === instantId) dismiss(ringKey(r.instantId, r.alarmId))
   for (const c of useAlarms.getState().chimes) if (c.instantId === instantId) clearChimeCard(ringKey(c.instantId, c.alarmId))
+  clearChimeNotifications(instantId)
 }
 
 /** Deletes an instant's alarms still to ring, as if never set (those that rang stay as history). */
@@ -3084,6 +3085,37 @@ function snoozeElsewhereNow(key: string, at = Date.now() + snoozeMinutesFor(key)
   const moved = todoAt(todoInstants(todoId))
   const next = moved && (moved.alarms ?? []).find(a => a.offsetMs === 0 && !a.answered)
   return moved && next ? ringKey(moved.id, next.id) : undefined
+}
+
+/**
+ * Ignore on a todo's chime (owner 2026-12-27: a chime todo is answered as a ringing one is): not
+ * started, it waits in Now. It answered itself as it sounded, so what is left is to take its card
+ * and notification away, and the one that would sound because it wasn't answered (auto snooze).
+ */
+export const ignoreChime = (key: string) => untracked(() => {
+  const { instantId, alarmId } = parseRingKey(key)
+  const inst = entities.getInstant(instantId)
+  const root = findAlarm(inst, alarmId)?.snoozeOf ?? alarmId
+  const now = Date.now()
+  for (const a of inst?.alarms ?? []) if (isArmed(inst!, a, now) && a.snoozeOf === root && !isSnooze(a, inst!.alarms)) entities.removeAlarm(instantId, a.id)
+  for (const c of useAlarms.getState().chimes) if (c.instantId === instantId) clearChimeCard(ringKey(c.instantId, c.alarmId))
+  clearChimeNotifications(instantId)
+})
+
+/** Whether a chime (by ring key) can still be answered from its notification: an open todo's. */
+export function isChimeOpen(key: string): boolean {
+  const { instantId, alarmId } = parseRingKey(key)
+  const inst = entities.getInstant(instantId)
+  return findAlarm(inst, alarmId)?.answered === 'chimed' && !!openTodoOf(inst)
+}
+
+/** Dismiss on an Android notification: a ringing alarm's, or Ignore on a todo's chime (over already, or set to sound again by itself). */
+export function dismissElsewhere(key: string) {
+  const { instantId, alarmId } = parseRingKey(key)
+  const inst = entities.getInstant(instantId)
+  const alarm = findAlarm(inst, alarmId)
+  if (inst && alarm && (alarm.answered === 'chimed' || (alarm.snoozeOf && !isSnooze(alarm, inst.alarms) && isArmed(inst, alarm, Date.now())))) ignoreChime(key)
+  else dismiss(key)
 }
 
 /**

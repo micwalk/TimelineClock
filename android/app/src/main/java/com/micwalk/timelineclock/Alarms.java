@@ -74,6 +74,8 @@ final class Alarms {
             for (AlarmSpec d : plan.schedule) {
                 d.state = AlarmSpec.SCHEDULED;
                 stored.put(d.id, d);
+                // It chimed, and rings again at another time now: its notification from then goes.
+                if (NotificationChannels.isChime(d.sound)) NotificationViews.cancel(c, NotificationViews.TAG_RING, d.id);
                 schedule(c, d);
             }
             for (AlarmSpec d : plan.update) {
@@ -88,6 +90,7 @@ final class Alarms {
                 s.wallOffsetMs = d.wallOffsetMs;
                 s.done = d.done;
                 s.choices = d.choices;
+                s.againOf = d.againOf;
                 s.snoozeMs = d.snoozeMs;
                 s.nagMs = d.nagMs;
                 s.nagUntil = d.nagUntil;
@@ -170,8 +173,8 @@ final class Alarms {
             if (s == null || !AlarmSpec.RINGING.equals(s.state)) return;
             long again = Repeats.nagAt(s, System.currentTimeMillis());
             if (again > 0) nag(c, s, again);
-            else if (AlarmStore.snoozeWhenUnanswered(c)) snooze(c, id);
-            else dismiss(c, id);
+            else if (AlarmStore.snoozeWhenUnanswered(c)) snooze(c, id, null);
+            else dismiss(c, id, null);
         }
     }
 
@@ -230,14 +233,33 @@ final class Alarms {
         Diag.log(c, "done outside: the next one at " + clock(c, at));
     }
 
-    /** Dismiss from the notification (or swiping it away): stop ringing; the page turns the alarm off. */
-    static void dismiss(Context c, int id) {
+    /** A chime of a todo's, answered from its notification: what rings again only because it wasn't goes. */
+    private static void dropAgain(Context c, AlarmSpec s) {
+        for (AlarmSpec o : AlarmPlan.again(AlarmStore.alarms(c).values(), s)) {
+            cancelAlarm(c, AlarmReceiver.ACTION_FIRE, o.id);
+            AlarmStore.remove(c, o.id);
+        }
+    }
+
+    /**
+     * Dismiss from the notification (or swiping it away): stop ringing; the page turns the alarm off.
+     * `chimed`: on a todo's chime, the alarm as it chimed (over already, so maybe not stored any more).
+     */
+    static void dismiss(Context c, int id, AlarmSpec chimed) {
         synchronized (AlarmStore.LOCK) {
             AlarmSpec s = AlarmStore.get(c, id);
             NotificationViews.cancel(c, NotificationViews.TAG_RING, id);
             cancelAlarm(c, AlarmReceiver.ACTION_RING_END, id);
             Ringer.stop(c, id);
-            if (s == null || AlarmSpec.DISMISSED.equals(s.state)) return;
+            if (chimed != null) dropAgain(c, chimed);
+            if (s == null || AlarmSpec.DISMISSED.equals(s.state)) {
+                if (chimed == null) return;
+                // Only for the page: it may be about to ring it again.
+                record(c, "dismiss", chimed, 0);
+                Diag.log(c, "chime dismissed " + id);
+                AlarmsPlugin.announceActions();
+                return;
+            }
             cancelAlarm(c, AlarmReceiver.ACTION_FIRE, id);
             s.state = AlarmSpec.DISMISSED;
             s.pendingAck = true;
@@ -263,22 +285,24 @@ final class Alarms {
                 if (todoId.equals(s.todoId) && AlarmSpec.RINGING.equals(s.state)) ringing.add(s.id);
             }
         }
-        for (int id : ringing) dismiss(c, id);
-        NotificationViews.cancelForTodo(c, todoId);
+        for (int id : ringing) dismiss(c, id, null);
+        NotificationViews.cancelForTodo(c, todoId, false);
         Diag.log(c, "todo done: " + ringing.size() + " ringing stopped");
     }
 
     /**
      * Snooze from the notification: stop ringing, ring again in its snooze time (a repeating todo's own, else 5 minutes), and show
-     * that as a countdown. The page later makes the snooze instant ("Snooze 1: …").
+     * that as a countdown. The page later makes the snooze (a todo moves). `chimed`: as for dismiss.
      */
-    static void snooze(Context c, int id) {
+    static void snooze(Context c, int id, AlarmSpec chimed) {
         synchronized (AlarmStore.LOCK) {
             AlarmSpec s = AlarmStore.get(c, id);
             NotificationViews.cancel(c, NotificationViews.TAG_RING, id);
             cancelAlarm(c, AlarmReceiver.ACTION_RING_END, id);
             Ringer.stop(c, id);
-            if (s == null || AlarmSpec.DISMISSED.equals(s.state)) return;
+            if (chimed != null) dropAgain(c, chimed);
+            if (s == null || AlarmSpec.DISMISSED.equals(s.state)) s = chimed;
+            if (s == null) return;
             long now = System.currentTimeMillis();
             long at = now + s.snoozeMinutes(AlarmStore.snoozeMinutes(c)) * 60_000L;
             s.title = AlarmPlan.snoozeTitle(s.title, AlarmPlan.nextSnoozeNumber(s.title));
@@ -293,7 +317,7 @@ final class Alarms {
             record(c, "snooze", s, at);
             Diag.log(c, "snoozed " + s.id + " to " + clock(c, at));
             ringInApp(c);
-            int liveId = s.liveId != 0 ? s.liveId : s.id;
+            int liveId = liveIdOf(s);
             NotificationViews.post(c, NotificationViews.TAG_LIVE, liveId,
                 NotificationViews.live(c, liveId, true, s.title, "Rings at " + clock(c, at), at, s.instantId));
         }
@@ -372,7 +396,7 @@ final class Alarms {
         s.state = AlarmSpec.RINGING;
         s.ringingSince = since;
         AlarmStore.put(c, s);
-        if (s.liveId != 0) NotificationViews.cancel(c, NotificationViews.TAG_LIVE, s.liveId);
+        NotificationViews.cancel(c, NotificationViews.TAG_LIVE, liveIdOf(s));
         if (appOpen) ringInApp(c);
         else post(c, s);
         setWhileIdle(c, AlarmReceiver.ACTION_RING_END, s.id, since + AlarmStore.ringMs(c));
@@ -385,11 +409,11 @@ final class Alarms {
      */
     private static void chime(Context c, AlarmSpec s) {
         Diag.log(c, "chime " + s.id + (appOpen ? " (app open)" : ""));
-        if (s.liveId != 0) NotificationViews.cancel(c, NotificationViews.TAG_LIVE, s.liveId);
+        NotificationViews.cancel(c, NotificationViews.TAG_LIVE, liveIdOf(s));
         boolean quiet = appOpen || anyRinging(c);
         if (quiet) Ringer.once(c, s.sound, false);
         try {
-            NotificationViews.post(c, NotificationViews.TAG_RING, s.id, NotificationViews.chime(c, s, quiet));
+            NotificationViews.post(c, NotificationViews.TAG_RING, s.id, NotificationViews.chime(c, s, s.snoozeMinutes(AlarmStore.snoozeMinutes(c)), quiet));
         } catch (RuntimeException e) {
             Log.e(TAG, "Could not post the chime", e);
             Diag.log(c, "chime notification failed: " + e);
@@ -421,6 +445,11 @@ final class Alarms {
         else if (Ringer.ringingId() != latest.id) Ringer.ring(c, latest.id, latest.sound);
     }
 
+    /** Its countdown notification: its timer's, else the one its Snooze shows. */
+    private static int liveIdOf(AlarmSpec s) {
+        return s.liveId != 0 ? s.liveId : s.id;
+    }
+
     private static boolean anyRinging(Context c) {
         for (AlarmSpec s : AlarmStore.alarms(c).values()) if (AlarmSpec.RINGING.equals(s.state)) return true;
         return false;
@@ -439,12 +468,13 @@ final class Alarms {
 
     /**
      * Stops everything about `s`: its wake-ups, its ringing notification and its sound in the app.
-     * A chime that sounded keeps its notification (the page drops it once it heard; a tap clears it).
+     * A chime that sounded keeps its notification (the page drops it once it heard; a tap clears it);
+     * a todo's until it is answered (the page set the one that rings again: this one goes, not its notification).
      */
     private static void stop(Context c, AlarmSpec s) {
         cancelAlarm(c, AlarmReceiver.ACTION_FIRE, s.id);
         cancelAlarm(c, AlarmReceiver.ACTION_RING_END, s.id);
-        boolean chimed = NotificationChannels.isChime(s.sound) && AlarmSpec.DISMISSED.equals(s.state);
+        boolean chimed = NotificationChannels.isChime(s.sound) && (s.forTodo() || AlarmSpec.DISMISSED.equals(s.state));
         if (!chimed) NotificationViews.cancel(c, NotificationViews.TAG_RING, s.id);
         Ringer.stop(c, s.id);
     }
