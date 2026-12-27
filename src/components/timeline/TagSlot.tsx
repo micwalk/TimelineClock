@@ -1,14 +1,15 @@
 // An instant's emoji tag on its chip (docs/prd_habits.md §2.1, §3): the slot after the star, the
-// quick strip over the chip (☐ Make it a todo, the recent tags and ⋯), and ‹ › that walk its family.
+// quick strip over the chip (☐ Make it a todo or Not a todo, the recent tags and ⋯), and ‹ › that walk its family.
 import { useMemo, useRef, useState } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, EllipsisHorizontalIcon, PlusIcon } from '@heroicons/react/20/solid'
 import type { InstantRecord } from '../../domain/entities.ts'
 import { isFixedTime } from '../../domain/dst.ts'
 import type { TagRecord } from '../../domain/habits.ts'
+import { hasStretches } from '../../domain/todos.ts'
 import { useIconShown, useRecentTags, useTagName, useTagShown } from '../../hooks/useTags.ts'
 import { HabitEmoji } from '../common/HabitEmoji.tsx'
-import { TodoBoxIcon } from '../common/TodoIcons.tsx'
-import { HABIT_UI, MARKS, TODO_COPY } from '../../config/labels.ts'
+import { NotTodoIcon, TodoBoxIcon } from '../common/TodoIcons.tsx'
+import { HABIT_UI, MARKS, TODO_COPY, TODO_UI } from '../../config/labels.ts'
 import { useEntities, useKnownName } from '../../store/entities.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
@@ -53,33 +54,49 @@ export function TagSlot({ inst, selected, stripOpen }: { inst: InstantRecord; se
   )
 }
 
-/** After the ☐, taps within this are its double tap, not a pick of the emoji sliding under it, ms. */
+/** After the ☐ (or Not a todo), taps within this are its double tap, not a pick of the emoji sliding under it, ms. */
 const AFTER_TODO_MS = 400
 
 /**
  * The quick strip over a selected chip: what the instant is. First, apart, ☐ makes it a todo (owner
  * 2026-12-23: here, not among its bell's tools), a switch beside the habit, not one of them: the
- * strip stays open, so ☐ then 💊 is a todo that counts for a habit. Once a todo the ☐ folds away (the
- * chip's own box is its Done). Then the recent tags (its own lit: a tap takes it off), one fewer
- * while the ☐ shows, so the strip fits a phone, and ⋯ for the picker.
+ * strip stays open, so ☐ then 💊 is a todo that counts for a habit. On an open todo that doesn't repeat
+ * the same place is Not a todo (owner 2026-12-27), until it was worked on; on any other todo it is
+ * folded away (a repeating one stops being one in its panel). Then the recent tags (its own lit: a tap takes it off), one fewer
+ * while either shows, so the strip fits a phone, and ⋯ for the picker.
  */
 export function TagStrip({ inst }: { inst: InstantRecord }) {
   // A repeating todo's computed one (no record yet) is a todo already.
   const isTodo = useEntities(s => !!inst.todo || (!!inst.seriesId && !!s.groups?.some(g => g.id === inst.seriesId && g.kind === 'series' && !!g.todo)))
   const canTodo = !isTodo && !isFixedTime(inst)
-  // Made one here: the ☐ closes up and the rest keeps its places until the strip next opens.
+  // An open todo of its own, not a repeat's, with no time worked on it (act.untodo refuses that).
+  const canUntodo = useEntities(s => {
+    const id = inst.todo?.role === 'at' && !inst.seriesId ? inst.todo.id : undefined
+    const todo = id ? s.todos?.find(t => t.id === id) : undefined
+    return todo?.status === 'open' && !todo.seriesId && !hasStretches(s.instants.filter(i => i.todo?.id === id), s.spans, Date.now(), todo.startedId)
+  })
+  const canSwitch = canTodo || canUntodo
+  // Every one of a repeat made a todo here: the ☐ closes up and the rest keeps its places until the strip next opens.
   const [made, setMade] = useState(false)
   const madeAt = useRef(-Infinity)
-  const withTodo = canTodo || made
+  const withTodo = canSwitch || made
   const recents = useRecentTags(withTodo ? 1 : 0)
   const shown = useTagShown(inst)
   const current = shown?.tag
   const makeTodo = (e: React.MouseEvent) => {
+    if (e.timeStamp - madeAt.current < AFTER_TODO_MS) return
     madeAt.current = e.timeStamp
     setMade(true)
     // Kept open (naming it may start: an unnamed one opens its name box).
     ui.setTagStrip(inst.id, true)
     act.makeInstantTodo(inst.id, { name: true })
+  }
+  const notTodo = (e: React.MouseEvent) => {
+    // The ☐'s own double tap.
+    if (e.timeStamp - madeAt.current < AFTER_TODO_MS) return
+    madeAt.current = e.timeStamp
+    ui.setTagStrip(inst.id, true)
+    act.untodo(inst.id)
   }
   const known = useKnownName(inst)
   const todoLabel = TODO_COPY.makeTodo(inst.seriesId ? known ?? 'occurrence' : null)
@@ -93,9 +110,10 @@ export function TagStrip({ inst }: { inst: InstantRecord }) {
   return (
     <div className="tag-strip glow-box" data-no-pan role="toolbar" aria-label={HABIT_UI.strip} onMouseDown={keepFocus} onClick={e => e.stopPropagation()}>
       {withTodo && (
-        <span className={`tag-strip__todo${canTodo ? '' : ' is-gone'}`} aria-hidden={!canTodo}>
-          <button type="button" className="tag-strip__more" disabled={!canTodo} aria-label={todoLabel} title={todoLabel} onClick={makeTodo}>
-            <TodoBoxIcon aria-hidden />
+        <span className={`tag-strip__todo${canSwitch ? '' : ' is-gone'}`} aria-hidden={!canSwitch}>
+          <button type="button" className="tag-strip__more" disabled={!canSwitch} aria-label={canUntodo ? TODO_UI.notTodo : todoLabel}
+            title={canUntodo ? `${TODO_UI.notTodo}: ${TODO_UI.notTodoTitle}` : todoLabel} onClick={canUntodo ? notTodo : makeTodo}>
+            {canUntodo ? <NotTodoIcon aria-hidden /> : <TodoBoxIcon aria-hidden />}
           </button>
         </span>
       )}

@@ -27,6 +27,9 @@ change is in this one.
   name ("Med A 4" → "Med A 4 mg"), only on names ending in a number unless you untick that, and never twice.
   **Find & replace** changes a word in them all, or takes it out; a number is only found whole (4 isn't in 40). It shows
   what will change first, and one Undo takes it back.
+- **Not a todo is back on a selected chip**: tap its emoji (or ＋), and the struck-through box is first in the row, where
+  ☐ Make it a todo was. The instant stays, with its alarms and its habit. Not on repeating todos, nor once you
+  worked on it.
 
 ## 0.16.0 — 2026-12-26
 
