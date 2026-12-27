@@ -555,7 +555,7 @@ function projectedFrom(s: SeriesRecord, instants: readonly InstantRecord[]): { r
   const made = new Set<string>()
   for (const i of instants) {
     if (i.seriesId !== s.id || !i.occurrence || i.virtual) continue
-    if (i.todo) made.add(i.occurrence)
+    if (i.todo) made.add(i.todo.id)
     if (!latest || i.tsEpochMs > latest.tsEpochMs) latest = i
   }
   if (!latest) return null
@@ -673,12 +673,13 @@ export function staleFills(seriesId: string, instants: readonly InstantRecord[],
 /**
  * Spare copies of an occurrence (the same series and date more than once): all but the one to
  * keep (edited on its own, else with an alarm answered, else the first stored), and only copies
- * nothing was done to, so nothing anyone touched is ever lost.
+ * nothing was done to, so nothing anyone touched is ever lost. A todo's ✓ is no copy: counted from
+ * done, one done early leaves its date to the next one too.
  */
 export function duplicateOccurrences(instants: readonly InstantRecord[]): string[] {
   const byKey = new Map<string, InstantRecord[]>()
   for (const i of instants) {
-    if (!isOccurrence(i)) continue
+    if (!isOccurrence(i) || i.todo?.role === 'done') continue
     const key = `${i.seriesId}@${i.occurrence}`
     byKey.set(key, [...(byKey.get(key) ?? []), i])
   }

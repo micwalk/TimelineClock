@@ -2745,7 +2745,7 @@ export const reopenTodo = undoable('Open again', function reopenTodo(todoId: str
   }
   // After done: the next one made when it closed goes again (made anew when it is done again).
   const series = entities.getGroup(todo.seriesId)
-  if (series && nextAfterDone(series)) entities.deleteInstants(laterOpenOccurrences(series.id, todo.occurrence))
+  if (series && nextAfterDone(series)) entities.deleteInstants(nextOpenOccurrences(series.id, todo))
 })
 
 /** A repeating todo's open occurrences after `key` that nothing was done to (no edit, alarm answered, stretch). */
@@ -2754,6 +2754,14 @@ function laterOpenOccurrences(seriesId: string, key: string | undefined): string
   const open = new Set((todos ?? []).filter(t => t.seriesId === seriesId && t.status === 'open').map(t => t.id))
   return storedInstants(instants).filter(i => i.seriesId === seriesId && i.todo?.role === 'at' && open.has(i.todo.id) && !!i.occurrence && (key === undefined || i.occurrence > key)
     && !i.seriesEdited && !i.alarms?.some(a => a.answered) && !spans.some(sp => sp.startInstantId === i.id || sp.endInstantId === i.id)).map(i => i.id)
+}
+
+/** The untouched open ones after `todo` (counted from done): of a later date, or still ahead (`todo` done early may hold that very date). */
+function nextOpenOccurrences(seriesId: string, todo: TodoRecord): string[] {
+  return laterOpenOccurrences(seriesId, undefined).filter(id => {
+    const i = entities.getInstant(id)!
+    return i.todo!.id !== todo.id && ((!!todo.occurrence && i.occurrence! > todo.occurrence) || i.tsEpochMs > Date.now())
+  })
 }
 
 /**
@@ -2769,8 +2777,8 @@ function makeNextAfterDone(todoId: string, ts: number) {
   const { todos, instants } = useEntities.getState()
   if ((todos ?? []).some(t => t.seriesId === series.id && t.status === 'open')) return
   const restarted = restartAfterDone(series, ts)
-  // Each of its slots made (a plan, or the ✓ that took its place).
-  const made = new Set(storedInstants(instants).filter(i => i.seriesId === series.id && !!i.todo && !!i.occurrence).map(i => i.occurrence)).size
+  // Each one made (a plan, or the ✓ that took its place); two can be of one date (see below).
+  const made = new Set(storedInstants(instants).filter(i => i.seriesId === series.id && !!i.todo && !!i.occurrence).map(i => i.todo!.id)).size
   const count = series.endsBy?.count
   // Its other ends, not the count (worked out for the schedule, which this isn't).
   const { count: _c, since, ...others } = series.endsBy ?? { since: 0 }
@@ -2780,15 +2788,16 @@ function makeNextAfterDone(todoId: string, ts: number) {
   if (count !== undefined && made >= count) return
   const first = nextOccurrence(next, ts)
   if (!first) return
-  const have = storedInstants(useEntities.getState().instants).find(i => i.seriesId === series.id && i.occurrence === first.date)
+  // One with a todo there is history, not the next one: due on that date, done early (daily, due
+  // tomorrow, done today: the next one is tomorrow's again), so it gets one beside it.
+  const have = storedInstants(useEntities.getState().instants).find(i => i.seriesId === series.id && i.occurrence === first.date && !i.todo)
   // A projection that something stored (projectedFrom) is the next one: it becomes its todo.
-  if (have && !have.todo) {
+  if (have) {
     const out = todoOccurrences([have], [next], newTodoId, Date.now())
     entities.addTodos(out.todos)
     if (out.instants[0].todo) entities.setInstantTodo(have.id, out.instants[0].todo)
     return
   }
-  if (have) return
   const out = todoOccurrences([newOccurrence(next, first.date, { instant: newInstantId, alarm: newAlarmId })], [next], newTodoId, Date.now())
   entities.addTodos(out.todos)
   entities.addInstants(out.instants)
@@ -2804,8 +2813,10 @@ function doneMoved(todoId: string, ts: number) {
   const series = entities.getGroup(todo?.seriesId)
   if (!todo?.occurrence || todo.status === 'open' || !series || series.paused || !nextAfterDone(series)) return
   const todos = useEntities.getState().todos ?? []
-  if (todos.some(t => t.seriesId === series.id && t.status !== 'open' && !!t.occurrence && t.occurrence > todo.occurrence!)) return
-  const next = laterOpenOccurrences(series.id, todo.occurrence)
+  // Only the last one closed counts (by when: one done early can share its date with the one after it).
+  const closed = (t: TodoRecord) => t.closedAt ?? 0
+  if (todos.some(t => t.seriesId === series.id && t.status !== 'open' && !!t.occurrence && (closed(t) - closed(todo) || (t.occurrence > todo.occurrence! ? 1 : 0)) > 0)) return
+  const next = nextOpenOccurrences(series.id, todo)
   const nextTodos = new Set(next.map(id => entities.getInstant(id)?.todo?.id))
   if (todos.some(t => t.seriesId === series.id && t.status === 'open' && !nextTodos.has(t.id))) return
   for (const id of next) { dismissInstant(id); view.forgetInstant(id) }

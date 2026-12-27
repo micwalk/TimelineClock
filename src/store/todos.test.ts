@@ -1,5 +1,5 @@
 // Todos end to end through the stores (docs/prd_todos.md Phase 1).
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { entities, useEntities } from './entities.ts'
 import { initialViewState, useView } from './view.ts'
 import { useAlarms } from './alarms.ts'
@@ -39,7 +39,14 @@ function ringingTodo(label = 'Feed cats', ago = 25 * MINUTE) {
   return { id, atId: at.id, key: ringKey(at.id, alarmId) }
 }
 
+/** Ten in the morning today: for tests that type "11:59pm", which is tomorrow's in the day's last minute (a build failed on it). */
+function atTen() {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date().setHours(10, 0, 0, 0) })
+}
+
 describe('adding todos', () => {
+  afterEach(() => { vi.useRealTimers() })
+
   it('a name alone is an unscheduled todo: nothing in time, nothing else changes', () => {
     const before = useView.getState()
     const id = act.addTodo('Book appointment')!
@@ -101,6 +108,7 @@ describe('adding todos', () => {
   })
 
   it('a typed monthly or alternating-week repeat goes from its first date', () => {
+    atTen()
     act.addTodo('pay rent 11:59pm monthly')
     const rent = useEntities.getState().groups[0]
     expect(rent.repeat).toEqual({ kind: 'monthly', day: new Date().getDate() })
@@ -698,6 +706,8 @@ describe('time worked off the timeline (extra time)', () => {
 })
 
 describe('a repeating todo’s next one: on schedule or after done (owner 2026-12-12)', () => {
+  beforeEach(atTen)
+  afterEach(() => { vi.useRealTimers() })
   /** "Air filter" every 3 days at 11:59pm today, as a repeating todo. */
   function filter() {
     const id = act.addTodo('Air filter 11:59pm')!
@@ -734,6 +744,45 @@ describe('a repeating todo’s next one: on schedule or after done (owner 2026-1
     expect(openOnes(series.id)).toHaveLength(1)
     expect(nextOf().occurrence).toBe(dateKey(Date.now() + DAY))
     expect(entities.getInstant(done)!.seriesEdited).toBeFalsy()
+  })
+
+  /** Due tomorrow at noon, every day, counted from done. */
+  function dueTomorrow() {
+    const id = act.addTodo('Pill')!
+    const noon = new Date(Date.now() + DAY).setHours(12, 0, 0, 0)
+    act.scheduleTodo(id, noon)
+    act.repeatInstant(atOf(id)!.id, { kind: 'interval', every: 1 })
+    const series = useEntities.getState().groups[0]
+    act.setTodoRepeatAfter(series.id, 'done')
+    return { id, series, noon }
+  }
+
+  // Won't do skips tomorrow's.
+  it.each([['done', 0], ['won’t do', 1]] as const)('due tomorrow, %s today: the next one is made, %i days after it, and stays', (how, days) => {
+    const { id, series, noon } = dueTomorrow()
+    if (how === 'done') act.doneTodo(id)
+    else act.wontDoTodo(id)
+    act.syncSeries()
+    const open = openOnes(series.id)
+    expect(open).toHaveLength(1)
+    expect(open[0].id).not.toBe(id)
+    expect(atOf(open[0].id)!.tsEpochMs).toBe(new Date(noon).setDate(new Date(noon).getDate() + days))
+    // Opened again, only it is open.
+    act.reopenTodo(id)
+    expect(openOnes(series.id).map(t => t.id)).toEqual([id])
+  })
+
+  it('done early twice, its ✓ moved recounts only from the last one', () => {
+    const { id, series, noon } = dueTomorrow()
+    const first = act.doneTodo(id)!
+    vi.setSystemTime(Date.now() + HOUR)
+    const second = act.doneTodo(openOnes(series.id)[0].id)!
+    const nextAt = () => openOnes(series.id).map(t => atOf(t.id)!.tsEpochMs)
+    expect(nextAt()).toEqual([noon])
+    act.setInstantAt(first, Date.now() - 2 * DAY)
+    expect(nextAt()).toEqual([noon])
+    act.setInstantAt(second, Date.now() - DAY)
+    expect(nextAt()).toEqual([noon - DAY])
   })
 
   it('a forecast (past the next one) has no tools, only a way to the next one due', () => {

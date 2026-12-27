@@ -18,6 +18,8 @@ the old one keeps your data. See [docs/android.md](docs/android.md).
 - **Alarms say the name you see**: an unnamed todo or instant with a habit's emoji rang as its time ("3:40p")
   while its chip said "Adderall". The alarm card says the habit's name now, and so does everything else that names
   it: notifications, the widget, lanes, the Alarms, Todos and All Spans lists, search and messages.
+- **A daily todo counted from Done keeps going when done early**: due tomorrow and done today, it made no next one
+  and the repeat quietly stopped. Tomorrow's is made again now.
 
 ## 0.15.2 — 2026-12-26
 
