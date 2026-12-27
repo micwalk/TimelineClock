@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { InstantRecord, SpanRecord } from './entities.ts'
-import { referenceName, repeatsSpanName, spanLook, spanNames, spanNamesOf } from './spanNames.ts'
+import { repeatsSpanName, spanLook, spanNames, spanNamesOf } from './spanNames.ts'
 import { sanitizeSpans } from './entities.ts'
 
 const MIN = 60_000
-const inst = (id: string, t: number, label = ''): InstantRecord => ({ id, tsEpochMs: t * MIN, label } as InstantRecord)
+const inst = (id: string, t: number, label = ''): InstantRecord => ({ id, tsEpochMs: t * MIN, ownName: label } as InstantRecord)
 const span = (id: string, a: string, b: string, label = '', extra: Partial<SpanRecord> = {}): SpanRecord =>
   ({ id, startInstantId: a, endInstantId: b, label, visible: true, ...extra })
 
@@ -19,8 +19,8 @@ describe('spanNames', () => {
   it('in references both ends say which span they bound', () => {
     const instants = [inst('a', 0), inst('b', 60)]
     const n = spanNames(instants, [span('s', 'a', 'b', 'Drive to airport')])
-    expect(referenceName(n, instants[0])).toBe('start of Drive to airport')
-    expect(referenceName(n, instants[1])).toBe('end of Drive to airport')
+    expect(n.reference.get(instants[0].id)).toBe('start of Drive to airport')
+    expect(n.reference.get(instants[1].id)).toBe('end of Drive to airport')
   })
 
   it('a named end keeps its own name, and the span’s name stays in its label box', () => {
@@ -28,7 +28,7 @@ describe('spanNames', () => {
     const n = spanNames(instants, [span('s', 'a', 'b', 'Roast chicken')])
     expect(n.borrowed.size).toBe(0)
     expect(n.carried.has('s')).toBe(false)
-    expect(referenceName(n, instants[0])).toBe('Oven on')
+    expect(n.reference.has('a')).toBe(false)
   })
 
   it('a start whose name repeats the span’s (▶ Laundry) carries it', () => {
@@ -50,8 +50,8 @@ describe('spanNames', () => {
     expect(n.borrowed.has('sp')).toBe(false)
     expect([...n.carried].sort()).toEqual(['lap1', 'lap2', 'lap3', 'run'])
     // A lap boundary is the start of the next lap in references; the stop is the end of the run.
-    expect(referenceName(n, instants[1])).toBe('start of Lap 2')
-    expect(referenceName(n, instants[3])).toBe('end of Stopwatch')
+    expect(n.reference.get(instants[1].id)).toBe('start of Lap 2')
+    expect(n.reference.get(instants[3].id)).toBe('end of Stopwatch')
   })
 
   it('spans to Now, hidden spans and unnamed spans lend no names', () => {

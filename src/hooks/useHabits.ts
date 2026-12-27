@@ -121,9 +121,11 @@ export function useRepeatHabit(seriesId: string): Habit | null {
   return usePart(useCallback(r => {
     const series = r.groups.find(g => g.id === seriesId)
     if (series?.kind !== 'series' || !series.todo) return null
-    const name = series.label.trim().toLowerCase()
-    const same = r.groups.filter(g => g.id === seriesId || (!!name && g.kind === 'series' && !!g.todo && !seriesTag(g) && g.label.trim().toLowerCase() === name))
+    /* eslint-disable no-restricted-syntax -- repeats typed alike share a page; with no emoji its typed name is all it has */
+    const name = series.ownName.trim().toLowerCase()
+    const same = r.groups.filter(g => g.id === seriesId || (!!name && g.kind === 'series' && !!g.todo && !seriesTag(g) && g.ownName.trim().toLowerCase() === name))
     const page = repeatPageId(seriesId)
-    return { tag: { id: page, name: series.label, usedAt: 0, createdAt: 0 }, ...repeatAsHabit(r.instants, r.todos, new Set(same.map(g => g.id)), page) }
+    return { tag: { id: page, name: series.ownName, usedAt: 0, createdAt: 0 }, ...repeatAsHabit(r.instants, r.todos, new Set(same.map(g => g.id)), page) }
+    /* eslint-enable no-restricted-syntax */
   }, [seriesId]))
 }

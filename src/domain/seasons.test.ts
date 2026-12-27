@@ -36,8 +36,8 @@ describe('seasonName', () => {
 describe('virtual seasons', () => {
   it('are named, held by id, and known while on their time', () => {
     const [dec] = virtualSeasons([], utc('2026-12-01T00:00Z'), utc('2026-12-31T00:00Z'))
-    expect(dec.label).toBe('Winter Solstice')
-    expect(virtualSeasons([], utc('2026-12-01T00:00Z'), utc('2026-12-31T00:00Z'), -33.9)[0].label).toBe('Summer Solstice')
+    expect(dec.ownName).toBe('Winter Solstice')
+    expect(virtualSeasons([], utc('2026-12-01T00:00Z'), utc('2026-12-31T00:00Z'), -33.9)[0].ownName).toBe('Summer Solstice')
     expect(parseSeasonVirtualId(dec.id)).toEqual({ kind: 'decemberSolstice', ts: dec.tsEpochMs })
     expect(isAtSeason(dec)).toBe(true)
     expect(isAtSeason({ id: dec.id, tsEpochMs: dec.tsEpochMs + 10 * MINUTE })).toBe(false)

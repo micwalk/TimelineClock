@@ -10,7 +10,7 @@ import { formatClockCompact } from '../../domain/format.ts'
 import { isList } from '../../domain/todoImport.ts'
 import { storedInstants } from '../../domain/entities.ts'
 import { nativeRepeats, parseNativeNext } from '../../domain/nativeRepeats.ts'
-import { entities, useEntities } from '../../store/entities.ts'
+import { entities, namesIn, useEntities } from '../../store/entities.ts'
 import { useSettings } from '../../store/settings.ts'
 import { ui } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
@@ -22,8 +22,8 @@ let last = ''
 /** Writes the todos for the widgets (skipped when nothing they show changed). */
 export async function syncTodoWidget() {
   const { todos, instants, groups } = useEntities.getState()
-  const repeats = nativeRepeats(groups ?? [], storedInstants(instants), todos ?? [], useSettings.getState().alarmRings.sound)
-  const snap = widgetSnapshot(todos ?? [], instantsByTodo(instants), Date.now(), ts => formatClockCompact(ts, false), repeats)
+  const repeats = nativeRepeats(groups ?? [], storedInstants(instants), todos ?? [], useSettings.getState().alarmRings.sound, namesIn())
+  const snap = widgetSnapshot(todos ?? [], instantsByTodo(instants), Date.now(), ts => formatClockCompact(ts, false), namesIn(), repeats)
   const json = JSON.stringify({ ...snap, written: 0 })
   if (json === last) return
   last = json

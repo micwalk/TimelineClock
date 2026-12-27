@@ -8,7 +8,7 @@ const frame = (crossSize = 390): Frame => ({
   pos: (t: number) => t + 400,
 } as unknown as Frame)
 
-const inst = (id: string, ts: number) => ({ id, tsEpochMs: ts, label: id })
+const inst = (id: string, ts: number) => ({ id, tsEpochMs: ts, ownName: id })
 const savedLayout = { visibleIds: [], rows: {}, crossOffsets: {}, shifts: {}, folded: {}, foldCount: {}, clusters: [], bellIds: [], bellFolded: {}, doneFolded: {}, planFolded: {}, spanFolded: {}, marks: {}, markFade: {}, emojis: {}, rowsUsed: 1 }
 
 describe('rightSideLayout', () => {
@@ -86,7 +86,7 @@ describe('rightSideLayout', () => {
   // A todo's plan (domain/blocks): it follows its todo's chip (planLook).
   const plan = (key: string, start: number, end: number, instantId: string, index = 0): BottomLane => ({
     key, kind: 'block', a: start, b: end, top: 0, index,
-    block: { key, start, end, label: key, look: 'planned', instantId },
+    block: { key, start, end, look: 'planned', instantId },
   })
 
   it('draws a plan’s bar alone while its length is folded into its todo’s chip, and nothing while that is a Mark', () => {

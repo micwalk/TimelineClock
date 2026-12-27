@@ -187,7 +187,7 @@ export interface LayoutContext {
  */
 export const isMinorInstant = (i: InstantRecord, borrowed?: ReadonlySet<string> | ReadonlyMap<string, string>): boolean =>
   // A tagged instant holds its place like a named one (its tag names it: docs/prd_habits.md).
-  (!i.label && !i.note && !i.tag && !borrowed?.has(i.id)) || (!!i.todo && i.todo.role !== 'at' && !i.tag)
+  (!i.ownName && !i.note && !i.tag && !borrowed?.has(i.id)) || (!!i.todo && i.todo.role !== 'at' && !i.tag)
 
 /** Layout items for the given instants. Priority: focused 0, selected 1, secondary 1.5, moving/editing 2, ringing 3, (bells 3.5), upcoming alarm 4, favorite 5, other 6, minor 6.5 (isMinorInstant). */
 export function layoutItems(instants: readonly InstantRecord[], c: LayoutContext): LabelItem[] {
@@ -199,7 +199,8 @@ export function layoutItems(instants: readonly InstantRecord[], c: LayoutContext
     const moving = c.movingId === i.id
     const editing = c.editingId === i.id
     const ringing = c.ringingIds.has(i.id)
-    const width = c.widths[i.id] ?? estimateChipWidth(i.label)
+    // eslint-disable-next-line no-restricted-syntax -- a width guess until the chip is measured
+    const width = c.widths[i.id] ?? estimateChipWidth(i.ownName)
     const height = c.heights?.[i.id] ?? CHIP_HEIGHT
     const priority = focused ? 0 : selected ? 1 : secondary ? 1.5 : moving || editing ? 2 : ringing ? 3
       : hasArmedAlarm(i, c.now) ? 4 : i.favorite ? 5 : isMinorInstant(i, c.borrowed) ? 6.5 : 6
@@ -557,7 +558,8 @@ export function createSavedLayoutCache(): (f: FrameLike, inputs: SavedLayoutInpu
     const emojiPx = t.emojiStepPx
     for (const i of visible) {
       if (!emojiIds.has(i.id)) continue
-      const num = numberText(i.label)
+      // eslint-disable-next-line no-restricted-syntax -- the number typed as its name
+      const num = numberText(i.ownName)
       const long = emojiPx + (num ? numberWidthPx(num, emojiNumberPx(emojiPx)) : 0)
       items.push({ id: i.id, pos: f.pos(tsOf(i)) - originPos, mainExtent: vertical ? emojiPx : long, crossExtent: vertical ? long : emojiPx, priority: 7, pinned: false })
     }
@@ -743,7 +745,8 @@ function keepClearOfPlus(f: FrameLike, c: SavedLayoutInputs, l: SavedLayout): Sa
     const offset = l.crossOffsets[id]
     const inst = byId.get(id)
     if (offset === undefined || !inst) continue
-    const w = c.widths[id] ?? estimateChipWidth(inst.label)
+    // eslint-disable-next-line no-restricted-syntax -- a width guess until the chip is measured
+    const w = c.widths[id] ?? estimateChipWidth(inst.ownName)
     const { tail, below, toolsWidth } = chipToolsExtent()
     const h = c.heights?.[id] ?? CHIP_HEIGHT
     if (!inBand(offset, vertical ? Math.max(w, toolsWidth) : h)) continue

@@ -5,7 +5,7 @@ import type { GroupRecord } from './series.ts'
 import { virtualSeasons } from './seasons.ts'
 import { pickRange, pickState, planDelete, planTag, togglePicks } from './bulkEdit.ts'
 
-const inst = (id: string, x: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: 1, label: id, ...x })
+const inst = (id: string, x: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: 1, ownName: id, ...x })
 const span = (a: string, b: string, x: Partial<SpanRecord> = {}): SpanRecord => ({ id: `${a}-${b}`, startInstantId: a, endInstantId: b, label: '', visible: true, endIsNow: false, ...x })
 const todo = (id: string, x: Partial<TodoRecord> = {}) => ({ id, name: id, status: 'open', order: 0, ...x }) as TodoRecord
 const series = (id: string, x = {}) => ({ id, kind: 'series', label: id, ...x }) as unknown as GroupRecord

@@ -1,7 +1,7 @@
 // What the Android app (docs/android.md) should have scheduled, ringing or showing, decided from
 // the entities alone. services/native applies it: alarms through the app's Alarms plugin, the
 // running timer and stopwatch through LiveNotifications.
-import { displayName } from './entities.ts'
+import type { Names } from './names.ts'
 import type { AlarmRecord, InstantRecord, SpanRecord } from './entities.ts'
 import { alarmLabel, isSnooze, parseRingKey, ringKey, ringTime } from './alarms.ts'
 import { formatClockCompact, formatDuration } from './format.ts'
@@ -129,6 +129,8 @@ export interface NativeAlarm extends TodoAlarm {
 export function desiredNativeAlarms(
   instants: readonly InstantRecord[],
   spans: readonly SpanRecord[],
+  /** What each alarm's title calls its instant (domain/names; the store's namesIn). */
+  names: Names,
   now: number,
   ringMs: number,
   defaultSound: AlarmSound = DEFAULT_TONE,
@@ -137,7 +139,7 @@ export function desiredNativeAlarms(
   todoOf?: (inst: InstantRecord, alarm: AlarmRecord) => TodoAlarm,
 ): NativeAlarm[] {
   const byId = new Map(instants.map(i => [i.id, i]))
-  return desiredNativeAlarmTexts(instants, spans, now, ringMs, subdaily).map(({ alarm, ...n }) => {
+  return desiredNativeAlarmTexts(instants, spans, names, now, ringMs, subdaily).map(({ alarm, ...n }) => {
     const inst = byId.get(parseRingKey(n.instantId).instantId)
     const time = inst?.seriesId ? localSeries.get(inst.seriesId) : undefined
     const key = inst?.occurrence
@@ -170,6 +172,7 @@ export const subdailySeriesIds = (groups: readonly SeriesLike[]): Set<string> =>
 function desiredNativeAlarmTexts(
   instants: readonly InstantRecord[],
   spans: readonly SpanRecord[],
+  names: Names,
   now: number,
   ringMs: number,
   subdaily: ReadonlySet<string> = new Set(),
@@ -191,17 +194,17 @@ function desiredNativeAlarmTexts(
       const key = ringKey(inst.id, alarm.id)
       const clock = formatClockCompact(inst.tsEpochMs, true)
       if (alarm.offsetMs > 0) {
-        return { id: ids.get(key)!, instantId: key, at, title: alarmLabel(inst, alarm), ringText: `${formatDuration(alarm.offsetMs, { exact: true })} to go · ${clock}`, liveId: 0, alarm }
+        return { id: ids.get(key)!, instantId: key, at, title: alarmLabel(names, inst, alarm), ringText: `${formatDuration(alarm.offsetMs, { exact: true })} to go · ${clock}`, liveId: 0, alarm }
       }
       if (alarm.offsetMs < 0) {
-        return { id: ids.get(key)!, instantId: key, at, title: alarmLabel(inst, alarm), ringText: alarm.snoozeOf ? (isSnooze(alarm, inst.alarms) ? `Snoozed · was due ${clock}` : `Due ${clock}`) : `${formatDuration(-alarm.offsetMs, { exact: true })} after · ${clock}`, liveId: 0, alarm }
+        return { id: ids.get(key)!, instantId: key, at, title: alarmLabel(names, inst, alarm), ringText: alarm.snoozeOf ? (isSnooze(alarm, inst.alarms) ? `Snoozed · was due ${clock}` : `Due ${clock}`) : `${formatDuration(-alarm.offsetMs, { exact: true })} after · ${clock}`, liveId: 0, alarm }
       }
       const timer = timerSpanFor(inst.id, instants, spans)
       return {
         id: ids.get(key)!,
         instantId: key,
         at,
-        title: timer ? displayName(timer.span.label || inst.label, 'Timer') : displayName(inst.label, 'Alarm'),
+        title: timer ? timer.span.label || names.known(inst) || 'Timer' : names.known(inst) ?? 'Alarm',
         ringText: timer ? `Time's up · ${clock}` : `Due ${clock}`,
         liveId: timer ? liveIdFor('countdown', inst.id) : 0,
         alarm,
@@ -291,6 +294,7 @@ export interface LiveNotification {
 export function desiredLiveNotifications(
   instants: readonly InstantRecord[],
   spans: readonly SpanRecord[],
+  names: Names,
   stopwatch: StopwatchState,
   now: number,
 ): { items: LiveNotification[]; nextChangeAt: number | null } {
@@ -309,7 +313,7 @@ export function desiredLiveNotifications(
     items.push({
       id: liveIdFor('countdown', end.id),
       kind: 'countdown',
-      title: displayName(timer.span.label || end.label, 'Timer'),
+      title: timer.span.label || names.known(end) || 'Timer',
       text: `Rings at ${formatClockCompact(end.tsEpochMs, true)}`,
       whenMs: end.tsEpochMs,
       instantId: end.id,

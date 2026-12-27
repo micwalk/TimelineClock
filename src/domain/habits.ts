@@ -325,7 +325,7 @@ export function entryDurations(ids: readonly string[], instants: readonly Instan
  */
 export function onlyNamed(instants: readonly InstantRecord[], todos: readonly TodoRecord[], tag: string, names: readonly string[], name: string): { instants: InstantRecord[]; todos: TodoRecord[] } {
   const is = (label: string) => nameIn(label, names) === name
-  return { instants: instants.filter(i => i.tag !== tag || is(i.label)), todos: todos.filter(t => t.tag !== tag || is(t.label)) }
+  return { instants: instants.filter(i => i.tag !== tag || is(i.ownName)), todos: todos.filter(t => t.tag !== tag || is(t.ownName)) }
 }
 
 /** What stands for the emoji of a repeating todo without one, on its own stats page (`ui.habitOpen`). */
@@ -353,8 +353,8 @@ export function habitEntries(instants: readonly InstantRecord[], todos: readonly
   for (const i of instants) {
     if (i.virtual) continue
     if (i.tag === tag && i.tsEpochMs <= now) {
-      const value = readNumber(i.label)
-      actuals.push({ id: i.id, ts: i.tsEpochMs, label: i.label, ...(value !== undefined ? { value } : {}) })
+      const value = readNumber(i.ownName)
+      actuals.push({ id: i.id, ts: i.tsEpochMs, label: i.ownName, ...(value !== undefined ? { value } : {}) })
     }
     if (i.todo && tagged.has(i.todo.id)) {
       const e = byTodo.get(i.todo.id) ?? { was: [] }
@@ -794,15 +794,15 @@ export function emojiInNames(instants: readonly InstantRecord[], todos: readonly
   for (const i of instants) {
     if (i.virtual || i.tag || reviewed.has(i.id) || i.sun) continue
     if (i.todo && (i.todo.role === 'at' || i.todo.role === 'was')) continue
-    const options = emojisInName(i.label)
+    const options = emojisInName(i.ownName)
     if (options.length === 0) continue
-    rows.push({ kind: 'instant', id: i.id, label: i.label, ts: i.tsEpochMs, options, ticked: options[0].place === 'start' || options[0].place === 'only' })
+    rows.push({ kind: 'instant', id: i.id, label: i.ownName, ts: i.tsEpochMs, options, ticked: options[0].place === 'start' || options[0].place === 'only' })
   }
   for (const t of todos) {
     if (t.tag || reviewed.has(t.id)) continue
-    const options = emojisInName(t.label)
+    const options = emojisInName(t.ownName)
     if (options.length === 0) continue
-    rows.push({ kind: 'todo', id: t.id, label: t.label, ts: t.createdAt, options, ticked: options[0].place === 'start' || options[0].place === 'only' })
+    rows.push({ kind: 'todo', id: t.id, label: t.ownName, ts: t.createdAt, options, ticked: options[0].place === 'start' || options[0].place === 'only' })
   }
   return rows.sort((a, b) => b.ts - a.ts)
 }

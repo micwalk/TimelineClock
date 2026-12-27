@@ -33,7 +33,7 @@ vi.mock('./alarmsPlugin.ts', () => ({
 
 const now = Date.now()
 const inst = (id: string, offsetMs: number, opts: InstantOpts = {}): InstantRecord =>
-  ({ id, tsEpochMs: now + offsetMs, label: id, ...instantFields(id, opts) })
+  ({ id, tsEpochMs: now + offsetMs, ownName: id, ...instantFields(id, opts) })
 const span = (id: string, a: string, b: string, label = ''): SpanRecord =>
   ({ id, startInstantId: a, endInstantId: b, label, visible: true, endIsNow: false })
 
@@ -91,7 +91,7 @@ describe('syncAlarms', () => {
   it('replays a Snooze at the time the notification chose', async () => {
     const at = now + 4 * MINUTE
     fake.actions = [{ type: 'snooze', instantId: 'wake', at }]
-    const { syncAlarms, useEntities } = await load([inst('wake', -MINUTE, { alarm: true, label: 'Wake up' })])
+    const { syncAlarms, useEntities } = await load([inst('wake', -MINUTE, { alarm: true, ownName: 'Wake up' })])
     await syncAlarms()
     // The snooze is another alarm on the same instant, after it (no new instant).
     const { instants } = useEntities.getState()
@@ -105,9 +105,9 @@ describe('syncAlarms', () => {
 
   it('a Snooze on a todo’s alarm at its time moves the todo, as the card’s Snooze does', async () => {
     const at = now + 4 * MINUTE + 300
-    const todo: TodoRecord = { id: 't1', label: 'Laundry', createdAt: 0, status: 'open', order: 0 }
+    const todo: TodoRecord = { id: 't1', ownName: 'Laundry', createdAt: 0, status: 'open', order: 0 }
     fake.actions = [{ type: 'snooze', instantId: 'laundry', at }, { type: 'dismiss', instantId: 'laundry' }]
-    const { syncAlarms, useEntities } = await load([inst('laundry', -MINUTE, { alarm: true, label: 'Laundry', todo: { id: 't1', role: 'at' } })], [], [todo])
+    const { syncAlarms, useEntities } = await load([inst('laundry', -MINUTE, { alarm: true, ownName: 'Laundry', todo: { id: 't1', role: 'at' } })], [], [todo])
     await syncAlarms()
     // No bell added: the todo's `at` moved (to the whole second), its alarm rings there.
     const { instants } = useEntities.getState()
@@ -120,9 +120,9 @@ describe('syncAlarms', () => {
   })
 
   it('a Snooze on a todo’s warning stays a reminder', async () => {
-    const todo: TodoRecord = { id: 't1', label: 'Laundry', createdAt: 0, status: 'open', order: 0 }
+    const todo: TodoRecord = { id: 't1', ownName: 'Laundry', createdAt: 0, status: 'open', order: 0 }
     fake.actions = [{ type: 'snooze', instantId: 'laundry|w', at: now + 4 * MINUTE }]
-    const { syncAlarms, useEntities } = await load([inst('laundry', 9 * MINUTE, { label: 'Laundry', todo: { id: 't1', role: 'at' }, alarms: [{ id: 'w', offsetMs: 10 * MINUTE }] })], [], [todo])
+    const { syncAlarms, useEntities } = await load([inst('laundry', 9 * MINUTE, { ownName: 'Laundry', todo: { id: 't1', role: 'at' }, alarms: [{ id: 'w', offsetMs: 10 * MINUTE }] })], [], [todo])
     await syncAlarms()
     const [laundry] = useEntities.getState().instants
     expect(laundry.tsEpochMs).toBe(now + 9 * MINUTE)
@@ -133,10 +133,10 @@ describe('syncAlarms', () => {
     const HOUR = 60 * MINUTE
     const key = (ts: number) => new Date(ts - new Date(ts).getTimezoneOffset() * MINUTE).toISOString().slice(0, 16)
     const at0 = Math.floor((now - 5 * HOUR) / MINUTE) * MINUTE
-    const series = { id: 's1', kind: 'series', label: 'Med A', time: key(at0).slice(11), from: key(at0).slice(0, 10), alarms: [0], createdAt: 0, repeat: { kind: 'minutes', every: 180 },
+    const series = { id: 's1', kind: 'series', ownName: 'Med A', time: key(at0).slice(11), from: key(at0).slice(0, 10), alarms: [0], createdAt: 0, repeat: { kind: 'minutes', every: 180 },
       todo: { after: 'done', snoozeMin: 15, autoSnooze: true, gaps: [{ choice: '4', ms: 2 * HOUR }, { choice: '8', ms: 6 * HOUR }] } } as never
-    const todo: TodoRecord = { id: 't1', label: 'Med A', createdAt: 0, status: 'open', order: 0, seriesId: 's1', occurrence: key(at0) }
-    const first = () => inst('med', at0 - now, { alarm: true, label: 'Med A', todo: { id: 't1', role: 'at' }, seriesId: 's1', occurrence: key(at0) } as InstantOpts)
+    const todo: TodoRecord = { id: 't1', ownName: 'Med A', createdAt: 0, status: 'open', order: 0, seriesId: 's1', occurrence: key(at0) }
+    const first = () => inst('med', at0 - now, { alarm: true, ownName: 'Med A', todo: { id: 't1', role: 'at' }, seriesId: 's1', occurrence: key(at0) } as InstantOpts)
     const start = async () => {
       const m = await load([first()], [], [todo])
       m.useEntities.setState({ groups: [series] })
@@ -154,7 +154,7 @@ describe('syncAlarms', () => {
       const { syncAlarms, useEntities } = await start()
       await syncAlarms()
       const { instants, todos } = useEntities.getState()
-      expect(instants.filter(i => i.todo?.role === 'done').map(i => [i.label, i.tsEpochMs]).sort((a, b) => Number(a[1]) - Number(b[1]))).toEqual([['Med A 4', done1], ['Med A 8', done2]])
+      expect(instants.filter(i => i.todo?.role === 'done').map(i => [i.ownName, i.tsEpochMs]).sort((a, b) => Number(a[1]) - Number(b[1]))).toEqual([['Med A 4', done1], ['Med A 8', done2]])
       const open = todos.filter(t => t.status === 'open')
       expect(open).toHaveLength(1)
       expect(fake.synced?.alarms.map(a => [a.at, a.todoId, a.choices, a.nagMs])).toEqual([[last, open[0].id, '4\n8', 15 * MINUTE]])

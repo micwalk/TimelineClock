@@ -11,8 +11,8 @@ const MIN = 60_000
 const HOUR = 60 * MIN
 const DAY = 24 * HOUR
 const at = (y: number, m: number, d: number, h = 0, mi = 0) => new Date(y, m - 1, d, h, mi).getTime()
-const inst = (id: string, ts: number, extra: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: ts, label: '', ...extra })
-const todo = (id: string, extra: Partial<TodoRecord> = {}): TodoRecord => ({ id, label: 'Take meds', createdAt: 0, status: 'open', order: 0, ...extra })
+const inst = (id: string, ts: number, extra: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: ts, ownName: '', ...extra })
+const todo = (id: string, extra: Partial<TodoRecord> = {}): TodoRecord => ({ id, ownName: 'Take meds', createdAt: 0, status: 'open', order: 0, ...extra })
 
 describe('emoji', () => {
   it('knows emoji from the app’s own marks', () => {
@@ -200,15 +200,15 @@ describe('matchDueTodo', () => {
 describe('the review', () => {
   it('lists names with emoji, a leading one ticked', () => {
     const rows = emojiInNames([
-      inst('a', 3, { label: '💊 Take meds' }),
-      inst('b', 2, { label: 'Lunch 🍕' }),
-      inst('c', 1, { label: '💊', tag: '💊' }),
-      inst('d', 0, { label: 'plain' }),
-      inst('e', 4, { label: '🏋️ legs', todo: { id: 'x', role: 'at' } }),
-    ], [todo('t', { label: '💊 meds', createdAt: 5 })], new Set(['zz']))
+      inst('a', 3, { ownName: '💊 Take meds' }),
+      inst('b', 2, { ownName: 'Lunch 🍕' }),
+      inst('c', 1, { ownName: '💊', tag: '💊' }),
+      inst('d', 0, { ownName: 'plain' }),
+      inst('e', 4, { ownName: '🏋️ legs', todo: { id: 'x', role: 'at' } }),
+    ], [todo('t', { ownName: '💊 meds', createdAt: 5 })], new Set(['zz']))
     expect(rows.map(r => [r.id, r.ticked])).toEqual([['t', true], ['a', true], ['b', false]])
     expect(reviewGroups(rows).map(g => [g.tag, g.rows.length])).toEqual([['💊', 2], ['🍕', 1]])
-    expect(emojiInNames([inst('a', 3, { label: '💊 Take meds' })], [], new Set(['a']))).toEqual([])
+    expect(emojiInNames([inst('a', 3, { ownName: '💊 Take meds' })], [], new Set(['a']))).toEqual([])
   })
 })
 
@@ -324,8 +324,8 @@ describe('sanitizeHabitCharts', () => {
 })
 
 describe('settlePlanTags', () => {
-  const inst = (id: string, tag?: string, todo?: InstantRecord['todo']): InstantRecord => ({ id, tsEpochMs: 0, label: '', favorite: false, ...(tag ? { tag } : {}), ...(todo ? { todo } : {}) })
-  const todo = (id: string, tag?: string): TodoRecord => ({ id, label: '', createdAt: 0, status: 'open', order: 0, ...(tag ? { tag } : {}) })
+  const inst = (id: string, tag?: string, todo?: InstantRecord['todo']): InstantRecord => ({ id, tsEpochMs: 0, ownName: '', favorite: false, ...(tag ? { tag } : {}), ...(todo ? { todo } : {}) })
+  const todo = (id: string, tag?: string): TodoRecord => ({ id, ownName: '', createdAt: 0, status: 'open', order: 0, ...(tag ? { tag } : {}) })
   it("moves a plan's own tag to its todo, unless it has one; a done one keeps its", () => {
     const out = settlePlanTags(
       [inst('a', '💊', { id: 't1', role: 'at' }), inst('b', '💊', { id: 't2', role: 'was' }), inst('c', '💊', { id: 't3', role: 'done' }), inst('d', '💊')],

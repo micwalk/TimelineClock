@@ -20,7 +20,7 @@ beforeEach(() => {
 
 describe('todo widgets', () => {
   it('writes the snapshot when the todos change, not again when they did not', async () => {
-    useEntities.setState({ todos: [{ id: 't1', label: 'Laundry', createdAt: 0, status: 'open', order: 0 }] })
+    useEntities.setState({ todos: [{ id: 't1', ownName: 'Laundry', createdAt: 0, status: 'open', order: 0 }] })
     await syncTodoWidget()
     await syncTodoWidget()
     expect(fake.snaps).toHaveLength(1)
@@ -28,7 +28,7 @@ describe('todo widgets', () => {
   })
 
   it('a todo ticked on the widget is done when it was ticked; quick add text goes to the Add box on the Todos tab', async () => {
-    useEntities.setState({ todos: [{ id: 't1', label: 'Laundry', createdAt: 0, status: 'open', order: 0 }] })
+    useEntities.setState({ todos: [{ id: 't1', ownName: 'Laundry', createdAt: 0, status: 'open', order: 0 }] })
     const tapped = Date.now() - 60_000
     fake.inbox = { dones: [{ id: 't1', at: tapped }], adds: [{ text: 'buy milk then call mom' }, { text: 'feed cats' }] }
     await drainTodoWidget()

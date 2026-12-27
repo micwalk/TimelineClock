@@ -2,6 +2,7 @@
 // (docs/prd_reminders.md §2.4, docs/android.md): Done on a notification (one a choice), ringing
 // again until done, and, done there, the next one's alarm, set natively until the page wakes, takes
 // the ✓ in and makes the real one (Repeats.java works the time out the same way). Pure.
+import type { Names } from './names.ts'
 import { displayName } from './entities.ts'
 import type { AlarmRecord, InstantRecord } from './entities.ts'
 import { MINUTE } from './time.ts'
@@ -81,7 +82,7 @@ export function todoAlarm(
 }
 
 /** The repeats counted from done whose next alarm the app can set, by series. */
-export function nativeRepeats(groups: readonly GroupRecord[], instants: readonly InstantRecord[], todos: readonly TodoRecord[], defaultSound: AlarmSound): Record<string, NativeRepeat> {
+export function nativeRepeats(groups: readonly GroupRecord[], instants: readonly InstantRecord[], todos: readonly TodoRecord[], defaultSound: AlarmSound, names: Pick<Names, 'series'>): Record<string, NativeRepeat> {
   const out: Record<string, NativeRepeat> = {}
   for (const s of groups) {
     if (s.kind !== 'series' || s.paused || !nextAfterDone(s) || !s.alarms.includes(0)) continue
@@ -97,7 +98,7 @@ export function nativeRepeats(groups: readonly GroupRecord[], instants: readonly
     const until = endOf(s)
     out[s.id] = {
       todo: head.todo.id,
-      title: displayName(s.label, 'Alarm'),
+      title: displayName(names.series(s), 'Alarm'),
       sound: soundOf(s, defaultSound),
       ...(minutes ? { every: stepMs(s.repeat) } : { at }),
       ...(gaps?.length ? { gaps: gaps.map(g => (minutes ? { choice: g.choice, ms: g.ms } : { choice: g.choice, at: next(g.ms) ?? at })) } : {}),

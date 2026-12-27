@@ -240,7 +240,7 @@ export function RepeatPicker({ value, onChange, allowOnce = false, anchor = date
       )}
       {value && onEnds && (
         <EndsRows ends={ends ?? {}} onEnds={onEnds} start={start}
-          probe={{ id: '', kind: 'series', label: '', time: startTime, ...(zone ? { zone } : {}), repeat: value, alarms: [], from: from ?? anchor }} />
+          probe={{ id: '', kind: 'series', ownName: '', time: startTime, ...(zone ? { zone } : {}), repeat: value, alarms: [], from: from ?? anchor }} />
       )}
     </div>
   )

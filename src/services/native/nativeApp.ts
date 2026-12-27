@@ -109,7 +109,8 @@ export function startNativeApp() {
   Alarms.addListener('actions', () => { diag('answers from a notification'); void syncAlarms() }).catch(warn('Alarm answer listener'))
 
   useEntities.subscribe((s, prev) => {
-    if (s.instants !== prev.instants || s.spans !== prev.spans || s.groups !== prev.groups) syncSoon()
+    // Habits too: an alarm for an unnamed instant is titled with its habit's name (domain/names).
+    if (s.instants !== prev.instants || s.spans !== prev.spans || s.groups !== prev.groups || s.tags !== prev.tags) syncSoon()
     else if (s.todos !== prev.todos) { if (widgetDebounce) clearTimeout(widgetDebounce); widgetDebounce = setTimeout(() => { widgetDebounce = null; syncWidgets() }, DEBOUNCE_MS) }
   })
   useQuick.subscribe((s, prev) => { if (s.stopwatch !== prev.stopwatch) syncSoon() })

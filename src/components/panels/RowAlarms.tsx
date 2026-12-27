@@ -11,7 +11,7 @@ import { parseWarning } from '../../domain/alarmPicker.ts'
 import { alarmChips } from '../../domain/rowAlarms.ts'
 import { formatClockCompact, formatDuration } from '../../domain/format.ts'
 import { soundOf } from '../../domain/sounds.ts'
-import { endpointName } from '../../domain/spans.ts'
+import { useInstantName } from '../../store/entities.ts'
 import { useSettings } from '../../store/settings.ts'
 import { useFrameValue } from '../../engine/hooks.ts'
 import * as act from '../../store/actions.ts'
@@ -32,6 +32,7 @@ function offsetWords(offsetMs: number): string {
 }
 
 function AlarmLine({ inst, alarm, typing, onType }: { inst: InstantRecord; alarm: AlarmRecord; typing: boolean; onType: (on: boolean) => void }) {
+  const name = useInstantName(inst)
   const [sounds, setSounds] = useState(false)
   const fallback = useSettings(s => s.alarmRings.sound)
   const sound = soundOf(alarm, fallback)
@@ -57,7 +58,7 @@ function AlarmLine({ inst, alarm, typing, onType }: { inst: InstantRecord; alarm
       </div>
       {typing && (
         <TimeEntry inline title={ALARM_ROW_UI.type} className="row-edit__entry"
-          offset={{ initialMs: -alarm.offsetMs, from: endpointName(inst), before: true, onSubmit: ms => { act.setAlarmOffset(inst.id, alarm.id, -ms); onType(false) } }}
+          offset={{ initialMs: -alarm.offsetMs, from: name, before: true, onSubmit: ms => { act.setAlarmOffset(inst.id, alarm.id, -ms); onType(false) } }}
           onCancel={() => onType(false)} />
       )}
       {sounds && !answered && <SoundChips value={sound} onChange={s => { act.setAlarmSound(inst.id, alarm.id, s); setSounds(false) }} />}

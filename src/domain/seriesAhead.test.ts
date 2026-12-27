@@ -10,11 +10,11 @@ import { DAY, HOUR } from './time.ts'
 const at = (d: number, h: number, m = 0) => new Date(2026, 9, d, h, m).getTime()
 const key = (d: number, h: number, m = 0) => `2026-10-${String(d).padStart(2, '0')}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 const meds = (more: Partial<SeriesRecord> = {}): SeriesRecord => ({
-  id: 's', kind: 'series', label: 'Med A', time: '09:00', zone: 'local', repeat: { kind: 'minutes', every: 180 }, alarms: [0], from: '2026-10-12',
+  id: 's', kind: 'series', ownName: 'Med A', time: '09:00', zone: 'local', repeat: { kind: 'minutes', every: 180 }, alarms: [0], from: '2026-10-12',
   todo: { after: 'done', gaps: [{ choice: '4', ms: 3 * HOUR }, { choice: '8', ms: 6 * HOUR }] }, ...more,
 })
-const one = (id: string, ts: number, occurrence: string, label = 'Med A', role: 'at' | 'done' = 'at'): InstantRecord => ({ id, tsEpochMs: ts, label, seriesId: 's', occurrence, todo: { id: `t${id}`, role } })
-const todo = (id: string, status: TodoRecord['status'] = 'open'): TodoRecord => ({ id: `t${id}`, label: 'Med A', createdAt: 0, status, order: 0, seriesId: 's', occurrence: id })
+const one = (id: string, ts: number, occurrence: string, label = 'Med A', role: 'at' | 'done' = 'at'): InstantRecord => ({ id, tsEpochMs: ts, ownName: label, seriesId: 's', occurrence, todo: { id: `t${id}`, role } })
+const todo = (id: string, status: TodoRecord['status'] = 'open'): TodoRecord => ({ id: `t${id}`, ownName: 'Med A', createdAt: 0, status, order: 0, seriesId: 's', occurrence: id })
 const times = (s: SeriesRecord, instants: InstantRecord[], todos: TodoRecord[], to = at(13, 1), now = at(12, 8)) =>
   virtualOccurrences([s], instants, now, now, to, todos).map(i => i.tsEpochMs)
 
@@ -34,7 +34,7 @@ describe('what was done sets the gap', () => {
     const last = one('a', at(12, 6), key(12, 6), 'Med A 8', 'done')
     const nxt = one('b', at(12, 12), key(12, 12))
     expect(times(meds(), [last, nxt], [todo('a', 'done'), todo('b')])).toEqual([at(12, 18), at(13, 0)])
-    expect(times(meds(), [last, { ...nxt, label: 'Med A 4' }], [todo('a', 'done'), todo('b')])).toEqual([at(12, 15), at(12, 21)])
+    expect(times(meds(), [last, { ...nxt, ownName: 'Med A 4' }], [todo('a', 'done'), todo('b')])).toEqual([at(12, 15), at(12, 21)])
   })
 })
 

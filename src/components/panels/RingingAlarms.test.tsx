@@ -26,6 +26,22 @@ describe('RingingAlarms', () => {
   })
 })
 
+describe('what a ringing card calls its instant', () => {
+  afterEach(() => { useAlarms.setState({ ringing: [], chimes: [] }); useEntities.setState({ tags: [] }) })
+
+  it('an unnamed todo of a habit says the habit’s name, as its chip does, not its time', () => {
+    const now = Date.now()
+    useEntities.setState({
+      spans: [], groups: [], tags: [{ id: '💊', name: 'Adderall', usedAt: 0, createdAt: 0 }],
+      todos: [{ id: 't', ownName: '', tag: '💊', createdAt: 0, status: 'open', order: 0 }],
+      instants: [{ id: 'i', tsEpochMs: now, ownName: '', todo: { id: 't', role: 'at' }, alarms: [{ id: 'a', offsetMs: 0 }] }],
+    })
+    useAlarms.setState({ ringing: [{ instantId: 'i', alarmId: 'a', label: '', tsEpochMs: now, triggeredAt: now }] })
+    render(<RingingAlarms />)
+    expect(screen.getByText('Adderall')).toBeTruthy()
+  })
+})
+
 describe('the snooze box', () => {
   // 8:00 PM local, so typed times read the same in any time zone.
   const NOW = new Date(2026, 10, 26, 20, 0).getTime()

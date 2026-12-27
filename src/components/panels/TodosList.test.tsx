@@ -25,7 +25,7 @@ describe('the Todos tab', () => {
     const box = screen.getByRole('textbox', { name: /Add a todo/ })
     fireEvent.change(box, { target: { value: 'Book appointment' } })
     fireEvent.submit(box)
-    expect(useEntities.getState().todos).toMatchObject([{ label: 'Book appointment', status: 'open' }])
+    expect(useEntities.getState().todos).toMatchObject([{ ownName: 'Book appointment', status: 'open' }])
     expect(screen.getByText('Unscheduled')).toBeTruthy()
     expect(screen.getByText('Book appointment')).toBeTruthy()
   })
@@ -39,8 +39,8 @@ describe('the Todos tab', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Add call mom' }))
     fireEvent.click(screen.getByText('Add 2 todos'))
     expect(useEntities.getState().todos).toMatchObject([
-      { label: 'laundry', durationMs: 20 * MINUTE, status: 'open' },
-      { label: 'taxes', status: 'done' },
+      { ownName: 'laundry', durationMs: 20 * MINUTE, status: 'open' },
+      { ownName: 'taxes', status: 'done' },
     ])
   })
 
@@ -50,7 +50,7 @@ describe('the Todos tab', () => {
     expect(useUi.getState().todoDraft).toBeNull()
     expect(screen.getAllByRole('textbox', { name: 'Todo text' }).map(e => (e as HTMLInputElement).value)).toEqual(['buy milk', 'call mom', 'pick up the kids'])
     fireEvent.submit(screen.getByRole('textbox', { name: /Add a todo/ }))
-    expect(useEntities.getState().todos.map(t => t.label)).toEqual(['Buy milk', 'Call mom', 'Pick up the kids'])
+    expect(useEntities.getState().todos.map(t => t.ownName)).toEqual(['Buy milk', 'Call mom', 'Pick up the kids'])
   })
 
   it('a single todo from quick add is shown for approval too', () => {
@@ -59,7 +59,7 @@ describe('the Todos tab', () => {
     expect(screen.getByText('1 todo')).toBeTruthy()
     expect(useEntities.getState().todos).toEqual([])
     fireEvent.click(screen.getByText('Add 1 todo'))
-    expect(useEntities.getState().todos.map(t => t.label)).toEqual(['call mom'])
+    expect(useEntities.getState().todos.map(t => t.ownName)).toEqual(['call mom'])
   })
 
   it('shows what it read as you type, its duration with a stopwatch', () => {
@@ -71,7 +71,7 @@ describe('the Todos tab', () => {
 
   it("a row's box does it (after its charge), and a done one's box opens it again", () => {
     vi.useFakeTimers()
-    useEntities.setState({ todos: [{ id: 't1', label: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
+    useEntities.setState({ todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
     render(<TodosList />)
     fireEvent.click(screen.getByRole('button', { name: 'Done: Dishes' }))
     expect(entities.getTodo('t1')!.status).toBe('open')
@@ -85,8 +85,8 @@ describe('the Todos tab', () => {
 
   it('a tap on a row opens its panel and closes it; only one on the timeline has a button to go there (owner 2026-12-27)', () => {
     useEntities.setState({
-      todos: [{ id: 't1', label: 'Dishes', createdAt: 0, status: 'open', order: 0 }, { id: 't2', label: 'Laundry', createdAt: 0, status: 'open', order: 1 }],
-      instants: [{ id: 'i2', tsEpochMs: Date.now() + 5 * MINUTE, label: 'Laundry', todo: { id: 't2', role: 'at' } }],
+      todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'open', order: 0 }, { id: 't2', ownName: 'Laundry', createdAt: 0, status: 'open', order: 1 }],
+      instants: [{ id: 'i2', tsEpochMs: Date.now() + 5 * MINUTE, ownName: 'Laundry', todo: { id: 't2', role: 'at' } }],
     })
     const { container } = render(<TodosList />)
     openRow('Laundry')
@@ -101,7 +101,7 @@ describe('the Todos tab', () => {
   })
 
   it('a tap opens one panel: Schedule on top, a box that says what it does, then its duration', () => {
-    useEntities.setState({ todos: [{ id: 't1', label: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
+    useEntities.setState({ todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
     render(<TodosList />)
     openRow('Dishes')
     expect(screen.getByRole('button', { name: /In 1h/ })).toBeTruthy()
@@ -121,7 +121,7 @@ describe('the Todos tab', () => {
   })
 
   it('its ✎ Rename shows only while its panel is open (right after the name, its place always kept) and opens its name box', () => {
-    useEntities.setState({ todos: [{ id: 't1', label: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
+    useEntities.setState({ todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
     const { container } = render(<TodosList />)
     const pencil = container.querySelector('.todo-row__pencil')!
     expect(pencil).not.toHaveClass('is-shown')
@@ -138,11 +138,11 @@ describe('the Todos tab', () => {
   it("a done todo's panel shows when it was done, after its stretches, and goes there", () => {
     const now = Date.now()
     useEntities.setState({
-      todos: [{ id: 't1', label: 'Dishes', createdAt: 0, status: 'done', order: 0, closedAt: now - MINUTE }],
+      todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'done', order: 0, closedAt: now - MINUTE }],
       instants: [
-        { id: 'p1', tsEpochMs: now - 30 * MINUTE, label: '▶ Dishes', todo: { id: 't1', role: 'start' } },
-        { id: 'p2', tsEpochMs: now - 20 * MINUTE, label: '⏸ Dishes', todo: { id: 't1', role: 'pause' } },
-        { id: 'd1', tsEpochMs: now - MINUTE, label: '✓ Dishes', todo: { id: 't1', role: 'done' } },
+        { id: 'p1', tsEpochMs: now - 30 * MINUTE, ownName: '▶ Dishes', todo: { id: 't1', role: 'start' } },
+        { id: 'p2', tsEpochMs: now - 20 * MINUTE, ownName: '⏸ Dishes', todo: { id: 't1', role: 'pause' } },
+        { id: 'd1', tsEpochMs: now - MINUTE, ownName: '✓ Dishes', todo: { id: 't1', role: 'done' } },
       ],
       spans: [{ id: 's1', startInstantId: 'p1', endInstantId: 'p2', label: '', visible: true }],
     })
@@ -157,8 +157,8 @@ describe('the Todos tab', () => {
 
   it('a done todo with no stretches still shows when it was done', () => {
     useEntities.setState({
-      todos: [{ id: 't1', label: 'Dishes', createdAt: 0, status: 'done', order: 0, closedAt: Date.now() }],
-      instants: [{ id: 'd1', tsEpochMs: Date.now(), label: '✓ Dishes', todo: { id: 't1', role: 'done' } }],
+      todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'done', order: 0, closedAt: Date.now() }],
+      instants: [{ id: 'd1', tsEpochMs: Date.now(), ownName: '✓ Dishes', todo: { id: 't1', role: 'done' } }],
     })
     render(<TodosList />)
     openRow('Dishes')
@@ -166,7 +166,7 @@ describe('the Todos tab', () => {
   })
 
   it("a done todo's panel takes time worked off the timeline, then puts it on the timeline ending at the cursor", () => {
-    useEntities.setState({ todos: [{ id: 't1', label: 'Dishes', createdAt: 0, status: 'done', order: 0, closedAt: Date.now() }] })
+    useEntities.setState({ todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'done', order: 0, closedAt: Date.now() }] })
     render(<TodosList />)
     openRow('Dishes')
     fireEvent.click(screen.getByRole('button', { name: /^Time worked/ }))
@@ -184,7 +184,7 @@ describe('the Todos tab', () => {
   })
 
   it('its panel sets a duration on one line: 0, 5m, 20m, or one typed, which it then reads', () => {
-    useEntities.setState({ todos: [{ id: 't1', label: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
+    useEntities.setState({ todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
     const { container } = render(<TodosList />)
     openRow('Dishes')
     expect([...container.querySelectorAll('.todo-length button')].map(b => b.textContent)).toEqual(['0', '5m', '20m'])
@@ -206,7 +206,7 @@ describe('the Todos tab', () => {
 describe('a plain alarm ringing', () => {
   it('has no Todo on its card (that is in the bell\'s tools, before it rings), and one Snooze row', () => {
     const now = Date.now()
-    useEntities.setState({ instants: [{ id: 'i1', tsEpochMs: now - MINUTE, label: 'Trash out', alarms: [{ id: 'a1', offsetMs: 0 }] }] })
+    useEntities.setState({ instants: [{ id: 'i1', tsEpochMs: now - MINUTE, ownName: 'Trash out', alarms: [{ id: 'a1', offsetMs: 0 }] }] })
     useAlarms.setState({ ringing: [{ instantId: 'i1', alarmId: 'a1', label: 'Trash out', tsEpochMs: now - MINUTE, triggeredAt: now }] })
     render(<RingingAlarms />)
     expect(screen.queryByRole('button', { name: /todo/i })).toBeNull()
@@ -225,8 +225,8 @@ describe('a todo ringing', () => {
   it('asks ▶ Start or Done, then Snooze (5m, or for / until what you type), then Ignore, Unschedule or Won\'t do', () => {
     const now = Date.now()
     useEntities.setState({
-      todos: [{ id: 't1', label: 'Feed cats', createdAt: 0, status: 'open', order: 0 }],
-      instants: [{ id: 'i1', tsEpochMs: now - MINUTE, label: 'Feed cats', todo: { id: 't1', role: 'at' }, alarms: [{ id: 'a1', offsetMs: 0 }] }],
+      todos: [{ id: 't1', ownName: 'Feed cats', createdAt: 0, status: 'open', order: 0 }],
+      instants: [{ id: 'i1', tsEpochMs: now - MINUTE, ownName: 'Feed cats', todo: { id: 't1', role: 'at' }, alarms: [{ id: 'a1', offsetMs: 0 }] }],
     })
     useAlarms.setState({ ringing: [{ instantId: 'i1', alarmId: 'a1', label: 'Feed cats', tsEpochMs: now - MINUTE, triggeredAt: now }] })
     render(<RingingAlarms />)
@@ -248,8 +248,8 @@ describe('a todo ringing', () => {
   it('a todo chime shows the same card, without Ignore', () => {
     const now = Date.now()
     useEntities.setState({
-      todos: [{ id: 't1', label: 'Feed cats', createdAt: 0, status: 'open', order: 0 }],
-      instants: [{ id: 'i1', tsEpochMs: now - MINUTE, label: 'Feed cats', todo: { id: 't1', role: 'at' }, alarms: [{ id: 'a1', offsetMs: 0, answered: 'chimed' }] }],
+      todos: [{ id: 't1', ownName: 'Feed cats', createdAt: 0, status: 'open', order: 0 }],
+      instants: [{ id: 'i1', tsEpochMs: now - MINUTE, ownName: 'Feed cats', todo: { id: 't1', role: 'at' }, alarms: [{ id: 'a1', offsetMs: 0, answered: 'chimed' }] }],
     })
     useAlarms.setState({ chimes: [{ instantId: 'i1', alarmId: 'a1', label: 'Feed cats', tsEpochMs: now - MINUTE, triggeredAt: now }] })
     render(<RingingAlarms />)
@@ -263,8 +263,8 @@ describe('a todo ringing', () => {
   it("a waiting row's ▶ Start counts from now", () => {
     const now = Date.now()
     useEntities.setState({
-      todos: [{ id: 't1', label: 'Feed cats', createdAt: 0, status: 'open', order: 0 }],
-      instants: [{ id: 'i1', tsEpochMs: now - 20 * MINUTE, label: 'Feed cats', todo: { id: 't1', role: 'at' }, alarms: [{ id: 'a1', offsetMs: 0, answered: 'dismissed' }] }],
+      todos: [{ id: 't1', ownName: 'Feed cats', createdAt: 0, status: 'open', order: 0 }],
+      instants: [{ id: 'i1', tsEpochMs: now - 20 * MINUTE, ownName: 'Feed cats', todo: { id: 't1', role: 'at' }, alarms: [{ id: 'a1', offsetMs: 0, answered: 'dismissed' }] }],
     })
     render(<TodosList />)
     fireEvent.click(screen.getByRole('button', { name: 'Start: Feed cats' }))
@@ -276,8 +276,8 @@ describe('a todo warning ringing', () => {
   it('says get ready, and asks Start now or OK', () => {
     const now = Date.now()
     useEntities.setState({
-      todos: [{ id: 't1', label: 'Laundry', createdAt: 0, status: 'open', order: 0 }],
-      instants: [{ id: 'i1', tsEpochMs: now + 10 * MINUTE, label: 'Laundry', todo: { id: 't1', role: 'at' }, alarms: [{ id: 'w', offsetMs: 10 * MINUTE }, { id: 'a1', offsetMs: 0 }] }],
+      todos: [{ id: 't1', ownName: 'Laundry', createdAt: 0, status: 'open', order: 0 }],
+      instants: [{ id: 'i1', tsEpochMs: now + 10 * MINUTE, ownName: 'Laundry', todo: { id: 't1', role: 'at' }, alarms: [{ id: 'w', offsetMs: 10 * MINUTE }, { id: 'a1', offsetMs: 0 }] }],
     })
     useAlarms.setState({ ringing: [{ instantId: 'i1', alarmId: 'w', label: 'Laundry in 10m', tsEpochMs: now + 10 * MINUTE, triggeredAt: now }] })
     render(<RingingAlarms />)
@@ -293,10 +293,10 @@ describe('Start and finding a todo', () => {
     const now = Date.now()
     useEntities.setState({
       todos: [
-        { id: 't1', label: 'Dishes', createdAt: 0, status: 'open', order: 0 },
-        { id: 't2', label: 'Laundry', createdAt: 0, status: 'open', order: 0 },
+        { id: 't1', ownName: 'Dishes', createdAt: 0, status: 'open', order: 0 },
+        { id: 't2', ownName: 'Laundry', createdAt: 0, status: 'open', order: 0 },
       ],
-      instants: [{ id: 'i2', tsEpochMs: now - MINUTE, label: 'Laundry', favorite: true, todo: { id: 't2', role: 'at' } }],
+      instants: [{ id: 'i2', tsEpochMs: now - MINUTE, ownName: 'Laundry', favorite: true, todo: { id: 't2', role: 'at' } }],
       spans: [{ id: 's2', startInstantId: 'i2', endInstantId: '__NOW__', label: '', visible: true, endIsNow: true }],
     })
     render(<TodosList />)
@@ -309,7 +309,7 @@ describe('Start and finding a todo', () => {
 
   it("its emoji is changed from its row: a dotted ＋ while the panel is open, then a tap on the emoji; no section in the panel", () => {
     useEntities.setState({
-      todos: [{ id: 't1', label: 'Dishes', createdAt: 0, status: 'open', order: 0 }],
+      todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'open', order: 0 }],
       tags: [{ id: '🍵', usedAt: 2, createdAt: 1 }, { id: '💊', usedAt: 1, createdAt: 1 }],
     })
     const { container } = render(<TodosList />)
@@ -335,11 +335,11 @@ describe('Start and finding a todo', () => {
 
   it("its emoji's subcategories are picked under the emoji, and one can be added there", () => {
     useEntities.setState({
-      todos: [{ id: 't1', label: 'Stuff', createdAt: 0, status: 'open', order: 0 }],
+      todos: [{ id: 't1', ownName: 'Stuff', createdAt: 0, status: 'open', order: 0 }],
       tags: [{ id: '💊', name: 'Meds', names: ['Med A', 'Vitamin D'], usedAt: 1, createdAt: 1 }],
     })
     const { container } = render(<TodosList />)
-    const label = () => useEntities.getState().todos[0].label
+    const label = () => useEntities.getState().todos[0].ownName
     const open = () => { const e = container.querySelector('.todo-row__tag')!; fireEvent.pointerDown(e); fireEvent.pointerUp(e); fireEvent.click(e) }
     openRow('Stuff')
     fireEvent.click(container.querySelector('.todo-row__tag-add')!)
@@ -360,7 +360,7 @@ describe('Start and finding a todo', () => {
   })
 
   it('findTodo opens the Todos tab and lights its row', () => {
-    useEntities.setState({ todos: [{ id: 't1', label: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
+    useEntities.setState({ todos: [{ id: 't1', ownName: 'Dishes', createdAt: 0, status: 'open', order: 0 }] })
     const { container } = render(<TodosList />)
     act(() => actions.findTodo('t1'))
     expect(useUi.getState().listTab).toBe('todos')
@@ -369,7 +369,7 @@ describe('Start and finding a todo', () => {
   })
 
   it("a repeat's later one, left out of the tab, shows once looked for", () => {
-    const o = (id: string, occurrence: string) => ({ id, label: id, createdAt: 0, status: 'open' as const, order: 0, seriesId: 's', occurrence })
+    const o = (id: string, occurrence: string) => ({ id, ownName: id, createdAt: 0, status: 'open' as const, order: 0, seriesId: 's', occurrence })
     useEntities.setState({ todos: [o('Bins one', '2030-01-01'), o('Bins two', '2030-01-02')] })
     render(<TodosList />)
     expect(screen.queryByTitle('Bins two')).toBeNull()

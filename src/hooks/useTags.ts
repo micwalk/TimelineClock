@@ -47,5 +47,5 @@ export function useRecentTags(fewer = 0): TagRecord[] {
 export function useStripOpen(inst: InstantRecord, selected: boolean, tagged: boolean): boolean {
   const strip = useUi(s => (s.tagStrip?.id === inst.id && s.tagStrip.open ? s.tagStrip : null))
   if (!selected || !strip) return false
-  return !strip.auto || (!inst.label && !tagged && !inst.virtual)
+  return !strip.auto || (!inst.ownName && !tagged && !inst.virtual)
 }

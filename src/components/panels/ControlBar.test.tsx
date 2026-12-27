@@ -32,7 +32,7 @@ describe('the big red button', () => {
     expect(screen.queryByRole('button', { name: /Focus Now/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Drop an instant at Now' }))
     const [inst] = useEntities.getState().instants
-    expect(inst.label).toBe('')
+    expect(inst.ownName).toBe('')
     expect(useView.getState()).toMatchObject({ viewFocusMode: 'now', currentSelectedInstantId: inst.id, editingInstantId: inst.id })
   })
 
@@ -218,7 +218,7 @@ describe('Stopwatch and Timer buttons', () => {
     fireEvent.click(screen.getByRole('button', { name: /Start a timer/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: '10m' }))
     const end = useEntities.getState().instants.find(i => i.alarms)!
-    expect(end.label).toBe('10m timer')
+    expect(end.ownName).toBe('10m timer')
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
@@ -232,7 +232,7 @@ describe('Stopwatch and Timer buttons', () => {
     expect(useEntities.getState().instants).toHaveLength(0)
     fireEvent.change(input, { target: { value: '13' } })
     fireEvent.submit(input)
-    expect(useEntities.getState().instants.find(i => i.alarms)?.label).toBe('13m timer')
+    expect(useEntities.getState().instants.find(i => i.alarms)?.ownName).toBe('13m timer')
   })
 
   it('offers recent lengths first', () => {

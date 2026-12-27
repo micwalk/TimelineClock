@@ -112,6 +112,6 @@ export function isAtSeason(inst: Pick<InstantRecord, 'id' | 'tsEpochMs'>): boole
 export function virtualSeasons(instants: readonly InstantRecord[], from: number, to: number, lat?: number | null): InstantRecord[] {
   const ids = new Set(instants.map(i => i.id))
   return seasonEvents(from, to)
-    .map(s => ({ id: seasonVirtualId(s.kind, s.ts), tsEpochMs: s.ts, label: seasonName(s.kind, lat), virtual: true as const }))
+    .map(s => ({ id: seasonVirtualId(s.kind, s.ts), tsEpochMs: s.ts, ownName: seasonName(s.kind, lat), virtual: true as const }))
     .filter(i => !ids.has(i.id))
 }

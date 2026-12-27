@@ -88,7 +88,7 @@ from the axis by its depth** (about 6px a level), so two boxes' edges never coin
 ## 2. Borrowed names
 
 One pure rule, `impliedName(instant, spans)` in domain, with tests, used by chips and wherever an
-instant's name is shown (`endpointName`):
+instant's name is shown (then `endpointName`, now domain/names):
 
 | Span | Start | End | Start chip | End chip | Label box |
 |---|---|---|---|---|---|

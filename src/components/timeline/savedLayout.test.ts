@@ -10,7 +10,7 @@ import { instantFields } from '../../test/fixtures.ts'
 
 type FrameLike = Pick<Frame, 'now' | 'pos' | 'start' | 'end' | 'pxPerMs' | 'mainSize' | 'crossSize'>
 
-const inst = (id: string, ts: number, extra: InstantOpts = {}): InstantRecord => ({ id, tsEpochMs: ts, label: id, ...instantFields(id, extra) })
+const inst = (id: string, ts: number, extra: InstantOpts = {}): InstantRecord => ({ id, tsEpochMs: ts, ownName: id, ...instantFields(id, extra) })
 const ctx = (extra: Partial<LayoutContext> = {}): LayoutContext => ({
   now: 1000, pos: ts => ts / 10, mainSize: 800,
   selectedId: null, focusedId: null, editingId: null, movingId: null,
@@ -103,7 +103,7 @@ describe('createSavedLayoutCache', () => {
     }
     const keys = (m: Record<string, true>) => Object.keys(m).sort()
     // Unnamed: a reach of a day (the tunable), so Label up to a day, Mark up to 10 years.
-    const unnamed = [inst('u1', -DAYMS / 2), inst('u2', 0), inst('u3', DAYMS / 2)].map(i => ({ ...i, label: '' }))
+    const unnamed = [inst('u1', -DAYMS / 2), inst('u2', 0), inst('u3', DAYMS / 2)].map(i => ({ ...i, ownName: '' }))
     expect(createSavedLayoutCache()(at(0.5), inputs(unnamed)).marks).toEqual({})
     let r = createSavedLayoutCache()(at(2), inputs(unnamed))
     // Close to Now (a quarter screen ahead, an eighth behind) keeps its Label: only u1 is a Mark.
@@ -163,7 +163,7 @@ describe('createSavedLayoutCache', () => {
     const place = { lat: 34, lon: -118 }
     const suns = [0, 1].map(k => {
       const ts = sunEventNear(k * DAYMS, place, 'sunset')!
-      return { ...inst(`sun:sunset@${ts}`, ts), label: 'Sunset', sun: { event: 'sunset' as const, ...place }, virtual: true as const }
+      return { ...inst(`sun:sunset@${ts}`, ts), ownName: 'Sunset', sun: { event: 'sunset' as const, ...place }, virtual: true as const }
     })
     const ids = suns.map(i => i.id).sort()
     const keys = (m: Record<string, true>) => Object.keys(m).sort()
@@ -289,7 +289,7 @@ describe('useChipWidths.prune', () => {
 })
 
 describe('spanFolds', () => {
-  const at = (id: string, ts: number) => ({ id, tsEpochMs: ts, label: id })
+  const at = (id: string, ts: number) => ({ id, tsEpochMs: ts, ownName: id })
   const byId = new Map([at('a', 0), at('b', 60_000), at('c', 600_000), at('d', 3_600_000)].map(i => [i.id, i]))
   const sp = (id: string, s: string, e: string, extra = {}) => ({ id, startInstantId: s, endInstantId: e, label: '', visible: true, ...extra })
   const pos = (ts: number) => ts / 10_000 // 6px a minute

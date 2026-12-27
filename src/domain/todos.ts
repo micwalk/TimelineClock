@@ -27,11 +27,13 @@ export type TodoStatus = 'open' | 'done' | 'dropped' | 'passed'
 
 export type { TodoLink, TodoRole } from './entities.ts'
 export { sanitizeTodoLink } from './entities.ts'
+import { readOwnName } from './entities.ts'
 const STATUSES: readonly string[] = ['open', 'done', 'dropped', 'passed'] satisfies TodoStatus[]
 
 export interface TodoRecord {
   id: string
-  label: string
+  /** The name typed for it, '' when none (stored as `label`). What to call it: domain/names. */
+  ownName: string
   createdAt: number
   /** The estimate: the plan. Drawn as a planned block once scheduled; never stored as a span. */
   durationMs?: number
@@ -99,7 +101,7 @@ export function sanitizeTodos(data: unknown): TodoRecord[] {
     const series = typeof r.seriesId === 'string' && r.seriesId && typeof r.occurrence === 'string' && OCCURRENCE_KEY.test(r.occurrence)
     return [{
       id: r.id,
-      label: typeof r.label === 'string' ? r.label : '',
+      ownName: readOwnName(r),
       createdAt: num(r.createdAt) ?? 0,
       ...(length !== undefined && length > 0 ? { durationMs: Math.min(length, MAX_LENGTH_MS) } : {}),
       status: typeof r.status === 'string' && STATUSES.includes(r.status) ? r.status as TodoStatus : 'open',
@@ -119,7 +121,7 @@ export function sanitizeTodos(data: unknown): TodoRecord[] {
 export function makeTodo(p: { label: string; durationMs?: number; collectionId?: string; seriesId?: string; occurrence?: string; tag?: string }, id: string, now: number, order: number): TodoRecord {
   return {
     id,
-    label: p.label,
+    ownName: p.label,
     createdAt: now,
     ...(p.durationMs && p.durationMs > 0 ? { durationMs: Math.min(p.durationMs, MAX_LENGTH_MS) } : {}),
     status: 'open',
@@ -435,7 +437,7 @@ export function todoOccurrences(made: readonly InstantRecord[], groups: readonly
   const instants = made.map(i => {
     const s = i.seriesId ? byId.get(i.seriesId) : undefined
     if (!s?.todo || !i.occurrence || i.todo) return i
-    const t = makeTodo({ label: s.label, durationMs: s.todo.durationMs, collectionId: s.collectionId, seriesId: s.id, occurrence: i.occurrence, tag: s.todo.tag }, newId(), now, 0)
+    const t = makeTodo({ label: s.ownName, durationMs: s.todo.durationMs, collectionId: s.collectionId, seriesId: s.id, occurrence: i.occurrence, tag: s.todo.tag }, newId(), now, 0)
     todos.push(t)
     return { ...i, todo: { id: t.id, role: 'at' as const } }
   })
@@ -522,7 +524,7 @@ export function plannedBlocks(todos: readonly TodoRecord[], byTodo: ReadonlyMap<
     const mine = instantsOf(byTodo, t.id)
     const at = todoAt(mine)
     if (!at || !planShows(todoState(t, mine, now))) continue
-    out.push({ key: `plan:${t.id}`, start: at.tsEpochMs, end: at.tsEpochMs + t.durationMs, label: t.label, look: 'planned', instantId: at.id })
+    out.push({ key: `plan:${t.id}`, start: at.tsEpochMs, end: at.tsEpochMs + t.durationMs, look: 'planned', instantId: at.id })
   }
   return out
 }
@@ -603,7 +605,7 @@ export function windowFirst(repeat: Repeat | undefined, at: number | null, now: 
   if (at === null || !isMinutesRepeat(repeat) || !repeat.quiet?.length) return { at }
   const zone = displayZone()
   const time = clockKey(at, zone)
-  const probe: SeriesRecord = { id: '', kind: 'series', label: '', time, zone, repeat, alarms: [], from: dateKey(now, zone) }
+  const probe: SeriesRecord = { id: '', kind: 'series', ownName: '', time, zone, repeat, alarms: [], from: dateKey(now, zone) }
   return { at: nextOccurrence(probe, now)?.ts ?? at, startClock: time }
 }
 

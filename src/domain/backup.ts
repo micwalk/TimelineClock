@@ -2,7 +2,7 @@
 // Parsing never trusts the file; merging keeps the "one span to Now per instant" rule.
 // Other agents write these files from docs/skills/timeline-clock-import.md: change it with this.
 import type { InstantRecord, SpanRecord } from './entities.ts'
-import { NOW_SENTINEL, sanitizeInstants, sanitizeSpans } from './entities.ts'
+import { NOW_SENTINEL, sanitizeInstants, sanitizeSpans, toStored } from './entities.ts'
 import type { GroupRecord } from './series.ts'
 import { sanitizeGroups } from './series.ts'
 import type { CollectionRecord } from './collections.ts'
@@ -72,6 +72,13 @@ export function cleanData(data: BackupData): BackupData {
     ...(todos.length > 0 ? { todos } : {}),
     ...(tags.length > 0 ? { tags } : {}),
   }
+}
+
+/** A backup as its file's text: each record's own name under `label` (domain/entities toStored), as in every file so far. */
+export function backupText(b: Backup): string {
+  const { data } = b
+  return JSON.stringify(!data ? b : { ...b, data: { ...data, instants: data.instants.map(toStored),
+    ...(data.groups ? { groups: data.groups.map(toStored) } : {}), ...(data.todos ? { todos: data.todos.map(toStored) } : {}) } }, null, 2)
 }
 
 /** Reads a backup file's text. Accepts files with settings, data or both. */

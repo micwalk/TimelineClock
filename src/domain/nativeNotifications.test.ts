@@ -9,12 +9,12 @@ import {
 import { IDLE_STOPWATCH } from './quickCreate.ts'
 import { MINUTE, SECOND } from './time.ts'
 import type { InstantOpts } from '../test/fixtures.ts'
-import { instantFields } from '../test/fixtures.ts'
+import { instantFields, namesFor } from '../test/fixtures.ts'
 
 const now = 1_800_000_000_000
 const RING = 5 * MINUTE
 const inst = (id: string, offsetMs: number, opts: InstantOpts = {}): InstantRecord =>
-  ({ id, tsEpochMs: now + offsetMs, label: '', ...instantFields(id, opts) })
+  ({ id, tsEpochMs: now + offsetMs, ownName: '', ...instantFields(id, opts) })
 const span = (id: string, a: string, b: string, label = ''): SpanRecord =>
   ({ id, startInstantId: a, endInstantId: b, label, visible: true, endIsNow: false })
 const nowSpan = (id: string, from: string): SpanRecord =>
@@ -77,13 +77,13 @@ describe('timerSpanFor', () => {
 describe('desiredNativeAlarms', () => {
   it('lists future alarms and ones still ringing, soonest first', () => {
     const list = [
-      inst('late', 20 * MINUTE, { alarm: true, label: 'Tea' }),
+      inst('late', 20 * MINUTE, { alarm: true, ownName: 'Tea' }),
       inst('soon', 5 * MINUTE, { alarm: true }),
       inst('ringing', -MINUTE, { alarm: true }),
       inst('stale', -10 * MINUTE, { alarm: true }),
       inst('plain', 10 * MINUTE),
     ]
-    const alarms = desiredNativeAlarms(list, [], now, RING)
+    const alarms = desiredNativeAlarms(list, [], namesFor(list), now, RING)
     expect(alarms.map(a => [a.instantId, a.at, a.title, a.liveId])).toEqual([
       ['ringing', now - MINUTE, 'Alarm', 0],
       ['soon', now + 5 * MINUTE, 'Alarm', 0],
@@ -100,27 +100,27 @@ describe('desiredNativeAlarms', () => {
       { ...inst('done', 6 * MINUTE, { alarm: true }), todo: { id: 't3', role: 'done' as const } },
       inst('plain', 7 * MINUTE, { alarm: true }),
     ]
-    expect(desiredNativeAlarms(list, [], now, RING).map(a => [a.instantId, a.todoId])).toEqual([
+    expect(desiredNativeAlarms(list, [], namesFor(list), now, RING).map(a => [a.instantId, a.todoId])).toEqual([
       ['was', 't2'], ['at', 't1'], ['done', undefined], ['plain', undefined],
     ])
   })
 
   it('names a timer after its span and points at its countdown', () => {
     const list = [inst('start', -MINUTE), inst('end', 12 * MINUTE, { alarm: true })]
-    const [alarm] = desiredNativeAlarms(list, [span('s', 'start', 'end', '13m timer')], now, RING)
+    const [alarm] = desiredNativeAlarms(list, [span('s', 'start', 'end', '13m timer')], namesFor(list, [span('s', 'start', 'end', '13m timer')]), now, RING)
     expect(alarm).toMatchObject({ title: '13m timer', liveId: liveIdFor('countdown', 'end') })
     expect(alarm.ringText).toMatch(/^Time's up · /)
   })
 
   it('keeps ids stable as other alarms come and go', () => {
     const a = inst('a', MINUTE, { alarm: true })
-    const before = desiredNativeAlarms([a], [], now, RING)[0].id
-    expect(desiredNativeAlarms([a, inst('b', 2 * MINUTE, { alarm: true })], [], now, RING)[0].id).toBe(before)
+    const before = desiredNativeAlarms([a], [], namesFor([a]), now, RING)[0].id
+    expect(desiredNativeAlarms([a, inst('b', 2 * MINUTE, { alarm: true })], [], namesFor([a, inst('b', 2 * MINUTE, { alarm: true })]), now, RING)[0].id).toBe(before)
   })
 
   it('caps the number of alarms', () => {
     const many = Array.from({ length: MAX_NATIVE_ALARMS + 10 }, (_, i) => inst(`i${i}`, (i + 1) * MINUTE, { alarm: true }))
-    const alarms = desiredNativeAlarms(many, [], now, RING)
+    const alarms = desiredNativeAlarms(many, [], namesFor(many), now, RING)
     expect(alarms).toHaveLength(MAX_NATIVE_ALARMS)
     expect(alarms.every(a => a.sound === 'tone1')).toBe(true)
     expect(alarms[alarms.length - 1].instantId).toBe(`i${MAX_NATIVE_ALARMS - 1}`)
@@ -129,11 +129,11 @@ describe('desiredNativeAlarms', () => {
 
 describe('desiredNativeAlarms sounds', () => {
   it('sends each alarm its own sound, else the default', () => {
-    const inst = { id: 'w', tsEpochMs: now + 60_000, label: 'Wake', alarms: [
+    const inst = { id: 'w', tsEpochMs: now + 60_000, ownName: 'Wake', alarms: [
       { id: 'a1', offsetMs: 0 },
       { id: 'a2', offsetMs: 30_000, sound: 'chime' as const },
     ] }
-    const alarms = desiredNativeAlarms([inst], [], now, RING, 'tone3')
+    const alarms = desiredNativeAlarms([inst], [], namesFor([inst]), now, RING, 'tone3')
     expect(alarms.map(a => [a.instantId, a.sound])).toEqual([['w|a2', 'chime'], ['w|a1', 'tone3']])
   })
 })
@@ -211,8 +211,8 @@ describe('replayAlarmActions', () => {
 
 describe('desiredLiveNotifications', () => {
   it('counts down a timer: a future alarm ending a span that started in the past', () => {
-    const list = [inst('start', -MINUTE), inst('end', 12 * MINUTE, { alarm: true, label: '13m timer' })]
-    const { items, nextChangeAt } = desiredLiveNotifications(list, [span('s', 'start', 'end', '13m timer')], IDLE_STOPWATCH, now)
+    const list = [inst('start', -MINUTE), inst('end', 12 * MINUTE, { alarm: true, ownName: '13m timer' })]
+    const { items, nextChangeAt } = desiredLiveNotifications(list, [span('s', 'start', 'end', '13m timer')], namesFor(list, [span('s', 'start', 'end', '13m timer')]), IDLE_STOPWATCH, now)
     expect(items).toEqual([{
       id: liveIdFor('countdown', 'end'), kind: 'countdown', title: '13m timer', text: expect.stringMatching(/^Rings at /),
       whenMs: now + 12 * MINUTE, instantId: 'end',
@@ -221,8 +221,8 @@ describe('desiredLiveNotifications', () => {
   })
 
   it('works whichever way round the span was made, and falls back to the alarm name', () => {
-    const list = [inst('start', -MINUTE), inst('end', MINUTE, { alarm: true, label: 'Tea' })]
-    const { items } = desiredLiveNotifications(list, [span('s', 'end', 'start')], IDLE_STOPWATCH, now)
+    const list = [inst('start', -MINUTE), inst('end', MINUTE, { alarm: true, ownName: 'Tea' })]
+    const { items } = desiredLiveNotifications(list, [span('s', 'end', 'start')], namesFor(list, [span('s', 'end', 'start')]), IDLE_STOPWATCH, now)
     expect(items.map(i => [i.instantId, i.title])).toEqual([['end', 'Tea']])
   })
 
@@ -231,38 +231,38 @@ describe('desiredLiveNotifications', () => {
       inst('a', -MINUTE), inst('done', -SECOND, { alarm: true }), inst('bell', MINUTE, { alarm: true }), inst('plain', MINUTE),
     ]
     const spans = [span('ended', 'a', 'done'), span('noAlarm', 'a', 'plain'), nowSpan('toNow', 'bell')]
-    expect(desiredLiveNotifications(list, spans, IDLE_STOPWATCH, now).items).toEqual([])
+    expect(desiredLiveNotifications(list, spans, namesFor(list, spans), IDLE_STOPWATCH, now).items).toEqual([])
   })
 
   it('waits for a span that starts later, and says when', () => {
     const list = [inst('a', 5 * MINUTE), inst('b', 10 * MINUTE, { alarm: true })]
-    const { items, nextChangeAt } = desiredLiveNotifications(list, [span('s', 'a', 'b')], IDLE_STOPWATCH, now)
+    const { items, nextChangeAt } = desiredLiveNotifications(list, [span('s', 'a', 'b')], namesFor(list, [span('s', 'a', 'b')]), IDLE_STOPWATCH, now)
     expect(items).toEqual([])
     expect(nextChangeAt).toBe(now + 5 * MINUTE)
   })
 
   it('shows one countdown per alarm, named after its timer span', () => {
     const list = [inst('early', -10 * MINUTE), inst('late', -MINUTE), inst('end', MINUTE, { alarm: true })]
-    const named = desiredLiveNotifications(list, [span('x', 'early', 'end', 'Pasta'), span('y', 'late', 'end')], IDLE_STOPWATCH, now).items
+    const named = desiredLiveNotifications(list, [span('x', 'early', 'end', 'Pasta'), span('y', 'late', 'end')], namesFor(list, [span('x', 'early', 'end', 'Pasta'), span('y', 'late', 'end')]), IDLE_STOPWATCH, now).items
     expect(named.map(i => i.title)).toEqual(['Pasta'])
   })
 
   it('counts up a running stopwatch from its start, with the current lap', () => {
-    const list = [inst('sw', -5 * MINUTE, { label: 'Stopwatch' }), inst('lap', -MINUTE, { label: 'Lap 1' })]
-    const running = desiredLiveNotifications(list, [], { marks: ['sw'], stopped: false }, now).items
+    const list = [inst('sw', -5 * MINUTE, { ownName: 'Stopwatch' }), inst('lap', -MINUTE, { ownName: 'Lap 1' })]
+    const running = desiredLiveNotifications(list, [], namesFor(list), { marks: ['sw'], stopped: false }, now).items
     expect(running).toEqual([{
       id: liveIdFor('stopwatch', 'sw'), kind: 'stopwatch', title: 'Stopwatch', text: expect.stringMatching(/^Started /),
       whenMs: now - 5 * MINUTE, instantId: 'sw',
     }])
-    const lapped = desiredLiveNotifications(list, [], { marks: ['sw', 'lap'], stopped: false }, now).items
+    const lapped = desiredLiveNotifications(list, [], namesFor(list), { marks: ['sw', 'lap'], stopped: false }, now).items
     expect(lapped[0].text).toMatch(/^Lap 2 since /)
     expect(lapped[0].whenMs).toBe(now - 5 * MINUTE)
   })
 
   it('drops the stopwatch once stopped or reset', () => {
     const list = [inst('sw', -5 * MINUTE), inst('stop', -MINUTE)]
-    expect(desiredLiveNotifications(list, [], { marks: ['sw', 'stop'], stopped: true }, now).items).toEqual([])
-    expect(desiredLiveNotifications(list, [], IDLE_STOPWATCH, now).items).toEqual([])
+    expect(desiredLiveNotifications(list, [], namesFor(list), { marks: ['sw', 'stop'], stopped: true }, now).items).toEqual([])
+    expect(desiredLiveNotifications(list, [], namesFor(list), IDLE_STOPWATCH, now).items).toEqual([])
   })
 })
 
@@ -307,19 +307,19 @@ describe('shellStatusItems', () => {
 describe('alarms on local time (#9)', () => {
   const now = Date.UTC(2026, 11, 5, 12)
   const occ = (o: Partial<InstantRecord>): InstantRecord => ({
-    id: 'w1', tsEpochMs: Date.UTC(2026, 11, 7, 15), label: 'Wake up', seriesId: 'g1', occurrence: '2026-12-07',
+    id: 'w1', tsEpochMs: Date.UTC(2026, 11, 7, 15), ownName: 'Wake up', seriesId: 'g1', occurrence: '2026-12-07',
     alarms: [{ id: 'a', offsetMs: 0 }, { id: 'b', offsetMs: 15 * MINUTE }], ...o,
   })
 
   it('carry their wall-clock date and time, so the native side can move them', () => {
     const local = localSeriesTimes([{ id: 'g1', zone: 'local', time: '07:00' }, { id: 'g2', zone: 'America/Los_Angeles', time: '07:00' }])
-    const out = desiredNativeAlarms([occ({})], [], now, MINUTE, undefined, local)
+    const out = desiredNativeAlarms([occ({})], [], namesFor([occ({})]), now, MINUTE, undefined, local)
     expect(out.map(a => [a.wallDate, a.wallTime, a.wallOffsetMs])).toEqual([['2026-12-07', '07:00', 15 * MINUTE], ['2026-12-07', '07:00', 0]])
   })
 
   it('not for fixed repeats, edited occurrences or snoozes', () => {
     const local = localSeriesTimes([{ id: 'g1', zone: 'local', time: '07:00' }])
-    const plain = (i: InstantRecord) => desiredNativeAlarms([i], [], now, MINUTE, undefined, local).every(a => a.wallDate === undefined)
+    const plain = (i: InstantRecord) => desiredNativeAlarms([i], [], namesFor([i]), now, MINUTE, undefined, local).every(a => a.wallDate === undefined)
     expect(plain(occ({ seriesId: 'g2' }))).toBe(true)
     expect(plain(occ({ seriesEdited: true }))).toBe(true)
     expect(plain(occ({ alarms: [{ id: 's', offsetMs: -5 * MINUTE, snoozeOf: 'a' }] }))).toBe(true)
@@ -329,14 +329,14 @@ describe('alarms on local time (#9)', () => {
 describe('repeats every N minutes or hours (natives)', () => {
   const now = Date.UTC(2026, 11, 10, 12)
   const slot = (k: number, o: Partial<InstantRecord> = {}): InstantRecord => ({
-    id: `m${k}`, tsEpochMs: now + (k + 1) * MINUTE, label: 'Chime', seriesId: 'm', occurrence: `2026-12-10T12:${String(k + 1).padStart(2, '0')}`,
+    id: `m${k}`, tsEpochMs: now + (k + 1) * MINUTE, ownName: 'Chime', seriesId: 'm', occurrence: `2026-12-10T12:${String(k + 1).padStart(2, '0')}`,
     alarms: [{ id: 'a', offsetMs: 0, sound: 'chime2' }], ...o,
   })
   const groups = [{ id: 'm', zone: 'local', time: '12:00', repeat: { kind: 'minutes', every: 1, quiet: [{ from: '13:00', to: '10:05' }] } }, { id: 'c', zone: 'local', time: '12:00', repeat: { kind: 'minutes', every: 1 } }]
 
   it('takes at most a few natives each, so other alarms keep theirs', () => {
-    const list = [...Array.from({ length: 40 }, (_, k) => slot(k)), { id: 'wake', tsEpochMs: now + HOUR_MS, label: 'Wake', alarms: [{ id: 'w', offsetMs: 0 }] }]
-    const out = desiredNativeAlarms(list, [], now, MINUTE, undefined, new Map(), subdailySeriesIds(groups))
+    const list = [...Array.from({ length: 40 }, (_, k) => slot(k)), { id: 'wake', tsEpochMs: now + HOUR_MS, ownName: 'Wake', alarms: [{ id: 'w', offsetMs: 0 }] }]
+    const out = desiredNativeAlarms(list, [], namesFor(list), now, MINUTE, undefined, new Map(), subdailySeriesIds(groups))
     expect(out.filter(a => a.instantId.startsWith('m'))).toHaveLength(MAX_NATIVE_PER_SUBDAILY)
     expect(out.some(a => a.instantId.startsWith('wake'))).toBe(true)
     expect(out[0].sound).toBe('chime2')
@@ -344,9 +344,9 @@ describe('repeats every N minutes or hours (natives)', () => {
 
   it('a local one with quiet hours carries its slot\'s wall time; one around the clock none', () => {
     const local = localSeriesTimes(groups)
-    const [w] = desiredNativeAlarms([slot(4)], [], now, MINUTE, undefined, local)
+    const [w] = desiredNativeAlarms([slot(4)], [], namesFor([slot(4)]), now, MINUTE, undefined, local)
     expect([w.wallDate, w.wallTime]).toEqual(['2026-12-10', '12:05'])
-    const [c] = desiredNativeAlarms([slot(4, { seriesId: 'c' })], [], now, MINUTE, undefined, local)
+    const [c] = desiredNativeAlarms([slot(4, { seriesId: 'c' })], [], namesFor([slot(4, { seriesId: 'c' })]), now, MINUTE, undefined, local)
     expect(c.wallDate).toBeUndefined()
   })
 })

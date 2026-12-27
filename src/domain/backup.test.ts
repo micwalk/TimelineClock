@@ -3,7 +3,7 @@ import type { InstantRecord, SpanRecord } from './entities.ts'
 import { NOW_SENTINEL } from './entities.ts'
 import { BACKUP_FORMAT, backupFileName, cleanData, combineData, describeBackup, importedData, parseBackup } from './backup.ts'
 
-const inst = (id: string, ts = 1000, label = ''): InstantRecord => ({ id, tsEpochMs: ts, label })
+const inst = (id: string, ts = 1000, label = ''): InstantRecord => ({ id, tsEpochMs: ts, ownName: label })
 const span = (id: string, a: string, b: string, label = ''): SpanRecord => ({ id, startInstantId: a, endInstantId: b, label })
 const nowSpan = (id: string, a: string): SpanRecord => ({ id, startInstantId: a, endInstantId: NOW_SENTINEL, label: '', endIsNow: true, visible: true })
 
@@ -37,7 +37,7 @@ describe('parseBackup', () => {
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(r.backup.data!.instants.map(i => i.id)).toEqual(['a', 'c'])
-    expect(r.backup.data!.instants[1].label).toBe('')
+    expect(r.backup.data!.instants[1].ownName).toBe('')
     expect(r.backup.data!.spans.map(s => s.id)).toEqual(['s1', 's3'])
   })
 })

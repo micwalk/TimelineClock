@@ -7,7 +7,7 @@ import { storedInstants } from '../../domain/entities.ts'
 import { findAlarm, parseRingKey } from '../../domain/alarms.ts'
 import { desiredNativeAlarms, localSeriesTimes, replayAlarmActions, sanitizeAlarmActions, subdailySeriesIds } from '../../domain/nativeNotifications.ts'
 import { useAlarms } from '../../store/alarms.ts'
-import { entities, useEntities } from '../../store/entities.ts'
+import { entities, namesIn, useEntities } from '../../store/entities.ts'
 import { useShell } from '../../store/shell.ts'
 import { chimed, dismiss } from '../AlarmScheduler.ts'
 import { SNOOZE_MINUTES } from '../../domain/series.ts'
@@ -53,7 +53,7 @@ async function syncOnce() {
   const { autoDismissMs, unattended } = useAlarms.getState()
   const d = { instants, todos: new Map((todos ?? []).map(t => [t.id, t])), series: new Map((groups ?? []).map(g => [g.id, g])) }
   const status = await timed('sync', Alarms.sync({
-    alarms: desiredNativeAlarms(instants, spans, Date.now(), autoDismissMs, useSettings.getState().alarmRings.sound, localSeriesTimes(groups ?? []), subdailySeriesIds(groups ?? []), (inst, alarm) => todoAlarm(inst, alarm, d)),
+    alarms: desiredNativeAlarms(instants, spans, namesIn(), Date.now(), autoDismissMs, useSettings.getState().alarmRings.sound, localSeriesTimes(groups ?? []), subdailySeriesIds(groups ?? []), (inst, alarm) => todoAlarm(inst, alarm, d)),
     ringMs: autoDismissMs,
     unattended,
     snoozeMinutes: SNOOZE_MINUTES,

@@ -1587,6 +1587,8 @@
 .tl-col--label:has(.popover--chip) :is(.tl-col__badge, .choice-row) { display: none; }
 /* A chip with a box open (type a time, a length…) sits over everything on the timeline, a focused todo's plan bar included. */
 .tl-col--label:has(.popover--chip) { z-index: var(--z-popovers); }
+/* So does a lane's (how far a move goes, a length…): over the moving or selected chip and its tools too. */
+.tl-lane--labels:has(.popover--chip) { z-index: var(--z-popovers); }
 .timeline[data-orientation='vertical'] .popover--chip { left: 0; top: calc(100% + 8px); }
 
 /* Now flags (vertical): a box at the Now line for each saved span that contains Now. Its right

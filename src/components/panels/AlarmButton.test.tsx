@@ -42,7 +42,7 @@ describe('Alarm picker: a date for a one-off alarm', () => {
 describe('Alarm picker: editing a repeating todo', () => {
   const todo = { after: 'done' as const, tag: '💊', snoozeMin: 10, autoSnooze: true as const, gaps: [{ choice: '4', ms: 3 * 3_600_000 }] }
   const open = () => {
-    useEntities.setState({ groups: [{ id: 's', kind: 'series', label: 'Med A', time: '09:00', repeat: { kind: 'minutes', every: 60 }, alarms: [0], from: '2026-10-12', todo }] })
+    useEntities.setState({ groups: [{ id: 's', kind: 'series', ownName: 'Med A', time: '09:00', repeat: { kind: 'minutes', every: 60 }, alarms: [0], from: '2026-10-12', todo }] })
     render(<AlarmButton />)
     rtlAct(() => ui.openAlarmEditor('s'))
   }

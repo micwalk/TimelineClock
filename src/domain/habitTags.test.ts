@@ -35,10 +35,10 @@ describe('the order habits are in', () => {
 })
 
 describe('changing a habit\'s emoji', () => {
-  const inst = (id: string, t?: string) => ({ id, tsEpochMs: 0, label: '', createdAt: 0, ...(t ? { tag: t } : {}) }) as InstantRecord
+  const inst = (id: string, t?: string) => ({ id, tsEpochMs: 0, ownName: '', createdAt: 0, ...(t ? { tag: t } : {}) }) as InstantRecord
   const lists = () => ({
     instants: [inst('a', '🏃'), inst('b', '💊'), inst('c')],
-    todos: [{ id: 't', label: 'Run', createdAt: 0, status: 'open', order: 0, tag: '🏃' } as TodoRecord],
+    todos: [{ id: 't', ownName: 'Run', createdAt: 0, status: 'open', order: 0, tag: '🏃' } as TodoRecord],
     groups: [{ id: 'g', kind: 'series', label: 'Run', tag: '🏃', todo: { tag: '🏃' } } as unknown as GroupRecord],
     tags: [tag('🏃', { name: 'Run', usedAt: 5, createdAt: 2 }), tag('💊', { name: 'Meds' })],
   })

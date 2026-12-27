@@ -184,7 +184,8 @@ export function rightSideLayout(f: Frame): RightSidePlacement {
     const focused = id === c.focusedInstantId
     const { tail, toolsWidth } = chipToolsExtent()
     const half = (c.heights?.[id] ?? CHIP_HEIGHT) / 2
-    const box = { lo: mid - half, hi: mid + half + tail, xlo, xhi: xlo + Math.max(c.widths[id] ?? estimateChipWidth(inst.label), toolsWidth) }
+    // eslint-disable-next-line no-restricted-syntax -- a width guess until the chip is measured
+    const box = { lo: mid - half, hi: mid + half + tail, xlo, xhi: xlo + Math.max(c.widths[id] ?? estimateChipWidth(inst.ownName), toolsWidth) }
     blockers.push(box)
     if (selected || focused || id === c.moving) onTop.push(box)
   }

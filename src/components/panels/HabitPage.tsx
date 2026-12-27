@@ -557,7 +557,8 @@ function Entries({ habit: h, now }: { habit: Habit; now: number }) {
   const rows = useMemo(() => {
     const acts = h.actuals.map(a => ({ id: a.id, instId: a.id, ts: a.ts, label: a.label, plan: false, lasted: a.durationMs }))
     const plans = h.plans.filter(p => p.ts !== undefined && p.status === 'open')
-      .map(p => ({ id: `plan:${p.todoId}`, instId: act.todoAtId(p.todoId), ts: p.ts!, label: entities.getTodo(p.todoId)?.label ?? '', plan: true, lasted: undefined }))
+      // eslint-disable-next-line no-restricted-syntax -- its habit is the page's title: only what was typed adds to it
+      .map(p => ({ id: `plan:${p.todoId}`, instId: act.todoAtId(p.todoId), ts: p.ts!, label: entities.getTodo(p.todoId)?.ownName ?? '', plan: true, lasted: undefined }))
     return [...acts, ...plans].sort((a, b) => b.ts - a.ts)
   }, [h.actuals, h.plans])
   const show = (instId: string | undefined) => {

@@ -9,7 +9,7 @@ import { isChime, soundOf } from '../domain/sounds.ts'
 import { MINUTE, SECOND } from '../domain/time.ts'
 import { getTunables, useSettings } from '../store/settings.ts'
 import { useAlarms } from '../store/alarms.ts'
-import { entities, useEntities } from '../store/entities.ts'
+import { entities, namesIn, useEntities } from '../store/entities.ts'
 import { useShell } from '../store/shell.ts'
 import { view } from '../store/view.ts'
 import { SNOOZE_MINUTES } from '../domain/series.ts'
@@ -99,7 +99,7 @@ function check() {
   if (!pageRings()) chimes.length = 0
   if (rings.length > 0) {
     useAlarms.setState(s => ({
-      ringing: [...s.ringing, ...rings.map(({ inst, alarm }) => ({ instantId: inst.id, alarmId: alarm.id, label: alarmLabel(inst, alarm), tsEpochMs: inst.tsEpochMs, triggeredAt: now }))],
+      ringing: [...s.ringing, ...rings.map(({ inst, alarm }) => ({ instantId: inst.id, alarmId: alarm.id, label: alarmLabel(namesIn(), inst, alarm), tsEpochMs: inst.tsEpochMs, triggeredAt: now }))],
     }))
     setMuted(false)
     updateSound()
@@ -111,7 +111,7 @@ function check() {
     const chime = chimes.some(c => c.alarm === alarm)
     // A chime sounds once; a todo's may sound again until it is done (which answers it).
     if (chime && !nagUnanswered(ringKey(instantId, alarm.id))) chimed(ringKey(instantId, alarm.id))
-    void notifications.notifyAlarm(alarmLabel(inst, alarm), { instantId, key: ringKey(instantId, alarm.id), onClick: () => onNotificationClick(instantId) }, chime)
+    void notifications.notifyAlarm(alarmLabel(namesIn(), inst, alarm), { instantId, key: ringKey(instantId, alarm.id), onClick: () => onNotificationClick(instantId) }, chime)
   }
   schedule()
 }
@@ -175,7 +175,7 @@ function showChime(key: string) {
   if (Date.now() - at > autoDismissMs || chimes.some(c => c.instantId === instantId && c.alarmId === alarmId)) return
   // One sounding again takes the place of its card from before.
   const root = alarm.snoozeOf
-  useAlarms.setState({ chimes: [...(root ? chimes.filter(c => c.instantId !== instantId || (c.alarmId !== root && findAlarm(inst, c.alarmId)?.snoozeOf !== root)) : chimes), { instantId, alarmId, label: alarmLabel(inst, alarm), tsEpochMs: inst.tsEpochMs, triggeredAt: at }] })
+  useAlarms.setState({ chimes: [...(root ? chimes.filter(c => c.instantId !== instantId || (c.alarmId !== root && findAlarm(inst, c.alarmId)?.snoozeOf !== root)) : chimes), { instantId, alarmId, label: alarmLabel(namesIn(), inst, alarm), tsEpochMs: inst.tsEpochMs, triggeredAt: at }] })
   schedule()
 }
 

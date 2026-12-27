@@ -139,7 +139,7 @@ describe('saved instant chips', () => {
 })
 
 const rowOf = (name: string) => {
-  const id = useEntities.getState().instants.find(i => i.label === name)!.id
+  const id = useEntities.getState().instants.find(i => i.ownName === name)!.id
   return String(savedLayoutAt(engine.getFrame()).rows[id])
 }
 /** The saved instants' lines (one per instant on screen, whatever happens to its chip). */
@@ -176,7 +176,7 @@ describe('overlap layout', () => {
   it('folds an old snooze instant (from before snoozes were alarms) into its original as a ⟲N badge, keeping its line', () => {
     const t = twentyMinutesAgo()
     const orig = entities.createInstant(t, 'Wake', { alarm: true })
-    useEntities.setState(s => ({ instants: [...s.instants, { id: 'i_old_snooze', tsEpochMs: t + 1000, label: 'Snooze 1: Wake', snoozeOriginalId: orig }] }))
+    useEntities.setState(s => ({ instants: [...s.instants, { id: 'i_old_snooze', tsEpochMs: t + 1000, ownName: 'Snooze 1: Wake', snoozeOriginalId: orig }] }))
     const { container } = render(<Columns />)
     expect(lines(container)).toHaveLength(2)
     expect(screen.queryByText('Wake ⟲1')).not.toBeInTheDocument()
@@ -246,7 +246,7 @@ describe('chip polish: renaming and vertical tools', () => {
     const bell = screen.getByRole('button', { name: 'Set alarm' })
     expect(fireEvent.mouseDown(bell)).toBe(false) // default prevented: the name box keeps focus
     fireEvent.click(bell)
-    expect(entities.getInstant(id)).toMatchObject({ label: 'Tea', alarms: [{ offsetMs: 0 }] })
+    expect(entities.getInstant(id)).toMatchObject({ ownName: 'Tea', alarms: [{ offsetMs: 0 }] })
     expect(useView.getState().editingInstantId).toBeNull()
   })
 
@@ -407,7 +407,7 @@ describe('marks', () => {
     useSettings.setState({ groupVisibility: {} })
     const occ = entities.createInstant(engine.getFrame().now + DAYMS, 'Wake')
     entities.patchInstant(occ, () => ({ seriesId: 'g1', occurrence: '2026-10-21' }))
-    useEntities.setState(s => ({ groups: [{ id: 'g1', kind: 'series', label: 'Wake', time: '07:00', repeat: { kind: 'interval', every: 1 }, alarms: [], from: '2026-10-01' }] , instants: s.instants }))
+    useEntities.setState(s => ({ groups: [{ id: 'g1', kind: 'series', ownName: 'Wake', time: '07:00', repeat: { kind: 'interval', every: 1 }, alarms: [], from: '2026-10-01' }] , instants: s.instants }))
     act(() => useView.setState({ currentSelectedInstantId: occ }))
     fireEvent.click(screen.getByRole('button', { name: 'Visibility' }))
     expect(screen.getByText('For every Wake')).toBeTruthy()

@@ -36,7 +36,7 @@ import { RepeatPicker } from '../common/RepeatPicker.tsx'
 import { formatClockCompact, formatDuration, formatDurationShort, formatMonthDay } from '../../domain/format.ts'
 import { parseTimerInput } from '../../domain/quickCreate.ts'
 import { DAY, MINUTE } from '../../domain/time.ts'
-import { useEntities } from '../../store/entities.ts'
+import { useEntities, useNames } from '../../store/entities.ts'
 import { getTodoTimes, getTunables } from '../../store/settings.ts'
 import { useLayout } from '../../store/layout.ts'
 import { ui, useUi } from '../../store/ui.ts'
@@ -403,6 +403,7 @@ function repeatLine(series: SeriesRecord, when: string) {
 function RepeatPick({ at }: { at: InstantRecord }) {
   const series = useEntities(s => (at.seriesId ? s.groups?.find(g => g.id === at.seriesId) : undefined))
   const dynamic = useDynamicRepeat(at, series)
+  const names = useNames()
   const when = clock(at.tsEpochMs)
   return (
     <Fold icon={<ArrowPathIcon aria-hidden className="todo-dur__icon" />} title={TODO_UI.repeat} className="todo-repeat-pick"
@@ -419,7 +420,7 @@ function RepeatPick({ at }: { at: InstantRecord }) {
           <button type="button" className="alarm-link glow-box" onClick={() => act.setSeriesPaused(series.id, !series.paused)}>
             {series.paused ? TODO_UI.resumeSeries : TODO_UI.pauseSeries}
           </button>
-          <button type="button" className="alarm-link glow-box" title={CHOICE_UI.statsTitle(series.label)} onClick={() => act.openRepeatStats(series.id)}><ChartBarIcon aria-hidden /> {CHOICE_UI.stats}</button>
+          <button type="button" className="alarm-link glow-box" title={CHOICE_UI.statsTitle(names.series(series) ?? '')} onClick={() => act.openRepeatStats(series.id)}><ChartBarIcon aria-hidden /> {CHOICE_UI.stats}</button>
           <button type="button" className="alarm-link alarm-link--all glow-box" onClick={() => act.endSeries(series.id)}>{TODO_UI.endSeries}</button>
         </div>
       )}
@@ -499,8 +500,9 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
     act.completeTodo(todo.id, box ? doneOrigin(box) : undefined)
   }
   const tagName = useTagName(todo.tag)
-  // Made from an unnamed instant: it reads as its time, as the instant does.
-  const name = todo.label || (at ? clock(at.tsEpochMs) : '')
+  // Its name, else its habit's; made from an unnamed instant it reads as that does (its emoji already leads the row).
+  const called = useNames().todo(todo, at)
+  const name = called.kind === 'emoji' ? (at ? clock(at.tsEpochMs) : '') : called.text
   const dur = todo.durationMs ? <Duration ms={todo.durationMs} /> : null
   // Its time went by a while ago (or it passed): Done then, at that time; its box is done now, or opens it again.
   const then = at && ((state === 'waiting' && Date.now() - at.tsEpochMs >= getTunables().lateShiftMin * MINUTE) || todo.status === 'passed') ? (
@@ -534,10 +536,11 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
               aria-expanded={picking} onTap={() => setPicking(o => !o)} />}
             {renaming ? (
               <span className="todo-row__rename" onClick={e => e.stopPropagation()}>
-                <InlineInput initial={todo.label} ariaLabel="Todo name" multiline className="todo-row__input chip-input glow-box" onCommit={v => { act.renameTodo(todo.id, v); setRenaming(false) }} onCancel={() => setRenaming(false)} />
+                {/* eslint-disable-next-line no-restricted-syntax -- the rename box */}
+                <InlineInput initial={todo.ownName} ariaLabel="Todo name" multiline className="todo-row__input chip-input glow-box" onCommit={v => { act.renameTodo(todo.id, v); setRenaming(false) }} onCancel={() => setRenaming(false)} />
               </span>
             ) : (<>
-              <span className="todo-row__name" title={name}>{name || tagName}</span>
+              <span className="todo-row__name" title={name}>{name}</span>
               {/* ✎ Rename, right after the name while the panel is open. Its place is always kept, so
                   opening the panel moves nothing (owner 2026-12-27). */}
               <button type="button" className={`todo-row__pencil${panel ? ' is-shown' : ''}`} aria-label={`${TODO_UI.rename}: ${name}`} title={TODO_UI.rename}
@@ -586,7 +589,8 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
       {picking && (
         <div className="todo-when todo-when--tag" onClick={e => e.stopPropagation()}>
           <TagPickRow id={`tag-${todo.id}`} current={todo.tag} onSet={tag => { act.setTodoTag(todo.id, tag); if (!tag || !act.hasNames(tag)) setPicking(false) }}
-            sub={{ label: todo.label, plan: true, onPick: (n, add) => { act.nameTodo(todo.id, n, add); if (n) setPicking(false) } }} />
+            // eslint-disable-next-line no-restricted-syntax -- which subcategory it says, read from what was typed
+            sub={{ label: todo.ownName, plan: true, onPick: (n, add) => { act.nameTodo(todo.id, n, add); if (n) setPicking(false) } }} />
         </div>
       )}
       {panel && <TodoPanel row={row} verb={verb} onClose={() => { setPanel(false); setPicking(false) }} />}
@@ -623,11 +627,12 @@ export function TodosList() {
   if (found && found.id !== keep) setKeep(found.id)
   const all = useTodoSections(minute, keep)
   const search = useAgendaSearch()
+  const names = useNames()
   const s = useMemo(() => {
     if (!search.on) return all
-    const keep = (rows: TodoRow[]) => rows.filter(r => search.has(r.todo.label, search.habit(r.todo.tag), r.at?.note))
+    const keep = (rows: TodoRow[]) => rows.filter(r => search.has(names.todo(r.todo, r.at).text, search.habit(r.todo.tag), r.at?.note))
     return { ...all, active: keep(all.active), now: keep(all.now), today: keep(all.today), upcoming: keep(all.upcoming), unscheduled: keep(all.unscheduled), done: keep(all.done) }
-  }, [all, search])
+  }, [all, search, names])
   const [showAll, setShowAll] = useState(false)
   const now = minute * 60_000
   // Unfold the far ones if the one to find is there, then scroll its row, and its panel under it, into view.

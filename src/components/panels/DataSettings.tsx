@@ -5,7 +5,7 @@
 // group, one of yours, or nothing.
 import { useMemo, useRef, useState } from 'react'
 import type { Backup, ImportMode } from '../../domain/backup.ts'
-import { backupFileName, describeBackup, parseBackup } from '../../domain/backup.ts'
+import { backupFileName, backupText, describeBackup, parseBackup } from '../../domain/backup.ts'
 import type { ImportGroupRow, ImportTarget } from '../../domain/collections.ts'
 import { collectionCounts, defaultImportRows } from '../../domain/collections.ts'
 import { storedInstants } from '../../domain/entities.ts'
@@ -41,7 +41,7 @@ export function DataSettings({ onLeave }: { onLeave?: () => void } = {}) {
     const backup = act.exportBackup(now, { collections: all ? undefined : choice!.groups, settings: choice?.settings ?? true })
     setExporting(null)
     try {
-      const result = await saveText(backupFileName(now), JSON.stringify(backup, null, 2))
+      const result = await saveText(backupFileName(now), backupText(backup))
       const what = [backup.settings && 'settings', all ? 'data' : `${choice!.groups.size === 1 ? 'one group' : `${choice!.groups.size} groups`}`].filter(Boolean).join(' and ')
       setMessage(result === 'saved' ? { text: `Exported ${what}.` }
         : result === 'cancelled' ? { text: 'Not exported.' }

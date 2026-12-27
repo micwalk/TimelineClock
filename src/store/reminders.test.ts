@@ -57,7 +57,7 @@ describe('an entry of the habit counts for its repeating todo', () => {
     const id = log('🪥')
     expect(useUi.getState().toast).toBeNull()
     expect(entities.getTodo(r.id)?.status).toBe('done')
-    expect(getInstant(id)).toMatchObject({ tag: '🪥', label: '', tsEpochMs: NOW, todo: { id: r.id, role: 'done', own: true } })
+    expect(getInstant(id)).toMatchObject({ tag: '🪥', ownName: '', tsEpochMs: NOW, todo: { id: r.id, role: 'done', own: true } })
     expect(nextTs(r.seriesId)).toBe(T(11, 14))
     // Only the entry and the next one are left.
     expect(instants()).toHaveLength(2)
@@ -67,7 +67,7 @@ describe('an entry of the habit counts for its repeating todo', () => {
     const r = reminder('🪥 Brush teeth', T(11, 9), every(24))
     const id = act.logHabit('🪥')
     expect(useView.getState().editingInstantId).toBe(id)
-    expect(getInstant(id)?.label).toBe('')
+    expect(getInstant(id)?.ownName).toBe('')
     expect(nextTs(r.seriesId)).toBe(T(11, 14))
   })
 

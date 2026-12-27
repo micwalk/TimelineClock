@@ -83,6 +83,20 @@ Fixes:
 - A selected chip's tools, when there are more than its width holds (a repeating todo's), no longer run off a
   phone's edge.
 
+## 0.15.3 — 2026-12-26
+
+**Android app:** web only, no need to install again.
+
+- **Typing how far a move goes**: the box opened under the moving instant's chip, which hid its hours, minutes
+  and seconds. It is on top now, and so is any box opened from a lane.
+- While moving, **double-tap** the distance on the left ("+15:00") to type it. A single tap no longer shows an
+  icon to tap first.
+- **Alarms say the name you see**: an unnamed todo or instant with a habit's emoji rang as its time ("3:40p")
+  while its chip said "Adderall". The alarm card says the habit's name now, and so does everything else that names
+  it: notifications, the widget, lanes, the Alarms, Todos and All Spans lists, search and messages.
+- **A daily todo counted from Done keeps going when done early**: due tomorrow and done today, it made no next one
+  and the repeat quietly stopped. Tomorrow's is made again now.
+
 ## 0.15.2 — 2026-12-26
 
 **Android app:** web only, no need to install again.

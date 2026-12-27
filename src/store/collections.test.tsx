@@ -15,7 +15,7 @@ beforeEach(() => {
   useView.setState(initialViewState())
 })
 
-const series = (id: string): SeriesRecord => ({ id, kind: 'series', label: 'Wake', time: '07:00', repeat: { kind: 'interval', every: 1 }, alarms: [], from: '2026-10-01' })
+const series = (id: string): SeriesRecord => ({ id, kind: 'series', ownName: 'Wake', time: '07:00', repeat: { kind: 'interval', every: 1 }, alarms: [], from: '2026-10-01' })
 const collections = () => useEntities.getState().collections
 
 describe('your groups', () => {
@@ -41,7 +41,7 @@ describe('your groups', () => {
 
   it('a repeat\'s occurrence moves its whole series', () => {
     entities.putGroup(series('s1'))
-    useEntities.setState({ instants: [{ id: 'o1', tsEpochMs: 0, label: 'Wake', seriesId: 's1', occurrence: '2026-10-01' }] })
+    useEntities.setState({ instants: [{ id: 'o1', tsEpochMs: 0, ownName: 'Wake', seriesId: 's1', occurrence: '2026-10-01' }] })
     const c = act.createCollection('Morning')
     act.setInstantCollection('o1', c)
     expect(entities.getGroup('s1')!.collectionId).toBe(c)
@@ -72,13 +72,13 @@ describe('your groups', () => {
     act.setInstantCollection(a, c)
     const file = act.exportBackup(new Date(), { collections: new Set([c]), settings: false })
     expect(file.settings).toBeUndefined()
-    expect(file.data!.instants.map(i => i.label)).toEqual(['Hers'])
+    expect(file.data!.instants.map(i => i.ownName)).toEqual(['Hers'])
     // On another device: nothing but Default; the file's group comes in as a new one.
     useEntities.setState({ instants: [], spans: [], groups: [], collections: sanitizeCollections([]) })
     act.importBackup(file, { settings: false, data: true, mode: 'combine', groups: [{ id: c, label: 'Sarah', count: 1, target: { kind: 'new', label: 'Sarah' } }] })
     const [, sarah] = collections()
     expect(sarah.label).toBe('Sarah')
-    expect(useEntities.getState().instants.map(i => [i.label, i.collectionId])).toEqual([['Hers', sarah.id]])
+    expect(useEntities.getState().instants.map(i => [i.ownName, i.collectionId])).toEqual([['Hers', sarah.id]])
   })
 })
 

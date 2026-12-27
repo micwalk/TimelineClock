@@ -31,11 +31,10 @@ import { LiveText } from '../../engine/LiveText.tsx'
 import { formatClockCompact, formatRelativeShort } from '../../domain/format.ts'
 import type { RingingAlarm } from '../../domain/alarms.ts'
 import { ringKey } from '../../domain/alarms.ts'
-import { displayName } from '../../domain/entities.ts'
 import { MINUTE } from '../../domain/time.ts'
 import { useAlarms } from '../../store/alarms.ts'
 import { choiceIn } from '../../domain/choices.ts'
-import { useEntities } from '../../store/entities.ts'
+import { useEntities, useKnownName } from '../../store/entities.ts'
 import { getTodoTimes } from '../../store/settings.ts'
 import * as act from '../../store/actions.ts'
 import { readWhen } from '../../domain/todos.ts'
@@ -76,7 +75,7 @@ function TodoCard({ alarm, todoId, chime = false }: { alarm: RingingAlarm; todoI
   const inst = useEntities(s => s.instants.find(i => i.id === alarm.instantId))
   const choices = act.ringingChoicesFor(key)
   const ts = inst?.tsEpochMs ?? alarm.tsEpochMs
-  const name = displayName(inst?.label, clock(ts))
+  const name = useKnownName(inst) ?? clock(ts)
   const now = act.nowTime()
   const minutes = act.snoozeMinutesFor(key)
   // A warning: it isn't time yet ("in 10m · get ready").
@@ -105,7 +104,8 @@ function TodoCard({ alarm, todoId, chime = false }: { alarm: RingingAlarm; todoI
   // What was done sets the next one (docs/prd_reminders.md §2.2): a Done for each, saying when that
   // would be; the one it was planned to be leads.
   const gaps = useEntities(() => (inst ? act.gapsOf(inst) : undefined))
-  const planned = choiceIn(inst?.label, gaps)?.choice
+  // eslint-disable-next-line no-restricted-syntax -- which choice it says, read from what was typed
+  const planned = choiceIn(inst?.ownName, gaps)?.choice
   const doneEach = !gaps ? null : (
     <div className="alarm-card__actions alarm-card__choices" key="done-each">
       {gaps.map(g => {
@@ -164,7 +164,7 @@ function PlainAlarmCard({ alarm }: { alarm: RingingAlarm }) {
   const inst = useEntities(s => s.instants.find(i => i.id === alarm.instantId))
   const choices = act.ringingChoicesFor(key)
   const ts = inst?.tsEpochMs ?? alarm.tsEpochMs
-  const name = displayName(inst?.label, clock(ts))
+  const name = useKnownName(inst) ?? clock(ts)
   const now = act.nowTime()
   const minutes = act.snoozeMinutesFor(key)
   // What's typed is taken as said: no landing on the instant (where it lands is the box's submit).
@@ -222,10 +222,11 @@ function PlainChimeCard({ chime }: { chime: RingingAlarm }) {
   const key = ringKey(chime.instantId, chime.alarmId)
   const inst = useEntities(s => s.instants.find(i => i.id === chime.instantId))
   const ts = inst?.tsEpochMs ?? chime.tsEpochMs
+  const name = useKnownName(inst) ?? clock(ts)
   return (
     <div className="alarm-card alarm-card--chime">
       <div className="alarm-card__head">
-        <span className="alarm-card__label">{displayName(inst?.label, clock(ts))}</span>
+        <span className="alarm-card__label">{name}</span>
         <span className="alarm-card__time mono">{clock(ts)}</span>
       </div>
       <div className="alarm-card__chime-row">

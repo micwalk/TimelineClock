@@ -34,9 +34,9 @@ import { settings, useSettings } from '../../store/settings.ts'
 import { formatClockCompact, formatDuration, formatMonthDay, formatRelativeShort } from '../../domain/format.ts'
 import { describeShift, dstShifts } from '../../domain/dst.ts'
 import { nextSeasonEvent, seasonName } from '../../domain/seasons.ts'
-import { displayName, storedInstants } from '../../domain/entities.ts'
-import { useEntities, useSpanNames } from '../../store/entities.ts'
-import { referenceName } from '../../domain/spanNames.ts'
+import { storedInstants } from '../../domain/entities.ts'
+import { useEntities, useNames } from '../../store/entities.ts'
+import type { Names } from '../../domain/names.ts'
 import { useLayout } from '../../store/layout.ts'
 import { ui } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
@@ -63,23 +63,23 @@ const warningsText = (offsets: readonly number[]) => {
   ].filter(Boolean).join(', ')
 }
 
-const seriesName = (series: SeriesRecord) => displayName(series.label, series.alarms.length > 0 ? 'Alarm' : 'Repeat')
+const seriesName = (names: Names, series: SeriesRecord) => names.series(series) ?? (series.alarms.length > 0 ? 'Alarm' : 'Repeat')
 /** A series' row found by its name, its habit or how it repeats ("daily", "Tue"). */
-const seriesFound = (search: AgendaSearch, series: SeriesRecord) =>
-  !search.on || search.has(seriesName(series), search.habit(seriesTag(series)), describeSeries(series), series.sun ? sunEventName(series.sun.event) : '')
+const seriesFound = (search: AgendaSearch, names: Names, series: SeriesRecord) =>
+  !search.on || search.has(seriesName(names, series), search.habit(seriesTag(series)), describeSeries(series), series.sun ? sunEventName(series.sun.event) : '')
 
 export function AlarmsList() {
   const search = useAgendaSearch()
-  const names = useSpanNames()
+  const names = useNames()
   const instants = storedInstants(useEntities(s => s.instants))
   const groups = useEntities(s => s.groups ?? [])
   // The lists change as alarms come due; a minute is fine-grained enough (times are live below).
   const minute = useFrameValue(byMinute)
   const all = useMemo(() => alarmList(instants, groups, minute * 60_000), [instants, groups, minute])
   const empty = all.repeating.length === 0 && all.upcoming.length === 0 && all.recent.length === 0
-  const instFound = (i: InstantRecord) => search.has(referenceName(names, i), search.habit(i.tag), i.note)
+  const instFound = (i: InstantRecord) => search.has(names.of(i), search.habit(i.tag), i.note)
   const list = !search.on ? all : {
-    repeating: all.repeating.filter(r => seriesFound(search, r.series)),
+    repeating: all.repeating.filter(r => seriesFound(search, names, r.series)),
     upcoming: all.upcoming.filter(r => instFound(r.inst)),
     recent: all.recent.filter(r => instFound(r.inst)),
   }
@@ -110,11 +110,11 @@ export function AlarmsList() {
           onClick={() => go(inst.id)} onKeyDown={e => { if (e.key === 'Enter') go(inst.id) }}>
           <span className="alarm-row__time mono">{formatClockCompact(inst.tsEpochMs, false)}</span>
           <span className="alarm-row__main">
-            <span className="alarm-row__name">{referenceName(names, inst)}</span>
+            <span className="alarm-row__name">{names.of(inst)}</span>
             <span className="alarm-row__sub">{[count > 1 ? `${count} alarms` : '', warningsText((inst.alarms ?? []).filter(a => !a.answered).map(a => a.offsetMs))].filter(Boolean).join(' · ')}</span>
           </span>
           <span className="alarm-row__when"><LiveText watch={bySecond} compute={f => formatRelativeShort(nextRing - f.now)} /></span>
-          <IconButton icon={BellSlashIcon} label={`Cancel ${count > 1 ? `${count} alarms` : 'alarm'} for ${referenceName(names, inst)}`} color="var(--c-alarm)" bare
+          <IconButton icon={BellSlashIcon} label={`Cancel ${count > 1 ? `${count} alarms` : 'alarm'} for ${names.of(inst)}`} color="var(--c-alarm)" bare
             onClick={() => act.cancelAlarms(inst.id)} />
         </div>
       ))}
@@ -125,7 +125,7 @@ export function AlarmsList() {
           onClick={() => go(inst.id)} onKeyDown={e => { if (e.key === 'Enter') go(inst.id) }}>
           <span className="alarm-row__time mono">{formatClockCompact(ringTs, false)}</span>
           <span className="alarm-row__main">
-            <span className="alarm-row__name">{referenceName(names, inst)}</span>
+            <span className="alarm-row__name">{names.of(inst)}</span>
             <span className="alarm-row__sub">{ANSWER_TEXT[answered]}</span>
           </span>
           <span className="alarm-row__when"><LiveText watch={bySecond} compute={f => formatRelativeShort(ringTs - f.now)} /></span>
@@ -162,7 +162,7 @@ function zoneNote(series: SeriesRecord, places: readonly Place[]): string {
 
 function SeriesRow({ series, next, when, groups = false }: { series: SeriesRecord; next: InstantRecord | null; when: number | null; groups?: boolean }) {
   const places = useSettings(s => s.places)
-  const name = seriesName(series)
+  const name = seriesName(useNames(), series)
   return (
     <div className={`alarm-row alarm-row--series glow-box${series.paused ? ' is-paused' : ''}`} role="button" tabIndex={0}
       onClick={() => go(next?.id)} onKeyDown={e => { if (e.key === 'Enter') go(next?.id) }}>
@@ -196,6 +196,7 @@ export function RepeatsList() {
   const minute = useFrameValue(byMinute)
   const rows = useMemo(() => repeatList(instants, groups, minute * 60_000), [instants, groups, minute])
   const search = useAgendaSearch()
+  const names = useNames()
   const collections = useEntities(s => s.collections)
   const lat = useSettings(s => s.skyLocation?.lat)
   if (search.on) {
@@ -203,7 +204,7 @@ export function RepeatsList() {
     const dst = search.has(DST_NAME, 'clock changes saving')
     const seasons = search.has(SEASONS_NAME, seasonName(nextSeasonEvent(minute * 60_000).kind, lat))
     const mine = collections.filter(c => search.has(c.label || LABELS.defaultGroup))
-    const repeats = rows.filter(r => seriesFound(search, r.series))
+    const repeats = rows.filter(r => seriesFound(search, names, r.series))
     if (sun.length + mine.length + repeats.length === 0 && !dst && !seasons) return <div className="alarms-list"><NothingFound /></div>
     return (
       <div className="alarms-list">

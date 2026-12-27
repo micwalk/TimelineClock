@@ -29,19 +29,19 @@ describe('virtualSunEvents', () => {
   const to = from + 2 * DAY
   it('gives a sunrise and a sunset each day, in order, named and anchored (whatever the device\'s timezone)', () => {
     const list = virtualSunEvents(SF, [], from, to)
-    expect(list.filter(i => i.label === 'Sunrise')).toHaveLength(2)
-    expect(list.filter(i => i.label === 'Sunset')).toHaveLength(2)
+    expect(list.filter(i => i.ownName === 'Sunrise')).toHaveLength(2)
+    expect(list.filter(i => i.ownName === 'Sunset')).toHaveLength(2)
     for (let k = 1; k < list.length; k++) {
       expect(list[k].tsEpochMs).toBeGreaterThan(list[k - 1].tsEpochMs)
-      expect(list[k].label).not.toBe(list[k - 1].label)
+      expect(list[k].ownName).not.toBe(list[k - 1].ownName)
     }
     expect(list.every(i => i.virtual && i.sun && isAtSun(i))).toBe(true)
-    const sunset = list.find(i => i.label === 'Sunset')!
+    const sunset = list.find(i => i.ownName === 'Sunset')!
     expect(parseSunVirtualId(sunset.id)).toEqual({ event: 'sunset', ts: sunset.tsEpochMs })
   })
   it('leaves out one an instant already stands for', () => {
-    const sunset = virtualSunEvents(SF, [], from, to).find(i => i.label === 'Sunset')!
-    const stored = { id: 'a', tsEpochMs: sunset.tsEpochMs, label: 'Beach', sun: { event: 'sunset' as const, ...SF } }
+    const sunset = virtualSunEvents(SF, [], from, to).find(i => i.ownName === 'Sunset')!
+    const stored = { id: 'a', tsEpochMs: sunset.tsEpochMs, ownName: 'Beach', sun: { event: 'sunset' as const, ...SF } }
     expect(virtualSunEvents(SF, [stored], from, to).map(i => i.id)).not.toContain(sunset.id)
   })
 })
@@ -57,7 +57,7 @@ describe('isAtSun', () => {
 })
 
 describe('series at sunset', () => {
-  const s: SeriesRecord = { id: 'g1', kind: 'series', label: 'Beach', time: '18:30', repeat: { kind: 'interval', every: 1 }, alarms: [30 * MINUTE], from: '2026-10-15', sun: { event: 'sunset', ...SF } }
+  const s: SeriesRecord = { id: 'g1', kind: 'series', ownName: 'Beach', time: '18:30', repeat: { kind: 'interval', every: 1 }, alarms: [30 * MINUTE], from: '2026-10-15', sun: { event: 'sunset', ...SF } }
 
   it('runs at each day\'s sunset, which moves day to day', () => {
     const a = occurrenceTs(s, '2026-10-15')
@@ -87,7 +87,7 @@ describe('series at sunset', () => {
 
   it('a sun instant repeated becomes a sun series; moved off it, its rule is the clock time', () => {
     const ts = sunEventOnDay(day(2026, 10, 15), SF, 'sunset')!
-    const inst = { id: 'x', tsEpochMs: ts, label: 'Sunset', sun: { event: 'sunset' as const, ...SF } }
+    const inst = { id: 'x', tsEpochMs: ts, ownName: 'Sunset', sun: { event: 'sunset' as const, ...SF } }
     expect(seriesFromInstant(inst, { kind: 'interval', every: 1 }).sun).toEqual(inst.sun)
     expect(ruleFromOccurrence({ ...inst, tsEpochMs: ts + 20 * MINUTE }).sun).toBeUndefined()
   })
@@ -146,8 +146,8 @@ describe('computedSunFor', () => {
     const LA = { lat: 34.05, lon: -118.24, name: 'Los Angeles' }
     const NY = { lat: 40.71, lon: -74.01, name: 'New York' }
     const ts = nextSunEvent(Date.UTC(2026, 11, 5), LA, 'sunset')!
-    const saved = { id: sunVirtualId('sunset', ts), tsEpochMs: ts, label: 'Beach', sun: { event: 'sunset' as const, lat: LA.lat, lon: LA.lon } }
-    expect(computedSunFor(saved, LA, [saved])).toMatchObject({ id: saved.id, tsEpochMs: ts, label: 'Sunset', virtual: true })
+    const saved = { id: sunVirtualId('sunset', ts), tsEpochMs: ts, ownName: 'Beach', sun: { event: 'sunset' as const, lat: LA.lat, lon: LA.lon } }
+    expect(computedSunFor(saved, LA, [saved])).toMatchObject({ id: saved.id, tsEpochMs: ts, ownName: 'Sunset', virtual: true })
     expect(computedSunFor(saved, NY, [saved])).toBeNull()
     expect(computedSunFor(saved, null, [saved])).toBeNull()
   })

@@ -5,7 +5,7 @@ import { applyDelta, composeDeltas, diffEntities, diffList, dropDanglingSpans, i
 import { HOUR, MINUTE } from './time.ts'
 
 const NOW = 100 * HOUR
-const inst = (id: string, extra: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: NOW + HOUR, label: '', favorite: false, ...extra })
+const inst = (id: string, extra: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: NOW + HOUR, ownName: '', favorite: false, ...extra })
 const lists = (p: Partial<EntityLists> = {}): EntityLists => ({ instants: [], spans: [], groups: [], collections: [], todos: [], tags: [], ...p })
 const opts = { now: NOW }
 
@@ -50,24 +50,24 @@ describe('diffEntities', () => {
 
 describe('applyDelta', () => {
   it('undo and redo a creation, a deletion and an edit', () => {
-    const a = inst('a', { label: 'Old' })
+    const a = inst('a', { ownName: 'Old' })
     const b = inst('b')
     const before = lists({ instants: [a, b] })
-    const after = lists({ instants: [{ ...a, label: 'New' }, inst('c')] })
+    const after = lists({ instants: [{ ...a, ownName: 'New' }, inst('c')] })
     const d = diffEntities(before, after)
     const undone = applyDelta(after, d, 'undo', opts)
     expect(undone.instants).toEqual([a, b])
     expect(applyDelta(undone, d, 'redo', opts).instants).toEqual(after.instants)
   })
   it('puts back only the fields it changed: a later change to another field stays', () => {
-    const a = inst('a', { label: 'Old' })
-    const d = diffEntities(lists({ instants: [a] }), lists({ instants: [{ ...a, label: 'New' }] }))
-    const since = lists({ instants: [{ ...a, label: 'New', favorite: true }] })
+    const a = inst('a', { ownName: 'Old' })
+    const d = diffEntities(lists({ instants: [a] }), lists({ instants: [{ ...a, ownName: 'New' }] }))
+    const since = lists({ instants: [{ ...a, ownName: 'New', favorite: true }] })
     expect(applyDelta(since, d, 'undo', opts).instants[0]).toEqual({ ...a, favorite: true })
   })
   it('leaves a record deleted since deleted', () => {
-    const a = inst('a', { label: 'Old' })
-    const d = diffEntities(lists({ instants: [a] }), lists({ instants: [{ ...a, label: 'New' }] }))
+    const a = inst('a', { ownName: 'Old' })
+    const d = diffEntities(lists({ instants: [a] }), lists({ instants: [{ ...a, ownName: 'New' }] }))
     expect(applyDelta(lists(), d, 'undo', opts).instants).toEqual([])
   })
   it('changes an instant’s alarms one by one: an alarm added since stays', () => {
@@ -86,7 +86,7 @@ describe('applyDelta', () => {
     expect(back.alarms).toEqual([{ id: 'x', offsetMs: 0, answered: 'dismissed' }, { id: 'w', offsetMs: -HOUR }])
   })
   it('keeps an answer given since, even where the delta had the alarm unanswered', () => {
-    const a = inst('a', { tsEpochMs: NOW - MINUTE, label: 'Old', alarms: [{ id: 'x', offsetMs: 0 }] })
+    const a = inst('a', { tsEpochMs: NOW - MINUTE, ownName: 'Old', alarms: [{ id: 'x', offsetMs: 0 }] })
     const renamed = { ...a, label: 'New' }
     const d = diffEntities(lists({ instants: [a] }), lists({ instants: [renamed] }))
     const since = lists({ instants: [{ ...renamed, alarms: [{ id: 'x', offsetMs: 0, answered: 'dismissed' as const }] }] })
@@ -106,15 +106,15 @@ describe('applyDelta', () => {
     expect(applyDelta(lists({ instants: [a, c] }), d, 'undo', opts).instants.map(i => i.id)).toEqual(['a', 'b', 'c'])
   })
   it('replaces a held virtual copy when it puts the real one back', () => {
-    const real = inst('v:s@2026-12-04', { label: 'Wake' })
+    const real = inst('v:s@2026-12-04', { ownName: 'Wake' })
     const d = diffEntities(lists(), lists({ instants: [real] }))
-    const held = lists({ instants: [{ ...real, label: '', virtual: true }] })
+    const held = lists({ instants: [{ ...real, ownName: '', virtual: true }] })
     expect(applyDelta(held, d, 'redo', opts).instants).toEqual([real])
   })
   it('keeps lists it doesn’t touch', () => {
     const state = lists({ instants: [inst('a')] })
-    const d = diffEntities(state, { ...state, todos: [{ id: 't', label: 'Laundry', createdAt: 0, status: 'open', order: 0 }] })
-    const undone = applyDelta({ ...state, todos: [{ id: 't', label: 'Laundry', createdAt: 0, status: 'open', order: 0 }] }, d, 'undo', opts)
+    const d = diffEntities(state, { ...state, todos: [{ id: 't', ownName: 'Laundry', createdAt: 0, status: 'open', order: 0 }] })
+    const undone = applyDelta({ ...state, todos: [{ id: 't', ownName: 'Laundry', createdAt: 0, status: 'open', order: 0 }] }, d, 'undo', opts)
     expect(undone.instants).toBe(state.instants)
     expect(undone.todos).toEqual([])
   })
@@ -129,10 +129,10 @@ describe('mergeRecord', () => {
 
 describe('composeDeltas', () => {
   it('one drag of many steps undoes to where it started', () => {
-    const a = inst('a', { label: '1' })
+    const a = inst('a', { ownName: '1' })
     const s1 = lists({ instants: [a] })
-    const s2 = lists({ instants: [{ ...a, label: '2' }] })
-    const s3 = lists({ instants: [{ ...a, label: '3' }] })
+    const s2 = lists({ instants: [{ ...a, ownName: '2' }] })
+    const s3 = lists({ instants: [{ ...a, ownName: '3' }] })
     const d = composeDeltas(diffEntities(s1, s2), diffEntities(s2, s3))
     expect(applyDelta(s3, d, 'undo', opts).instants).toEqual([a])
   })

@@ -10,15 +10,12 @@ import { ArrowPathIcon, ArrowUturnLeftIcon, ArrowsRightLeftIcon, BellIcon as Bel
 import { useFrameValue, useFrameValueWhile } from '../../engine/hooks.ts'
 import { LiveText } from '../../engine/LiveText.tsx'
 import { formatChipTime } from '../../domain/format.ts'
-import { SNOOZE_MARK, chipName, formatClockCompact, formatDateTime, formatDuration, formatDurationShort, formatRelativeShort, showsSeconds } from '../../domain/format.ts'
+import { SNOOZE_MARK, chipName, formatDateTime, formatDuration, formatDurationShort, formatRelativeShort, showsSeconds } from '../../domain/format.ts'
 import { labelSpacingPx, pickTickTiers } from '../../domain/ticks.ts'
 import type { AlarmRecord, InstantRecord } from '../../domain/entities.ts'
 import { hasArmedAlarm, openAlarms, ringKey, ringTime } from '../../domain/alarms.ts'
 import { bellItemId, isLiveAlarm } from '../../domain/bells.ts'
-import { displayName } from '../../domain/entities.ts'
-import { endpointName } from '../../domain/spans.ts'
-import { entities, useEntities, useFavoriteUnits, useSpanNames } from '../../store/entities.ts'
-import { referenceName } from '../../domain/spanNames.ts'
+import { entities, useEntities, useFavoriteUnits, useInstantName, useKnownName, useNames, useSpanNames } from '../../store/entities.ts'
 import { useView, view } from '../../store/view.ts'
 import { useAlarms } from '../../store/alarms.ts'
 import { useLayout } from '../../store/layout.ts'
@@ -181,11 +178,15 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
   // The layout measures the chip with its bell (the group); the ＋ flows into the chip itself.
   useChipWidth(groupRef, inst.id, !leaving)
   useMorphChip(chipRef, inst.id)
-  const name = chipName(inst.todo?.role === 'done' && todoStatus ? stripDoneMark(inst.label) : inst.label)
+  // The typed name: the chip draws the others itself, each in its own look (its habit's, its span's, its note's).
+  const { ownName } = inst
+  const name = chipName(inst.todo?.role === 'done' && todoStatus ? stripDoneMark(ownName) : ownName)
   const vertical = useLayout(s => s.orientation === 'vertical')
   // 1: later is down (vertical) or right; -1: up or left.
   const dir = useLayout(s => s.dir)
-  const unnamed = !inst.label
+  const unnamed = !ownName
+  // What it is called in its tools' words (its chip shows the same, each kind in its own look).
+  const known = useKnownName(inst)
   // Its emoji tag (docs/prd_habits.md): its own, or its todo's (hollow) on a plan; an unnamed one says the tag's name.
   const tagShown = useTagShown(inst)
   const tagName = useTagName(tagShown?.tag)
@@ -447,14 +448,14 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
           <AlarmBellIcon alarms={atInstant} />
         </button>
       )}
-      <div ref={chipRef} className={`chip chip--saved glow-box glow-text${editing ? ' chip--editing' : ''}${focused ? ' chip--full' : ''}${inst.label || borrowed || preview || editing || tagShown ? '' : ' chip--empty'}${armed || ringingIds.length > 0 ? ' has-alarm' : ''}${todoStatus ? ` is-todo is-todo-${todoStatus}` : ''}${celebrating ? ' is-celebrating' : ''}${popping ? ' is-done-popping' : ''}`}>
+      <div ref={chipRef} className={`chip chip--saved glow-box glow-text${editing ? ' chip--editing' : ''}${focused ? ' chip--full' : ''}${ownName || borrowed || preview || editing || tagShown ? '' : ' chip--empty'}${armed || ringingIds.length > 0 ? ' has-alarm' : ''}${todoStatus ? ` is-todo is-todo-${todoStatus}` : ''}${celebrating ? ' is-celebrating' : ''}${popping ? ' is-done-popping' : ''}`}>
         {inst.favorite && (
           <IconButton icon={StarSolid} label="Unfavorite" color={starColor} bare pressed onClick={() => act.toggleFavorite(inst.id)} />
         )}
         {/* The star, then the emoji (owner 2026-12-14). */}
         {!moving && <TagSlot inst={inst} selected={selected} stripOpen={stripOpen} />}
         {/* A selected open todo's box is its Done, as on its Todos row; a long-press finds it there. */}
-        {selected && openTodo && !moving && <TodoBoxButton todoId={openTodo} name={displayName(inst.label, 'todo')} />}
+        {selected && openTodo && !moving && <TodoBoxButton todoId={openTodo} name={known ?? 'todo'} />}
         {/* Its note's first words stand in for a name: tapped while selected, they name it (no "name…" beside them). */}
         {unnamed && selected && !editing && !(preview && !borrowed) && !tagName && (
           <button type="button" className="chip__name-hint" aria-label="Name this instant" onClick={() => view.editInstant(inst.id)}>name…</button>
@@ -464,7 +465,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
         <MainTag
           {...(editing ? {} : {
             type: 'button' as const,
-            title: `${inst.label ? displayName(inst.label) : 'Instant'} · ${formatDateTime(ts)}. Click to select; double-click to focus, then again to rename`,
+            title: `${known ?? 'Instant'} · ${formatDateTime(ts)}. Click to select; double-click to focus, then again to rename`,
             onClick: onTap,
             onDoubleClick: () => act.activateInstant(inst.id, firstTap.current?.wasFocused),
           })}
@@ -473,7 +474,7 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
             {todoStatus && !(selected && openTodo && !moving) && <TodoBoxMark inst={inst} status={todoStatus} />}
             {editing ? (
               <InlineInput
-                initial={inst.label}
+                initial={ownName}
                 ariaLabel="Instant name"
                 multiline
                 placeholder={tagName || 'Name'}
@@ -571,15 +572,15 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
       )}
       {typingLength && openTodo && (
         <TimeEntry
-          title={TODO_UI.lengthTitle(displayName(inst.label, 'todo'))}
+          title={TODO_UI.lengthTitle(known ?? 'todo')}
           className="popover--chip"
-          offset={{ initialMs: todoLength ?? 0, from: displayName(inst.label, 'todo'), unsigned: true, onSubmit: ms => { act.setTodoLength(openTodo, ms, 'later'); setTypingLength(false) } }}
+          offset={{ initialMs: todoLength ?? 0, from: known ?? 'todo', unsigned: true, onSubmit: ms => { act.setTodoLength(openTodo, ms, 'later'); setTypingLength(false) } }}
           onCancel={() => setTypingLength(false)}
         />
       )}
       {moving && typing && (
         <TimeEntry
-          title={`Move ${displayName(inst.label, 'instant')} to`}
+          title={`Move ${known ?? 'instant'} to`}
           className="popover--chip"
           clock={{ initialTs: act.cursorTime(), onSubmit: (t, day) => act.moveInstantToClock(t.h, t.m, t.s, day) }}
           offset={{ initialMs: act.cursorTime() - act.nowTime(), from: 'Now', onSubmit: act.moveInstantFromNow }}
@@ -813,6 +814,7 @@ function FoldedBells({ inst, alarms, compact, selected, ringing }: { inst: Insta
  * it. (Making its instant a todo is first on the chip's strip: TagSlot, owner 2026-12-23.)
  */
 function BellTools({ inst, alarm, canAdd }: { inst: InstantRecord; alarm: AlarmRecord; canAdd: boolean }) {
+  const name = useInstantName(inst)
   // In the store (ui.typingBell), so the box stays open when the bell folds into its chip or out.
   const typing = useUi(s => s.typingBell === alarm.id)
   const setTyping = (on: boolean) => ui.setTypingBell(on ? alarm.id : null)
@@ -826,9 +828,9 @@ function BellTools({ inst, alarm, canAdd }: { inst: InstantRecord; alarm: AlarmR
       <IconButton icon={TrashIcon} label="Delete alarm" color="var(--c-danger)" bare onClick={() => act.removeAlarm(inst.id, alarm.id)} />
       {typing && (
         <TimeEntry
-          title={`When it rings, from ${displayName(inst.label, formatClockCompact(inst.tsEpochMs, false))}`}
+          title={`When it rings, from ${name}`}
           className="popover--chip"
-          offset={{ initialMs: -alarm.offsetMs, from: endpointName(inst), before: true, onSubmit: ms => { act.setAlarmOffset(inst.id, alarm.id, -ms); setTyping(false) } }}
+          offset={{ initialMs: -alarm.offsetMs, from: name, before: true, onSubmit: ms => { act.setAlarmOffset(inst.id, alarm.id, -ms); setTyping(false) } }}
           onCancel={() => setTyping(false)}
         />
       )}
@@ -930,8 +932,7 @@ const BellMarker = memo(function BellMarker({ inst, alarm, siblings, past, selec
     }
   })
   // "15m before end of Drive to airport": an unnamed end is named by its span.
-  const spanNames = useSpanNames()
-  const name = referenceName(spanNames, inst)
+  const name = useInstantName(inst)
   const key = ringKey(inst.id, alarm.id)
   const onTap = () => {
     if (consumeBellDragClick()) return
@@ -1095,7 +1096,7 @@ const EmojiMarker = memo(function EmojiMarker({ inst, leaving }: { inst: Instant
   const ref = useRef<HTMLDivElement>(null)
   // Its habit's emoji, or a sunrise's or sunset's icon (fixed: no habit page behind it).
   const shown = useIconShown(inst)
-  const name = useTagName(shown?.fixed ? undefined : shown?.tag)
+  const known = useKnownName(inst)
   const px = useSettings(st => st.tunables.emojiStepPx)
   const ts = inst.tsEpochMs
   const size = typeof px === 'number' ? px : 28
@@ -1115,9 +1116,10 @@ const EmojiMarker = memo(function EmojiMarker({ inst, leaving }: { inst: Instant
     if (on) { el.style.setProperty('--pin-rot', `${rot.toFixed(1)}deg`); el.style.setProperty('--pin-x', `${(-cur.shift).toFixed(1)}px`) }
   })
   if (!shown) return null
-  const label = [shown.tag, inst.label || name].filter(Boolean).join(' ')
+  const label = known === shown.tag ? shown.tag : [shown.tag, known].filter(Boolean).join(' ')
   // Its number ("⚖️ 182.4"), and what it is besides: a todo's plan (☐) and an alarm still to ring (🔔), so they read zoomed out too.
-  const num = numberText(inst.label)
+  // eslint-disable-next-line no-restricted-syntax -- the number typed as its name
+  const num = numberText(inst.ownName)
   const bell = inst.alarms?.some(a => !a.answered)
   const face = (
     <>
@@ -1214,6 +1216,7 @@ export function SavedInstantColumns({ lineEnds }: { lineEnds?: Readonly<Record<s
   const byId = useMemo(() => new Map(instants.map(i => [i.id, i])), [instants])
   // Borrowed names (an unnamed start says its span's name) and box ends (their chips take its colour).
   const names = useSpanNames()
+  const called = useNames()
   const moving = v.movedFrom ? byId.get(v.movedFrom) : undefined
   const focusedId = v.mode === 'instant' ? v.focusedInstantId : null
   // The instant a held drag is about to land on (it lights up like a focused one).
@@ -1277,7 +1280,7 @@ export function SavedInstantColumns({ lineEnds }: { lineEnds?: Readonly<Record<s
             inst={inst}
             ride={v.riders?.[id]}
             borrowed={names.borrowed.get(id) ?? ''}
-            refName={referenceName(names, inst)}
+            refName={called.of(inst)}
             boxEnd={names.boxEnds.has(id)}
             foldCount={layout.foldCount[id] ?? 0}
             foldedIds={(foldedIds[id] ?? []).join(',')}

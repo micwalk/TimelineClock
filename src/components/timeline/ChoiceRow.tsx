@@ -9,8 +9,10 @@ import * as act from '../../store/actions.ts'
 import { CHOICE_UI } from '../../config/labels.ts'
 
 export function ChoiceRow({ inst, names, gaps, raised }: { inst: InstantRecord; names: string[]; gaps?: readonly GapChoice[]; /** The emoji strip is open: this sits over it. */ raised: boolean }) {
-  const name = nameIn(inst.label, names)
-  const choice = choiceIn(inst.label, gaps)?.choice
+  /* eslint-disable no-restricted-syntax -- which it says, read from what was typed */
+  const name = nameIn(inst.ownName, names)
+  const choice = choiceIn(inst.ownName, gaps)?.choice
+  /* eslint-enable no-restricted-syntax */
   return (
     <div className={`choice-row glow-box${raised ? ' is-raised' : ''}`} data-no-pan role="toolbar" aria-label={CHOICE_UI.row}
       onMouseDown={e => e.preventDefault()} onClick={e => e.stopPropagation()}>

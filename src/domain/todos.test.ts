@@ -16,8 +16,8 @@ import { MINUTE } from './time.ts'
 const at = (h: number, m = 0, day = 21) => new Date(2026, 10, day, h, m).getTime()
 const NOW = at(12)
 
-const todo = (id: string, p: Partial<TodoRecord> = {}): TodoRecord => ({ id, label: id, createdAt: 0, status: 'open', order: 0, ...p })
-const inst = (id: string, ts: number, p: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: ts, label: '', ...p })
+const todo = (id: string, p: Partial<TodoRecord> = {}): TodoRecord => ({ id, ownName: id, createdAt: 0, status: 'open', order: 0, ...p })
+const inst = (id: string, ts: number, p: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: ts, ownName: '', ...p })
 const nowSpan = (start: string): SpanRecord => ({ id: `s_${start}`, startInstantId: start, endInstantId: NOW_SENTINEL, label: '', visible: true, endIsNow: true })
 const span = (a: string, b: string): SpanRecord => ({ id: `s_${a}_${b}`, startInstantId: a, endInstantId: b, label: '', visible: true })
 
@@ -42,8 +42,8 @@ describe('records', () => {
       null, 'x', { label: 'no id' },
     ])
     expect(list).toEqual([
-      { id: 't1', label: 'Laundry', createdAt: 5, durationMs: 20 * MINUTE, status: 'open', order: 2 },
-      { id: 't2', label: '', createdAt: 0, status: 'open', order: 2 },
+      { id: 't1', ownName: 'Laundry', createdAt: 5, durationMs: 20 * MINUTE, status: 'open', order: 2 },
+      { id: 't2', ownName: '', createdAt: 0, status: 'open', order: 2 },
     ])
   })
 
@@ -58,7 +58,7 @@ describe('records', () => {
 
   it('new todos go at the end of the list', () => {
     expect(nextOrder([todo('a', { order: 3 }), todo('b', { order: 1 })])).toBe(4)
-    expect(makeTodo({ label: 'x', durationMs: 0 }, 't', 1, 0)).toEqual({ id: 't', label: 'x', createdAt: 1, status: 'open', order: 0 })
+    expect(makeTodo({ label: 'x', durationMs: 0 }, 't', 1, 0)).toEqual({ id: 't', ownName: 'x', createdAt: 1, status: 'open', order: 0 })
   })
 })
 
@@ -144,12 +144,12 @@ describe('todoSections', () => {
 })
 
 describe('repeating todos', () => {
-  const series: SeriesRecord = { id: 'g1', kind: 'series', label: 'Feed cats', time: '07:00', repeat: { kind: 'interval', every: 1 }, alarms: [0], from: '2026-11-01', todo: { durationMs: 5 * MINUTE } }
+  const series: SeriesRecord = { id: 'g1', kind: 'series', ownName: 'Feed cats', time: '07:00', repeat: { kind: 'interval', every: 1 }, alarms: [0], from: '2026-11-01', todo: { durationMs: 5 * MINUTE } }
   it('occurrences of a todo series get records', () => {
     const made = [inst('o1', at(7), { seriesId: 'g1', occurrence: '2026-11-21' }), inst('x', at(8), { seriesId: 'other', occurrence: '2026-11-21' })]
     let n = 0
     const r = todoOccurrences(made, [series], () => `t${++n}`, NOW)
-    expect(r.todos).toEqual([{ id: 't1', label: 'Feed cats', createdAt: NOW, durationMs: 5 * MINUTE, status: 'open', order: 0, seriesId: 'g1', occurrence: '2026-11-21' }])
+    expect(r.todos).toEqual([{ id: 't1', ownName: 'Feed cats', createdAt: NOW, durationMs: 5 * MINUTE, status: 'open', order: 0, seriesId: 'g1', occurrence: '2026-11-21' }])
     expect(r.instants[0].todo).toEqual({ id: 't1', role: 'at' })
     expect(r.instants[1]).toBe(made[1])
   })
@@ -186,9 +186,9 @@ describe('repeating todos', () => {
 
 describe('on the timeline', () => {
   it('a scheduled todo with a length draws its planned block until it is done', () => {
-    const t = todo('t1', { label: 'Laundry', durationMs: 20 * MINUTE })
+    const t = todo('t1', { ownName: 'Laundry', durationMs: 20 * MINUTE })
     const instants = [inst('a', at(16), { todo: { id: 't1', role: 'at' } })]
-    expect(plannedBlocks([t], instantsByTodo(instants), NOW)).toEqual([{ key: 'plan:t1', start: at(16), end: at(16, 20), label: 'Laundry', look: 'planned', instantId: 'a' }])
+    expect(plannedBlocks([t], instantsByTodo(instants), NOW)).toEqual([{ key: 'plan:t1', start: at(16), end: at(16, 20), look: 'planned', instantId: 'a' }])
     expect(plannedBlocks([{ ...t, status: 'done' }], instantsByTodo(instants), NOW)).toEqual([])
     expect(plannedBlocks([{ ...t, durationMs: undefined }], instantsByTodo(instants), NOW)).toEqual([])
   })
@@ -285,8 +285,8 @@ describe('typedSnoozeMoves', () => {
 })
 
 describe('stretches and pause (domain)', () => {
-  const todo = (startedId?: string): TodoRecord => ({ id: 't', label: 'Laundry', createdAt: 0, status: 'open', order: 0, ...(startedId ? { startedId } : {}) })
-  const inst = (id: string, ts: number, role: TodoRole, favorite = false): InstantRecord => ({ id, tsEpochMs: ts, label: '', todo: { id: 't', role }, ...(favorite ? { favorite } : {}) })
+  const todo = (startedId?: string): TodoRecord => ({ id: 't', ownName: 'Laundry', createdAt: 0, status: 'open', order: 0, ...(startedId ? { startedId } : {}) })
+  const inst = (id: string, ts: number, role: TodoRole, favorite = false): InstantRecord => ({ id, tsEpochMs: ts, ownName: '', todo: { id: 't', role }, ...(favorite ? { favorite } : {}) })
 
   it('counts from its startedId even when that instant is not a favorite (its lane hidden)', () => {
     const mine = [inst('a', 0, 'at')]

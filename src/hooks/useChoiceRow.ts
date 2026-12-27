@@ -19,7 +19,8 @@ export function useChoiceRow(inst: InstantRecord, on: boolean, stripOpen: boolea
   const plan = inst.todo?.role === 'at' || inst.todo?.role === 'was'
   const named = on && !!tag && !inst.virtual && (stripOpen || !plan)
   const all = useMemo(() => (named ? habitNames(tag!, { groups: plan ? [] : groups ?? [], tags: tags ?? [] }) : NO_NAMES), [named, plan, tag, groups, tags])
-  const names = stripOpen || (all.length > 1 && !nameIn(inst.label, all)) ? all : NO_NAMES
+  // eslint-disable-next-line no-restricted-syntax -- which it says, read from what was typed
+  const names = stripOpen || (all.length > 1 && !nameIn(inst.ownName, all)) ? all : NO_NAMES
   const gaps = useEntities(s => {
     if (!on || (inst.todo?.role === 'at' && s.todos?.find(t => t.id === inst.todo!.id)?.status !== 'open')) return undefined
     return act.gapsOf(inst)

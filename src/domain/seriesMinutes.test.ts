@@ -12,7 +12,7 @@ import { wallToEpoch } from './zones.ts'
 const LA = 'America/Los_Angeles'
 const la = (y: number, mo: number, d: number, h = 0, mi = 0) => wallToEpoch(y, mo, d, h, mi, 0, 0, LA)
 const series = (o: Partial<SeriesRecord> = {}): SeriesRecord => ({
-  id: 'g', kind: 'series', label: 'Chime', time: '10:00', zone: LA, repeat: { kind: 'minutes', every: 120, quiet: [{ from: '22:00', to: '10:00' }] }, alarms: [0], from: '2026-12-10', ...o,
+  id: 'g', kind: 'series', ownName: 'Chime', time: '10:00', zone: LA, repeat: { kind: 'minutes', every: 120, quiet: [{ from: '22:00', to: '10:00' }] }, alarms: [0], from: '2026-12-10', ...o,
 })
 const all = (s: SeriesRecord, from: number, to: number, max?: number) => [...occurrencesBetween(s, from, to, max)]
 let n = 0
@@ -206,9 +206,9 @@ describe('planning and virtual occurrences', () => {
   })
   it('splits at a slot: the old part ends just before it, the new one starts there', () => {
     const s = series()
-    const [old, next] = splitSeries(s, '2026-12-10T14:00', { label: 'New' }, 'g2')
+    const [old, next] = splitSeries(s, '2026-12-10T14:00', { ownName: 'New' }, 'g2')
     expect(old.untilTs).toBe(la(2026, 12, 10, 14) - 1)
-    expect(next).toMatchObject({ id: 'g2', label: 'New', from: '2026-12-10', time: '14:00' })
+    expect(next).toMatchObject({ id: 'g2', ownName: 'New', from: '2026-12-10', time: '14:00' })
     expect(all(old, la(2026, 12, 10), la(2026, 12, 11)).map(o => o.key)).toEqual(['2026-12-10T10:00', '2026-12-10T12:00'])
     expect(all(next, la(2026, 12, 10), la(2026, 12, 10, 18)).map(o => o.key)).toEqual(['2026-12-10T14:00', '2026-12-10T16:00', '2026-12-10T18:00'])
     const c = series({ repeat: { kind: 'minutes', every: 20 } })

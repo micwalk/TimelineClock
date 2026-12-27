@@ -91,7 +91,7 @@ describe('all later ones, moved to another date', () => {
     act.renameInstant(c.id, 'Long walk')
     moveAll(b.id, b.tsEpochMs + 30 * MIN)
     expect(times(4)).toEqual([at(23, 23, 58), at(25, 0, 28), c.tsEpochMs, at(27, 0, 28)])
-    expect(useEntities.getState().instants.find(i => i.id === c.id)?.label).toBe('Long walk')
+    expect(useEntities.getState().instants.find(i => i.id === c.id)?.ownName).toBe('Long walk')
   })
 
   it('moved alone past midnight, then Apply to all future: the same', () => {

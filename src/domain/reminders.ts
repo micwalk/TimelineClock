@@ -19,7 +19,7 @@ export interface ReminderData {
 }
 
 /** A repeat's name without a choice in it ("Med A 4" → "Med A"). */
-const bareName = (s: SeriesRecord) => withChoice(s.label, s.todo?.gaps, null)
+const bareName = (s: SeriesRecord) => withChoice(s.ownName, s.todo?.gaps, null)
 
 /**
  * The names an emoji goes by (sub-habits, docs/prd_reminders.md §2.1): those you gave it, and those
@@ -81,7 +81,7 @@ export function notOther(todos: readonly TodoRecord[], tag: string, label: strin
   const known = habitNames(tag, d)
   const said = nameIn(label, known)
   if (!said) return [...todos]
-  return todos.filter(t => { const n = nameIn(t.label, known); return !n || n === said })
+  return todos.filter(t => { const n = nameIn(t.ownName, known); return !n || n === said })
 }
 
 /** A repeat's one to do: its first open one (its keys sort in time order). */

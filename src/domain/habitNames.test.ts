@@ -5,8 +5,8 @@ import type { InstantRecord } from './entities.ts'
 import type { TodoRecord } from './todos.ts'
 import { habitEntries, onlyNamed, repeatAsHabit, repeatOfPage, repeatPageId } from './habits.ts'
 
-const inst = (id: string, ts: number, label: string, over: Partial<InstantRecord> = {}) => ({ id, tsEpochMs: ts, label, createdAt: 0, ...over }) as InstantRecord
-const todo = (id: string, label: string, over: Partial<TodoRecord> = {}) => ({ id, label, status: 'done', order: 0, createdAt: 0, ...over }) as TodoRecord
+const inst = (id: string, ts: number, label: string, over: Partial<InstantRecord> = {}) => ({ id, tsEpochMs: ts, ownName: label, createdAt: 0, ...over }) as InstantRecord
+const todo = (id: string, label: string, over: Partial<TodoRecord> = {}) => ({ id, ownName: label, status: 'done', order: 0, createdAt: 0, ...over }) as TodoRecord
 
 describe('a habit by one of its names', () => {
   const instants = [inst('a', 1, 'Med A 4', { tag: '💊' }), inst('b', 2, 'Vitamin D', { tag: '💊' }), inst('c', 3, '', { tag: '💊' }), inst('d', 4, 'Gym', { tag: '🏋️' })]

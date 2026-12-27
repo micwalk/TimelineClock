@@ -66,11 +66,11 @@ describe('what was done sets the gap', () => {
   it('a choice tapped with Done', () => {
     const r = reminder('💊 Med A', NOW)
     const done = act.doneTodo(r.id, { choice: '8' })!
-    expect(inst(done).label).toBe('Med A 8')
-    expect(entities.getTodo(r.id)?.label).toBe('Med A 8')
+    expect(inst(done).ownName).toBe('Med A 8')
+    expect(entities.getTodo(r.id)?.ownName).toBe('Med A 8')
     expect(openTs(r.seriesId)).toEqual([T(10, 15)])
     // The next is not an 8 by itself; those after it go by what was done last.
-    expect(open(r.seriesId)[0].label).toBe('Med A')
+    expect(open(r.seriesId)[0].ownName).toBe('Med A')
     expect(forecastTs(r.seriesId)).toEqual([T(10, 21), T(11, 3), T(11, 9)])
   })
 
@@ -81,10 +81,10 @@ describe('what was done sets the gap', () => {
     const t = toast()!
     expect([t.action!.label, ...(t.more ?? []).map(a => a.label)]).toEqual(['4', '8'])
     t.more![0].run()
-    expect(inst(done).label).toBe('Med A 8')
+    expect(inst(done).ownName).toBe('Med A 8')
     expect(openTs(r.seriesId)).toEqual([T(10, 15)])
     act.setChoice(done, '4')
-    expect(inst(done).label).toBe('Med A 4')
+    expect(inst(done).ownName).toBe('Med A 4')
     expect(openTs(r.seriesId)).toEqual([T(10, 12)])
     act.renameInstant(done, 'Med A 8 with food')
     // "8" in the middle is no choice.
@@ -158,8 +158,8 @@ describe('what was done sets the gap', () => {
     const r = reminder('💊 Med A', NOW)
     const done = act.doneTodo(r.id, { choice: '8' })!
     act.renameTodo(r.id, 'Med A 4')
-    expect(inst(done).label).toBe('Med A 4')
-    expect(entities.getTodo(r.id)?.label).toBe('Med A 4')
+    expect(inst(done).ownName).toBe('Med A 4')
+    expect(entities.getTodo(r.id)?.ownName).toBe('Med A 4')
     expect(openTs(r.seriesId)).toEqual([T(10, 12)])
   })
 
@@ -170,7 +170,7 @@ describe('what was done sets the gap', () => {
     expect(openTs(r.seriesId)).toEqual([T(10, 12)])
     expect(toast()).toBeNull()
     act.setChoice(id, '8')
-    expect(inst(id).label).toBe('8')
+    expect(inst(id).ownName).toBe('8')
     expect(openTs(r.seriesId)).toEqual([T(10, 15)])
   })
 
@@ -186,7 +186,7 @@ describe('what was done sets the gap', () => {
     act.doneTodo(r.id, { choice: '4' })
     const next = open(r.seriesId)[0]
     act.setChoice(next.id, '8')
-    expect(inst(next.id).label).toBe('Med A 8')
+    expect(inst(next.id).ownName).toBe('Med A 8')
     expect(forecastTs(r.seriesId)).toEqual([T(10, 18), T(10, 21), T(11, 0), T(11, 3), T(11, 6), T(11, 9)])
     vi.setSystemTime(T(10, 12))
     act.doneTodo(next.todo!.id)
@@ -338,13 +338,13 @@ describe('names under one emoji', () => {
     const id = log()
     expect(inst(id).todo).toBeUndefined()
     act.pickName(id, 'Med A')
-    expect(inst(id)).toMatchObject({ label: 'Med A', todo: { id: a.id, role: 'done' } })
+    expect(inst(id)).toMatchObject({ ownName: 'Med A', todo: { id: a.id, role: 'done' } })
     act.setChoice(id, '8')
-    expect(inst(id).label).toBe('Med A 8')
+    expect(inst(id).ownName).toBe('Med A 8')
     expect(openTs(a.seriesId)).toEqual([T(10, 15)])
     act.pickName(id, 'Vitamin D')
     expect(inst(id).todo?.id).toBe(b.id)
-    expect(entities.getTodo(a.id)).toMatchObject({ status: 'open', label: 'Med A' })
+    expect(entities.getTodo(a.id)).toMatchObject({ status: 'open', ownName: 'Med A' })
     expect(openTs(a.seriesId)).toEqual([T(10, 10)])
   })
 
@@ -357,23 +357,72 @@ describe('names under one emoji', () => {
   })
 })
 
+describe('data from 0.15.3, whose early ones could share a date', () => {
+  it('each keeps its place, counts once, and the next is still made; opened again, only it is open', () => {
+    const r = reminder('Pill', T(11, 12), { kind: 'interval', every: 1 }, [])
+    act.setSeriesEnds(r.seriesId, { count: 4 })
+    // Two done early today, both still under tomorrow's date, as 0.15.3 stored them.
+    const key = '2026-12-11'
+    const old = (id: string, h: number) => {
+      entities.addTodos([{ id, ownName: 'Pill', createdAt: 0, status: 'done', closedAt: T(10, h), order: 0, seriesId: r.seriesId, occurrence: key }])
+      entities.addInstants([{ id: `i-${id}`, tsEpochMs: T(10, h), ownName: 'Pill', seriesId: r.seriesId, occurrence: key, todo: { id, role: 'done' } }])
+    }
+    old('a', 6)
+    old('b', 7)
+    act.doneTodo(r.id)
+    expect(openTs(r.seriesId)).toEqual([T(11, 12)])
+    act.syncSeries()
+    expect(instants().filter(i => i.seriesId === r.seriesId)).toHaveLength(4)
+    expect(new Set(instants().map(i => i.occurrence)).size).toBe(4)
+    act.reopenTodo(r.id)
+    expect(open(r.seriesId).map(i => i.todo!.id)).toEqual([r.id])
+    // The fourth is the last its count allows.
+    act.doneTodo(r.id)
+    act.doneTodo(open(r.seriesId)[0].todo!.id)
+    expect(openTs(r.seriesId)).toEqual([])
+  })
+})
+
+describe("an unnamed todo, called by its habit's name", () => {
+  it('takes a subcategory, and what was chosen, as its name', () => {
+    const at = entities.createInstant(T(10, 10), '')
+    act.setTag(at, '💊')
+    act.renameTag('💊', 'Meds')
+    act.makeInstantTodo(at)
+    const id = inst(at).todo!.id
+    expect(entities.getTodo(id)?.ownName).toBe('')
+    act.repeatInstant(at, every(3))
+    const seriesId = entities.getTodo(id)!.seriesId!
+    act.setTodoRepeatAfter(seriesId, 'done') // a dynamic repeat counts from Done
+    act.setSeriesGaps(seriesId, GAPS)
+    act.nameTodo(id, 'Med A', true)
+    expect(entities.getTodo(id)?.ownName).toBe('Med A')
+    act.setChoice(at, '8')
+    expect(inst(at).ownName).toBe('Med A 8')
+    act.setChoice(at, null)
+    act.nameTodo(id, null)
+    act.doneTodo(id, { choice: '4' })
+    expect(inst(at)).toMatchObject({ ownName: 'Meds 4', todo: { id, role: 'done' } })
+  })
+})
+
 describe("a todo's subcategory", () => {
   it("a repeating one's goes on the repeat and all still to do, as its emoji does, in one undo step", () => {
     const r = reminder('💊 Stuff', T(10, 10))
     act.setTagNames('💊', ['Med A', 'Vitamin D'])
     act.nameTodo(r.id, 'Med A')
-    expect(entities.getGroup(r.seriesId)?.label).toBe('Med A Stuff')
-    expect(entities.getTodo(r.id)?.label).toBe('Med A Stuff')
-    expect(atOf(r.id)).toMatchObject({ label: 'Med A Stuff' })
+    expect(entities.getGroup(r.seriesId)?.ownName).toBe('Med A Stuff')
+    expect(entities.getTodo(r.id)?.ownName).toBe('Med A Stuff')
+    expect(atOf(r.id)).toMatchObject({ ownName: 'Med A Stuff' })
     expect(atOf(r.id)?.seriesEdited).toBeFalsy()
-    expect(forecasts(r.seriesId)[0].label).toBe('Med A Stuff')
+    expect(forecasts(r.seriesId)[0].ownName).toBe('Med A Stuff')
     // An entry of the other is not its Done.
     const id = entities.createInstant(Date.now(), 'Vitamin D'); act.setTag(id, '💊')
     expect(entities.getTodo(r.id)?.status).toBe('open')
     act.nameTodo(r.id, null)
-    expect(entities.getGroup(r.seriesId)?.label).toBe('Stuff')
+    expect(entities.getGroup(r.seriesId)?.ownName).toBe('Stuff')
     act.undo()
-    expect(entities.getGroup(r.seriesId)?.label).toBe('Med A Stuff')
+    expect(entities.getGroup(r.seriesId)?.ownName).toBe('Med A Stuff')
   })
 
   it("the habit's own name gives way to it and comes back; what was done keeps what it says", () => {
@@ -383,16 +432,16 @@ describe("a todo's subcategory", () => {
     act.doneTodo(r.id)
     const next = open(r.seriesId)[0].todo!.id
     act.pickName(atOf(next)!.id, 'Med A')
-    expect(entities.getTodo(next)?.label).toBe('Med A')
-    expect(entities.getTodo(r.id)?.label).toBe('Meds')
+    expect(entities.getTodo(next)?.ownName).toBe('Med A')
+    expect(entities.getTodo(r.id)?.ownName).toBe('Meds')
     act.nameTodo(next, null)
-    expect(entities.getTodo(next)?.label).toBe('Meds')
+    expect(entities.getTodo(next)?.ownName).toBe('Meds')
   })
 
   it('added with it', () => {
     const id = act.addTodo('💊 Stuff')!
     act.nameTodo(id, 'Zinc', true)
-    expect(entities.getTodo(id)?.label).toBe('Zinc Stuff')
+    expect(entities.getTodo(id)?.ownName).toBe('Zinc Stuff')
     expect(useEntities.getState().tags[0].names).toEqual(['Zinc'])
   })
 })
