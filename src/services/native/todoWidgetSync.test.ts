@@ -37,4 +37,28 @@ describe('todo widgets', () => {
     expect(useUi.getState().todoDraft).toBe('buy milk\ncall mom\nfeed cats')
     expect(useUi.getState().listTab).toBe('todos')
   })
+
+  it.each(['due', 'done'] as const)('Done on a repeat’s notification counts though its next one had come before the page woke (counted from %s)', async after => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 27, 9, 0, 30).getTime() })
+    try {
+      const act = await import('../../store/actions.ts')
+      act.addTodo('Water every 5 min')
+      const series = useEntities.getState().groups![0].id
+      if (after === 'done') act.setTodoRepeatAfter(series, 'done')
+      act.syncSeries()
+      const plans = () => useEntities.getState().instants.filter(i => i.todo?.role === 'at').sort((a, b) => a.tsEpochMs - b.tsEpochMs)
+      const first = plans()[0]
+      // Rang, Done tapped a minute later; the page only wakes after the next one's time.
+      const tapped = first.tsEpochMs + 60_000
+      vi.setSystemTime(tapped + 5 * 60_000 + 10_000)
+      act.passTodos()
+      expect(useEntities.getState().todos!.find(t => t.id === first.todo!.id)!.status).toBe(after === 'due' ? 'passed' : 'open')
+      fake.inbox = { dones: [{ id: first.todo!.id, at: tapped }] }
+      await drainTodoWidget()
+      expect(useEntities.getState().todos!.find(t => t.id === first.todo!.id)).toMatchObject({ status: 'done', closedAt: tapped })
+      expect(useEntities.getState().instants.filter(i => i.todo?.id === first.todo!.id).map(i => [i.todo!.role, i.tsEpochMs])).toEqual([['done', tapped]])
+      // The next one is still its own: five minutes on from when it was due, or from Done.
+      expect(plans()[0].tsEpochMs).toBe((after === 'due' ? first.tsEpochMs : tapped) + 5 * 60_000)
+    } finally { vi.useRealTimers() }
+  })
 })

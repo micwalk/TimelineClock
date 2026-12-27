@@ -37,7 +37,9 @@ export async function drainTodoWidget() {
     // One the app set by itself while the page slept: by now, its repeat's one to do.
     const next = parseNativeNext(d.id)
     const id = next ? act.dueTodoOf(next.seriesId) : d.id
-    if (id && entities.getTodo(id)?.status === 'open') { diag('done from outside'); act.doneTodo(id, { at: d.at, choice: d.choice }) }
+    // Passed counts too: waking up, a repeat's next one may have passed it before this was read (services/todoSync).
+    const status = id && entities.getTodo(id)?.status
+    if (id && (status === 'open' || status === 'passed')) { diag(`done from outside (${status})`); act.doneTodo(id, { at: d.at, choice: d.choice, outside: true }) }
   }
   if (inbox.adds.length > 0) {
     diag(`quick add (${inbox.adds.length})`)

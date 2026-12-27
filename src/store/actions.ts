@@ -2736,12 +2736,13 @@ export const makeInstantTodo = undoable('Make a todo', function makeInstantTodo(
  * and no span is made. Its alarms answered or cancelled; done before its time, a plan that never
  * rang is let go. The record is done, and it is celebrated (glow, confetti, a ding): at `origin`,
  * the box that was tapped, when given. `at`: when it was done (a charged tap's moment), else Now.
- * `then`: done when it was due (doneThen), one passed since too.
+ * `then`: done when it was due (doneThen), one passed since too. `outside`: done on a notification
+ * or a widget with the page asleep, which may have passed it before hearing.
  */
-export const doneTodo = undoable('Done', function doneTodo(tapped: string, opts: { at?: number; origin?: DoneOrigin; instantId?: string; then?: boolean; entry?: boolean; choice?: string } = {}): string | undefined {
+export const doneTodo = undoable('Done', function doneTodo(tapped: string, opts: { at?: number; origin?: DoneOrigin; instantId?: string; then?: boolean; entry?: boolean; choice?: string; outside?: boolean } = {}): string | undefined {
   const todoId = dueFirst(tapped)
   const todo = entities.getTodo(todoId)
-  if (!todo || (todo.status !== 'open' && !(opts.then && todo.status === 'passed'))) return
+  if (!todo || (todo.status !== 'open' && !((opts.then || opts.outside) && todo.status === 'passed'))) return
   // An instant that was already dropped for it (a tag matching it, docs/prd_habits.md §2.6) is its ✓, where it is.
   const own = opts.instantId ? entities.getInstant(opts.instantId) : undefined
   const now = own ? own.tsEpochMs : opts.at ?? nowTime()

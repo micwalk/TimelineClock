@@ -102,4 +102,16 @@ public class TodoWidgetFilterTest {
         assertEquals(at(26, 0, 0), TodoWidgetFilter.nextChange(sample(), at(25, 16, 0), ZONE));
         assertEquals(at(26, 0, 0), TodoWidgetFilter.nextChange(null, NOW, ZONE));
     }
+
+    @Test
+    public void aDoneThePageHasNotReadYetIsKeptWhateverItSaysIsOpen() throws Exception {
+        JSONArray dones = new JSONArray()
+            .put(new JSONObject().put("id", "passed").put("at", NOW))
+            .put(new JSONObject().put("id", "taken").put("at", NOW).put("taken", true))
+            .put(new JSONObject().put("id", "stillOpen").put("at", NOW).put("taken", true));
+        JSONArray keep = TodoWidgetStore.keepDones(dones, Collections.singleton("stillOpen"));
+        List<String> ids = new ArrayList<>();
+        for (int k = 0; k < keep.length(); k++) ids.add(keep.getJSONObject(k).getString("id"));
+        assertEquals(List.of("passed", "stillOpen"), ids);
+    }
 }

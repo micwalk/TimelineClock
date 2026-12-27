@@ -34,7 +34,8 @@ function syncAll(force = false) {
 
 /** The todo widgets: their snapshot (an app from before them has no plugin: nothing happens). */
 function syncWidgets() {
-  syncTodoWidget().catch(() => { /* an older app */ })
+  // What was done there first: the snapshot says what is still open.
+  drainTodoWidget().then(syncTodoWidget).catch(() => { /* an older app */ })
 }
 
 /** What the todo widgets asked for (quick add, a todo ticked, a tap). */

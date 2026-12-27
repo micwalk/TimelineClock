@@ -78,6 +78,9 @@ Fixes:
 - **A todo that chimes** can be answered like one that rings: its card has Ignore, a warning's has its Snooze
   (what you typed there did nothing), and its Android notification has Dismiss and Snooze beside Done. Dismiss
   stops Auto snooze too, and answering in the app takes the notification away. A plain chime still needs no answer.
+- Android: Done on a repeating todo's notification was lost (the todo read "passed") when its next one came
+  before the app was opened again.
+- A selected chip, its tools and its habit bar draw over the ＋ of the Now and Cursor tags.
 - Android: with the app closed, a snoozed alarm's "Rings at…" countdown stayed after it rang again.
 - Editing a repeating todo from the Alarms tab took its emoji off and forgot that it counted from Done.
 - An emoji couldn't be put on a repeating todo, changed or taken off (the app went round in circles).

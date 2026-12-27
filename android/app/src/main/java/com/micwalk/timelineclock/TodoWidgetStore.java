@@ -44,7 +44,6 @@ final class TodoWidgetStore {
             SharedPreferences p = prefs(c);
             // Ticks the page has now taken in (done, or gone) need no marking any more.
             JSONArray dones = array(p, DONES);
-            JSONArray keep = new JSONArray();
             Set<String> open = new HashSet<>();
             try {
                 JSONArray todos = new JSONObject(json).optJSONArray("todos");
@@ -55,15 +54,22 @@ final class TodoWidgetStore {
             } catch (JSONException e) {
                 return;
             }
-            for (int k = 0; k < dones.length(); k++) {
-                JSONObject d = dones.optJSONObject(k);
-                if (d == null) continue;
-                String id = d.optString("id");
-                // One set here (Repeats.nextKey) is no todo of the page's: kept until the page took it.
-                if (open.contains(id) || (!Repeats.seriesOf(id).isEmpty() && !d.optBoolean("taken", false))) keep.put(d);
-            }
-            p.edit().putString(SNAPSHOT, json).putString(DONES, keep.toString()).apply();
+            p.edit().putString(SNAPSHOT, json).putString(DONES, keepDones(dones, open).toString()).apply();
         }
+    }
+
+    /**
+     * The ticks to keep once the page says which todos are `open`: those it hasn't taken yet, open or
+     * not (waking up, it may pass a repeat's todo before it reads that it was done), and those it
+     * took but still shows open.
+     */
+    static JSONArray keepDones(JSONArray dones, Set<String> open) {
+        JSONArray keep = new JSONArray();
+        for (int k = 0; k < dones.length(); k++) {
+            JSONObject d = dones.optJSONObject(k);
+            if (d != null && (!d.optBoolean("taken", false) || open.contains(d.optString("id")))) keep.put(d);
+        }
+        return keep;
     }
 
     static JSONObject snapshot(Context c) {
