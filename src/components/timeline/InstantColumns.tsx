@@ -452,10 +452,11 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
         {inst.favorite && (
           <IconButton icon={StarSolid} label="Unfavorite" color={starColor} bare pressed onClick={() => act.toggleFavorite(inst.id)} />
         )}
-        {/* The star, then the emoji (owner 2026-12-14). */}
+        {/* The star, a todo's box, then the emoji (owner 2026-12-27), as on the Agenda's rows. A selected
+            open todo's box is its Done, as on its Todos row; a long-press finds it there. */}
+        {selected && openTodo && !moving ? <TodoBoxButton todoId={openTodo} name={known ?? 'todo'} />
+          : todoStatus && <TodoBoxMark inst={inst} status={todoStatus} onTap={editing ? undefined : onTap} onDoubleTap={() => act.activateInstant(inst.id, firstTap.current?.wasFocused)} />}
         {!moving && <TagSlot inst={inst} selected={selected} stripOpen={stripOpen} />}
-        {/* A selected open todo's box is its Done, as on its Todos row; a long-press finds it there. */}
-        {selected && openTodo && !moving && <TodoBoxButton todoId={openTodo} name={known ?? 'todo'} />}
         {/* Its note's first words stand in for a name: tapped while selected, they name it (no "name…" beside them). */}
         {unnamed && selected && !editing && !(preview && !borrowed) && !tagName && (
           <button type="button" className="chip__name-hint" aria-label="Name this instant" onClick={() => view.editInstant(inst.id)}>name…</button>
@@ -471,7 +472,6 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
           })}
           className="chip__main"
         >
-            {todoStatus && !(selected && openTodo && !moving) && <TodoBoxMark inst={inst} status={todoStatus} />}
             {editing ? (
               <InlineInput
                 initial={ownName}
@@ -593,12 +593,13 @@ function SavedChip({ inst, borrowed = '', ride, foldCount, foldedIds, bellFolded
 
 /**
  * A todo's box where it isn't its Done (not selected, closed, or a repeat's computed one): a tap is
- * the chip's, a long-press shows it in the Todos tab, as a hold on the emoji beside it does its habit.
+ * the chip's (none while it is being named), a long-press shows it in the Todos tab, as a hold on the
+ * emoji beside it does its habit.
  */
-function TodoBoxMark({ inst, status }: { inst: InstantRecord; status: keyof typeof TODO_STATUS_TEXT }) {
+function TodoBoxMark({ inst, status, onTap, onDoubleTap }: { inst: InstantRecord; status: keyof typeof TODO_STATUS_TEXT; onTap?: (e: React.MouseEvent) => void; onDoubleTap: () => void }) {
   const press = useLongPress(() => { const id = act.boxTodoId(inst); if (id) act.findTodo(id) }, () => {})
   return (
-    <span className="chip__todo-hold" data-no-pan {...press}>
+    <span className="chip__todo-hold" data-no-pan {...press} onClick={e => { press.onClick(); onTap?.(e) }} onDoubleClick={onTap && onDoubleTap}>
       <TodoBoxIcon className="chip__todo" state={status} role="img" aria-label={TODO_STATUS_TEXT[status]} />
     </span>
   )

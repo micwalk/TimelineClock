@@ -21,7 +21,7 @@ import { useSheet } from '../../hooks/useSheet.ts'
 const keepFocus = (e: React.MouseEvent) => e.preventDefault()
 
 /**
- * The chip's tag slot, after the star: its emoji (dimmer on a plan), or, selected and untagged, a
+ * The chip's tag slot, after the star and a todo's box: its emoji (dimmer on a plan), or, selected and untagged, a
  * dotted ＋, the only one with an outline. A tap on it (selected) opens or folds the strip; while the
  * chip is being named, it keeps the name and opens the strip (hidden under what is typed: owner 2026-12-27).
  */

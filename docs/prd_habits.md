@@ -106,7 +106,7 @@ draws over the chips it covers.
 
 There are three steps, each opened from the one before:
 
-1. **The slot**: the chip's leading slot, after the star if there is one. Untagged, it is a faint
+1. **The slot**: the chip's leading slot, after the star if there is one (and, since 0.16.0, a todo's box). Untagged, it is a faint
    dotted ＋ (only while selected). Tagged, it is the emoji.
 2. **The strip**: one tap on the slot opens it.
 3. **The picker**: ⋯ on the strip opens it (§2.2).

@@ -1819,11 +1819,11 @@
 .tl-lane--lines.is-over.tl-lane--box .tl-lane__line { z-index: calc(var(--z-popovers) - 4); }
 .tl-lane--lines.is-over.tl-lane--box .tl-lane__box { z-index: var(--z-lines); }
 
-/* A todo's ☐ / ✓ / ↷ / – before its name. */
-.chip__todo { flex: none; width: 18px; height: 18px; margin-right: 1px; color: var(--c-todo); filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-todo)); }
+/* A todo's ☐ / ✓ / ↷ / – before its emoji and name; the same place whether it is its Done or not. */
+.chip__todo { flex: none; width: 18px; height: 18px; color: var(--c-todo); filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-todo)); }
 .chip.is-todo-done .chip__todo { color: var(--c-ok); filter: drop-shadow(0 0 calc(3px * var(--glow)) var(--c-ok)); }
 .chip.is-todo-passed .chip__todo, .chip.is-todo-dropped .chip__todo { color: var(--ink-faint); filter: none; }
-.chip__todo-hold { position: relative; display: inline-flex; flex: none; -webkit-touch-callout: none; user-select: none; }
+.chip__todo-hold { position: relative; display: inline-flex; flex: none; padding: 0 1px 0 4px; cursor: pointer; -webkit-touch-callout: none; user-select: none; }
 .chip__todo-btn::after, .chip__todo-hold::after { content: ''; position: absolute; inset: -6px -3px; }
 /* A selected open todo's box: its Done (it turns green under the pointer). */
 .chip__todo-btn {

@@ -70,6 +70,7 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
 - **The control bar's ＋** (and the + key) opens the new instant's name box, as the timeline's ＋ does. At Now
   too, the timeline's ＋ turns into the new chip instead of sitting on it; it comes back once Now has moved on
   from the chip, or you deselect it. Double-tap the Cursor tag to drop one without naming it.
+- A todo's box comes before its emoji on the timeline's chips, as it does in the Agenda: ☐ 💊 Med A.
 - The dotted ＋ (or emoji) on a chip you are naming keeps the name and opens the emoji strip; it did nothing
   you could see once something was typed.
 - **Stats** for a repeating todo without an emoji, from its panel.

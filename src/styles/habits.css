@@ -7,7 +7,7 @@
   --tag-emoji-size: 16px;
 }
 
-/* The slot after the star: the emoji, or (selected, untagged) a faint dotted ＋. */
+/* The slot after the star and a todo's box: the emoji, or (selected, untagged) a faint dotted ＋. */
 .chip__tag {
   flex: none;
   display: inline-grid;
@@ -22,6 +22,7 @@
   cursor: pointer;
   -webkit-touch-callout: none;
 }
+:is(.chip__todo-btn, .chip__todo-hold) + .chip__tag { margin-inline-start: 2px; }
 .chip__tag:focus-visible { outline: 1.5px solid var(--c-tag); }
 /* A plan's (a todo's `at`): its todo's tag, dimmer; no ring, as a plain instant's has none (owner 2026-12-24). */
 .chip__tag.is-planned { opacity: 0.55; filter: saturate(0.6); }

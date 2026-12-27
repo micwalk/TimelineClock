@@ -530,4 +530,18 @@ describe('the strip over a selected chip', () => {
     fireEvent.click(container.querySelector('.tag-strip__tag')!)
     expect(useEntities.getState().todos[0].tag).toBe('💊')
   })
+
+  it('a todo’s box comes first, then its emoji, then its name (owner 2026-12-27); a tap on the box only selects', () => {
+    useEntities.setState({ tags, todos: [] })
+    const id = entities.createInstant(engine.getFrame().now + 20 * MINUTE, 'Med A')
+    actions.makeInstantTodo(id)
+    actions.setTodoTag(useEntities.getState().todos[0].id, '💊')
+    const { container } = render(<Columns />)
+    const order = () => [...container.querySelector('.chip--saved')!.children].map(k => k.classList[0])
+    expect(order()).toEqual(['chip__todo-hold', 'chip__tag', 'chip__main'])
+    fireEvent.click(container.querySelector('.chip__todo-hold')!)
+    expect(useView.getState().currentSelectedInstantId).toBe(id)
+    expect(useEntities.getState().todos[0].status).toBe('open')
+    expect(order()).toEqual(['chip__todo-btn', 'chip__tag', 'chip__main'])
+  })
 })
