@@ -1,9 +1,12 @@
 // A dynamic repeat's next one follows the ✓ it is counted from, sooner or later, and stays the same one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MINUTE } from '../domain/time.ts'
+import { findDueAlarms, ringTime } from '../domain/alarms.ts'
+import { desiredNativeAlarms } from '../domain/nativeNotifications.ts'
+import { virtualOccurrences } from '../domain/series.ts'
 import * as act from './actions.ts'
 import { useAlarms } from './alarms.ts'
-import { useEntities } from './entities.ts'
+import { namesIn, useEntities } from './entities.ts'
 import { useUi } from './ui.ts'
 
 const T0 = new Date(2026, 11, 26, 20, 46, 0).getTime()
@@ -101,5 +104,80 @@ describe('answered on the notification', () => {
     act.snoozeFromNotification(`${at.id}|${at.alarms![0].id}`, T0 + 6 * MINUTE)
     expect(useAlarms.getState().answered).toEqual([{ todoId: id, how: 'snooze' }])
     expect(open()[0].tsEpochMs).toBe(T0 + 6 * MINUTE)
+  })
+})
+
+// Owner 2026-12-27: a ✓ moved 10 minutes back left the next one in the past, silent, with only
+// forecasts ahead of it that looked set to ring, never did, and went as their time came.
+describe('counted to a time gone by, the next one still rings', () => {
+  const RING = 5 * MINUTE
+  const st = () => useEntities.getState()
+  /** What Android is given to ring. */
+  const native = () => desiredNativeAlarms(st().instants, st().spans, namesIn(), Date.now(), RING).map(a => a.at)
+  const drawn = () => virtualOccurrences(st().groups!, st().instants, Date.now(), Date.now(), Date.now() + 12 * MINUTE, st().todos!).map(i => i.tsEpochMs)
+  const live = (id: string) => inst(id).alarms!.filter(a => !a.answered).map(a => ringTime(inst(id), a))
+
+  it('its ✓ moved well back: it keeps its time and rings now', () => {
+    const { done } = doneAs('Short')
+    const next = open()[0].id
+    vi.setSystemTime(T0 + 30_000)
+    act.setInstantAt(done, T0 - 10 * MINUTE)
+    expect(open()).toHaveLength(1)
+    expect(open()[0]).toMatchObject({ id: next, tsEpochMs: T0 - 8 * MINUTE })
+    expect(native()).toEqual([T0 + 32_000])
+    vi.setSystemTime(T0 + 32_000)
+    expect(findDueAlarms(st().instants, Date.now(), new Set(), RING).map(d => d.inst.id)).toEqual([next])
+  })
+  it('moved a little back, it is only just due: it rings by itself', () => {
+    const { done } = doneAs('Short')
+    vi.setSystemTime(T0 + 30_000)
+    act.setInstantAt(done, T0 - 3 * MINUTE)
+    expect(native()).toEqual([T0 - MINUTE])
+    expect(findDueAlarms(st().instants, Date.now(), new Set(), RING)).toHaveLength(1)
+  })
+  it('moved back, then right again: it is ahead once more, with its own alarm', () => {
+    const { done } = doneAs('Short')
+    const next = open()[0].id
+    vi.setSystemTime(T0 + 30_000)
+    act.setInstantAt(done, T0 - 10 * MINUTE)
+    act.setInstantAt(done, T0 - 9 * MINUTE)
+    expect(live(next)).toEqual([T0 + 32_000])
+    act.setInstantAt(done, T0)
+    expect(open().map(i => [i.id, i.tsEpochMs])).toEqual([[next, T0 + 2 * MINUTE]])
+    expect(native()).toEqual([T0 + 2 * MINUTE])
+  })
+  it('one changed to Short after its time went by rings too', () => {
+    const { done } = doneAs('Long')
+    act.setSeriesGaps(open()[0].seriesId!, [{ choice: 'Short', ms: 2 * MINUTE }, { choice: 'Long', ms: 20 * MINUTE }])
+    vi.setSystemTime(T0 + 15 * MINUTE)
+    act.setChoice(done, 'Short')
+    expect(open()[0].tsEpochMs).toBe(T0 + 2 * MINUTE)
+    expect(native()).toEqual([T0 + 15 * MINUTE + 2000])
+  })
+  it('moved back before an earlier ✓, the next counts from that one', () => {
+    const first = doneAs('Short')
+    vi.setSystemTime(T0 + 2 * MINUTE)
+    const second = act.doneTodo(open()[0].todo!.id, { choice: 'Short' })!
+    expect(open()[0].tsEpochMs).toBe(T0 + 4 * MINUTE)
+    vi.setSystemTime(T0 + 2 * MINUTE + 5000)
+    act.setInstantAt(second, inst(first.done).tsEpochMs - MINUTE)
+    expect(open().map(i => i.tsEpochMs)).toEqual([T0 + 2 * MINUTE])
+    expect(native()).toContain(T0 + 2 * MINUTE)
+  })
+  it('nothing is drawn ahead that would not ring: the ones after an overdue one wait for it', () => {
+    const { todoId, done } = doneAs('Short')
+    expect(drawn().length).toBeGreaterThan(0)
+    vi.setSystemTime(T0 + 3 * MINUTE)
+    expect(drawn().length).toBeGreaterThan(0)
+    vi.setSystemTime(T0 + 4 * MINUTE)
+    expect(drawn()).toEqual([])
+    act.doneTodo(open()[0].todo!.id, { choice: 'Short' })
+    expect(native()).toEqual([T0 + 6 * MINUTE])
+    expect(drawn()[0]).toBe(T0 + 8 * MINUTE)
+    expect(todoId && done).toBeTruthy()
+  })
+  it('an alarm due that the page had not rung yet does not ring once it is done', () => {
+    const { done } = doneAs('Short')
+    expect(findDueAlarms([inst(done)], Date.now(), new Set(), RING)).toEqual([])
   })
 })

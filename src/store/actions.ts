@@ -66,7 +66,7 @@ import { sunEventName } from '../domain/sun.ts'
 import { computedSunFor, isAtSun, parseSunVirtualId } from '../domain/sunEvents.ts'
 import { parseSeasonVirtualId, seasonName } from '../domain/seasons.ts'
 import { addCalendarDays, addCalendarMonths, describeShift, dstShifts, isFixedTime, parseDstVirtualId } from '../domain/dst.ts'
-import { findAlarm, hasArmedAlarm, isArmed, isSnooze, nextFreeOffset, openAlarms as liveAlarms, parseRingKey, rearmAfterMove, ringKey, ringingChoices, snoozeLanding, syncAlarmVisibility } from '../domain/alarms.ts'
+import { findAlarm, hasArmedAlarm, isArmed, isSnooze, nextFreeOffset, openAlarms as liveAlarms, parseRingKey, rearmAfterMove, ringKey, ringingChoices, snoozeLanding, syncAlarmVisibility, ringTime } from '../domain/alarms.ts'
 import { quick, useQuick } from './quick.ts'
 import { history, undoable, untracked } from './history.ts'
 import type { TagReviewRow } from '../domain/habits.ts'
@@ -2484,7 +2484,16 @@ const hasRung = (inst: InstantRecord, now: number) =>
  */
 function silenceTodo(todoId: string) {
   const mine = todoInstants(todoId)
-  for (const i of mine) quietTodoAlarms(i.id)
+  const now = Date.now()
+  const from = now - useAlarms.getState().autoDismissMs
+  for (const i of mine) {
+    // Set to ring late (ringOverdue), and it hasn't yet: as if never set.
+    if (rangLate(i) && i.alarms!.every(a => a.answered || isArmed(i, a, now))) unringLate(i.id)
+    quietTodoAlarms(i.id)
+    // One due that the page hasn't rung yet (just opened, after a Done on its notification): it won't.
+    const due = (entities.getInstant(i.id)?.alarms ?? []).filter(a => !a.answered && !isArmed(i, a, now) && ringTime(i, a) >= from).map(a => a.id)
+    if (due.length > 0) entities.answerAlarms(i.id, due, 'dismissed')
+  }
   clearTodoNotifications(todoId, mine.flatMap(i => (i.alarms ?? []).map(a => ringKey(i.id, a.id))))
 }
 
@@ -2789,7 +2798,7 @@ export const doneTodo = undoable('Done', function doneTodo(tapped: string, opts:
   }
   entities.patchTodo(todoId, { status: 'done', closedAt: now, startedId: undefined })
   // The next one counts from when it ended: an entry already timed ends with its span.
-  const moved = makeNextAfterDone(todoId, own ? entryEnd(own.id, now) : now)
+  const moved = makeNextAfterDone(todoId, own ? entryEnd(own.id, now) : now, undefined, !opts.outside)
   ui.markDropped(doneId)
   ui.celebrate(doneId, todoId, opts.origin)
   // Recorded late (done at 9 but tapped at 11): one tap puts it where it was planned.
@@ -3240,7 +3249,7 @@ function laterOpenOccurrences(seriesId: string, after?: Pick<TodoRecord, 'id' | 
   const { instants, todos, spans } = useEntities.getState()
   const open = new Set((todos ?? []).filter(t => t.seriesId === seriesId && t.status === 'open').map(t => t.id))
   return storedInstants(instants).filter(i => i.seriesId === seriesId && i.todo?.role === 'at' && open.has(i.todo.id) && !!i.occurrence && i.todo.id !== after?.id && (key === undefined || i.occurrence > key || i.tsEpochMs > ts)
-    && !i.seriesEdited && !i.alarms?.some(a => a.answered) && !spans.some(sp => sp.startInstantId === i.id || sp.endInstantId === i.id)).map(i => i.id)
+    && !i.seriesEdited && !wasAnswered(i) && !spans.some(sp => sp.startInstantId === i.id || sp.endInstantId === i.id)).map(i => i.id)
 }
 
 /**
@@ -3251,8 +3260,65 @@ function laterOpenOccurrences(seriesId: string, after?: Pick<TodoRecord, 'id' | 
  * still open, nor past its end: a count of Occurrences counts those made; Duration and Until as they
  * say. Returns where one put ahead moved to, when it would have come too soon. `follow`: the next one
  * as it was counted until now (doneMoved): it moves to where the new one would be made, the same one still.
+ * `ring`: due by then already, it rings now (ringOverdue); not after a Done given while the page slept,
+ * when the Android app rang it.
  */
-function makeNextAfterDone(todoId: string, ts: number, follow?: { inst: InstantRecord; moved?: boolean }): number | undefined {
+function makeNextAfterDone(todoId: string, ts: number, follow?: { inst: InstantRecord; moved?: boolean }, ring = true): number | undefined {
+  const moved = makeNext(todoId, ts, follow)
+  const seriesId = entities.getTodo(todoId)?.seriesId
+  if (ring && seriesId) ringOverdue(seriesId)
+  return moved
+}
+
+/** How soon one found overdue rings: just ahead, so it is set like any other. */
+const RING_OVERDUE_MS = 2 * SECOND
+
+/**
+ * A repeat's one to do counted to a time long gone (its ✓ moved back, one logged after the fact):
+ * nothing rings an alarm that old, and the ones after it only come once it is done, so the repeat
+ * would go quiet for good. It rings now, keeping its time, as Auto snooze does. One a few minutes
+ * late rings by itself (domain/alarms findDueAlarms).
+ */
+function ringOverdue(seriesId: string) {
+  const now = Date.now()
+  const series = entities.getGroup(seriesId)
+  if (!series || series.paused || !nextAfterDone(series)) return
+  const { todos, instants } = useEntities.getState()
+  const open = new Map((todos ?? []).filter(t => t.seriesId === seriesId && t.status === 'open').map(t => [t.id, t]))
+  const at = storedInstants(instants).filter(i => i.todo?.role === 'at' && open.has(i.todo.id)).sort((a, b) => a.tsEpochMs - b.tsEpochMs)[0]
+  const alarms = at?.alarms ?? []
+  if (!at || alarms.length === 0 || open.get(at.todo!.id)!.startedId) return
+  // Answered before, still to ring, or due so lately that it rings anyway.
+  const recent = now - useAlarms.getState().autoDismissMs + RING_OVERDUE_MS
+  if (alarms.some(a => a.answered || at.tsEpochMs - a.offsetMs > recent)) return
+  const last = alarms.reduce((a, b) => (b.offsetMs < a.offsetMs ? b : a))
+  entities.answerAlarms(at.id, alarms.map(a => a.id), 'snoozed')
+  const rings = Math.ceil((now + RING_OVERDUE_MS) / SECOND) * SECOND
+  entities.addAlarm(at.id, { offsetMs: at.tsEpochMs - rings, snoozeOf: last.id, ...(last.sound ? { sound: last.sound } : {}) })
+}
+
+/**
+ * Rung late by ringOverdue, and not answered since: nobody did anything to it, so it still follows
+ * its ✓ and goes with it. (A todo's Snooze moves the todo, so nothing else leaves its alarm 'snoozed'.)
+ */
+const rangLate = (inst: InstantRecord): boolean =>
+  !!inst.alarms?.some(a => !a.answered && a.snoozeOf && inst.alarms!.some(r => r.id === a.snoozeOf && r.answered === 'snoozed' && r.offsetMs <= 0))
+  && inst.alarms.every(a => !a.answered || a.answered === 'snoozed')
+
+/** Whether any of an instant's alarms was answered, by someone or by itself. */
+const wasAnswered = (inst: InstantRecord): boolean => !!inst.alarms?.some(a => a.answered) && !rangLate(inst)
+
+/** One rung late moves after all: its alarms as they were made, to ring (or be found overdue) again. */
+function unringLate(id: string) {
+  const inst = entities.getInstant(id)
+  if (!inst || !rangLate(inst)) return
+  // Its card goes; the answer that leaves is taken back below.
+  quietTodoAlarms(id)
+  const alarms = (inst.alarms ?? []).filter(a => !a.snoozeOf).map(({ answered: _a, ...a }) => { void _a; return a })
+  entities.patchInstant(id, () => ({ alarms }))
+}
+
+function makeNext(todoId: string, ts: number, follow?: { inst: InstantRecord; moved?: boolean }): number | undefined {
   const todo = entities.getTodo(todoId)
   const series = entities.getGroup(todo?.seriesId)
   if (!todo || !series || series.paused || !nextAfterDone(series)) return
@@ -3285,6 +3351,8 @@ function makeNextAfterDone(todoId: string, ts: number, follow?: { inst: InstantR
       if (out.instants[0].todo) entities.setInstantTodo(inst.id, out.instants[0].todo)
     }
     if (to === undefined) return
+    // What rang for it is over: it comes later now, and rings again then.
+    quietTodoAlarms(inst.id)
     setInstantTime(inst.id, to)
     // It stands for its new slot, so a sooner one brings it back.
     if (plan.keep.date) takeSlot(series, inst.id, plan.keep.date)
@@ -3294,6 +3362,7 @@ function makeNextAfterDone(todoId: string, ts: number, follow?: { inst: InstantR
   if (count !== undefined && made >= count) return
   const first = plan.make!
   if (follow && takeSlot(series, follow.inst.id, first.date)) {
+    unringLate(follow.inst.id)
     setInstantTime(follow.inst.id, first.ts)
     follow.moved = true
     return
@@ -3349,7 +3418,7 @@ function countedNext(series: SeriesRecord, todoId: string, was: number): Instant
   const open = new Map((todos ?? []).filter(t => t.seriesId === series.id && t.status === 'open' && t.id !== todoId).map(t => [t.id, t]))
   const next = storedInstants(instants).filter(i => i.seriesId === series.id && !!i.occurrence && i.todo?.role === 'at' && open.has(i.todo.id))
     .sort((a, b) => a.tsEpochMs - b.tsEpochMs)[0]
-  if (!next || next.tsEpochMs <= was || open.get(next.todo!.id)!.startedId || next.alarms?.some(a => a.answered)) return undefined
+  if (!next || next.tsEpochMs <= was || open.get(next.todo!.id)!.startedId || wasAnswered(next)) return undefined
   if (spans.some(sp => sp.startInstantId === next.id || sp.endInstantId === next.id)) return undefined
   return !next.seriesEdited || next.tsEpochMs === slotOf(series, next) ? next : undefined
 }
@@ -3367,8 +3436,9 @@ function dropLaterOnes(seriesId: string, todo: Pick<TodoRecord, 'id' | 'occurren
  * A repeating todo's ✓ moved (owner 2026-12-14: done at 9, recorded at 11), counted from done: its
  * next one counts from the ✓'s new time (or its new choice), sooner or later, and is still the same
  * one (its row stays open, its name and choice kept). Only for the latest one closed; one started,
- * answered or moved by hand stays (moved on if it would come too soon). `was`: when
- * it was done until now, which the next one there is was counted from.
+ * answered or moved by hand stays (moved on if it would come too soon). Moved back before another ✓,
+ * that one is the latest now, and the next counts from it. `was`: when it was done until now, which
+ * the next one there is was counted from.
  */
 function doneMoved(todoId: string, ts: number, was = ts) {
   const todo = entities.getTodo(todoId)
@@ -3376,11 +3446,13 @@ function doneMoved(todoId: string, ts: number, was = ts) {
   if (!todo?.occurrence || todo.status === 'open' || !series || series.paused || !nextAfterDone(series)) return
   const { todos, instants } = useEntities.getState()
   const own = (todos ?? []).filter(t => t.seriesId === series.id && t.id !== todoId)
-  if (lastClosedTs(own, instants) > ts) return
+  const last = lastClosed(own, instants)
+  if (last && last.ts > Math.max(ts, was)) return
+  const from = last && last.ts > ts ? { id: last.todo.id, ts: doneEnd(last.todo.id, last.ts) } : { id: todoId, ts }
   const inst = countedNext(series, todoId, was)
   const follow = inst && { inst, moved: false }
   dropLaterOnes(series.id, todo, was, inst?.id)
-  makeNextAfterDone(todoId, ts, follow)
+  makeNextAfterDone(from.id, from.ts, follow)
   // Nothing to make in its place (the repeat is over, or one put ahead is next).
   if (follow && !follow.moved) dropLaterOnes(series.id, todo, was)
 }

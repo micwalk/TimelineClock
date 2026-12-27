@@ -629,7 +629,7 @@ export function virtualOccurrences(groups: readonly GroupRecord[], instants: rea
     const start = out.length
     // Ahead of now, and from `from` on (inclusive); after done, past the one to do.
     const after = Math.max(now, from - 1)
-    for (const { key: date, ts } of chain ? forecasts(s, chain, after, to) : occurrencesBetween(s, after, to)) {
+    for (const { key: date, ts } of chain ? forecasts(s, chain, after, to, now) : occurrencesBetween(s, after, to)) {
       if (out.length - start >= most) break
       if (have.has(`${s.id}@${date}`)) continue
       const id = virtualId(s.id, date)
@@ -784,11 +784,16 @@ const standsFor = (at: PlannedAhead, first: number, step: number) => first >= at
 /** Steps looked through between stored ones (a guard: past the last, the rule is worked out at once). */
 const MAX_CHAIN_STEPS = 2000
 
-/** The forecasts of a repeat after done with `from` < ts ≤ `to`: between the stored ones, and after them. */
-function* forecasts(s: SeriesRecord, chain: Chain, from: number, to: number): Generator<{ key: string; ts: number }> {
+/**
+ * The forecasts of a repeat after done with `from` < ts ≤ `to`: between the stored ones, and after
+ * them. None once the first of them has come (`now`) with the one before it still not done: it can't
+ * come then, nor the ones after it, and none of them would ring. One put ahead by hand still does.
+ */
+function* forecasts(s: SeriesRecord, chain: Chain, from: number, to: number, now: number): Generator<{ key: string; ts: number }> {
   let ts = chain.head.tsEpochMs
   let gap = gapIn(s, chain.head.ownName) ?? chain.gap
   const ahead = [...chain.ahead]
+  let late = (nextOccurrence(restartWithGap(s, ts, gap), ts)?.ts ?? Infinity) <= now
   for (let n = 0; ahead.length > 0 && n < MAX_CHAIN_STEPS; n++) {
     const first = nextOccurrence(restartWithGap(s, ts, gap), ts)
     if (!first || first.ts > to) return
@@ -797,15 +802,16 @@ function* forecasts(s: SeriesRecord, chain: Chain, from: number, to: number): Ge
       ahead.shift()
       ts = Math.max(ts, at.tsEpochMs)
       gap = (skipped ? undefined : gapIn(s, at.ownName)) ?? chain.gap
+      if (!skipped) late = false
       continue
     }
-    if (first.ts > from) yield { key: first.date, ts: first.ts }
+    if (first.ts > from && !late) yield { key: first.date, ts: first.ts }
     ts = first.ts
     gap = chain.gap
   }
   // Past the last stored one: its gap, then on and on with what was done last.
   const first = nextOccurrence(restartWithGap(s, ts, gap), ts)
-  if (!first || first.ts > to) return
+  if (!first || first.ts > to || late) return
   if (first.ts > from) yield { key: first.date, ts: first.ts }
   yield* occurrencesBetween(restartAfterDone(withGap(s, chain.gap), first.ts), Math.max(from, first.ts), to)
 }

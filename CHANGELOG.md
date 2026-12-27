@@ -20,6 +20,9 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
   and so does the row over its chip. A choice is a word in the name ("Med A 4"); a number is also the
   entry's number, for its chart. Pick another on the ✓ and the next one comes sooner or later, even one
   you already gave a choice; it lands on the nearest minute (done at 8:50:10, two minutes on is 8:52).
+- **The next one always rings.** Move a ✓ back in time (or log one late) and the next may already be overdue:
+  it rings right away, keeping its time, where it stayed silent and the repeat went quiet with it. While one is
+  overdue, those after it are drawn only until the first of them would have come: they wait for you to do it.
 - **Any entry counts.** Give an instant the todo's emoji (or tap the habit's ＋) and it is that todo done,
   however early, with nothing to confirm; the next one counts from it. One logged after the fact counts
   from when it was; one older than the last changes nothing. Change its emoji, take it off or delete it,
