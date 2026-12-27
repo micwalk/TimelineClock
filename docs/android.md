@@ -20,7 +20,8 @@ What it adds:
   screen; swiping it away dismisses it) or the ring time in Settings runs out. A todo's has **Done**
   too: one for each of two choices (then Dismiss is a swipe), else a plain one and the app asks
   which. A repeating todo's Snooze is its own length, and one on Auto snooze rings again until done, out of its quiet hours, app closed or not. Tapping the
-  notification itself silences it and opens the app; it stays until answered. Answers given
+  notification itself silences it and opens the app; it stays until answered. Another app's
+  notification sounds over it and it rings on; in a call it rings low. Answers given
   there reach the app the next time it runs.
   Repeats are sent 14 days ahead; one every N minutes or hours sends its next 12 (Android allows
   the app 64 alarms in all), so left closed long enough it goes quiet until the app runs again.
@@ -233,6 +234,8 @@ the site the app is running (it updates by itself); Y is the installed Android a
   the copy saved; the page retries once by itself before showing this, from 0.8.1.) Tap **Retry**
   once you're online. Alarms you already set
   still ring while offline. Settings › Copy diagnostics log includes an "Offline copy:" line.
+- **An alarm goes quiet when another notification arrives**: update the app (0.16.1 or later), and
+  check that Settings › Apps › Timeline Clock › Notifications › **Ringing alarms** is on.
 - **No alarm sound**: check the Settings checklist, the **alarm** volume, and Do Not Disturb
   (it lets alarms through by default).
 - **Something froze or misbehaved**: Settings › **Copy diagnostics log** (at the bottom, under
@@ -318,11 +321,22 @@ Netlify builds for every pull request).
     The chime's page in Android's own settings still offers alarm sounds. Plus "Running timers and stopwatch" (silent). The old "Alarms and timers"
     channels are deleted. Android keeps a channel's sound and importance once created, so
     changing the app's own defaults needs a new channel id.
-  - `Ringer.java`: while `MainActivity` is resumed no ringing notification is posted (the page
-    shows its ringing card); Ringer plays the alarm's channel sound itself (looping, alarm
-    stream; a chime once), so it is whatever the user picked. Leaving the app while it rings
-    stops that and posts the notifications (`Alarms.appLeft`); coming back takes them down
-    (`Alarms.appOpened`). It also plays Settings' previews.
+  - `Ringer.java`: plays a ringing alarm's channel sound (looping, alarm stream; a chime once),
+    so it is whatever the user picked, and low in a call. While `MainActivity` is resumed no
+    ringing notification is posted (the page shows its ringing card): leaving the app while it
+    rings posts them (`Alarms.appLeft`), coming back takes them down (`Alarms.appOpened`), and the
+    sound goes on through both. It also plays Settings' previews.
+  - `RingService.java`: a foreground service that keeps the app running while an alarm rings with
+    the app closed, so Ringer can play it. Android plays one notification sound at a time, and an
+    alarm sounding as its own notification (`FLAG_INSISTENT`) was cut off for good by the next one
+    from any app. Its type is `systemExempted`, which Android has for apps with exact alarms to go
+    on with one in the background; an alarm's wake-up may start it. Its notification is a ringing
+    alarm's own (channel "Ringing alarms", quiet itself; no tag, since a service's has none), and
+    it can't be cancelled while held: the service lets go of it once the alarm is answered
+    (`AlarmPlan.held` picks whose, `AlarmPlan.sounding` which one plays). Killed as it rings,
+    Android starts it again and it rings on. Where the service can't start, notifications are off,
+    "Ringing alarms" is turned off, or the tone's channel is silent or off, the alarm is posted
+    on its tone's channel and sounds by itself, as before (`NotificationChannels.canSoundItself`).
   - `InterfaceSound.java`: a todo's Done sounds, as interface sounds (the system stream), and not
     at all on silent, vibrate or Do Not Disturb. The page renders them (`src/services/pcm.ts`)
     and hands them over (`playInterfaceSound`), since a WebView plays its own audio as media,
@@ -341,7 +355,7 @@ Netlify builds for every pull request).
     header's chronometer, which goes negative past zero. The app module compiles against SDK
     37 for MetricStyle and calls it only on Android 17+.
   - Native alarms: `AlarmsPlugin.java` (sync from the page, answers back, status,
-    permission), `Alarms.java` (schedule with `setAlarmClock`, ring with `FLAG_INSISTENT`,
+    permission), `Alarms.java` (schedule with `setAlarmClock`, ring through `RingService`,
     Dismiss / Snooze, restore after a restart or update), `AlarmReceiver.java`,
     `AlarmStore.java` (SharedPreferences), and the pure, unit-tested `AlarmPlan.java`.
     Answers given from a notification are kept until the page replays them

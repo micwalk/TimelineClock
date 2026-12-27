@@ -66,6 +66,28 @@ final class AlarmPlan {
         return out;
     }
 
+    /** The alarm that sounds: the latest ringing one that isn't silenced; null when none does. */
+    static AlarmSpec sounding(Collection<AlarmSpec> stored) {
+        AlarmSpec latest = null;
+        for (AlarmSpec s : stored) {
+            if (!AlarmSpec.RINGING.equals(s.state) || s.silenced) continue;
+            if (latest == null || s.ringingSince > latest.ringingSince) latest = s;
+        }
+        return latest;
+    }
+
+    /**
+     * Whose notification RingService holds while something sounds: `current`'s for as long as it
+     * rings (another one only when it has to: a swap takes a notification down), else the sounding
+     * one's. Null when nothing sounds: it stops.
+     */
+    static AlarmSpec held(Collection<AlarmSpec> stored, int current) {
+        AlarmSpec sounding = sounding(stored);
+        if (sounding == null) return null;
+        for (AlarmSpec s : stored) if (s.id == current && AlarmSpec.RINGING.equals(s.state)) return s;
+        return sounding;
+    }
+
     private static final Pattern SNOOZE_PREFIX = Pattern.compile("^(?:Snooze\\s+\\d+:\\s*)+", Pattern.CASE_INSENSITIVE);
 
     /** "Snooze 2: Wake up" from "Wake up" or "Snooze 1: Wake up" (as the page names snoozes). */
