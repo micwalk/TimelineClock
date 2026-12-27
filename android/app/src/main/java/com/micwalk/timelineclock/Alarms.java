@@ -45,19 +45,6 @@ final class Alarms {
         WORK.execute(work);
     }
 
-    /** Silences alarm `id` off the main thread (it reads and writes storage). */
-    static void silenceLater(Context c, int id) {
-        Context app = c.getApplicationContext();
-        WORK.execute(() -> {
-            try {
-                silence(app, id);
-            } catch (RuntimeException e) {
-                Log.e(TAG, "Could not silence " + id, e);
-                Diag.log(app, "silence " + id + " failed: " + e);
-            }
-        });
-    }
-
     // ---------------------------------------------------------------------------------------
     // From the page
 
@@ -129,7 +116,7 @@ final class Alarms {
     /**
      * Stops the sound of alarm `id` (or of every ringing alarm, for 0) but keeps it ringing:
      * still on the lock screen with Dismiss and Snooze, ending as usual when the ring time runs
-     * out. From a tap on its notification, or Silence in the app.
+     * out. From Silence in the app; a tap on its notification only opens the app, sounding on (owner 2026-12-27).
      */
     static void silence(Context c, int id) {
         synchronized (AlarmStore.LOCK) {

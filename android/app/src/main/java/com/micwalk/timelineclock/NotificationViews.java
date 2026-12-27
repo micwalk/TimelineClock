@@ -36,7 +36,7 @@ final class NotificationViews {
     static final String ACTION_OPEN = "com.micwalk.timelineclock.OPEN_LIVE";
     static final String EXTRA_INSTANT_ID = "instantId";
     static final String EXTRA_KIND = "kind";
-    /** On a ringing alarm's tap: which alarm to silence. */
+    /** On a ringing alarm's tap: which alarm (for the diagnostics log). */
     static final String EXTRA_ALARM_ID = "alarmId";
     /** On a ringing alarm's or a chime's notification: the todo it is for, if any (cancelForTodo). */
     static final String EXTRA_TODO_ID = "todoId";
@@ -174,7 +174,7 @@ final class NotificationViews {
      * chronometer in the status-bar chip only while it is positive; Android 17 also shows it
      * big, as "over"), a todo's Done (one a choice), Dismiss and Snooze. Swiping it away dismisses it. (Not posted while
      * the app is on screen: Alarms.sound.) Quiet itself, on a channel of its own: Ringer sounds it,
-     * unless it was silenced (a tap on it, or Silence in the app). `insistent`: the app can't, so it
+     * unless it was silenced (Silence in the app). `insistent`: the app can't, so it
      * sounds over and over itself (FLAG_INSISTENT) on its tone's channel, until another notification does.
      */
     static Notification ringing(Context c, AlarmSpec s, int snoozeMinutes, boolean insistent) {

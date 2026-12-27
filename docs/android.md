@@ -20,7 +20,7 @@ What it adds:
   screen; swiping it away dismisses it) or the ring time in Settings runs out. A todo's has **Done**
   too: one for each of two choices (then Dismiss is a swipe), else a plain one and the app asks
   which. A repeating todo's Snooze is its own length, and one on Auto snooze rings again until done, out of its quiet hours, app closed or not. Tapping the
-  notification itself silences it and opens the app; it stays until answered. Another app's
+  notification itself opens the app, and it rings on there until answered or muted. Another app's
   notification sounds over it and it rings on; in a call it rings low. Answers given
   there reach the app the next time it runs.
   Repeats are sent 14 days ahead; one every N minutes or hours sends its next 12 (Android allows
@@ -386,8 +386,8 @@ Netlify builds for every pull request).
     (`goAsync`), and messages to the page go out from the plugin thread.
   - `LiveNotificationsPlugin.java`: the running timer / stopwatch notifications, and taps on
     any of the app's notifications (including the tap that started the app). A tap on a
-    ringing alarm silences it (`Alarms.silence`: the notification is posted again without
-    sound); Silence in the app does the same for every ringing alarm.
+    ringing alarm opens the app, which takes it over still sounding (`Alarms.appOpened`); only
+    Silence in the app quiets it unanswered (`Alarms.silence`, every ringing alarm).
   - Todo widgets (docs/prd_todo_import_widgets.md): `QuickAddWidget` and `QuickAddActivity`
     (the box; its text waits in `TodoWidgetStore` and the app opens), `TodoListWidget` (a
     `RemoteCollectionItems` list, redrawn on each snapshot and every 30 minutes), its settings

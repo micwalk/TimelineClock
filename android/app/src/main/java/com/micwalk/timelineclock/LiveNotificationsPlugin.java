@@ -85,7 +85,7 @@ public class LiveNotificationsPlugin extends Plugin {
 
     /**
      * A tap on one of the app's notifications (also the one that started the app: BridgeActivity
-     * passes the launch intent here too). A ringing alarm goes quiet; the page shows what was tapped.
+     * passes the launch intent here too). A ringing alarm rings on (MainActivity took it over: Alarms.appOpened); the page shows what was tapped.
      */
     @Override
     protected void handleOnNewIntent(Intent intent) {
@@ -94,7 +94,6 @@ public class LiveNotificationsPlugin extends Plugin {
             if (intent == null || !NotificationViews.ACTION_OPEN.equals(intent.getAction())) return;
             int alarmId = intent.getIntExtra(NotificationViews.EXTRA_ALARM_ID, 0);
             Diag.log(getContext(), "tap " + intent.getStringExtra(NotificationViews.EXTRA_KIND) + (alarmId != 0 ? " alarm " + alarmId : ""));
-            if (alarmId != 0) Alarms.silenceLater(getContext(), alarmId);
             String instantId = intent.getStringExtra(NotificationViews.EXTRA_INSTANT_ID);
             if (instantId == null) return;
             JSObject data = new JSObject();
