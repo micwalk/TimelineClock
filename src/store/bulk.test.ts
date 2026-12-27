@@ -119,6 +119,28 @@ describe('several at once', () => {
     expect(get(a)?.collectionId).toBeUndefined()
   })
 
+  it('adds a unit to names in one step; a repeat\'s choice still says what it did, so its next one stays', () => {
+    const first = act.addTodo('💊 Med A')!
+    act.scheduleTodo(first, Date.now() + MINUTE)
+    act.repeatInstant(useEntities.getState().instants.find(i => i.todo?.id === first)!.id, { kind: 'minutes', every: 240 })
+    const seriesId = (useEntities.getState().todos ?? [])[0].seriesId!
+    act.setTodoRepeatAfter(seriesId, 'done')
+    act.setSeriesGaps(seriesId, [{ choice: '4', ms: 3 * HOUR }, { choice: '8', ms: 6 * HOUR }])
+    act.doneTodo((useEntities.getState().todos ?? []).find(t => t.status === 'open')!.id)
+    const done = useEntities.getState().instants.find(i => i.todo?.role === 'done')!
+    act.renameInstant(done.id, 'Med A 8')
+    const other = entities.createInstant(T, 'Med A 4')
+    const next = () => useEntities.getState().instants.filter(i => i.todo?.role === 'at').map(i => i.tsEpochMs)
+    const was = next()
+    expect(was.length).toBe(1)
+    expect(Math.round((was[0] - get(done.id)!.tsEpochMs) / HOUR)).toBe(6)
+    expect(act.bulkRename(new Set([done.id, other]), { how: 'end', text: 'mg', numbersOnly: true })).toBe(2)
+    expect([done.id, other].map(id => get(id)?.ownName)).toEqual(['Med A 8 mg', 'Med A 4 mg'])
+    expect(next()).toEqual(was)
+    act.undo()
+    expect([done.id, other].map(id => get(id)?.ownName)).toEqual(['Med A 8', 'Med A 4'])
+  })
+
   it('an open todo\'s time deleted puts it back on the list', () => {
     const todoId = act.addTodo('Laundry')!
     act.scheduleTodo(todoId, Date.now() + HOUR)

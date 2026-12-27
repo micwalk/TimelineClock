@@ -50,7 +50,8 @@ import {
 } from '../domain/series.ts'
 import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
-import { pickedInstants, planDelete, planTag } from '../domain/bulkEdit.ts'
+import { pickedInstants, planDelete, planRename, planTag } from '../domain/bulkEdit.ts'
+import type { RenameEdit } from '../domain/bulkEdit.ts'
 import type { AlarmRecord, InstantRecord, SpanReadingKind } from '../domain/entities.ts'
 import type { TodoEnds, TodoRecord } from '../domain/todos.ts'
 import type { ImportRow } from '../domain/todoImport.ts'
@@ -1147,6 +1148,16 @@ export const bulkMoveToGroup = undoable('Move to group', function bulkMoveToGrou
     if (whole) done.add(whole)
     setInstantCollection(i.id, collectionId)
   }
+})
+
+/** Changes every picked instant's name (words added at its end, or replaced), each as typing it would. Returns how many. */
+export const bulkRename = undoable('Rename', function bulkRename(picked: ReadonlySet<string>, edit: RenameEdit): number {
+  const { instants } = useEntities.getState()
+  const at = new Map(instants.map(i => [i.id, i.tsEpochMs]))
+  const { changes } = planRename(picked, edit, instants)
+  // The latest first: it is the one a repeat counted from done goes by (entryRenamed).
+  for (const c of changes.sort((a, b) => at.get(b.id)! - at.get(a.id)!)) renameInstant(c.id, c.to)
+  return changes.length
 })
 
 /** Deletes every picked instant; an open todo's schedule goes instead (the todo is back on the list), and one ahead of a repeat counted from done is skipped (deleteOccurrences). */

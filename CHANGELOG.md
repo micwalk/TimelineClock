@@ -7,6 +7,18 @@ themselves, like PWA updates; only native changes (anything under `android/`,
 [Releases](https://github.com/micwalk/TimelineClock/releases). Installing a newer APK over
 the old one keeps your data. See [docs/android.md](docs/android.md).
 
+## 0.16.2 — 2026-12-27
+
+**Android app:** nothing to install for this one (web only); 0.16.1 below does need it.
+
+- **A habit's numbers show again when you only lately began to note them.** They were hidden while fewer than half of
+  all its entries had one ("Med A 4"), however many of the latest did. Now most of the latest 10 are enough, and the
+  average a day starts where the numbers do.
+- **Rename several instants at once** (Instants tab › select several › Rename). **Add to end** puts a word after each
+  name ("Med A 4" → "Med A 4 mg"), only on names ending in a number unless you untick that, and never twice.
+  **Find & replace** changes a word in them all, or takes it out; a number is only found whole (4 isn't in 40). It shows
+  what will change first, and one Undo takes it back.
+
 ## 0.16.1 — 2026-12-27
 
 **Android app:** install again (all of it is in the app).

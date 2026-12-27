@@ -1,10 +1,11 @@
 // Several instants at once (the Instants tab's select mode, owner 2026-12-25): a keyword found, the
-// rows ticked, then one change to them all: an emoji put on (or taken off), a group, or gone. The
+// rows ticked, then one change to them all: an emoji put on (or taken off), their names, a group, or gone. The
 // bar sits under the list; an action opens in it, says what it will touch (domain/bulkEdit) and
 // does it in one undoable step.
 import { useMemo, useState } from 'react'
-import { FaceSmileIcon, FolderIcon, TrashIcon } from '@heroicons/react/20/solid'
-import { planDelete, planTag, pickedInstants } from '../../domain/bulkEdit.ts'
+import { FaceSmileIcon, FolderIcon, PencilIcon, TrashIcon } from '@heroicons/react/20/solid'
+import { planDelete, planRename, planTag, pickedInstants } from '../../domain/bulkEdit.ts'
+import type { RenameEdit } from '../../domain/bulkEdit.ts'
 import { DEFAULT_COLLECTION, collectionOf, seriesGroupLookup } from '../../domain/collections.ts'
 import { splitLeadingTag } from '../../domain/habits.ts'
 import { useEntities } from '../../store/entities.ts'
@@ -15,7 +16,10 @@ import { TagPickRow } from '../common/TagPicker.tsx'
 import { useBackHandler } from '../../hooks/useBackHandler.ts'
 import { GroupSelect } from './GroupSelect.tsx'
 
-type Part = 'emoji' | 'group' | 'delete'
+type Part = 'emoji' | 'rename' | 'group' | 'delete'
+
+/** How many of the names a change makes are shown before it. */
+const CHANGES_SHOWN = 3
 
 /** Done: out of select mode, saying what happened, with Undo. */
 function finish(text: string) {
@@ -82,6 +86,68 @@ function EmojiPart({ picked, onBack }: { picked: ReadonlySet<string>; onBack: ()
   )
 }
 
+function RenamePart({ picked, onBack }: { picked: ReadonlySet<string>; onBack: () => void }) {
+  const instants = useEntities(s => s.instants)
+  const [how, setHow] = useState<RenameEdit['how']>('end')
+  const [added, setAdded] = useState('')
+  // What the rows were found by is likely what changes.
+  const [find, setFind] = useState(() => useUi.getState().agendaFilter.q.trim())
+  const [text, setText] = useState('')
+  const [numbersOnly, setNumbersOnly] = useState(true)
+  const edit = useMemo<RenameEdit>(() => (how === 'end' ? { how, text: added, numbersOnly } : { how, find, text }), [how, added, numbersOnly, find, text])
+  const plan = useMemo(() => {
+    const p = planRename(picked, edit, instants)
+    // None ends in a number: nothing to tell apart, so it goes on them all.
+    return edit.how === 'end' && p.numbered === 0 ? planRename(picked, { ...edit, numbersOnly: false }, instants) : p
+  }, [picked, edit, instants])
+  const n = plan.changes.length
+  const kinds = useMemo(() => {
+    const by = new Map<string, { from: string; to: string; n: number }>()
+    for (const c of plan.changes) {
+      const k = by.get(c.from)
+      if (k) k.n++
+      else by.set(c.from, { from: c.from, to: c.to, n: 1 })
+    }
+    return [...by.values()].sort((a, b) => b.n - a.n)
+  }, [plan])
+  const go = () => {
+    if (n === 0) return
+    finish(BULK_UI.renamed(act.bulkRename(picked, how === 'end' && plan.numbered === 0 ? { ...edit, numbersOnly: false } as RenameEdit : edit)))
+  }
+  const field = (label: string, value: string, set: (v: string) => void, first: boolean, placeholder?: string) => (
+    <label className="bulk-bar__row bulk-bar__field">
+      <span>{label}</span>
+      <input key={label} className="row-edit__field bulk-bar__name" value={value} placeholder={placeholder} autoFocus={first} autoCapitalize="off"
+        onChange={e => set(e.target.value)} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') go() }} />
+    </label>
+  )
+  return (
+    <div className="bulk-bar__part">
+      <div className="habit-seg" role="radiogroup" aria-label={BULK_UI.renameHow}>
+        {(['end', 'replace'] as const).map(k => (
+          <button key={k} type="button" role="radio" aria-checked={how === k} className={how === k ? 'is-on' : ''} onClick={() => setHow(k)}>{k === 'end' ? BULK_UI.addEnd : BULK_UI.findReplace}</button>
+        ))}
+      </div>
+      {how === 'end'
+        ? field(BULK_UI.addText, added, setAdded, true, BULK_UI.addHint)
+        : <>{field(BULK_UI.find, find, setFind, !find)}{field(BULK_UI.replaceWith, text, setText, !!find, BULK_UI.replaceHint)}</>}
+      {how === 'end' && plan.numbered > 0 && plan.others > 0 && (
+        <label className="bulk-bar__row bulk-bar__check">
+          <input type="checkbox" checked={numbersOnly} onChange={e => setNumbersOnly(e.target.checked)} />
+          <span>{BULK_UI.numbersOnly(plan.numbered, plan.numbered + plan.others)}</span>
+        </label>
+      )}
+      <Notes lines={[
+        ...kinds.slice(0, CHANGES_SHOWN).map(k => BULK_UI.change(k.from, k.to, k.n)),
+        kinds.length > CHANGES_SHOWN ? BULK_UI.moreChanges(kinds.length - CHANGES_SHOWN) : '',
+        plan.already > 0 ? BULK_UI.already(plan.already) : '',
+        plan.unnamed > 0 && (how === 'end' ? added : find).trim() ? BULK_UI.unnamed(plan.unnamed) : '',
+      ]} />
+      <Go label={BULK_UI.renameN(n)} disabled={n === 0} onBack={onBack} onGo={go} />
+    </div>
+  )
+}
+
 function GroupPart({ picked, onBack }: { picked: ReadonlySet<string>; onBack: () => void }) {
   const { instants, collections, groups } = useEntities()
   const rows = pickedInstants(picked, instants)
@@ -129,10 +195,11 @@ export function BulkBar({ picked }: { picked: ReadonlySet<string> }) {
   return (
     <div className="bulk-bar glow-box" role="group" aria-label={BULK_UI.bar} data-no-pan>
       {part && n > 0
-        ? part === 'emoji' ? <EmojiPart picked={picked} onBack={back} /> : part === 'group' ? <GroupPart picked={picked} onBack={back} /> : <DeletePart picked={picked} onBack={back} />
+        ? part === 'emoji' ? <EmojiPart picked={picked} onBack={back} /> : part === 'rename' ? <RenamePart picked={picked} onBack={back} /> : part === 'group' ? <GroupPart picked={picked} onBack={back} /> : <DeletePart picked={picked} onBack={back} />
         : (
           <div className="bulk-bar__acts">
             {button('emoji', BULK_UI.emoji, FaceSmileIcon)}
+            {button('rename', BULK_UI.rename, PencilIcon)}
             {button('group', BULK_UI.group, FolderIcon)}
             {button('delete', BULK_UI.delete, TrashIcon)}
           </div>

@@ -248,6 +248,29 @@ describe('select mode', () => {
     expect(useEntities.getState().instants.length).toBe(3)
   })
 
+  it('Rename: shows what changes before it does, adds to the end or replaces', () => {
+    const [a, b, rice] = scene()
+    setLayout('bottom')
+    render(<Agenda />)
+    fireEvent.click(screen.getByRole('button', { name: 'Select several' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select everything found' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Rename' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Add' }), { target: { value: 'kg' } })
+    const only = screen.getByRole('checkbox', { name: /Only names ending in a number/ }) as HTMLInputElement
+    expect(only.checked).toBe(true)
+    const named = [a, b, rice].map(id => entities.getInstant(id)!.ownName)
+    const numbered = named.filter(n => /\d$/.test(n))
+    expect(screen.getByText(`${numbered[0]} → ${numbered[0]} kg`)).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'Find & replace' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Find' }), { target: { value: 'rice' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Replace with' }), { target: { value: 'Pasta' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Rename 1' }))
+    expect(entities.getInstant(rice)?.ownName).toBe('Pasta')
+    expect(useUi.getState().toast?.text).toBe('Renamed 1')
+    act(() => useUi.getState().toast?.action?.run())
+    expect(entities.getInstant(rice)?.ownName).toBe('Rice')
+  })
+
   it('Esc leaves select mode before it closes the drawer', () => {
     scene()
     setLayout('drawer')

@@ -102,6 +102,62 @@ export function planDelete(picked: ReadonlySet<string>, data: BulkData, now: num
   return plan
 }
 
+/** A change to several names: words added at their end, or found and replaced (`text` empty: taken out). */
+export type RenameEdit = { how: 'end'; text: string; numbersOnly?: boolean } | { how: 'replace'; find: string; text: string }
+
+export interface RenamePlan {
+  changes: { id: string; from: string; to: string }[]
+  /** Names that say it already: left alone. */
+  already: number
+  /** Without a name: nothing to add to. */
+  unnamed: number
+  /** Names ending in a number, and the other names (whether `numbersOnly` makes a difference). */
+  numbered: number
+  others: number
+}
+
+const endsInNumber = (name: string) => /\d$/.test(name)
+
+/** "Med A 4" and "mg": "Med A 4 mg". No space before punctuation ("4" and "%"). */
+const addAtEnd = (name: string, text: string) => name + (/^[\p{L}\p{N}(+&]/u.test(text) ? ' ' : '') + text
+
+const saysAtEnd = (name: string, text: string) => {
+  const at = name.length - text.length
+  if (at < 0 || name.slice(at).toLowerCase() !== text.toLowerCase()) return false
+  // "4mg" ends in the word "mg"; "Omg" doesn't, nor "14" in "4".
+  return at === 0 || !(/^\p{L}/u.test(text) && /\p{L}$/u.test(name.slice(0, at))) && !(/^\d/.test(text) && /\d$/.test(name.slice(0, at)))
+}
+
+/** `find` replaced in a name, any case. A number is found whole ("4" is not in "14", "40" or "4.5"), and one that reads as `text` already stays. */
+function replaceIn(name: string, find: string, text: string): string {
+  const literal = find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const re = new RegExp(`${/^\d/.test(find) ? '(?<!\\d)(?<!\\d[.,])' : ''}${literal}${/\d$/.test(find) ? '(?!\\d|[.,]\\d)' : ''}`, 'giu')
+  const within = text.toLowerCase().indexOf(find.toLowerCase())
+  const out = name.replace(re, (hit: string, at: number) => {
+    const from = at - within
+    return within >= 0 && text !== '' && from >= 0 && name.slice(from, from + text.length).toLowerCase() === text.toLowerCase() && text.toLowerCase() !== find.toLowerCase() ? hit : text
+  })
+  return out === name ? name : out.replace(/\s+/g, ' ').trim()
+}
+
+/** What renaming the picked instants changes. The sun's and the clocks' names stay. */
+export function planRename(picked: ReadonlySet<string>, edit: RenameEdit, instants: readonly InstantRecord[]): RenamePlan {
+  const plan: RenamePlan = { changes: [], already: 0, unnamed: 0, numbered: 0, others: 0 }
+  const text = edit.text.trim()
+  const find = edit.how === 'replace' ? edit.find.trim() : ''
+  for (const i of pickedInstants(picked, instants)) {
+    if (isFixedTime(i)) continue
+    const name = i.ownName.trim()
+    if (!name) { plan.unnamed++; continue }
+    if (edit.how === 'end' && text && saysAtEnd(name, text)) { plan.already++; continue }
+    if (endsInNumber(name)) plan.numbered++; else plan.others++
+    if (edit.how === 'end' ? !text || (edit.numbersOnly && !endsInNumber(name)) : !find) continue
+    const to = edit.how === 'end' ? addAtEnd(name, text) : replaceIn(name, find, text)
+    if (to !== name) plan.changes.push({ id: i.id, from: name, to })
+  }
+  return plan
+}
+
 /** How much of a list is picked: a tri-state box. */
 export function pickState(ids: readonly string[], picked: ReadonlySet<string>): 'none' | 'some' | 'all' {
   const n = ids.reduce((k, id) => k + (picked.has(id) ? 1 : 0), 0)

@@ -157,6 +157,17 @@ describe('entries and stats', () => {
     expect(s.change).toBe(-1)
     expect(numberStats([{ id: 'x', ts: now, label: '2 sets', value: 2 }, { id: 'y', ts: now, label: 'legs' }, { id: 'z', ts: now, label: 'arms' }], now)).toBeUndefined()
   })
+  it('shows numbers noted only lately, however many entries before had none', () => {
+    const t0 = at(2026, 12, 1, 8)
+    const e = (k: number, label: string) => ({ id: `${k}`, ts: t0 + k * 6 * HOUR, label, ...(readNumber(label) !== undefined ? { value: readNumber(label)! } : {}) })
+    const before = Array.from({ length: 26 }, (_, k) => e(k, 'Med A'))
+    const doses = Array.from({ length: 8 }, (_, k) => e(26 + k, k % 3 ? 'Med A 4' : 'Med A 8'))
+    const s = numberStats([...before, ...doses], doses[7].ts + HOUR)!
+    expect(s).toMatchObject({ as: 'sum', count: 8, latest: 4, min: 4, max: 8, total: 44, since: doses[0].ts })
+    // A few among many still say nothing, nor does a stop: numbers once, long ago.
+    expect(numberStats([...before, ...doses.slice(0, 4)], doses[4].ts)).toBeUndefined()
+    expect(numberStats([...doses.map(d => ({ ...d, ts: d.ts - 90 * DAY })), ...before], before[25].ts)).toBeUndefined()
+  })
   it('adds up numbers that come several a day, averages the rest', () => {
     const day0 = at(2026, 1, 10, 0, 0)
     const e = (d: number, h: number, value: number) => ({ id: `${d}:${h}`, ts: day0 + d * DAY + h * 3_600_000, label: `${value} mg`, value })
