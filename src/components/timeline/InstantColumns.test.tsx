@@ -488,6 +488,21 @@ describe('the strip over a selected chip', () => {
     expect(open()).toBe(true)
   })
 
+  it('its slot tapped while naming keeps the name and opens the strip', () => {
+    useEntities.setState({ tags, todos: [] })
+    const { container } = render(<Columns />)
+    let id = ''
+    act(() => { id = actions.dropAndName(engine.getFrame().now + 20 * MINUTE) })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Instant name' }), { target: { value: 'Oven on' } })
+    fireEvent.click(screen.getByRole('button', { name: HABIT_UI.addWhat }))
+    expect(entities.getInstant(id)?.ownName).toBe('Oven on')
+    expect(useView.getState().editingInstantId).toBeNull()
+    expect(container.querySelector('.tag-strip')).not.toBeNull()
+    // Not naming any more, it folds it.
+    fireEvent.click(screen.getByRole('button', { name: HABIT_UI.addWhat }))
+    expect(container.querySelector('.tag-strip')).toBeNull()
+  })
+
   it('opens the first time a plain drop is selected, and on an older one not at all', () => {
     useEntities.setState({ tags, todos: [] })
     const old = entities.createInstant(engine.getFrame().now + 20 * MINUTE, '')

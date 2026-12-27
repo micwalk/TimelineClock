@@ -57,7 +57,7 @@
   pointer-events: auto;
 }
 .timeline:not([data-orientation='vertical']) .tag-strip { left: 50%; translate: -50% 0; }
-/* Typing a name first folds the strip away; its slot brings it back. */
+/* Typing a name first folds the strip away; a tap on its slot keeps the name and brings it back (TagSlot). */
 .tl-col__chip:has(.chip__name-input:not(:placeholder-shown)) > .tag-strip { display: none; }
 .tag-strip__tag, .tag-strip__more {
   display: grid;
