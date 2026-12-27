@@ -11,7 +11,7 @@ const REPO_URL = 'https://github.com/micwalk/TimelineClock'
 const ANDROID_URL = `${REPO_URL}/blob/main/docs/android.md`
 
 const KEYS: [string[], string][] = [
-  [['+', '='], 'Drop an instant (at Now, or at the cursor)'],
+  [['+', '='], 'Drop an instant and name it (at Now, or at the cursor)'],
   [['Ctrl+Z', 'U'], 'Undo'],
   [['Ctrl+Shift+Z', 'Ctrl+Y', 'Shift+U'], 'Redo'],
   [['R'], 'Jump back to Now'],
@@ -133,9 +133,9 @@ function HelpContent() {
             <li>The <b>wheel</b>, <b>pinch</b> or <b>Ctrl + wheel</b> zooms; <b>Shift + wheel</b> moves through time.</li>
             <li><b>Tap</b> a chip to select it and show its tools; <b>double-tap</b> it to focus it, and again to rename it. The same goes for a span’s chip; once a span is focused, double-tap its length (or its clock tool) to type a new length.</li>
             <li>Tap the <b>Now</b> tag (or its clock) to type a time to go to; tap the <b>Cursor</b> tag for more tools: type a time, offset (+13m), save a span. Double-tap the Now tag to go to Now, and again to add an instant there and name it.</li>
-            <li>The round <b>＋</b> across the axis from the Cursor tag (or from the Now tag, while following Now) drops an instant there, selected with its tools and its name open: type one, or just tap elsewhere, move on or use a tool to leave it unnamed. Double-tap the Cursor tag (or press <b>+</b>) to drop one without naming it.</li>
+            <li>The round <b>＋</b> across the axis from the Cursor tag (or from the Now tag, while following Now) drops an instant there, selected with its tools and its name open: type one, or just tap elsewhere, move on or use a tool to leave it unnamed. Double-tap the Cursor tag to drop one without naming it.</li>
             <li>Drag slowly over an instant (or Now) and the cursor catches it: it glides onto its line and shows its time, so you can see where it will land when you let go, and the ＋ tucks into the instant’s chip (over Now, the Cursor tag merges into the Now tag). Other chips step out of the ＋’s way.</li>
-            <li><b>NOW</b> brings you back to Now; long-press it to zoom out until Now shows. Once you are there, long-press it to go to a time (type one, with a date, or an offset From Now). Under it, <b>＋</b> drops an instant at Now (red) or at the cursor (blue); with the cursor on an instant it shows that instant's name: tap to rename it, long-press to find it in the Agenda.</li>
+            <li><b>NOW</b> brings you back to Now; long-press it to zoom out until Now shows. Once you are there, long-press it to go to a time (type one, with a date, or an offset From Now). Under it, <b>＋</b> (or the <b>+</b> key) drops an instant at Now (red) or at the cursor (blue), its name open; with the cursor on an instant it shows that instant's name: tap to rename it, long-press to find it in the Agenda.</li>
             <li>The other buttons step the cursor (the arrow beside a step picks its size, up to a week, a month or a year) and jump to the previous or next instant. <b>Zoom</b> (the magnifier) opens a slider of how much time is on screen, from a minute to a century: slide it, tap a length, or use the arrow keys. Or hold the button, slide left or right, and let go.</li>
             <li><b>Move to here</b>: with an instant selected and the cursor elsewhere, tap the <b>Cursor</b> tag and pick <b>Move … to here</b> (or press <b>M</b>), and the instant comes to the cursor, on screen or not. To take the view to the instant and move it from there, use the arrows among its chip’s tools.</li>
             <li><b>Undo</b> and <b>Redo</b> (the curved arrows) take back or do again the last change to your instants, spans, todos and alarms: making, deleting, renaming, moving, favoriting, setting or cancelling an alarm, a todo done or made a plain instant again, and the rest, up to 100 steps back. Dragging a bell or a slider counts as one step. Dismissing or snoozing an alarm isn’t undone (an alarm that has rung never rings again), and neither is where you are looking. A note at the bottom says what was undone, with a button to redo it.</li>

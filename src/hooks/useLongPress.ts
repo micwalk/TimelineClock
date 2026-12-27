@@ -14,19 +14,25 @@ const CLICK_AFTER_MS = 400
 /**
  * Drops the click a hold ends in, wherever it lands: what it opened may be under the finger by
  * then (the Todos tab in the row's place, whose row took it as a tap and left for the timeline).
+ * Until the finger is up, the browser's own long-press doesn't select what opened either.
  */
 function swallowClick(onSwallow: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const off = () => {
     clearTimeout(timer)
     window.removeEventListener('click', stop, true)
+    window.removeEventListener('selectstart', refuse, true)
+    window.removeEventListener('contextmenu', refuse, true)
     window.removeEventListener('pointerdown', off, true)
     window.removeEventListener('pointerup', released, true)
     window.removeEventListener('pointercancel', released, true)
   }
   const stop = (e: Event) => { e.stopPropagation(); e.preventDefault(); off(); onSwallow() }
+  const refuse = (e: Event) => e.preventDefault()
   const released = () => { clearTimeout(timer); timer = setTimeout(off, CLICK_AFTER_MS) }
   window.addEventListener('click', stop, true)
+  window.addEventListener('selectstart', refuse, true)
+  window.addEventListener('contextmenu', refuse, true)
   window.addEventListener('pointerdown', off, true)
   window.addEventListener('pointerup', released, true)
   window.addEventListener('pointercancel', released, true)

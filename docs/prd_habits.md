@@ -95,7 +95,7 @@ interface TagRecord {
 
 ## 2. Entry
 
-Principle 8 holds: a plain drop (the big ＋, the + key) shows nothing.
+Principle 8 holds: a plain drop (a double-tap on the Cursor tag) shows nothing.
 
 ### 2.1 The quick strip (owner: above the chip, smart hiding)
 

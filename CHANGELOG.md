@@ -50,6 +50,9 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
   remembered, and the habit's row says it too ("8 mg today · avg 12 a day").
 - **Hold Zoom and slide:** hold the Zoom button and its slider opens with your finger on the handle; slide left
   or right, let go and it is gone.
+- **The control bar's ＋** (and the + key) opens the new instant's name box, as the timeline's ＋ does. At Now
+  too, the timeline's ＋ turns into the new chip instead of sitting on it; it comes back once Now has moved on
+  from the chip, or you deselect it. Double-tap the Cursor tag to drop one without naming it.
 - **Stats** for a repeating todo without an emoji, from its panel.
 - **Android:** a todo's notification has **Done** (one for each of two choices). The next one's alarm is set
   right away, even with the app closed.
@@ -60,7 +63,8 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
 Fixes:
 
 - Holding a todo's box opens its details again: a finger that moved a little lost it, on an Agenda row the list
-  closed as you let go, and a repeat's later one had no row to go to. It works on any todo's box now, selected or not.
+  closed as you let go, and a repeat's later one had no row to go to. It works on any todo's box now, selected or not,
+  and no longer highlights text in what it opens (the Agenda's labels can't be selected at all; notes can).
 - An emoji couldn't be put on a repeating todo, changed or taken off (the app went round in circles).
 - An entry logged late, whose next one was already due, no longer ends the repeat: that one waits to be done.
 - Another interval picked on one occurrence counts from that one, never takes it away, and leaves earlier

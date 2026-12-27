@@ -368,6 +368,10 @@ body:has(.tl-col__chip.has-card) .controls__now.is-following .ctl-now::before { 
 /* A narrow Agenda (side dock, drawer, a phone): the search box and the buttons get a row of
    their own and the tabs, with short names, the full width under it. */
 .list-panel { container-type: inline-size; }
+/* Its labels aren't text to pick: a hold (on a todo's box, a row) must not highlight what it opened.
+   What is typed, and notes, can still be selected. */
+.list-panel { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.list-panel :is(input, textarea, .note-text) { user-select: text; -webkit-user-select: text; }
 @container (max-width: 560px) {
   .list-header { flex-wrap: wrap; row-gap: 0; padding-top: 6px; }
   .list-header > .agenda-search { flex: 1 1 0; }

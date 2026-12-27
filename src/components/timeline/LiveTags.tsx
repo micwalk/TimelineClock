@@ -2,7 +2,8 @@
 // A double-tap on the Cursor tag drops a nameless instant there (it also has a ＋ button); on
 // the Now tag it goes to Now, then drops an instant at Now with its name box open. Following
 // Now, the Now tag has a ＋ of its own (the Cursor's is gone then): pinned across the axis on
-// the Now line, it never moves or merges with anything (chips may pass under it).
+// the Now line, it never moves (chips may pass under it); it turns into the chip it drops, as the
+// Cursor's does, and stays in it while that chip is in its place (plusMorph.ts).
 import { useRef } from 'react'
 import { ArrowsRightLeftIcon, ClockIcon, EyeSlashIcon, LockClosedIcon, LockOpenIcon, MapPinIcon } from '@heroicons/react/20/solid'
 import { OffsetIcon } from '../common/OffsetIcon.tsx'
@@ -24,7 +25,7 @@ import { Marker } from './Marker.tsx'
 import { TagMenu } from './TagMenu.tsx'
 import type { TagMenuItem } from './TagMenu.tsx'
 import { ClockPopover, DurationPopover } from './TimeEntryPopover.tsx'
-import { dropFromPlus, usePlusButton } from './plusMorph.ts'
+import { dropNamed, usePlusButton } from './plusMorph.ts'
 import { captureAt, captureFlowAt } from './capture.ts'
 import { moveToCursor } from './moveToCursor.ts'
 import { MOVE_UI } from '../../config/labels.ts'
@@ -121,6 +122,9 @@ export function NowTag() {
   // Reading relative to Now (#50), NOW is the offset (it is where the offsets count from): the
   // clock goes second, small.
   const relative = useSettings(s => readsRelative(s.zones))
+  const plusRef = useRef<HTMLButtonElement>(null)
+  const plusAway = useUi(s => s.plusHidden)
+  usePlusButton(plusRef, focused)
   // Its tools move the cursor, as the Cursor tag's do, in its menu's style and colour: a time, an offset from Now.
   const items: TagMenuItem[] = [
     { label: 'Type a time…', icon: ClockIcon, onSelect: () => ui.openTimeInput({ kind: 'clock', anchor: 'now' }) },
@@ -136,12 +140,12 @@ export function NowTag() {
         hint={focused ? 'Tap to go to a time or an offset; double-tap to add a named instant at Now' : 'Tap to go to a time or an offset; double-tap to go to Now'}
         measure="now"
         onClick={() => ui.toggleTagMenu('now')}
-        onDoubleClick={() => { ui.closeTagMenu(); act.activateNow() }}
+        onDoubleClick={() => { ui.closeTagMenu(); act.activateNow(dropNamed) }}
         menuOpen={menuOpen}
         onDismissMenu={ui.closeTagMenu}
         menu={<TagMenu label="Now tools" items={items} onClose={ui.closeTagMenu} className="tl-tag__menu--cursor" />}
         popover={popover}
-        action={focused ? { label: 'Drop an instant at Now and name it', onClick: () => act.dropAndName(act.nowTime()) } : undefined}
+        action={focused ? { label: 'Drop an instant at Now and name it', ref: plusRef, hidden: plusAway, onClick: dropNamed } : undefined}
       >
         {/* The spaces keep words apart in the accessible name; flex layout ignores them. */}
         <span className="tl-tag__caption">NOW<NowZone /></span>{' '}
@@ -302,7 +306,7 @@ export function CursorTag() {
           label: 'Drop an instant at the cursor and name it',
           ref: plusRef,
           hidden: plusAway || !!onInstant,
-          onClick: () => (plusRef.current ? dropFromPlus(plusRef.current) : act.dropAndName()),
+          onClick: dropNamed,
         }}
         onClick={() => ui.toggleTagMenu('cursor')}
         onDoubleClick={() => { if (onInstant) return; ui.closeTagMenu(); act.dropInstant() }}

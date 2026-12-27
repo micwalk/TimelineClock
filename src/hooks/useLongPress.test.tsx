@@ -28,6 +28,18 @@ describe('useLongPress', () => {
     expect(onOther).toHaveBeenCalledTimes(1)
     expect(onTap).not.toHaveBeenCalled()
   })
+  it('while still held, the browser selects nothing in what it opened; afterwards it can', () => {
+    render(<Swap onTap={() => {}} onOther={() => {}} onLong={() => {}} />)
+    fireEvent.pointerDown(screen.getByText('box'), { button: 0, pointerId: 3 })
+    act(() => { vi.advanceTimersByTime(LONG_PRESS_MS) })
+    const other = screen.getByText('other')
+    const select = () => fireEvent(other, new Event('selectstart', { bubbles: true, cancelable: true }))
+    expect(select()).toBe(false)
+    expect(fireEvent.contextMenu(other)).toBe(false)
+    fireEvent.pointerUp(other)
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(select()).toBe(true)
+  })
   it('a right-click has no pointer held', () => {
     const onLong = vi.fn()
     render(<Swap onTap={() => {}} onOther={() => {}} onLong={onLong} />)

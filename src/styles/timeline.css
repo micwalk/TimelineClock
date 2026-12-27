@@ -1470,8 +1470,8 @@
    the ＋'s colour while round, the instant's as a chip. Position, size and radius are written per frame. */
 .tl-morph {
   --mix: 100%;
-  --accent: color-mix(in srgb, var(--c-cursor) var(--mix), var(--c-instant));
-  --halo: color-mix(in srgb, var(--c-cursor) var(--mix), var(--c-instant-glow));
+  --accent: color-mix(in srgb, var(--from, var(--c-cursor)) var(--mix), var(--c-instant));
+  --halo: color-mix(in srgb, var(--from, var(--c-cursor)) var(--mix), var(--c-instant-glow));
   position: absolute;
   left: 0;
   top: 0;
@@ -1515,7 +1515,7 @@
    (the fill covers a chip's outline where the neck joins it) and under the tags, like the ＋. */
 .tl-blob {
   --mix: 100%;
-  --accent: color-mix(in srgb, var(--c-cursor) var(--mix), var(--c-focused));
+  --accent: color-mix(in srgb, var(--from, var(--c-cursor)) var(--mix), var(--c-focused));
   position: absolute;
   inset: 0;
   width: 100%;

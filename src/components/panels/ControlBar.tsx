@@ -23,6 +23,7 @@ import { formatClockCompact } from '../../domain/format.ts'
 import { useView, view } from '../../store/view.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import { TimeEntry } from '../timeline/TimeEntryPopover.tsx'
+import { dropNamed } from '../timeline/plusMorph.ts'
 import { useEntities, useSpanNames } from '../../store/entities.ts'
 import { referenceName } from '../../domain/spanNames.ts'
 import { openAlarms } from '../../domain/alarms.ts'
@@ -128,7 +129,8 @@ function NowButton({ seconds }: { seconds: boolean }) {
 }
 
 /**
- * The bottom button: ＋ drops an instant, at Now (red) or at the free cursor (blue). With the
+ * The bottom button: ＋ drops an instant, at Now (red) or at the free cursor (blue), its name box
+ * open, as the tag's ＋ does (which turns into the new chip: timeline/plusMorph). With the
  * cursor on an instant it is that instant instead: its name and a pencil (a tap renames it; a
  * long-press shows it in the Agenda), and a bell while it has an alarm to ring.
  */
@@ -151,7 +153,7 @@ function ActionButton() {
   const atCursor = mode === 'cursor'
   return (
     <CtlButton variant={atCursor ? undefined : 'now'} className={atCursor ? 'ctl-drop is-cursor' : 'ctl-drop'}
-      label={atCursor ? 'Drop an instant at the cursor' : 'Drop an instant at Now'} title="Drop an instant (+)" onClick={() => act.dropInstant()}>
+      label={atCursor ? 'Drop an instant at the cursor' : 'Drop an instant at Now'} title="Drop an instant and name it (+)" onClick={dropNamed}>
       <span className="ctl-btn__plus" aria-hidden>{MARKS.drop}</span>
     </CtlButton>
   )

@@ -147,10 +147,10 @@ export function activateInstant(id: string, wasFocused = isInstantFocused(id)) {
   else focusInstant(id)
 }
 
-/** Double-tap on the Now tag: go to Now; once there, drop an instant at Now, selected with its name box open (as its ＋ does). */
-export function activateNow() {
+/** Double-tap on the Now tag: go to Now; once there, drop an instant at Now, selected with its name box open (as its ＋ does: `drop`, the timeline's, which turns that ＋ into the chip). */
+export function activateNow(drop: () => void = () => { dropAndName(nowTime()) }) {
   if (v().viewFocusMode !== 'now') { focusNow(); return }
-  dropAndName(nowTime())
+  drop()
 }
 
 /**
@@ -589,7 +589,7 @@ export function back(): boolean {
 // Instants
 
 /**
- * The primary action: drop an unnamed instant at the cursor (cursor mode) or at Now.
+ * A plain drop (a double-tap on the Cursor tag): an unnamed instant at the cursor (cursor mode) or at Now.
  * Nothing else changes: no focus, selection, editing or view movement. The new id is
  * flagged for a one-time highlight; naming happens later, in one tap, on the chip.
  */
@@ -604,7 +604,8 @@ export const dropInstant = undoable('New instant', function dropInstant(opts: { 
 /**
  * A tag's ＋ (the Cursor's, or Now's while following Now): drop an unnamed instant at `ts` (the
  * cursor by default), selected but not focused, with its name box open: the chip's own naming,
- * with its time and tools under it (the Cursor's ＋ turns into the chip). Leaving it empty keeps
+ * with its time and tools under it (the tag's ＋ turns into the chip, from the control bar's ＋ too:
+ * timeline/plusMorph dropNamed). Leaving it empty keeps
  * it unnamed; moving the cursor, tapping elsewhere or a tool ends naming. Returns the new id.
  */
 export const dropAndName = undoable('New instant', function dropAndName(ts: number = cursorTime()): string {

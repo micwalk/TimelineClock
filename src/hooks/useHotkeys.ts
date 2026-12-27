@@ -1,6 +1,7 @@
 // Global keyboard shortcuts (same bindings as the original canvas app).
 import { useEffect } from 'react'
 import * as act from '../store/actions.ts'
+import { dropNamed } from '../components/timeline/plusMorph.ts'
 import { moveToCursor } from '../components/timeline/moveToCursor.ts'
 import { useView } from '../store/view.ts'
 import { ui, useUi } from '../store/ui.ts'
@@ -38,7 +39,7 @@ export function useHotkeys() {
         case 'g': return run(() => ui.setJump(!useUi.getState().jumpOpen))
         case 'd': case 'ArrowRight': case 'ArrowDown': return run(() => act.goToAdjacentInstant(1))
         case 'a': case 'ArrowLeft': case 'ArrowUp': return run(() => act.goToAdjacentInstant(-1))
-        case '+': case '=': return run(() => act.dropInstant())
+        case '+': case '=': return run(dropNamed)
         case 'v': return run(act.rotate)
         case 'h': return run(act.toggleCursorHidden)
         case 't': return run(() => ui.setTimerMenu(!useUi.getState().timerMenuOpen))

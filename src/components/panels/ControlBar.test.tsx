@@ -1,7 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CSSProperties } from 'react'
 import { ControlBar } from './ControlBar.tsx'
+import { dropNamed } from '../timeline/plusMorph.ts'
+import * as actions from '../../store/actions.ts'
 import { engine } from '../../engine/viewportEngine.ts'
 import { entities, useEntities } from '../../store/entities.ts'
 import { initialViewState, useView } from '../../store/view.ts'
@@ -25,13 +27,32 @@ beforeEach(() => {
 })
 
 describe('the big red button', () => {
-  it('drops an instant at Now while following Now', () => {
+  it('drops an instant at Now while following Now, selected with its name box open', () => {
     render(<ControlBar />)
     expect(screen.queryByRole('button', { name: /Focus Now/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Drop an instant at Now' }))
     const [inst] = useEntities.getState().instants
     expect(inst.label).toBe('')
-    expect(useView.getState()).toMatchObject({ viewFocusMode: 'now', editingInstantId: null })
+    expect(useView.getState()).toMatchObject({ viewFocusMode: 'now', currentSelectedInstantId: inst.id, editingInstantId: inst.id })
+  })
+
+  it('drops at the free cursor the same way', () => {
+    const at = engine.getFrame().now - 600_000
+    useView.setState({ viewFocusMode: 'cursor', timeCenter: at })
+    render(<ControlBar />)
+    fireEvent.click(byName(/^Drop an instant at the cursor/))
+    const [inst] = useEntities.getState().instants
+    expect(Math.abs(inst.tsEpochMs - at)).toBeLessThan(2000)
+    expect(useView.getState()).toMatchObject({ viewFocusMode: 'cursor', currentSelectedInstantId: inst.id, editingInstantId: inst.id })
+  })
+
+  it('opens no name box while something is being moved', () => {
+    const id = entities.createInstant(engine.getFrame().now - 600_000, 'Rice')
+    act(() => actions.enterMove(id))
+    render(<ControlBar />)
+    act(() => dropNamed())
+    expect(useEntities.getState().instants).toHaveLength(2)
+    expect(useView.getState().editingInstantId).toBeNull()
   })
 
   it('is NOW in cursor mode and focuses Now', () => {
