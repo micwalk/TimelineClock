@@ -14,9 +14,9 @@ only.
 
 Reminders: a better next time for repeating todos, mostly those whose **Next from** is Done.
 
-- **What you did sets the next one.** A repeating todo counted from Done, every N minutes, hours or days,
-  can have choices, each with its own gap: "4 then 3h, 8 then 6h", "short then 4h, long then 7h" (its
-  panel, under **Next from**). Its ringing card has a **Done** for each, saying when the next would be,
+- **Dynamic**, a new way to repeat beside Interval: what you did sets the next one. A repeating todo has
+  choices, each with its own gap: "4 then 3h, 8 then 6h", "short then 4h, long then 7h", and **Otherwise**
+  for anything else. It always counts from when you finish. Its ringing card has a **Done** for each, saying when the next would be,
   and so does the row over its chip. A choice is a word in the name ("Med A 4"); a number is also the
   entry's number, for its chart.
 - **Any entry counts.** Give an instant the todo's emoji (or tap the habit's ＋) and it is that todo done,
@@ -40,7 +40,11 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
   ▶ Start leads for what you time, ✓ Done for the rest.
 - **Done then:** a todo whose time went by has it beside "since 9:00a" in the Todos tab: done when it was due.
   Its box is still done now. It replaces Done earlier… on the ringing card and Done at in the panel.
+- **Tap a todo to open it.** A tap on its row opens its panel, and a new button on the row shows it on the
+  timeline (they were the other way round, on a stopwatch button).
 - **A calmer todo panel:** Repeat (all of it) and Time worked are one line each, with an arrow that opens them.
+  Duration is one line too: 0, 5m, 20m or your own, always for the later ones of a repeat as well. A repeat's
+  **Ends** options share a line, and open only once ticked.
   Its Emoji section is gone: tap the emoji on the todo's row to change it, or the dotted ＋ there while the
   panel is open.
 - **Numbers** in entries' names are read wherever they are: "5 mg", "5mg" and "Med A 5 mg" are 5, "10,000 steps"
@@ -67,6 +71,7 @@ Fixes:
   and no longer highlights text in what it opens (the Agenda's labels can't be selected at all; notes can).
 - Changing what was done on one done before it was due (8 back to 4) could leave the next one at its old time.
   It always moves now, and so it does when the done todo is renamed from its row in the Todos tab.
+- Editing a repeating todo from the Alarms tab took its emoji off and forgot that it counted from Done.
 - An emoji couldn't be put on a repeating todo, changed or taken off (the app went round in circles).
 - An entry logged late, whose next one was already due, no longer ends the repeat: that one waits to be done.
 - Another interval picked on one occurrence counts from that one, never takes it away, and leaves earlier

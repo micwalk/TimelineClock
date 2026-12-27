@@ -96,9 +96,6 @@ export const TODO_UI = {
   deleteTodo: 'Delete todo',
   duration: 'Duration',
   noDuration: 'No duration',
-  /** A repeating todo's Duration: also for its later occurrences (and those its series makes). */
-  lengthLater: 'Later ones too',
-  lengthLaterTitle: 'Set this length on the later ones too',
   /** A todo's panel: how it repeats (a chip's ⟳ tool, in the Todos tab). */
   repeat: 'Repeat',
   /** Its line under the Repeat heading: "Daily at 7:00a", "Doesn't repeat". */
@@ -117,21 +114,20 @@ export const TODO_UI = {
   resumeSeries: 'Resume',
   endSeries: 'End series',
   more: 'More',
-  /** A Todos row's stopwatch button: its panel (Schedule or Move on top, its length, and the rest). */
-  menu: (verb: string) => `${verb} and more`,
+  /** A tap on a Todos row: its panel (Schedule or Move on top, its length, and the rest). */
   menuTitle: (verb: string) => `${verb}, duration, rename and more`,
   /** The panel's when box: "Schedule [3p]", then "in" (a length) or "at" (a time) once typed. */
   whenIn: 'in',
   whenAt: 'at',
   whenGo: (at: string) => `→ ${at}`,
   whenGoLabel: (verb: string, at: string) => `${verb}: ${at}`,
-  /** The panel's length box: "Takes [25m]". */
+  /** The panel's length box, at the end of its presets: "Takes [25m]". */
   takes: 'Takes',
+  takesPlaceholder: '25m',
+  takesGo: '✓',
   /** A selected todo chip's ⌛ tool, and a double-tap on its plan's length: type how long it takes (0 clears it). */
   lengthTool: 'How long it takes',
   lengthTitle: (name: string) => `How long ${name} takes`,
-  lengthPlaceholder: '25m, 1h15',
-  lengthGo: (len: string) => `→ ${len}`,
   lengthGoLabel: (len: string) => `Takes ${len}`,
   /** A todo's panel: time worked that isn't on the timeline ("Worked [25m]"), and putting it there. */
   worked: 'Worked',
@@ -218,7 +214,10 @@ export const ALARM_UI = {
 /** The repeat picker's words (components/common/RepeatPicker): units, its hours of the day and how it ends. */
 export const REPEAT_UI = {
   /** The three ways to repeat (owner 2026-12-10). */
-  modes: { once: 'Once', calendar: 'Calendar', interval: 'Interval' },
+  modes: { once: 'Once', calendar: 'Calendar', interval: 'Interval', dynamic: 'Dynamic' },
+  dynamicTitle: 'What you did sets how long until the next one',
+  /** In the Alarm picker, which leaves a dynamic one's gaps to its todo. */
+  dynamicElsewhere: 'Change these on its todo.',
   every: 'Every',
   everyCalendarHint: 'Every 2 weeks, months or years',
   units: { min: 'min', hours: 'hours', days: 'days', weeks: 'weeks', months: 'months', years: 'years' },
@@ -234,15 +233,19 @@ export const REPEAT_UI = {
   quietBand: (from: string, to: string) => `Quiet ${from} to ${to}`,
   onlyOn: 'Only on',
   ends: 'Ends',
-  /** Under Ends: they may be ticked together. */
+  /** Beside Ends, with more than one ticked. */
   endsHint: 'whichever comes first',
   occurrences: 'Occurrences',
   duration: 'Duration',
   durationPlaceholder: '4h, 3d',
   until: 'Until',
   onTimePlaceholder: 'time',
-  /** Under the Ends options: where it ends. */
-  never: 'Never ends',
+  /** Beside Ends: where it ends. */
+  never: 'never',
+  /** By a ticked option's box. */
+  endsTimes: 'times',
+  endsFor: 'for',
+  endsOn: 'until',
   lastOne: (when: string, count: number | null) => `Last one ${when}${count === null ? '' : count > 999 ? ' · 999+ times' : ` · ${count === 1 ? 'once' : `${count} times`}`}`,
   noneLeft: 'None left before it ends',
   /** A typed clock time it can't read. */
@@ -550,13 +553,15 @@ export const CHOICE_UI = {
   move: 'Move this one: it stays where you put it',
   reset: 'Reset',
   resetTitle: 'Put it back to where it is worked out to be',
-  /** A todo's panel. */
+  /** A dynamic interval (the repeat picker). */
   head: 'What you did sets the next one',
+  otherwise: 'Otherwise',
+  otherwiseTitle: 'When you don’t say which, or it is none of these',
   about: 'What this does',
   edit: (choice: string) => `Change ${choice}`,
   addOne: 'Add',
   save: 'Change',
-  headHint: 'Say what you may do and how long until the next: 4 then 3h, 8 then 6h. Done then asks which. Without one, the next comes after the usual time.',
+  headHint: 'Say what you may do and how long until the next: 4 then 3h, 8 then 6h. Done then asks which. It always counts from when you finish, so one done late never brings the next too close.',
   add: 'Add a choice',
   choicePlaceholder: '4',
   gapPlaceholder: '3h',

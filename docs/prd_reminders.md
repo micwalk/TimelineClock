@@ -74,6 +74,10 @@ choice is a word or a number. **Logging one sets the next that far on, by itself
 one it doesn't know, the reminder's usual gap applies. A choice that is a number is also the entry's
 number, as habits read now, so its chart comes with it.
 
+In the repeat picker this is **Dynamic** (owner 2026-12-27), a mode beside Interval, since the two answer the
+same question. It always counts from when it was done: counted from when it was due, one done late would
+bring the next too close. The usual gap is its **Otherwise**.
+
 ### 2.3 Looking ahead
 
 The timeline shows the next one and those after it, worked out as if each is logged on time with the
@@ -119,7 +123,7 @@ stats open from its row in Todos. It isn't listed in the Habits tab.
   each, saying when the next would be. On a Habits row, ＋ does the same.
 - **Ringing card:** the todo's card there is now: ▶ Start and ✓ Done (which leads: §2.4), Snooze, Done
   earlier…, and Skip in place of Won't do on a repeating one.
-- **Set up where a repeating todo is now:** its panel's Repeat section (every, quiet hours, Next from),
+- **Set up where a repeating todo is now:** its panel's Repeat section (every, or Dynamic; quiet hours, Next from),
   which gains the choices. No settings screen of its own.
 - **Quick picker:** after 💊 in the strip, a row of its recent names and choices. One tap fills in the
   name, the choice and the next reminder. Left alone, it stays a plain 💊.

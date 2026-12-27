@@ -448,8 +448,8 @@
 .timeline[data-orientation='vertical'] .tl-col__below:not(.tl-col__below--card):has(> .tl-col__apply, > .tl-col__after-row) { align-items: flex-start; }
 .tl-col__below > .tl-col__apply { position: static; transform: none; margin: 2px 0 4px; flex: none; }
 .tl-col__below--card > .tl-col__apply { align-self: center; }
-.repeat-menu { --accent: var(--c-alarm); display: flex; flex-direction: column; gap: 8px; padding: 10px; width: max-content; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
-.repeat-menu__title { color: var(--ink-dim); font: 650 13px/1.2 var(--font-ui); }
+.repeat-menu { --accent: var(--c-alarm); display: flex; flex-direction: column; gap: 8px; padding: 10px; width: max-content; max-width: min(420px, calc(100vw - 16px)); top: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+.repeat-menu__title { white-space: normal; color: var(--ink-dim); font: 650 13px/1.2 var(--font-ui); }
 .repeat-menu__actions { display: flex; gap: 6px; }
 .repeat-picker { display: flex; flex-direction: column; gap: 8px; }
 .repeat-picker__row, .repeat-picker__days, .repeat-picker__every { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
@@ -491,10 +491,15 @@
 .repeat-modes { display: flex; align-self: stretch; }
 .repeat-modes .repeat-unit { flex: 1; height: 34px; font-size: 14px; }
 .repeat-picker__unit { color: var(--ink-dim); font: 600 13px/1 var(--font-ui); }
-/* Ends: each option ticks on its own, its control beside it. */
+/* Ends: its three options on one line, each ticked on its own; what the ticked ones need under them. */
 .repeat-picker__ends { display: flex; flex-direction: column; gap: 6px; }
-.repeat-picker__hint { color: var(--ink-faint); font-weight: 500; }
-.repeat-chip--tick { min-width: 142px; text-align: left; }
+.repeat-picker__hint { color: var(--ink-faint); font: 500 12px/1 var(--font-ui); }
+.repeat-picker__ends-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+.repeat-picker__ends-head > .repeat-picker__label { min-width: 0; }
+.repeat-picker__ends-head > .repeat-picker__note { margin: 0; }
+.repeat-picker__ends-line { display: flex; gap: 5px; }
+.repeat-picker__ends-line > .repeat-chip { flex: 1 1 auto; min-width: 0; padding-inline: 3px; font-size: 12.5px; white-space: nowrap; }
+.repeat-picker__ends-set { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .repeat-chip--tick::before { content: '☐ '; }
 .repeat-chip--tick.is-on::before { content: '☑ '; }
 .repeat-picker__label { min-width: 44px; color: var(--ink-dim); font: 650 12px/1 var(--font-ui); }
@@ -1579,7 +1584,7 @@
 
 /* The move-mode time entry opens under the moving chip in both orientations. */
 .popover--chip { z-index: 70; }
-.tl-col--label:has(.popover--chip) .tl-col__badge { display: none; }
+.tl-col--label:has(.popover--chip) :is(.tl-col__badge, .choice-row) { display: none; }
 /* A chip with a box open (type a time, a length…) sits over everything on the timeline, a focused todo's plan bar included. */
 .tl-col--label:has(.popover--chip) { z-index: var(--z-popovers); }
 .timeline[data-orientation='vertical'] .popover--chip { left: 0; top: calc(100% + 8px); }

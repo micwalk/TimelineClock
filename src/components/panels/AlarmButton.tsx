@@ -30,7 +30,7 @@ import type { RecentAlarm } from '../../domain/alarmPicker.ts'
 import { clockText, hour24, isAmbiguous, nextAt, offsetChipOrder, offsetChipText, onceAt, parseAlarmTime, parseSunWord, parseWarning, pickerOffsets, soonerIsPm, warnText } from '../../domain/alarmPicker.ts'
 import type { Repeat } from '../../domain/series.ts'
 import type { RepeatEnds } from '../../domain/series.ts'
-import { LOCAL_ZONE, anchorRepeat, clockKey, dateKey, describeRepeat, endsFrom, endsLengthText, endsOf, endsText, hasEnds, isDatedRepeat, isMinutesRepeat, nextOccurrence, seriesZone, startNowTs } from '../../domain/series.ts'
+import { LOCAL_ZONE, anchorRepeat, clockKey, dateKey, describeRepeat, describeSeries, isDynamic, endsFrom, endsLengthText, endsOf, endsText, hasEnds, isDatedRepeat, isMinutesRepeat, nextOccurrence, seriesZone, startNowTs } from '../../domain/series.ts'
 import { defaultSoundFor } from '../../domain/sounds.ts'
 
 import type { GeoPoint, SunEvent } from '../../domain/sun.ts'
@@ -43,6 +43,7 @@ import { useEntities } from '../../store/entities.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
 import { useAnchoredMenu } from '../../hooks/useAnchoredMenu.ts'
+import { REPEAT_UI } from '../../config/labels.ts'
 import { useSheet, useVisibleArea } from '../../hooks/useSheet.ts'
 import { RepeatPicker } from '../common/RepeatPicker.tsx'
 import { ZoneTimeChoice } from '../common/ZoneTimeChoice.tsx'
@@ -119,10 +120,12 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
   const [takes, setTakes] = useState('')
   /** A repeat's zone (#9, "Time in"): undefined is the phone's now, the zone it is made in. */
   const [zone, setZone] = useState<string | undefined>(undefined)
+  /** Editing a dynamic one: another way to repeat was picked instead. */
+  const [plain, setPlain] = useState(false)
   const seeded = useRef<string | null>(null)
   const close = () => {
     ui.setAlarmMenu(false); setText(''); setPm(null); setRepeat(null); setWarnings([]); setOnTime(true); setExtras([]); setOther(''); setLabel(''); setDate(''); setSound(null)
-    setTodo(false); setTakes(''); setZone(undefined); setEnds({})
+    setTodo(false); setTakes(''); setZone(undefined); setEnds({}); setPlain(false)
     seeded.current = null
   }
   /** Fills the form in: a series being edited, or a recent alarm. */
@@ -213,7 +216,7 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
   const allWarnings = otherMs !== null && !warnings.includes(otherMs) ? [...warnings, otherMs] : warnings
   const rings = pickerOffsets(allWarnings, onTime)
   const takesMs = takes.trim() ? parseTimerInput(takes) : null
-  const todoPart = todo ? { durationMs: takesMs ?? undefined } : undefined
+  const todoPart = todo ? { ...editing?.todo, durationMs: takesMs ?? undefined } : undefined
 
   const set = (e?: FormEvent) => {
     e?.preventDefault()
@@ -223,6 +226,7 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
     const anchor = sun ? { event: sun.event, lat: sun.loc.lat, lon: sun.loc.lon, ...(sunPlace ? { place: sunPlace } : {}) } : undefined
     if (editing) {
       act.updateSeries(editing.id, { label: label.trim(), time, repeat: repeat ?? editing.repeat, alarms: rings, sun: anchor, sound, todo: todoPart, ...(zone ? { zone } : {}) })
+      if (plain) act.setSeriesGaps(editing.id, [])
       if (JSON.stringify(ends) !== JSON.stringify(endsOf(editing))) act.setSeriesEnds(editing.id, ends, editing.endsBy?.since ?? ring)
     } else {
       act.setAlarm({
@@ -313,7 +317,11 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
         <RepeatPicker value={shown} anchor={startFrom ?? editAnchor} onChange={r => setRepeat(editing ? r ?? repeat : r)} allowOnce={!editing}
           time={time ?? undefined}
           ends={ends} onEnds={setEnds}
-          start={ring ?? undefined} from={editing?.from ?? startFrom ?? undefined} zone={zone ?? editing?.zone} />
+          start={ring ?? undefined} from={editing?.from ?? startFrom ?? undefined} zone={zone ?? editing?.zone}
+          dynamic={editing && todo && isDynamic(editing) ? {
+            on: !plain, onPick: () => { setPlain(false); setRepeat(editing.repeat) }, onLeave: () => setPlain(true),
+            body: <p className="repeat-picker__note">{describeSeries({ todo: editing.todo, repeat: { kind: 'interval', every: 1 } })}. {REPEAT_UI.dynamicElsewhere}</p>,
+          } : undefined} />
         {(repeat || editing) && !sun && <ZoneTimeChoice value={zone} onChange={setZone} />}
       </>)}
       {section('Rings', (

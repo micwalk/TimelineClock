@@ -45,7 +45,7 @@ import type { AlarmSound } from '../domain/sounds.ts'
 import { isChime, isFrequent, soundOf } from '../domain/sounds.ts'
 import type { GroupRecord, Repeat, RepeatEnds, SeriesRecord } from '../domain/series.ts'
 import {
-  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, beatStart, holdQuiet, firstSlotTs, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, addDaysToKey, daysMoved, moveSeriesDays, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, endsFrom, seriesTag, chainOf, gapIn, planNext, slotOf, takesGaps, NAG_MAX, NAG_MIN,
+  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, beatStart, holdQuiet, firstSlotTs, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, addDaysToKey, daysMoved, moveSeriesDays, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, endsFrom, seriesTag, chainOf, dynamicRepeat, gapIn, isDynamic, planNext, slotOf, takesGaps, NAG_MAX, NAG_MIN,
 } from '../domain/series.ts'
 import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
@@ -999,7 +999,7 @@ function entryRenamed(id: string, was: string) {
 /** The choices of the repeat an instant is of (what may be done, each with its gap), if it has any. */
 export function gapsOf(inst: Pick<InstantRecord, 'todo' | 'seriesId'>): readonly GapChoice[] | undefined {
   const series = entities.getGroup(inst.seriesId ?? (inst.todo ? entities.getTodo(inst.todo.id)?.seriesId : undefined))
-  return series && nextAfterDone(series) && takesGaps(series.repeat) && (!inst.todo || inst.todo.role === 'at' || inst.todo.role === 'done') ? series.todo?.gaps : undefined
+  return series && isDynamic(series) && (!inst.todo || inst.todo.role === 'at' || inst.todo.role === 'done') ? series.todo?.gaps : undefined
 }
 
 /** A todo's name says what was (or is to be) done. */
@@ -2049,6 +2049,8 @@ export const repeatInstant = undoable('Repeat', function repeatInstant(id: strin
     const time = opts.time ?? (shapeChanges ? clockKey(inst.tsEpochMs, zone) : series.time)
     const asked: SeriesRecord = { ...series, ...(shapeChanges ? { from: dateKey(inst.tsEpochMs, zone) } : {}), repeat, time }
     if (toMinutes) delete asked.sun
+    // On the calendar nothing is counted by what was done.
+    if (asked.todo?.gaps && !takesGaps(repeat)) { const { gaps: _g, ...todo } = asked.todo; void _g; asked.todo = todo }
     const { series: next, ts } = fitToOccurrence(series, asked, inst.tsEpochMs)
     // Made more often than hourly with no sound of its own: it chimes (owner 2026-12-10).
     if (isFrequent(repeat) && !isFrequent(series.repeat) && !series.sound) next.sound = useSettings.getState().alarmRings.frequentSound
@@ -2258,6 +2260,7 @@ export const updateSeries = undoable('Edit series', function updateSeries(series
   if (!series) return
   const next = { ...series, ...patch }
   if ('todo' in patch && !patch.todo) delete next.todo
+  if (next.todo?.gaps && !takesGaps(next.repeat)) { const { gaps: _g, ...todo } = next.todo; void _g; next.todo = todo }
   entities.putGroup(recountEnds(next))
   refreshSeries(seriesId)
   // Made a repeating todo: its occurrences ahead that have no todo yet get one.
@@ -3283,6 +3286,24 @@ export const setSeriesGaps = undoable('Choices', function setSeriesGaps(seriesId
   recountNext(seriesId)
 }, { merge: (...[id]: [string, readonly GapChoice[]]) => `gaps:${id}` })
 
+/**
+ * A dynamic interval (owner 2026-12-27; docs/prd_reminders.md §2.2) on a todo's time: what may be done, each with how long
+ * until the next, and `usualMs` for anything else ("Otherwise"). Always counted from done; it
+ * repeats from now on if it didn't, or not by an interval.
+ */
+export const setDynamicRepeat = undoable('Dynamic repeat', function setDynamicRepeat(id: string, gaps: readonly GapChoice[], usualMs?: number) {
+  const inst = entities.getInstant(id)
+  const clean = cleanGaps(gaps) ?? []
+  if (!inst || (!inst.todo && !entities.getGroup(inst.seriesId)?.todo)) return
+  const had = entities.getGroup(inst.seriesId)?.repeat ?? null
+  const repeat = dynamicRepeat(had, clean, usualMs)
+  if (had?.kind !== repeat.kind || had.every !== repeat.every) repeatInstant(id, anchorRepeat(repeat, dateKey(inst.tsEpochMs)))
+  const seriesId = entities.getInstant(id)?.seriesId
+  if (!seriesId) return
+  setTodoRepeatAfter(seriesId, 'done')
+  setSeriesGaps(seriesId, clean)
+})
+
 /** The next one worked out again from the last one closed (its gap changed). */
 function recountNext(seriesId: string) {
   const { todos, instants } = useEntities.getState()
@@ -3337,8 +3358,7 @@ export const renameTodo = undoable('Rename todo', function renameTodo(todoId: st
 /**
  * Sets or clears a todo's length (its estimate, drawn as the planned block). On a repeating
  * todo's occurrence, `later` sets it on the occurrences after it too, and on those its series
- * makes from now on (owner 2026-12-03): what the timeline's ⌛ and plan chip do; only the
- * Todos panel, its "⟳ Later ones too" unticked, sets one alone.
+ * makes from now on: what everything on screen does (owner 2026-12-27: always).
  */
 export const setTodoLength = undoable('Todo length', function setTodoLength(todoId: string, ms: number | null, which: 'this' | 'later' = 'this') {
   const todo = entities.getTodo(todoId)

@@ -132,7 +132,7 @@ describe('RepeatPicker: Ends, any together, whichever comes first', () => {
     const onEnds = vi.fn()
     const start = Date.UTC(2026, 11, 10, 18)
     render(<Harness initial={{ kind: 'minutes', every: 20 }} onEnds={onEnds} start={start} />)
-    expect(screen.getByText('Never ends')).toBeTruthy()
+    expect(screen.getByText('never')).toBeTruthy()
     fireEvent.click(button('Occurrences'))
     expect(onEnds).toHaveBeenLastCalledWith({ count: 10 })
     expect(screen.getByText(/10 times/)).toBeTruthy()
@@ -147,7 +147,20 @@ describe('RepeatPicker: Ends, any together, whichever comes first', () => {
     expect(onEnds).toHaveBeenLastCalledWith({ lengthMs: 2 * HOUR })
     fireEvent.click(button('Duration'))
     expect(onEnds).toHaveBeenLastCalledWith({})
-    expect(screen.getByText('Never ends')).toBeTruthy()
+    expect(screen.getByText('never')).toBeTruthy()
+  })
+
+  it('its three options stay on one line; what one needs shows only once it is ticked', () => {
+    render(<Harness initial={{ kind: 'minutes', every: 20 }} onEnds={() => {}} start={Date.UTC(2026, 11, 10, 18)} />)
+    const line = button('Occurrences').parentElement!
+    expect([...line.children].map(c => c.textContent)).toEqual(['Occurrences', 'Duration', 'Until'])
+    expect(document.querySelector('.repeat-picker__ends-set')).toBeNull()
+    fireEvent.click(button('Until'))
+    expect(screen.getByLabelText('Last day')).toBeTruthy()
+    expect(screen.queryByText('whichever comes first')).toBeNull()
+    fireEvent.click(button('Occurrences'))
+    expect(screen.getByText('whichever comes first')).toBeTruthy()
+    expect(line.children).toHaveLength(3)
   })
 
   it('Until: a week after the first one by default', () => {

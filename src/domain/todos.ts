@@ -786,8 +786,8 @@ function repeatWords(words: readonly string[], k: number): { repeat: Repeat; at:
   return null
 }
 
-/** The Todos tab's quick durations (its ⋯ menu), minutes; "—" before them is none. */
-export const TODO_DURATIONS_MIN: readonly number[] = [5, 15, 30, 60]
+/** The Todos tab's quick durations (a row's panel), minutes; "0" before them is none (owner 2026-12-27). */
+export const TODO_DURATIONS_MIN: readonly number[] = [5, 20]
 
 /** Times the quick choices use: Tonight and Tomorrow (Settings), as hours and minutes. */
 export interface TodoTimes { tonight: { h: number; m: number }; tomorrow: { h: number; m: number } }

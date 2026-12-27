@@ -27,6 +27,7 @@ import type { SunAnchor } from './sunEvents.ts'
 import { isAtSun, sanitizeSunAnchor } from './sunEvents.ts'
 import { sunEventOnDay } from './sun.ts'
 import { DAY, HOUR, MINUTE } from './time.ts'
+import { formatDurationShort } from './format.ts'
 import { displayZone, isValidZone, wallParts, wallToEpoch } from './zones.ts'
 import { sanitizeTag } from './habits.ts'
 import type { TodoRecord } from './todos.ts'
@@ -647,6 +648,25 @@ export function stepMs(r: Repeat, gap?: number): number {
 /** The kinds of repeat whose gap can depend on what was done: every N minutes, hours or days. */
 export const takesGaps = (r: Repeat | null | undefined): boolean => !!r && isIntervalRepeat(r)
 
+/** A dynamic interval (owner 2026-12-27): what was done sets how long until the next one, so always counted from done. */
+export const isDynamic = (s: Pick<SeriesRecord, 'todo' | 'repeat'>): boolean => nextAfterDone(s) && takesGaps(s.repeat) && !!s.todo?.gaps?.length
+
+/**
+ * The repeat under a dynamic interval: `usualMs` (else the interval it had, else its first choice's
+ * gap) apart, keeping its quiet hours and days. In days only when every gap is whole days, so a gap
+ * in hours is never rounded to a day.
+ */
+export function dynamicRepeat(r: Repeat | null, gaps: readonly GapChoice[], usualMs?: number): Repeat {
+  const had = r && isIntervalRepeat(r) ? r : null
+  const usual = usualMs ?? (had ? stepMs(had) : gaps[0]?.ms ?? 60 * MINUTE)
+  const wholeDays = [usual, ...gaps.map(g => g.ms)].every(ms => ms >= DAY && ms % DAY === 0)
+  if (wholeDays && (had?.kind !== 'minutes' || usual > DAY)) {
+    const every = Math.min(REPEAT_MAX_EVERY.interval, usual / DAY)
+    return had?.kind === 'interval' && had.every === every ? had : { kind: 'interval', every }
+  }
+  return { ...(had?.kind === 'minutes' ? had : {}), kind: 'minutes', every: Math.min(REPEAT_MAX_EVERY.minutes, Math.max(1, Math.round(usual / MINUTE))) }
+}
+
 /** A repeat with `gap` for its interval. */
 function withGap(s: SeriesRecord, gap: number | undefined): SeriesRecord {
   if (gap === undefined) return s
@@ -1118,9 +1138,9 @@ function minutesText(every: number, short: boolean): string {
   return short ? `${every}m` : `Every ${every} min`
 }
 
-/** A minutes repeat in words: "Every 20 min", "Every 2 hours, not 10:00p–10:00a, weekdays". */
-function describeMinutes(r: MinutesRepeat, short: boolean): string {
-  const parts = [minutesText(r.every, short)]
+/** A minutes repeat in words: "Every 20 min", "Every 2 hours, not 10:00p–10:00a, weekdays"; `head` instead of how often. */
+function describeMinutes(r: MinutesRepeat, short: boolean, head = minutesText(r.every, short)): string {
+  const parts = [head]
   if (r.quiet?.length) parts.push(`not ${r.quiet.map(q => `${clockWords(q.from, short)}–${clockWords(q.to, short)}`).join(short ? ', ' : ' or ')}`)
   if (r.days && r.days.length > 0 && !sameDays(r.days, EVERY_DAY)) parts.push(short ? shortDays(r.days) : weekDays(r.days).toLowerCase())
   return parts.join(short ? ' ' : ', ')
@@ -1159,6 +1179,16 @@ export function describeRepeatShort(r: Repeat): string {
     case 'monthly': return r.every && r.every > 1 ? `${r.every}mo` : 'Monthly'
     case 'yearly': return r.every && r.every > 1 ? `${r.every}y` : 'Yearly'
   }
+}
+
+/**
+ * How a series repeats, in words: its rule, or for a dynamic one what sets its gaps ("Dynamic:
+ * 4 → 3h, 8 → 6h, not 10:00p–8:00a"; `short`: "Dynamic not 10p–8a").
+ */
+export function describeSeries(s: Pick<SeriesRecord, 'repeat' | 'todo'> & { from?: string }, short = false): string {
+  if (!isDynamic(s)) return short ? describeRepeatShort(s.repeat) : describeRepeat(s.repeat, s.from)
+  const head = short ? 'Dynamic' : `Dynamic: ${s.todo!.gaps!.map(g => `${g.choice} → ${formatDurationShort(g.ms)}`).join(', ')}`
+  return s.repeat.kind === 'minutes' ? describeMinutes(s.repeat, short, head) : head
 }
 
 // ---------------------------------------------------------------------------

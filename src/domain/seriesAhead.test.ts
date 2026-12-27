@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { InstantRecord } from './entities.ts'
 import type { SeriesRecord } from './series.ts'
-import { chainOf, planNext, restartWithGap, nextOccurrence, sanitizeGroups, virtualOccurrences } from './series.ts'
+import { chainOf, describeSeries, dynamicRepeat, isDynamic, planNext, restartWithGap, nextOccurrence, sanitizeGroups, virtualOccurrences } from './series.ts'
 import type { TodoRecord } from './todos.ts'
 import { DAY, HOUR } from './time.ts'
 
@@ -87,5 +87,33 @@ describe('from storage', () => {
     const [g] = sanitizeGroups([{ ...meds(), todo: { after: 'done', gaps: [{ choice: '4', ms: 3 * HOUR }, { ms: 4 }], nagMin: 10 } }])
     expect(g.todo).toEqual({ after: 'done', gaps: [{ choice: '4', ms: 3 * HOUR }], nagMin: 10 })
     expect(sanitizeGroups([{ ...meds(), todo: { nagMin: 1 } }])[0].todo).toEqual({})
+  })
+})
+
+describe('a dynamic interval (owner 2026-12-27)', () => {
+  const quiet = [{ from: '22:00', to: '08:00' }]
+  it('is one counted from done, by an interval, with choices', () => {
+    expect(isDynamic(meds())).toBe(true)
+    expect(isDynamic(meds({ todo: { after: 'done' } }))).toBe(false)
+    expect(isDynamic(meds({ todo: { gaps: [{ choice: '4', ms: HOUR }] } }))).toBe(false)
+    expect(isDynamic(meds({ repeat: { kind: 'weekly', days: [1] } }))).toBe(false)
+  })
+  it('reads as what sets it, not as an interval it may not keep', () => {
+    expect(describeSeries(meds({ repeat: { kind: 'minutes', every: 60, quiet } }))).toBe('Dynamic: 4 → 3h, 8 → 6h, not 10:00p–8:00a')
+    expect(describeSeries(meds({ repeat: { kind: 'minutes', every: 60, quiet } }), true)).toBe('Dynamic not 10p–8a')
+    expect(describeSeries(meds({ todo: { after: 'done' } }))).toBe('Every 3 hours')
+  })
+  it('keeps the interval it had for anything else, else takes its first choice\'s', () => {
+    const gaps = [{ choice: '4', ms: 3 * HOUR }]
+    expect(dynamicRepeat({ kind: 'minutes', every: 60, quiet }, gaps)).toEqual({ kind: 'minutes', every: 60, quiet })
+    expect(dynamicRepeat({ kind: 'minutes', every: 60, quiet }, gaps, 5 * HOUR)).toEqual({ kind: 'minutes', every: 300, quiet })
+    expect(dynamicRepeat({ kind: 'weekly', days: [1] }, gaps)).toEqual({ kind: 'minutes', every: 180 })
+    expect(dynamicRepeat(null, gaps)).toEqual({ kind: 'minutes', every: 180 })
+  })
+  it('goes by days only when every gap does: hours are never rounded to a day', () => {
+    const days = [{ choice: 'light', ms: DAY }, { choice: 'heavy', ms: 3 * DAY }]
+    expect(dynamicRepeat(null, days)).toEqual({ kind: 'interval', every: 1 })
+    expect(dynamicRepeat({ kind: 'interval', every: 2 }, days)).toEqual({ kind: 'interval', every: 2 })
+    expect(dynamicRepeat({ kind: 'interval', every: 1 }, [...days, { choice: 'walk', ms: 12 * HOUR }])).toEqual({ kind: 'minutes', every: 1440 })
   })
 })

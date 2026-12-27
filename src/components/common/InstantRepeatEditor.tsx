@@ -6,6 +6,7 @@ import { formatClockCompact } from '../../domain/format.ts'
 import { clockKey, dateKey, endsOf, isMinutesRepeat, seriesZone } from '../../domain/series.ts'
 import { sunEventName } from '../../domain/sun.ts'
 import { isAtSun } from '../../domain/sunEvents.ts'
+import { useDynamicRepeat } from '../panels/useDynamicRepeat.tsx'
 import { useInstantSeries } from '../../hooks/useInstantSeries.ts'
 import * as act from '../../store/actions.ts'
 import { RepeatPicker } from './RepeatPicker.tsx'
@@ -13,6 +14,7 @@ import { ZoneTimeChoice } from './ZoneTimeChoice.tsx'
 
 export function InstantRepeatEditor({ inst, onDone }: { inst: InstantRecord; onDone: () => void }) {
   const { series, rule } = useInstantSeries(inst)
+  const dynamic = useDynamicRepeat(inst, series)
   // At a sunset it repeats at each day's sunset.
   const at = series?.sun ? sunEventName(series.sun.event).toLowerCase() : !series && isAtSun(inst) ? `each ${sunEventName(inst.sun!.event).toLowerCase()}` : formatClockCompact(inst.tsEpochMs, false)
   const minutes = isMinutesRepeat(series?.repeat)
@@ -24,7 +26,7 @@ export function InstantRepeatEditor({ inst, onDone }: { inst: InstantRecord; onD
         onChange={r => (r ? act.repeatInstant(inst.id, r) : act.stopRepeating(inst.id))}
         time={series?.time ?? clockKey(inst.tsEpochMs)}
         ends={series ? endsOf(series) : undefined} onEnds={series ? e => act.setSeriesEnds(series.id, e, series.endsBy?.since ?? inst.tsEpochMs) : undefined}
-        start={inst.tsEpochMs} from={series?.from} zone={series?.zone} />
+        start={inst.tsEpochMs} from={series?.from} zone={series?.zone} dynamic={dynamic} />
       {series && !series.sun && <ZoneTimeChoice value={series.zone} onChange={z => act.setSeriesZone(series.id, z)} />}
       {series && (
         <div className="repeat-menu__actions">
