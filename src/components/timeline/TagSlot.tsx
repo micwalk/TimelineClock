@@ -3,14 +3,13 @@
 import { useMemo, useRef, useState } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, EllipsisHorizontalIcon, PlusIcon } from '@heroicons/react/20/solid'
 import type { InstantRecord } from '../../domain/entities.ts'
-import { displayName } from '../../domain/entities.ts'
 import { isFixedTime } from '../../domain/dst.ts'
 import type { TagRecord } from '../../domain/habits.ts'
 import { useIconShown, useRecentTags, useTagName, useTagShown } from '../../hooks/useTags.ts'
 import { HabitEmoji } from '../common/HabitEmoji.tsx'
 import { TodoBoxIcon } from '../common/TodoIcons.tsx'
 import { HABIT_UI, MARKS, TODO_COPY } from '../../config/labels.ts'
-import { useEntities } from '../../store/entities.ts'
+import { useEntities, useKnownName } from '../../store/entities.ts'
 import { ui, useUi } from '../../store/ui.ts'
 import * as act from '../../store/actions.ts'
 import { useView } from '../../store/view.ts'
@@ -80,7 +79,8 @@ export function TagStrip({ inst }: { inst: InstantRecord }) {
     ui.setTagStrip(inst.id, true)
     act.makeInstantTodo(inst.id, { name: true })
   }
-  const todoLabel = TODO_COPY.makeTodo(inst.seriesId ? displayName(inst.label, 'occurrence') : null)
+  const known = useKnownName(inst)
+  const todoLabel = TODO_COPY.makeTodo(inst.seriesId ? known ?? 'occurrence' : null)
   const pick = (tag: string, e: React.MouseEvent) => {
     if (e.timeStamp - madeAt.current < AFTER_TODO_MS) return
     act.setTag(inst.id, tag === current ? undefined : tag)

@@ -21,6 +21,7 @@
 // instead of a clock time (`time` then only remembers roughly when, for sorting). Its occurrences
 // carry the anchor too; a day the sun doesn't rise or set (polar) has none.
 import type { InstantRecord } from './entities.ts'
+import { readOwnName } from './entities.ts'
 import type { AlarmSound } from './sounds.ts'
 import { isSound } from './sounds.ts'
 import type { SunAnchor } from './sunEvents.ts'
@@ -81,7 +82,8 @@ export interface SeriesRecord {
   id: string
   /** Groups to come (TLC-9: hand-picked sets, TLC-6: sunrise and sunset) share this record shape. */
   kind: 'series'
-  label: string
+  /** The name typed for it, '' when none (stored as `label`). What to call it: domain/names. */
+  ownName: string
   /** Wall-clock time in `zone`, "HH:MM" (with `sun`, only roughly when). */
   time: string
   /**
@@ -529,7 +531,7 @@ export function virtualOccurrences(groups: readonly GroupRecord[], instants: rea
       out.push({
         id,
         tsEpochMs: ts,
-        label: s.label,
+        ownName: s.ownName,
         ...(s.alarms.length > 0 ? { alarms: s.alarms.map((offsetMs, k) => ({ id: `${id}#${k}`, offsetMs, ...soundPart(s) })) } : {}),
         seriesId: s.id,
         occurrence: date,
@@ -553,7 +555,7 @@ function projectedFrom(s: SeriesRecord, instants: readonly InstantRecord[]): { r
   const made = new Set<string>()
   for (const i of instants) {
     if (i.seriesId !== s.id || !i.occurrence || i.virtual) continue
-    if (i.todo) made.add(i.occurrence)
+    if (i.todo) made.add(i.todo.id)
     if (!latest || i.tsEpochMs > latest.tsEpochMs) latest = i
   }
   if (!latest) return null
@@ -577,7 +579,7 @@ export function newOccurrence(s: SeriesRecord, date: string, ids: { instant: () 
   return {
     id: ids.instant(),
     tsEpochMs: occurrenceTs(s, date),
-    label: s.label,
+    ownName: s.ownName,
     favorite: false,
     ...(s.alarms.length > 0 ? { alarms: s.alarms.map(offsetMs => ({ id: ids.alarm(), offsetMs, ...soundPart(s) })) } : {}),
     seriesId: s.id,
@@ -671,12 +673,13 @@ export function staleFills(seriesId: string, instants: readonly InstantRecord[],
 /**
  * Spare copies of an occurrence (the same series and date more than once): all but the one to
  * keep (edited on its own, else with an alarm answered, else the first stored), and only copies
- * nothing was done to, so nothing anyone touched is ever lost.
+ * nothing was done to, so nothing anyone touched is ever lost. A todo's ✓ is no copy: counted from
+ * done, one done early leaves its date to the next one too.
  */
 export function duplicateOccurrences(instants: readonly InstantRecord[]): string[] {
   const byKey = new Map<string, InstantRecord[]>()
   for (const i of instants) {
-    if (!isOccurrence(i)) continue
+    if (!isOccurrence(i) || i.todo?.role === 'done') continue
     const key = `${i.seriesId}@${i.occurrence}`
     byKey.set(key, [...(byKey.get(key) ?? []), i])
   }
@@ -716,7 +719,7 @@ export function refreshOccurrence(s: SeriesRecord, inst: InstantRecord, now: num
   const { alarms: _drop, sun: _sun, ...rest } = inst
   void _drop
   void _sun
-  return { ...rest, tsEpochMs: ts, label: s.label, ...(alarms.length > 0 ? { alarms } : {}), ...(s.sun ? { sun: s.sun } : {}) }
+  return { ...rest, tsEpochMs: ts, ownName: s.ownName, ...(alarms.length > 0 ? { alarms } : {}), ...(s.sun ? { sun: s.sun } : {}) }
 }
 
 /**
@@ -724,10 +727,10 @@ export function refreshOccurrence(s: SeriesRecord, inst: InstantRecord, now: num
  * its sun anchor while it still sits on its sunrise or sunset (`sun` is then undefined: moved off
  * it, the rule becomes that clock time).
  */
-export function ruleFromOccurrence(inst: InstantRecord, zone?: string): Pick<SeriesRecord, 'label' | 'time' | 'alarms' | 'sun' | 'sound'> {
+export function ruleFromOccurrence(inst: InstantRecord, zone?: string): Pick<SeriesRecord, 'ownName' | 'time' | 'alarms' | 'sun' | 'sound'> {
   const own = (inst.alarms ?? []).filter(a => !a.snoozeOf)
   return {
-    label: inst.label,
+    ownName: inst.ownName,
     time: clockKey(inst.tsEpochMs, zone),
     alarms: own.map(a => a.offsetMs).sort((a, b) => b - a),
     sun: isAtSun(inst) ? inst.sun : undefined,
@@ -747,7 +750,7 @@ export function occursAheadBefore(s: SeriesRecord, date: string, now: number): b
  * ahead): the old one ends the day before, keeping its rule; the new one runs from `date` with
  * `rule`. Skipped dates go with the part they fall in.
  */
-export function splitSeries(s: SeriesRecord, date: string, rule: Partial<Pick<SeriesRecord, 'label' | 'time' | 'alarms' | 'repeat' | 'sun' | 'sound'>>, id = newGroupId(), atTs?: number): [SeriesRecord, SeriesRecord] {
+export function splitSeries(s: SeriesRecord, date: string, rule: Partial<Pick<SeriesRecord, 'ownName' | 'time' | 'alarms' | 'repeat' | 'sun' | 'sound'>>, id = newGroupId(), atTs?: number): [SeriesRecord, SeriesRecord] {
   const before = s.skips?.filter(d => d < date) ?? []
   const after = s.skips?.filter(d => d >= date) ?? []
   // Both parts keep the end it had as it is: what Ends said counted from where it began.
@@ -1187,7 +1190,7 @@ export function sanitizeGroups(data: unknown, defaultZone: string = displayZone(
     return [{
       id: r.id,
       kind: 'series',
-      label: typeof r.label === 'string' ? r.label : '',
+      ownName: readOwnName(r),
       time,
       zone: r.zone === LOCAL_ZONE || isValidZone(r.zone) ? r.zone as string : defaultZone,
       repeat,

@@ -30,7 +30,7 @@ describe('Repeats tab: sunrise and sunset', () => {
 
 describe('Groups tab: zoom strips', () => {
   const withSun = () => {
-    useEntities.setState({ instants: [{ id: 'a', tsEpochMs: 0, label: '' }], spans: [], groups: [] })
+    useEntities.setState({ instants: [{ id: 'a', tsEpochMs: 0, ownName: '' }], spans: [], groups: [] })
     settings.setSkyLocation({ lat: 37.77, lon: -122.42, name: 'San Francisco' })
     render(<RepeatsList />)
   }

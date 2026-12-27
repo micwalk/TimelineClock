@@ -3,7 +3,7 @@ import type { InstantRecord } from './entities.ts'
 import { alarmChips, alarmOffsetsText } from './rowAlarms.ts'
 
 const M = 60_000
-const inst = (alarms: InstantRecord['alarms'], ts = 100 * M): InstantRecord => ({ id: 'a', tsEpochMs: ts, label: '', alarms }) as InstantRecord
+const inst = (alarms: InstantRecord['alarms'], ts = 100 * M): InstantRecord => ({ id: 'a', tsEpochMs: ts, ownName: '', alarms }) as InstantRecord
 
 describe('alarmChips', () => {
   it('On time, then the choices and its own offsets, lit where an alarm still to ring is', () => {

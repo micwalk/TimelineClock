@@ -15,7 +15,11 @@ import { sanitizeTag } from './habits.ts'
 export interface InstantRecord {
   id: string
   tsEpochMs: number
-  label: string
+  /**
+   * The name typed for it, '' when none (stored as `label`: toStored). It isn't what the instant is
+   * called: an unnamed one takes its habit's name, its span's or its time (domain/names).
+   */
+  ownName: string
   favorite?: boolean
   /** Its alarms: each rings `offsetMs` before the instant (0 = at it). */
   alarms?: AlarmRecord[]
@@ -145,8 +149,25 @@ export const newAlarmId = () => `a_${randomId()}`
 /** The id an alarm from before offset alarms gets: stable, so every load names it alike. */
 export const legacyAlarmId = (instantId: string) => `a_${instantId}`
 
+/** Text, or something to say when it is empty. Not for what an instant, todo or repeat is called: that is domain/names. */
 export const displayName = (label: string | undefined | null, fallback = '?') =>
   label && label.length > 0 ? label : fallback
+
+/**
+ * A record as it is stored and in backup files: its own name under `label`, as it always was there
+ * (older data and files, and the import skill, say `label`). readOwnName reads it back.
+ */
+export type Stored<T extends { ownName: string }> = Omit<T, 'ownName'> & { label: string }
+export function toStored<T extends { ownName: string }>(rec: T): Stored<T> {
+  const { ownName, ...rest } = rec
+  return { ...rest, label: ownName }
+}
+
+/** A stored record's own name (`label`), or one still as the app holds it (`ownName`); '' when it has none. */
+export function readOwnName(raw: object): string {
+  const r = raw as { label?: unknown; ownName?: unknown }
+  return typeof r.label === 'string' ? r.label : typeof r.ownName === 'string' ? r.ownName : ''
+}
 
 /** The well-formed alarms in untrusted JSON, with distinct ids. */
 function sanitizeAlarms(data: unknown): AlarmRecord[] {
@@ -177,13 +198,14 @@ export function sanitizeInstants(data: unknown): InstantRecord[] {
   return data
     .filter((x): x is InstantRecord => !!x && typeof x.id === 'string' && typeof x.tsEpochMs === 'number' && Number.isFinite(x.tsEpochMs))
     .map(x => {
-      const { alarm, alarms, sun, createdAt, visibility, collectionId, todo, note, tag, ...rest } = x as InstantRecord & { alarm?: unknown }
+      const { alarm, alarms, sun, createdAt, visibility, collectionId, todo, note, tag, label: _label, ownName: _ownName, ...rest } = x as InstantRecord & { alarm?: unknown; label?: unknown }
+      void [_label, _ownName]
       const list = alarms !== undefined ? sanitizeAlarms(alarms) : alarm === true ? [{ id: legacyAlarmId(x.id), offsetMs: 0 }] : []
       const anchor = sanitizeSunAnchor(sun)
       const link = sanitizeTodoLink(todo)
       const text = sanitizeNote(note)
       const emoji = sanitizeTag(tag)
-      return { ...rest, label: typeof x.label === 'string' ? x.label : '', ...(list.length > 0 ? { alarms: list } : {}), ...(anchor ? { sun: anchor } : {}),
+      return { ...rest, ownName: readOwnName(x), ...(list.length > 0 ? { alarms: list } : {}), ...(anchor ? { sun: anchor } : {}),
         ...(link ? { todo: link } : {}),
         ...(text ? { note: text } : {}),
         ...(emoji ? { tag: emoji } : {}),

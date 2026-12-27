@@ -109,7 +109,7 @@ describe('a repeat every N minutes', () => {
     const id2 = entities.createInstant(at + MINUTE, 'Water')
     entities.patchInstant(id2, () => ({ alarms: [{ id: 'a2', offsetMs: 0, sound: 'tone3' }] }))
     act.repeatInstant(id2, { kind: 'minutes', every: 30 })
-    expect(groups().find(g => g.label === 'Water')?.sound).toBe('tone3')
+    expect(groups().find(g => g.ownName === 'Water')?.sound).toBe('tone3')
   })
 
   it('switching a daily repeat to every 2 hours keeps the occurrence it was changed on', () => {
@@ -159,7 +159,7 @@ describe('typed in the Todos box (phase 3)', () => {
     const id = act.addTodo('packing every 20 min for 4h')
     expect(id).toBeTruthy()
     const s = groups()[0]
-    expect(s).toMatchObject({ label: 'packing', repeat: { kind: 'minutes', every: 20 }, sound: 'chime', todo: {} })
+    expect(s).toMatchObject({ ownName: 'packing', repeat: { kind: 'minutes', every: 20 }, sound: 'chime', todo: {} })
     expect(s.endsBy?.lengthMs).toBe(4 * HOUR)
     const made = instants().filter(i => i.seriesId === s.id).sort((a, b) => a.tsEpochMs - b.tsEpochMs)
     expect(made).toHaveLength(13)
@@ -184,7 +184,7 @@ describe('a repeat made on an instant gone by (owner 2026-12-11: it takes effect
     const past = series().filter(i => i.tsEpochMs <= Date.now())
     expect(past[0].id).toBe(id)
     expect(past.slice(1).map(i => (i.tsEpochMs - ts) / MINUTE)).toEqual([20, 40, 60, 80, 100, 120, 140, 160, 180].filter(m => ts + m * MINUTE <= Date.now()))
-    expect(past.slice(1).every(i => i.filled && !i.alarms && i.label === 'Stretch')).toBe(true)
+    expect(past.slice(1).every(i => i.filled && !i.alarms && i.ownName === 'Stretch')).toBe(true)
     // Ahead of now they are made as always.
     expect(series().find(i => i.tsEpochMs > Date.now())?.filled).toBeUndefined()
   })

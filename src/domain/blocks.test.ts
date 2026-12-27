@@ -4,7 +4,7 @@ import { planFolds, planLook } from './blocks.ts'
 
 const M = 60_000
 const block = (instantId: string | undefined, start: number, minutes: number): TimeBlock =>
-  ({ key: `plan:${instantId}`, start, end: start + minutes * M, label: 'Pre-warm cooler', look: 'planned', instantId })
+  ({ key: `plan:${instantId}`, start, end: start + minutes * M, look: 'planned', instantId })
 // 2px a minute: a 15m plan is 30px on screen.
 const pos = (ts: number) => ts / M * 2
 

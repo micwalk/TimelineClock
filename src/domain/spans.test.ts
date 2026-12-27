@@ -45,7 +45,7 @@ describe('span readings', () => {
 })
 
 describe('canStopNowSpan', () => {
-  const start = (ts: number, favorite = true): InstantRecord => ({ id: 'a', tsEpochMs: ts, label: 'Rice', favorite })
+  const start = (ts: number, favorite = true): InstantRecord => ({ id: 'a', tsEpochMs: ts, ownName: 'Rice', favorite })
   const toNow: SpanRecord = { id: 's', startInstantId: 'a', endInstantId: '', label: '', visible: true, endIsNow: true }
   it('stops a favorite’s span to Now once it counts up', () => {
     expect(canStopNowSpan({ span: toNow, start: start(0) }, HOUR)).toBe(true)
@@ -60,7 +60,7 @@ describe('canStopNowSpan', () => {
 
 describe('spanHeader', () => {
   it('is the span’s name, a favorite’s span to Now included once renamed', () => {
-    const start: InstantRecord = { id: 'a', tsEpochMs: 0, label: 'Rice', favorite: true }
+    const start: InstantRecord = { id: 'a', tsEpochMs: 0, ownName: 'Rice', favorite: true }
     const toNow: SpanRecord = { id: 's', startInstantId: 'a', endInstantId: 'now', label: '', visible: true, endIsNow: true }
     expect(spanHeader({ span: toNow, start })).toBeUndefined()
     expect(spanHeader({ span: { ...toNow, label: 'Simmer' }, start })).toBe('Simmer')
@@ -69,9 +69,9 @@ describe('spanHeader', () => {
 
 describe('savedSpanLanes', () => {
   const instants: InstantRecord[] = [
-    { id: 'a', tsEpochMs: 0, label: 'A' },
-    { id: 'b', tsEpochMs: 2 * HOUR, label: 'B' },
-    { id: 'c', tsEpochMs: 4 * HOUR, label: 'C' },
+    { id: 'a', tsEpochMs: 0, ownName: 'A' },
+    { id: 'b', tsEpochMs: 2 * HOUR, ownName: 'B' },
+    { id: 'c', tsEpochMs: 4 * HOUR, ownName: 'C' },
   ]
   const byId = new Map(instants.map(i => [i.id, i]))
   const spans: SpanRecord[] = [
@@ -102,7 +102,7 @@ describe('savedSpanLanes', () => {
     expect(resolveSpan({ id: 'x', startInstantId: 'a', endInstantId: 'gone', label: '' }, byId)).toBeNull()
   })
   it('always shows lanes for favorites to Now', () => {
-    const fav: InstantRecord = { id: 'f', tsEpochMs: HOUR, label: 'Rice', favorite: true }
+    const fav: InstantRecord = { id: 'f', tsEpochMs: HOUR, ownName: 'Rice', favorite: true }
     const favById = new Map([...byId, ['f', fav]])
     const favSpan = resolveSpan({ id: 'fn', startInstantId: 'f', endInstantId: '__NOW__', label: '', visible: true, endIsNow: true }, favById)!
     const all = { ...base, resolved: [...resolved, favSpan] }

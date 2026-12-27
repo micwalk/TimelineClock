@@ -9,10 +9,9 @@ import type { InstantRecord } from '../../domain/entities.ts'
 import type { Visibility } from '../../domain/displayGroups.ts'
 import { SUN_GROUP, defaultVisibility, describeVisibility, groupVisibility, recurringGroupOf } from '../../domain/displayGroups.ts'
 import { HOUR } from '../../domain/time.ts'
-import { displayName } from '../../domain/entities.ts'
 import { instantVisibility, longestSpans } from '../../domain/reach.ts'
 import { hasArmedAlarm } from '../../domain/alarms.ts'
-import { useEntities } from '../../store/entities.ts'
+import { namesIn, useEntities } from '../../store/entities.ts'
 import { getTunables, settings, useSettings } from '../../store/settings.ts'
 import * as act from '../../store/actions.ts'
 import { HabitZoomStrip, ZoomStrip } from './ZoomStrip.tsx'
@@ -35,7 +34,10 @@ export function VisibilityEditor({ inst, onDone }: { inst: InstantRecord; onDone
   const groups = useSettings(s => s.groupVisibility)
   const recurring = recurringGroupOf(inst)
   const tagged = useTagShown(inst)
-  const seriesName = useEntities(s => (inst.seriesId ? displayName(s.groups?.find(g => g.id === inst.seriesId)?.label ?? '', 'this repeat') : ''))
+  const seriesName = useEntities(s => {
+    const g = inst.seriesId ? s.groups?.find(x => x.id === inst.seriesId) : undefined
+    return (g && namesIn(s).series(g)) ?? 'this repeat'
+  })
   const armed = hasArmedAlarm(inst, act.nowTime())
   const series = useEntities(s => s.groups)
   const group = collectionOf(inst, seriesGroupLookup(series ?? []))

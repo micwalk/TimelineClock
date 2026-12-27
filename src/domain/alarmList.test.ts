@@ -5,9 +5,9 @@ import { alarmList, nextRing, repeatList } from './alarmList.ts'
 import { HOUR, MINUTE } from './time.ts'
 
 const now = 1_800_000_000_000
-const inst = (id: string, offsetMs: number, o: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: now + offsetMs, label: id, ...o })
+const inst = (id: string, offsetMs: number, o: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: now + offsetMs, ownName: id, ...o })
 const series = (id: string, o: Partial<SeriesRecord> = {}): SeriesRecord =>
-  ({ id, kind: 'series', label: id, time: '07:00', repeat: { kind: 'weekly', days: [1] }, alarms: [0], from: '2026-01-01', ...o })
+  ({ id, kind: 'series', ownName: id, time: '07:00', repeat: { kind: 'weekly', days: [1] }, alarms: [0], from: '2026-01-01', ...o })
 
 describe('ended repeats (seriesEnded)', () => {
   const minutes = { kind: 'minutes' as const, every: 15 }

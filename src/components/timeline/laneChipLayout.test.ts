@@ -14,7 +14,7 @@ const savedLayout: SavedLayout = { visibleIds: [], rows: {}, crossOffsets: {}, s
 // A todo's plan (domain/blocks) from its `at`, x 600–900 unless moved.
 const plan = (start = 0, end = 300): BottomLane => ({
   key: 'plan:t', kind: 'block', a: start, b: end, top: 0, index: 0,
-  block: { key: 'plan:t', start, end, label: 'Pre-warm cooler', look: 'planned', instantId: 'at' },
+  block: { key: 'plan:t', start, end, look: 'planned', instantId: 'at' },
 })
 const place = (lane: BottomLane, saved: SavedLayout) => {
   setLaneChipInputs({ lanes: [lane], selectedSpanId: null, savedAt: () => saved })

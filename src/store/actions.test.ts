@@ -9,7 +9,7 @@ import { HOUR, MINUTE } from '../domain/time.ts'
 import { EVERY_DAY, dateKey } from '../domain/series.ts'
 import { nearestFinestTick } from '../domain/ticks.ts'
 import { settings, useSettings } from './settings.ts'
-import { parseBackup } from '../domain/backup.ts'
+import { backupText, parseBackup } from '../domain/backup.ts'
 import { useUi } from './ui.ts'
 import { useQuick } from './quick.ts'
 import { IDLE_STOPWATCH } from '../domain/quickCreate.ts'
@@ -39,9 +39,9 @@ describe('Timer and Stopwatch buttons', () => {
     const now = engine.sample().now
     const [start, end] = useEntities.getState().instants
     expect(end.id).toBe(endId)
-    expect(start).toMatchObject({ label: '' })
+    expect(start).toMatchObject({ ownName: '' })
     expect(Math.abs(start.tsEpochMs - now)).toBeLessThan(1000)
-    expect(end).toMatchObject({ label: '13m timer', alarms: [{ offsetMs: 0 }], favorite: true, tsEpochMs: start.tsEpochMs + 13 * MINUTE })
+    expect(end).toMatchObject({ ownName: '13m timer', alarms: [{ offsetMs: 0 }], favorite: true, tsEpochMs: start.tsEpochMs + 13 * MINUTE })
     expect(entities.nowSpanOf(end.id)?.visible).toBe(true)
     expect(spans().find(sp => !sp.endIsNow)).toMatchObject({ startInstantId: start.id, endInstantId: end.id, label: '13m timer', visible: true })
     expect(useQuick.getState().recentTimers).toEqual([13 * MINUTE])
@@ -73,12 +73,12 @@ describe('Timer and Stopwatch buttons', () => {
   it('a stopwatch tracks its start, moves tracking to each lap, and keeps each lap as a span', () => {
     act.startStopwatch()
     const [s0] = sw().marks
-    expect(instant(s0)).toMatchObject({ label: 'Stopwatch', favorite: true })
+    expect(instant(s0)).toMatchObject({ ownName: 'Stopwatch', favorite: true })
     expect(entities.nowSpanOf(s0)?.visible).toBe(true)
 
     act.lapStopwatch()
     const [, l1] = sw().marks
-    expect(instant(l1)).toMatchObject({ label: 'Lap 1', favorite: true })
+    expect(instant(l1)).toMatchObject({ ownName: 'Lap 1', favorite: true })
     // By default the start stays favorited through laps: its span to Now is the total.
     expect(instant(s0).favorite).toBe(true)
     expect(entities.nowSpanOf(s0)?.visible).toBe(true)
@@ -88,7 +88,7 @@ describe('Timer and Stopwatch buttons', () => {
     act.stopStopwatch()
     const [, , stop] = sw().marks
     expect(sw().stopped).toBe(true)
-    expect(instant(stop).label).toBe('Stop')
+    expect(instant(stop).ownName).toBe('Stop')
     expect(entities.nowSpanOf(l1)).toBeUndefined()
     // Stopping ends tracking: the start is unfavorited too.
     expect(instant(s0).favorite).toBe(false)
@@ -446,7 +446,7 @@ describe('offset alarms (TLC-1)', () => {
     const pinned = act.pinBell(id, a)!
     expect(instant(id).alarms).toEqual([{ id: keep, offsetMs: 0 }])
     expect(instant(pinned).tsEpochMs).toBe(ts - 15 * MINUTE)
-    expect(instant(pinned).label).toBe('')
+    expect(instant(pinned).ownName).toBe('')
     expect(instant(pinned).alarms).toEqual([expect.objectContaining({ offsetMs: 0, sound: 'chime' })])
     expect(view().currentSelectedInstantId).toBe(pinned)
     expect(view().editingInstantId).toBe(pinned)
@@ -590,7 +590,7 @@ describe('stopNowSpan (the stop on a favorite’s live lane)', () => {
     const spanId = entities.nowSpanOf(id)!.id
     act.stopNowSpan(id)
     const end = useEntities.getState().instants.find(i => i.id !== id)!
-    expect(end.label).toBe('')
+    expect(end.ownName).toBe('')
     expect(Math.abs(end.tsEpochMs - now)).toBeLessThan(1000)
     expect(entities.getSpan(spanId)).toMatchObject({ startInstantId: id, endInstantId: end.id, endIsNow: false, visible: true })
     expect(instant(id).favorite).toBe(false)
@@ -637,7 +637,7 @@ describe('dropInstant', () => {
     const before = { ...view() }
     const id = act.dropInstant()
     const inst = instant(id)
-    expect(inst.label).toBe('')
+    expect(inst.ownName).toBe('')
     expect(Math.abs(inst.tsEpochMs - Date.now())).toBeLessThan(2000)
     expect(view()).toMatchObject({
       viewFocusMode: 'now', focusedInstantId: before.focusedInstantId, currentSelectedInstantId: null, editingInstantId: null, timeCenter: before.timeCenter,
@@ -655,7 +655,7 @@ describe('dropInstant', () => {
   it('can drop a favorite', () => {
     const id = act.dropInstant({ favorite: true })
     expect(instant(id).favorite).toBe(true)
-    expect(instant(id).label).toBe('')
+    expect(instant(id).ownName).toBe('')
   })
 })
 
@@ -1066,7 +1066,7 @@ describe('zoomToTimes', () => {
 
 describe('backup export and import', () => {
   const roundTrip = () => {
-    const r = parseBackup(JSON.stringify(act.exportBackup()))
+    const r = parseBackup(backupText(act.exportBackup()))
     if (!r.ok) throw new Error(r.error)
     return r.backup
   }
@@ -1134,27 +1134,27 @@ describe('repeating series (TLC-2)', () => {
     expect(list[0].id).toBe(id)
     expect(list.length).toBeGreaterThanOrEqual(14)
     expect(list[1].tsEpochMs - list[0].tsEpochMs).toBeGreaterThan(22 * HOUR) // a day apart (DST-proof)
-    expect(list[1]).toMatchObject({ label: 'Wake up', alarms: [{ offsetMs: 0 }] })
+    expect(list[1]).toMatchObject({ ownName: 'Wake up', alarms: [{ offsetMs: 0 }] })
   })
 
   it('editing one occurrence changes that one only, and offers to apply it to all future ones', () => {
     const { seriesId } = start()
     const second = occurrences(seriesId)[1]
     act.renameInstant(second.id, 'Sleep in')
-    expect(instant(second.id)).toMatchObject({ label: 'Sleep in', seriesEdited: true })
-    expect(occurrences(seriesId)[2].label).toBe('Wake up')
+    expect(instant(second.id)).toMatchObject({ ownName: 'Sleep in', seriesEdited: true })
+    expect(occurrences(seriesId)[2].ownName).toBe('Wake up')
     expect(useUi.getState().seriesHint).toBe(second.id)
     act.applyToFutureOccurrences(second.id)
     // The first is still ahead: it keeps the old rule, and the series splits at the second.
     const old = entities.getGroup(seriesId)!
-    expect(old).toMatchObject({ label: 'Wake up', until: dateKey(Date.now() + HOUR) })
-    expect(occurrences(seriesId).map(i => i.label)).toEqual(['Wake up'])
+    expect(old).toMatchObject({ ownName: 'Wake up', until: dateKey(Date.now() + HOUR) })
+    expect(occurrences(seriesId).map(i => i.ownName)).toEqual(['Wake up'])
     const next = instant(second.id).seriesId!
     expect(next).not.toBe(seriesId)
-    expect(entities.getGroup(next)).toMatchObject({ label: 'Sleep in', from: second.occurrence })
+    expect(entities.getGroup(next)).toMatchObject({ ownName: 'Sleep in', from: second.occurrence })
     expect(instant(second.id).seriesEdited).toBe(false)
     expect(occurrences(next).length).toBeGreaterThan(5)
-    expect(occurrences(next).every(i => i.label === 'Sleep in')).toBe(true)
+    expect(occurrences(next).every(i => i.ownName === 'Sleep in')).toBe(true)
     // One instant per series and date: the split made no second copies.
     const keys = useEntities.getState().instants.filter(i => i.occurrence).map(i => `${i.seriesId}@${i.occurrence}`)
     expect(new Set(keys).size).toBe(keys.length)
@@ -1191,26 +1191,26 @@ describe('repeating series (TLC-2)', () => {
     act.renameInstant(id, 'Rise')
     act.applyToFutureOccurrences(id)
     expect(occurrences(seriesId).map(i => i.id)).toEqual(ids)
-    expect(occurrences(seriesId).every(i => i.label === 'Rise')).toBe(true)
+    expect(occurrences(seriesId).every(i => i.ownName === 'Rise')).toBe(true)
   })
 
   it('editing a series from the Alarms tab moves its untouched occurrences, not those changed on their own', () => {
     const { seriesId } = start()
     const [, second, third] = occurrences(seriesId)
     act.renameInstant(second.id, 'Lie in')
-    act.updateSeries(seriesId, { label: 'Up', time: '06:45', alarms: [10 * MINUTE, 0] })
+    act.updateSeries(seriesId, { ownName: 'Up', time: '06:45', alarms: [10 * MINUTE, 0] })
     const t = instant(third.id)
-    expect(t.label).toBe('Up')
+    expect(t.ownName).toBe('Up')
     expect(new Date(t.tsEpochMs).getHours() * 60 + new Date(t.tsEpochMs).getMinutes()).toBe(6 * 60 + 45)
     expect(t.alarms?.map(a => a.offsetMs)).toEqual([10 * MINUTE, 0])
-    expect(instant(second.id).label).toBe('Lie in')
+    expect(instant(second.id).ownName).toBe('Lie in')
   })
 
   it('a computed occurrence (past the horizon) is stored when tapped', () => {
     const { seriesId } = start()
     const date = dateKey(Date.now() + 30 * 24 * HOUR)
     const stored = act.materializeOccurrence(`v:${seriesId}@${date}`)!
-    expect(instant(stored)).toMatchObject({ seriesId, occurrence: date, label: 'Wake up' })
+    expect(instant(stored)).toMatchObject({ seriesId, occurrence: date, ownName: 'Wake up' })
     expect(act.materializeOccurrence(`v:${seriesId}@${date}`)).toBe(stored)
   })
 
@@ -1246,7 +1246,7 @@ describe('sunrise and sunset (#11)', () => {
   it('a tapped sunset is stored as an instant named for it that follows the sun; repeating it repeats at each sunset', () => {
     const ts = nextSunEvent(Date.now(), SF, 'sunset')!
     const id = act.materializeOccurrence(sunVirtualId('sunset', ts))!
-    expect(instant(id)).toMatchObject({ label: 'Sunset', tsEpochMs: ts, sun: { event: 'sunset', lat: 37.77, lon: -122.42 } })
+    expect(instant(id)).toMatchObject({ ownName: 'Sunset', tsEpochMs: ts, sun: { event: 'sunset', lat: 37.77, lon: -122.42 } })
     expect(act.materializeOccurrence(sunVirtualId('sunset', ts))).toBe(id)
     act.repeatInstant(id, { kind: 'weekly', days: EVERY_DAY })
     const series = entities.getGroup(instant(id).seriesId)!
@@ -1258,11 +1258,11 @@ describe('sunrise and sunset (#11)', () => {
   it('the Alarm picker sets an alarm 30 minutes before sunset, once or every day', () => {
     const at = nextSunEvent(Date.now(), SF, 'sunset')!
     const once = act.setAlarm({ time: '18:30', at, repeat: null, warnings: [30 * MINUTE], label: '', onTime: false, sun: 'sunset' })!
-    expect(instant(once)).toMatchObject({ label: 'Sunset', tsEpochMs: at, sun: { event: 'sunset' } })
+    expect(instant(once)).toMatchObject({ ownName: 'Sunset', tsEpochMs: at, sun: { event: 'sunset' } })
     expect(instant(once).alarms?.map(a => a.offsetMs)).toEqual([30 * MINUTE])
     const first = act.setAlarm({ time: '18:30', at, repeat: { kind: 'weekly', days: EVERY_DAY }, warnings: [30 * MINUTE], label: 'Beach', onTime: false, sun: 'sunset' })!
     const series = entities.getGroup(instant(first).seriesId)!
-    expect(series).toMatchObject({ label: 'Beach', alarms: [30 * MINUTE], sun: { event: 'sunset' } })
+    expect(series).toMatchObject({ ownName: 'Beach', alarms: [30 * MINUTE], sun: { event: 'sunset' } })
     expect(useEntities.getState().instants.filter(i => i.seriesId === series.id).every(i => isAtSun(i))).toBe(true)
   })
 })
@@ -1273,7 +1273,7 @@ describe('virtual instants (#11): held while selected, real once changed', () =>
   afterEach(() => settings.setSkyLocation(null))
   const sunset = () => {
     const ts = nextSunEvent(Date.now(), SF, 'sunset')!
-    return { id: sunVirtualId('sunset', ts), tsEpochMs: ts, label: 'Sunset', sun: { event: 'sunset' as const, lat: SF.lat, lon: SF.lon }, virtual: true as const }
+    return { id: sunVirtualId('sunset', ts), tsEpochMs: ts, ownName: 'Sunset', sun: { event: 'sunset' as const, lat: SF.lat, lon: SF.lon }, virtual: true as const }
   }
   const saved = () => JSON.parse(localStorage.getItem('timeline.saved.v1') ?? '[]') as { id: string }[]
 
@@ -1295,7 +1295,7 @@ describe('virtual instants (#11): held while selected, real once changed', () =>
     act.holdVirtual(v)
     act.selectInstant(v.id)
     act.renameInstant(v.id, 'Beach')
-    expect(instant(v.id)).toMatchObject({ label: 'Beach', sun: { event: 'sunset' } })
+    expect(instant(v.id)).toMatchObject({ ownName: 'Beach', sun: { event: 'sunset' } })
     expect(instant(v.id).virtual).toBeUndefined()
     expect(view().currentSelectedInstantId).toBe(v.id)
     expect(saved().map(i => i.id)).toContain(v.id)
@@ -1325,7 +1325,7 @@ describe('virtual instants (#11): held while selected, real once changed', () =>
     act.selectInstant(v.id)
     expect(act.isSavedSun(instant(v.id))).toBe(true)
     act.revertToComputed(v.id)
-    expect(instant(v.id)).toMatchObject({ label: 'Sunset', virtual: true })
+    expect(instant(v.id)).toMatchObject({ ownName: 'Sunset', virtual: true })
     expect(instant(v.id).hidden).toBeUndefined()
     expect(view().currentSelectedInstantId).toBe(v.id)
     expect(saved().map(i => i.id)).not.toContain(v.id)
@@ -1339,7 +1339,7 @@ describe('virtual instants (#11): held while selected, real once changed', () =>
   it('back to computed: another place’s saved sunset just goes; an Alarm picker sunset gives way to the computed one', () => {
     const LA = { lat: 34.05, lon: -118.24, name: 'Los Angeles' }
     const ts = nextSunEvent(Date.now(), LA, 'sunset')!
-    entities.addInstants([{ id: sunVirtualId('sunset', ts), tsEpochMs: ts, label: 'Sunset', favorite: false, sun: { event: 'sunset', lat: LA.lat, lon: LA.lon, place: LA.name } }])
+    entities.addInstants([{ id: sunVirtualId('sunset', ts), tsEpochMs: ts, ownName: 'Sunset', favorite: false, sun: { event: 'sunset', lat: LA.lat, lon: LA.lon, place: LA.name } }])
     act.focusInstant(sunVirtualId('sunset', ts))
     act.revertToComputed(sunVirtualId('sunset', ts))
     expect(entities.getInstant(sunVirtualId('sunset', ts))).toBeUndefined()

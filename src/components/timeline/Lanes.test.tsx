@@ -245,7 +245,11 @@ describe('moving an instant', () => {
     act(() => { act$.enterMove(id); engine.cancelTransition() })
     const inst = entities.getInstant(id)!
     render(<BottomLanes lanes={[{ key: 'implied-move', kind: 'moving', selected: inst, a: inst.tsEpochMs, b: 'center', top: 10, index: 0 }]} />)
-    fireEvent.doubleClick(screen.getByRole('button', { name: /How far Rice moved/ }))
+    // One tap shows no tool: only a double-tap (or Enter) types it.
+    const chip = screen.getByRole('button', { name: /How far Rice moved/ })
+    fireEvent.click(chip)
+    expect(screen.getAllByRole('button')).toEqual([chip])
+    fireEvent.doubleClick(chip)
     expect(screen.getByLabelText(/Offset from where it was/)).toBeInTheDocument()
     // Typed, the cursor goes there and the move goes on; ✓ lands it.
     act(() => act$.moveInstantBy(20 * MINUTE))
@@ -324,7 +328,7 @@ describe('a todo’s plan', () => {
     const { fireEvent } = await import('@testing-library/react')
     const now = engine.getFrame().now
     const at = entities.createInstant(now + 10 * MINUTE, 'Laundry')
-    render(<BottomLanes lanes={[{ key: 'plan:t1', kind: 'block', block: { key: 'plan:t1', start: now + 10 * MINUTE, end: now + 30 * MINUTE, label: 'Laundry', look: 'planned', instantId: at }, a: now + 10 * MINUTE, b: now + 30 * MINUTE, top: 200, index: 0 }]} />)
+    render(<BottomLanes lanes={[{ key: 'plan:t1', kind: 'block', block: { key: 'plan:t1', start: now + 10 * MINUTE, end: now + 30 * MINUTE, look: 'planned', instantId: at }, a: now + 10 * MINUTE, b: now + 30 * MINUTE, top: 200, index: 0 }]} />)
     fireEvent.doubleClick(screen.getByRole('button', { name: /Planned: Laundry, 20m/ }))
     expect(screen.getByRole('dialog', { name: 'How long Laundry takes' })).toBeInTheDocument()
   })

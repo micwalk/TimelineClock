@@ -57,6 +57,10 @@ describe('buttons draw over labels', () => {
     expect(laneButton).toBeGreaterThan(z('.tl-lane--labels'))
   })
 
+  it('a box opened from a lane is over every chip and its tools', () => {
+    expect(z('.tl-lane--labels:has(.popover--chip)')).toBeGreaterThan(Math.max(selected, moving, selectedSpan, token('--z-controls')))
+  })
+
   it("a focused todo's plan bar stays under chips with tools", () => {
     expect(z('.tl-lane--lines.is-over')).toBeLessThan(Math.min(focusedPlain, loneButton, selectedSpan))
   })

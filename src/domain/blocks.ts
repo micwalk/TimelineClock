@@ -13,8 +13,6 @@ export interface TimeBlock {
   key: string
   start: number
   end: number
-  /** Its name (for screen readers: its chip shows its length alone, its instant's chip names it). */
-  label: string
   look: BlockLook
   /** The instant a tap on it selects (a todo's `at`). */
   instantId?: string

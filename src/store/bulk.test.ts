@@ -73,7 +73,7 @@ describe('several at once', () => {
     expect(act.bulkTag(new Set(ids), '🏋️', { name: 'Gym' })).toBe(3)
     expect(ids.map(id => get(id)?.tag)).toEqual(['🏋️', '🏋️', '🏋️'])
     expect(tagRec('🏋️')?.name).toBe('Gym')
-    expect(ids.map(id => get(id)?.label)).toEqual(['gym', 'gym', 'gym'])
+    expect(ids.map(id => get(id)?.ownName)).toEqual(['gym', 'gym', 'gym'])
     act.undo()
     expect(ids.map(id => get(id)?.tag)).toEqual([undefined, undefined, undefined])
     expect(tagRec('🏋️')).toBeUndefined()

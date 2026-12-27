@@ -4,7 +4,7 @@ import { NO_FILTER, dayHeader, daysWords, isFiltering, matchesFilter, matchesWor
 import { HOUR } from './time.ts'
 
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime()
-const inst = (id: string, ts: number, extra: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: ts, label: '', ...extra })
+const inst = (id: string, ts: number, extra: Partial<InstantRecord> = {}): InstantRecord => ({ id, tsEpochMs: ts, ownName: '', ...extra })
 const now = at(2026, 12, 12, 15)
 
 describe('agenda list', () => {
@@ -51,9 +51,9 @@ describe('agenda list', () => {
   })
 
   it('filters by words in the name or note, and by what an instant has', () => {
-    const rice = inst('r', now, { label: 'Rice on', note: 'Basmati, 2 cups' })
+    const rice = inst('r', now, { ownName: 'Rice on', note: 'Basmati, 2 cups' })
     const bare = inst('u', now)
-    const alarm = inst('al', now + HOUR, { label: 'Dentist', alarms: [{ id: 'x', offsetMs: 0 }] })
+    const alarm = inst('al', now + HOUR, { ownName: 'Dentist', alarms: [{ id: 'x', offsetMs: 0 }] })
     expect(isFiltering(NO_FILTER)).toBe(false)
     expect(matchesFilter(rice, { ...NO_FILTER, q: 'basmati' }, 'Rice on')).toBe(true)
     expect(matchesFilter(rice, { ...NO_FILTER, q: 'rice cups' }, 'Rice on')).toBe(true)

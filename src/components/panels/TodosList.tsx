@@ -35,7 +35,7 @@ import { RepeatPicker } from '../common/RepeatPicker.tsx'
 import { formatClockCompact, formatDuration, formatDurationShort, formatMonthDay } from '../../domain/format.ts'
 import { parseTimerInput } from '../../domain/quickCreate.ts'
 import { DAY, MINUTE } from '../../domain/time.ts'
-import { useEntities } from '../../store/entities.ts'
+import { useEntities, useNames } from '../../store/entities.ts'
 import { getTodoTimes } from '../../store/settings.ts'
 import { useLayout } from '../../store/layout.ts'
 import { ui, useUi } from '../../store/ui.ts'
@@ -497,8 +497,9 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
     act.completeTodo(todo.id, box ? doneOrigin(box) : undefined)
   }
   const tagName = useTagName(todo.tag)
-  // Made from an unnamed instant: it reads as its time, as the instant does.
-  const name = todo.label || (at ? clock(at.tsEpochMs) : '')
+  // Its name, else its habit's; made from an unnamed instant it reads as that does (its emoji already leads the row).
+  const called = useNames().todo(todo, at)
+  const name = called.kind === 'emoji' ? (at ? clock(at.tsEpochMs) : '') : called.text
   const dur = todo.durationMs ? <Duration ms={todo.durationMs} /> : null
   const sub: ReactNode = (() => {
     if (state === 'waiting' && at) return dotted([TODO_COPY.since(clock(at.tsEpochMs)), dur])
@@ -527,9 +528,10 @@ const TodoRowView = memo(function TodoRowView({ row, drag }: { row: TodoRow; dra
         <span className="todo-row__main">
           {renaming ? (
             <span className="todo-row__rename" onClick={e => e.stopPropagation()}>
-              <InlineInput initial={todo.label} ariaLabel="Todo name" multiline className="todo-row__input chip-input glow-box" onCommit={v => { act.renameTodo(todo.id, v); setRenaming(false) }} onCancel={() => setRenaming(false)} />
+              {/* eslint-disable-next-line no-restricted-syntax -- the rename box */}
+              <InlineInput initial={todo.ownName} ariaLabel="Todo name" multiline className="todo-row__input chip-input glow-box" onCommit={v => { act.renameTodo(todo.id, v); setRenaming(false) }} onCancel={() => setRenaming(false)} />
             </span>
-          ) : <span className="todo-row__name" title={name}>{todo.tag && <HabitEmoji tag={todo.tag} className="todo-row__tag" aria-label={`${todo.tag} ${tagName ?? ''}`.trim()} title={HABIT_UI.holdForHabit} onTap={() => tap()} />}{name || tagName}</span>}
+          ) : <span className="todo-row__name" title={name}>{todo.tag && <HabitEmoji tag={todo.tag} className="todo-row__tag" aria-label={`${todo.tag} ${tagName ?? ''}`.trim()} title={HABIT_UI.holdForHabit} onTap={() => tap()} />}{name}</span>}
           {state === 'counting' ? (
             <LiveText className="todo-row__sub mono" watch={bySecond}
               compute={f => [length(todoActual(mine, spans, f.now, todo.startedId, todo.extraMs).ms), todo.durationMs ? TODO_COPY.planned(length(todo.durationMs)) : ''].filter(Boolean).join(' · ')} />
@@ -597,11 +599,12 @@ export function TodosList() {
   const minute = useFrameValue(byMinute)
   const all = useTodoSections(minute)
   const search = useAgendaSearch()
+  const names = useNames()
   const s = useMemo(() => {
     if (!search.on) return all
-    const keep = (rows: TodoRow[]) => rows.filter(r => search.has(r.todo.label, search.habit(r.todo.tag), r.at?.note))
+    const keep = (rows: TodoRow[]) => rows.filter(r => search.has(names.todo(r.todo, r.at).text, search.habit(r.todo.tag), r.at?.note))
     return { ...all, active: keep(all.active), now: keep(all.now), today: keep(all.today), upcoming: keep(all.upcoming), unscheduled: keep(all.unscheduled), done: keep(all.done) }
-  }, [all, search])
+  }, [all, search, names])
   const [showAll, setShowAll] = useState(false)
   const now = minute * 60_000
   // A todo to find (a long-press on its chip's box): unfold the far ones if it is there, then scroll its row into view.

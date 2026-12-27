@@ -20,7 +20,7 @@ beforeEach(() => {
   // When the example was written: Nov 26, 2026, 8:00 PM in New York.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-27T01:00:00Z') })
   engine.cancelTransition()
-  useEntities.setState({ instants: [{ id: 'mine', tsEpochMs: Date.now() - MINUTE, label: 'Already here' }], spans: [], groups: [], todos: [], collections: sanitizeCollections([]) })
+  useEntities.setState({ instants: [{ id: 'mine', tsEpochMs: Date.now() - MINUTE, ownName: 'Already here' }], spans: [], groups: [], todos: [], collections: sanitizeCollections([]) })
   useView.setState(initialViewState())
 })
 afterEach(() => { vi.useRealTimers() })

@@ -4,8 +4,9 @@
 // instant, so it moves with it. One alarm is named by a ring key, "<instant id>|<alarm id>":
 // the ringing list, notifications and the Android app's alarms all use it.
 import type { AlarmRecord, InstantRecord } from './entities.ts'
-import { displayName, legacyAlarmId } from './entities.ts'
-import { formatClockCompact, formatDuration } from './format.ts'
+import { legacyAlarmId } from './entities.ts'
+import type { Names } from './names.ts'
+import { formatDuration } from './format.ts'
 import { MINUTE, SECOND } from './time.ts'
 
 export interface RingingAlarm {
@@ -47,12 +48,12 @@ export const findAlarm = (inst: InstantRecord | undefined, alarmId: string) => i
 
 /**
  * "Wake up" for an alarm at its instant; "Wake up in 15m" for a warning before it; "Wake up
- * (snoozed)" for a snooze after it; "Rice, 10m ago" for an alarm set after it. Unnamed instants
- * read as their time.
+ * (snoozed)" for a snooze after it; "Rice, 10m ago" for an alarm set after it. An unnamed instant
+ * says its habit, its span or its time (domain/names); at its time, '' for one with only that.
  */
-export function alarmLabel(inst: InstantRecord, a: AlarmRecord): string {
-  if (a.offsetMs === 0) return inst.label
-  const name = displayName(inst.label, formatClockCompact(inst.tsEpochMs, false))
+export function alarmLabel(names: Pick<Names, 'known' | 'of'>, inst: InstantRecord, a: AlarmRecord): string {
+  if (a.offsetMs === 0) return names.known(inst) ?? ''
+  const name = names.of(inst)
   if (a.offsetMs > 0) return `${name} in ${formatDuration(a.offsetMs, { exact: true })}`
   return a.snoozeOf ? `${name} (snoozed)` : `${name}, ${formatDuration(-a.offsetMs, { exact: true })} ago`
 }

@@ -5,8 +5,9 @@ import { useMemo } from 'react'
 import { create } from 'zustand'
 import type { AlarmAnswer, AlarmRecord, InstantRecord, SpanReadingKind, SpanRecord } from '../domain/entities.ts'
 import type { LengthUnits } from '../domain/format.ts'
+import { formatClockCompact } from '../domain/format.ts'
 import type { AlarmSound } from '../domain/sounds.ts'
-import { NOW_SENTINEL, newAlarmId, newInstantId, newSpanId, sanitizeInstants, sanitizeSpans, storedInstants, orderSpans, syncFavorites } from '../domain/entities.ts'
+import { NOW_SENTINEL, newAlarmId, newInstantId, newSpanId, sanitizeInstants, sanitizeSpans, storedInstants, orderSpans, syncFavorites, toStored } from '../domain/entities.ts'
 import type { LaneZoom } from '../domain/laneZoom.ts'
 import { syncAlarmVisibility } from '../domain/alarms.ts'
 import type { GroupRecord } from '../domain/series.ts'
@@ -20,6 +21,8 @@ import type { SpanNames } from '../domain/spanNames.ts'
 import type { TagRecord } from '../domain/habits.ts'
 import { sanitizeTagRecords, settlePlanTags, syncTags, touchTag } from '../domain/habits.ts'
 import { spanNamesOf } from '../domain/spanNames.ts'
+import type { Names } from '../domain/names.ts'
+import { namesFrom } from '../domain/names.ts'
 
 const INSTANTS_KEY = 'timeline.saved.v1'
 const SPANS_KEY = 'timeline.spans.v1'
@@ -58,16 +61,16 @@ export const useEntities = create<EntitiesState>(() => {
 // while the phone is still where they were made, so a later trip doesn't restamp them.
 {
   const raw = loadJson<unknown>(GROUPS_KEY, [])
-  if (Array.isArray(raw) && raw.some(g => g && typeof g === 'object' && !('zone' in g))) saveJson(GROUPS_KEY, useEntities.getState().groups)
+  if (Array.isArray(raw) && raw.some(g => g && typeof g === 'object' && !('zone' in g))) saveJson(GROUPS_KEY, useEntities.getState().groups.map(toStored))
 }
 
 useEntities.subscribe((s, prev) => {
   // Virtual instants held while selected are never saved.
-  if (s.instants !== prev.instants) saveJson(INSTANTS_KEY, storedInstants(s.instants))
+  if (s.instants !== prev.instants) saveJson(INSTANTS_KEY, storedInstants(s.instants).map(toStored))
   if (s.spans !== prev.spans) saveJson(SPANS_KEY, s.spans)
-  if (s.groups !== prev.groups && s.groups) saveJson(GROUPS_KEY, s.groups)
+  if (s.groups !== prev.groups && s.groups) saveJson(GROUPS_KEY, s.groups.map(toStored))
   if (s.collections !== prev.collections && s.collections) saveJson(COLLECTIONS_KEY, s.collections)
-  if (s.todos !== prev.todos && s.todos) saveJson(TODOS_KEY, s.todos)
+  if (s.todos !== prev.todos && s.todos) saveJson(TODOS_KEY, s.todos.map(toStored))
   if (s.tags !== prev.tags && s.tags) saveJson(TAGS_KEY, s.tags)
 })
 
@@ -99,7 +102,33 @@ export function useFavoriteUnits(inst: Pick<InstantRecord, 'id' | 'favorite'> | 
   return useEntities(s => (inst?.favorite ? s.spans.find(sp => sp.endIsNow && sp.startInstantId === inst.id)?.units : undefined))
 }
 
-/** Borrowed names (domain/spanNames) for the instants shown: what unnamed ends say on chips and in references. */
+/**
+ * What every instant, todo and repeat is called (domain/names): its own name, else its habit's, its
+ * span's or its time. Worked out once per change of the data, so readers can compare by identity.
+ */
+const namesCache = new WeakMap<InstantRecord[], { from: unknown[]; names: Names }>()
+export function namesIn(s: EntitiesState = get()): Names {
+  const instants = shownInstants(s)
+  const from = [s.spans, s.todos, s.groups, s.tags]
+  const hit = namesCache.get(instants)
+  if (hit && hit.from.every((x, k) => x === from[k])) return hit.names
+  const names = namesFrom({ spans: spanNamesOf(instants, s.spans), todos: s.todos ?? [], groups: s.groups ?? [], tags: s.tags ?? [] })
+  namesCache.set(instants, { from, names })
+  return names
+}
+
+/** namesIn as a hook: a list naming many. One instant: useInstantName, which re-renders only when its name changes. */
+export const useNames = (): Names => useEntities(namesIn)
+
+/** What one instant is called (domain/names `known`), or undefined when there is only its time to say. */
+export const useKnownName = (inst: InstantRecord | undefined): string | undefined => useEntities(s => (inst ? namesIn(s).known(inst) : undefined))
+
+/** What one instant is called, its time when there is nothing else. */
+export function useInstantName(inst: InstantRecord): string {
+  return useKnownName(inst) ?? formatClockCompact(inst.tsEpochMs, false)
+}
+
+/** Borrowed span names (domain/spanNames) for the instants shown: what an unnamed start's chip says, whose name a chip carries, and box ends. What to call an instant: useNames. */
 export function useSpanNames(): SpanNames {
   const instants = useShownInstants()
   const spans = useEntities(s => s.spans)
@@ -183,7 +212,7 @@ export const entities = {
     const rec: InstantRecord = {
       id: newInstantId(),
       tsEpochMs,
-      label,
+      ownName: label,
       favorite: false,
       createdAt: Date.now(),
       ...(opts.alarm ? { alarms: [{ id: newAlarmId(), offsetMs: 0 }] } : {}),
@@ -242,7 +271,7 @@ export const entities = {
     }))
   },
 
-  setInstantLabel: (id: string, label: string) => patchInstant(id, () => ({ label })),
+  setInstantLabel: (id: string, label: string) => patchInstant(id, () => ({ ownName: label })),
   /** Puts an emoji tag on an instant (undefined takes it off); the tag is marked used. */
   setInstantTag(id: string, tag: string | undefined, now = Date.now()) {
     patchInstant(id, () => ({ tag }))

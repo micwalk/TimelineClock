@@ -31,11 +31,10 @@ import { LiveText } from '../../engine/LiveText.tsx'
 import { formatClockCompact, formatRelativeShort } from '../../domain/format.ts'
 import type { RingingAlarm } from '../../domain/alarms.ts'
 import { ringKey } from '../../domain/alarms.ts'
-import { displayName } from '../../domain/entities.ts'
 import { MINUTE } from '../../domain/time.ts'
 import { SNOOZE_MINUTES } from '../../services/AlarmScheduler.ts'
 import { useAlarms } from '../../store/alarms.ts'
-import { useEntities } from '../../store/entities.ts'
+import { useEntities, useKnownName } from '../../store/entities.ts'
 import { getTodoTimes } from '../../store/settings.ts'
 import * as act from '../../store/actions.ts'
 import { readWhen } from '../../domain/todos.ts'
@@ -77,7 +76,7 @@ function TodoCard({ alarm, todoId, chime = false }: { alarm: RingingAlarm; todoI
   const inst = useEntities(s => s.instants.find(i => i.id === alarm.instantId))
   const choices = act.ringingChoicesFor(key)
   const ts = inst?.tsEpochMs ?? alarm.tsEpochMs
-  const name = displayName(inst?.label, clock(ts))
+  const name = useKnownName(inst) ?? clock(ts)
   const now = act.nowTime()
   // A warning: it isn't time yet ("in 10m · get ready").
   const warning = (inst?.alarms?.find(a => a.id === alarm.alarmId)?.offsetMs ?? 0) > 0
@@ -144,7 +143,7 @@ function PlainAlarmCard({ alarm }: { alarm: RingingAlarm }) {
   const inst = useEntities(s => s.instants.find(i => i.id === alarm.instantId))
   const choices = act.ringingChoicesFor(key)
   const ts = inst?.tsEpochMs ?? alarm.tsEpochMs
-  const name = displayName(inst?.label, clock(ts))
+  const name = useKnownName(inst) ?? clock(ts)
   const now = act.nowTime()
   // What's typed is taken as said: no landing on the instant (where it lands is the box's submit).
   const parse = (text: string): SnoozeTyped | null => {
@@ -201,10 +200,11 @@ function PlainChimeCard({ chime }: { chime: RingingAlarm }) {
   const key = ringKey(chime.instantId, chime.alarmId)
   const inst = useEntities(s => s.instants.find(i => i.id === chime.instantId))
   const ts = inst?.tsEpochMs ?? chime.tsEpochMs
+  const name = useKnownName(inst) ?? clock(ts)
   return (
     <div className="alarm-card alarm-card--chime">
       <div className="alarm-card__head">
-        <span className="alarm-card__label">{displayName(inst?.label, clock(ts))}</span>
+        <span className="alarm-card__label">{name}</span>
         <span className="alarm-card__time mono">{clock(ts)}</span>
       </div>
       <div className="alarm-card__chime-row">

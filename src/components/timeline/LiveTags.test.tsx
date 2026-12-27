@@ -48,7 +48,7 @@ describe('NowTag', () => {
     fireEvent.doubleClick(screen.getByRole('button', { name: /^now/i }))
     const [inst] = useEntities.getState().instants
     expect(inst).toBeDefined()
-    expect(inst.label).toBe('')
+    expect(inst.ownName).toBe('')
     expect(useView.getState()).toMatchObject({ editingInstantId: inst.id, currentSelectedInstantId: inst.id, viewFocusMode: 'now' })
   })
 
@@ -159,7 +159,7 @@ describe('CursorTag', () => {
     const center = useView.getState().timeCenter
     fireEvent.click(screen.getByRole('button', { name: 'Drop an instant at the cursor and name it' }))
     const inst = useEntities.getState().instants[1]
-    expect(inst.label).toBe('')
+    expect(inst.ownName).toBe('')
     expect(Math.abs(inst.tsEpochMs - center)).toBeLessThan(2000)
     // Selected like any chip: the previous selection's lane to it shows.
     expect(useView.getState()).toMatchObject({ viewFocusMode: 'cursor', editingInstantId: inst.id, currentSelectedInstantId: inst.id, secondarySelectedInstantId: before })
@@ -171,7 +171,7 @@ describe('CursorTag', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Drop an instant at the cursor and name it' }))
     act(() => actions.moveCursorBy(60_000))
     expect(useView.getState().editingInstantId).toBeNull()
-    expect(useEntities.getState().instants[0].label).toBe('')
+    expect(useEntities.getState().instants[0].ownName).toBe('')
   })
 
   it('folds into its arrowhead from its hide button (line too), and the arrowhead brings it back', () => {

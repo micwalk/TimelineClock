@@ -22,7 +22,7 @@ describe('DataSettings', () => {
     fireEvent.click(screen.getByLabelText('Settings'))
     fireEvent.click(screen.getByRole('button', { name: 'Import' }))
     expect(useSettings.getState().glow).toBe(1)
-    expect(useEntities.getState().instants.map(i => i.label)).toEqual(['Here', 'There'])
+    expect(useEntities.getState().instants.map(i => i.ownName)).toEqual(['Here', 'There'])
     expect(screen.getByRole('status')).toHaveTextContent('Imported data (combined).')
   })
 
@@ -34,7 +34,7 @@ describe('DataSettings', () => {
     expect(screen.getByLabelText('Settings')).toBeDisabled()
     fireEvent.click(screen.getByLabelText('Replace current data'))
     fireEvent.click(screen.getByRole('button', { name: 'Replace' }))
-    expect(useEntities.getState().instants.map(i => i.label)).toEqual(['There'])
+    expect(useEntities.getState().instants.map(i => i.ownName)).toEqual(['There'])
   })
 
   it('reports a bad file', async () => {
