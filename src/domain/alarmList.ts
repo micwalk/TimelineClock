@@ -6,7 +6,8 @@
 import type { AlarmAnswer, AlarmRecord, InstantRecord } from './entities.ts'
 import { isArmed, ringTime } from './alarms.ts'
 import type { GroupRecord, SeriesRecord } from './series.ts'
-import { seriesEnded } from './series.ts'
+import { allDone, seriesEnded } from './series.ts'
+import type { TodoRecord } from './todos.ts'
 import { DAY } from './time.ts'
 
 export interface AlarmList {
@@ -22,8 +23,8 @@ export function nextRing(inst: InstantRecord, now: number): number | null {
   return best
 }
 
-export function alarmList(instants: readonly InstantRecord[], groups: readonly GroupRecord[], now: number, recentMs = DAY): AlarmList {
-  const repeating = groups.filter((g): g is SeriesRecord => g.kind === 'series' && g.alarms.length > 0 && !seriesEnded(g, now)).map(series => {
+export function alarmList(instants: readonly InstantRecord[], groups: readonly GroupRecord[], now: number, todos: readonly TodoRecord[] = [], recentMs = DAY): AlarmList {
+  const repeating = groups.filter((g): g is SeriesRecord => g.kind === 'series' && g.alarms.length > 0 && !seriesEnded(g, now) && !allDone(g, instants, todos)).map(series => {
     const ahead = instants
       .filter(i => i.seriesId === series.id)
       .map(i => ({ i, ring: nextRing(i, now) }))
@@ -53,8 +54,8 @@ export interface RepeatRow {
 }
 
 /** The Agenda's Repeats tab: every series (alarms or not) not ended yet, the next one first. */
-export function repeatList(instants: readonly InstantRecord[], groups: readonly GroupRecord[], now: number): RepeatRow[] {
-  return groups.filter((g): g is SeriesRecord => g.kind === 'series' && !seriesEnded(g, now)).map(series => ({
+export function repeatList(instants: readonly InstantRecord[], groups: readonly GroupRecord[], now: number, todos: readonly TodoRecord[] = []): RepeatRow[] {
+  return groups.filter((g): g is SeriesRecord => g.kind === 'series' && !seriesEnded(g, now) && !allDone(g, instants, todos)).map(series => ({
     series,
     next: instants.filter(i => i.seriesId === series.id && i.tsEpochMs > now).sort((a, b) => a.tsEpochMs - b.tsEpochMs)[0] ?? null,
   })).sort((a, b) => (a.next?.tsEpochMs ?? Infinity) - (b.next?.tsEpochMs ?? Infinity) || a.series.time.localeCompare(b.series.time))

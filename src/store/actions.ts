@@ -46,7 +46,7 @@ import type { AlarmSound } from '../domain/sounds.ts'
 import { isChime, isFrequent, soundOf } from '../domain/sounds.ts'
 import type { GroupRecord, Repeat, RepeatEnds, SeriesRecord } from '../domain/series.ts'
 import {
-  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, beatStart, holdQuiet, firstSlotTs, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, addDaysToKey, daysMoved, moveSeriesDays, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, endsFrom, seriesTag, chainOf, dynamicRepeat, gapIn, isDynamic, planNext, slotOf, takesGaps, SNOOZE_LEAST, SNOOZE_MINUTES, SNOOZE_MOST, snoozeMinOf,
+  LOCAL_ZONE, OCCURRENCE_HORIZON_MS, beatStart, holdQuiet, firstSlotTs, nextOccurrence, anchorRepeat, fixEnds, recountEnds, withEnds, hasEnds, isMinutesRepeat, occursOn, occurrencesBetween, isSlotKey, slotKey, clockKey, dateKey, duplicateOccurrences, newGroupId, seriesZone, occursAheadBefore, splitSeries, addDaysToKey, daysMoved, moveSeriesDays, newOccurrence, isIntervalRepeat, virtualOccurrences, occurrenceTs, parseVirtualId, planOccurrences, refreshOccurrence, remakeable, ruleFromOccurrence, seriesFromInstant, backfillOccurrences, staleFills, nextAfterDone, madeBefore, seriesTag, chainOf, dynamicRepeat, gapIn, isDynamic, planNext, slotOf, takesGaps, SNOOZE_LEAST, SNOOZE_MINUTES, SNOOZE_MOST, snoozeMinOf,
 } from '../domain/series.ts'
 import { displayZone } from '../domain/zones.ts'
 import { newAlarmId, newInstantId, storedInstants } from '../domain/entities.ts'
@@ -2317,8 +2317,17 @@ export const endSeries = undoable('End series', function endSeries(seriesId: str
 export const setSeriesEnds = undoable('Repeat ends', function setSeriesEnds(seriesId: string, ends: RepeatEnds, since?: number) {
   const series = entities.getGroup(seriesId)
   if (!series) return
-  entities.putGroup(withEnds(series, ends, since ?? series.endsBy?.since ?? Date.now()))
+  const from = since ?? series.endsBy?.since ?? Date.now()
+  // Counted from done, those before the one it counts from aren't among its Occurrences.
+  const kept = series.endsBy?.count !== undefined && series.endsBy.since === from ? series.endsBy.before : undefined
+  entities.putGroup(withEnds(series, ends, from, kept ?? (nextAfterDone(series) ? madeBefore(series, storedInstants(useEntities.getState().instants), from) : 0)))
   refreshSeries(seriesId)
+  // Over, and now it runs on: its next one is made.
+  const next = entities.getGroup(seriesId)
+  if (!next || !nextAfterDone(next)) return
+  const c = chain(next)
+  const last = c?.head.todo
+  if (c && last && c.left > 0 && last.role === 'done' && entities.getTodo(last.id)?.status === 'done') makeNextAfterDone(last.id, entryEnd(c.head.id, c.head.tsEpochMs))
 })
 
 // --- Occurrence keys: dates, or a minutes repeat's slots ---------------------------------------
@@ -3327,19 +3336,12 @@ function makeNext(todoId: string, ts: number, follow?: { inst: InstantRecord; mo
   const stored = storedInstants(instants).filter(i => i.id !== follow?.inst.id)
   const open = (todos ?? []).filter(t => t.seriesId === series.id && t.status === 'open' && t.id !== follow?.inst.todo?.id)
   if (open.some(t => { const at = todoAt(stored.filter(i => i.todo?.id === t.id)); return !!t.startedId || !at || at.tsEpochMs <= ts })) return
-  // Each one made (a plan, or the ✓ that took its place); two could share a date in 0.15.3.
-  const made = new Set(stored.filter(i => i.seriesId === series.id && !!i.todo && !!i.occurrence).map(i => i.todo!.id)).size
-  const count = series.endsBy?.count
-  // Its other ends, not the count (worked out for the schedule, which this isn't).
-  const { count: _c, since, ...others } = series.endsBy ?? { since: 0 }
-  void _c
-  const from: SeriesRecord = series.endsBy ? { ...fixEnds(series), ...endsFrom(series, others, since), endsBy: series.endsBy } : series
   // The gap: what was done says it, else the repeat's own. One put ahead by hand may be the next.
   const said = gapIn(series, todoInstants(todoId).find(i => i.todo?.role === 'done')?.ownName)
   const all = chainOf(series, stored, todos ?? [])
   const ahead = all ? [...(openAt(all.head, open) ? [{ inst: all.head, skipped: false, slot: slotOf(series, all.head) }] : []), ...all.ahead] : []
-  const plan = planNext(from, ts, todo.status === 'dropped' ? all?.gap : said, ahead.filter(a => a.inst.tsEpochMs > ts || !a.skipped), all?.gap)
-  if (!plan) { entities.putGroup(from); return }
+  const plan = planNext(series, ts, todo.status === 'dropped' ? all?.gap : said, ahead.filter(a => a.inst.tsEpochMs > ts || !a.skipped), all?.gap)
+  if (!plan) return
   const next = plan.rule
   if (plan.keep) {
     entities.putGroup(next)
@@ -3359,7 +3361,8 @@ function makeNext(todoId: string, ts: number, follow?: { inst: InstantRecord; mo
     return to
   }
   entities.putGroup(next)
-  if (count !== undefined && made >= count) return
+  // As many as its Occurrences were made (each a todo; two could share a date in 0.15.3).
+  if ((all?.left ?? Infinity) <= 0) return
   const first = plan.make!
   if (follow && takeSlot(series, follow.inst.id, first.date)) {
     unringLate(follow.inst.id)
@@ -3467,7 +3470,18 @@ export const setTodoRepeatAfter = undoable('Next from', function setTodoRepeatAf
   if (!series?.todo || nextAfterDone(series) === (after === 'done')) return
   const { after: _a, ...todo } = series.todo
   void _a
-  if (after === 'schedule') { entities.putGroup({ ...series, todo }); return }
+  if (after === 'schedule') {
+    // Its Occurrences and Duration count on from the one to do: what is left of them.
+    const c = chain(series)
+    const { count, lengthMs, since = 0 } = series.endsBy ?? {}
+    const at = c?.head.tsEpochMs ?? since
+    const made = c && count !== undefined ? count + (series.endsBy!.before ?? 0) - c.left : 0
+    const next = { ...series, todo }
+    entities.putGroup(series.endsBy ? withEnds(next, {
+      ...series.endsBy, ...(count !== undefined && c ? { count: Math.max(1, c.left + 1) } : {}), ...(lengthMs !== undefined ? { lengthMs: Math.max(1, lengthMs - (at - since)) } : {}),
+    }, at, Math.max(0, made - 1)) : next)
+    return
+  }
   const open = laterOpenOccurrences(seriesId)
     .map(id => entities.getInstant(id)!)
     .sort((a, b) => (a.occurrence! < b.occurrence! ? -1 : 1))
@@ -3476,7 +3490,9 @@ export const setTodoRepeatAfter = undoable('Next from', function setTodoRepeatAf
   const later = open.slice(1).filter(i => i.tsEpochMs > now).map(i => i.id)
   for (const id of later) view.forgetInstant(id)
   entities.deleteInstants(later)
-  entities.putGroup({ ...series, todo: { ...todo, after: 'done' } })
+  const next: SeriesRecord = { ...series, todo: { ...todo, after: 'done' } }
+  const ends = series.endsBy
+  entities.putGroup(ends ? withEnds(next, ends, ends.since, ends.before ?? madeBefore(next, storedInstants(useEntities.getState().instants), ends.since)) : next)
 })
 
 /**

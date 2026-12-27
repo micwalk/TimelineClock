@@ -110,6 +110,16 @@ public class RepeatsTest {
     }
 
     @Test
+    public void noMoreThanItsOccurrences() throws JSONException {
+        JSONObject made = new JSONObject().put("id", "t1").put("next", Repeats.nextKey("s1", 5));
+        JSONObject other = new JSONObject().put("id", "t9").put("next", Repeats.nextKey("s2", 5));
+        JSONArray dones = new JSONArray().put(made).put(other).put(new JSONObject().put("id", "t3"));
+        assertEquals("no count: it runs on", false, Repeats.allMade(repeat(), dones, "s1"));
+        assertEquals(false, Repeats.allMade(repeat().put("left", 2), dones, "s1"));
+        assertEquals(true, Repeats.allMade(repeat().put("left", 1), dones, "s1"));
+    }
+
+    @Test
     public void doneOnlyForATodo() throws JSONException {
         AlarmSpec s = new AlarmSpec();
         assertEquals(0, NotificationViews.doneChoices(s).length);

@@ -45,6 +45,8 @@ export interface NativeRepeat {
   ahead?: { at: number; slot: number; skipped?: true }[]
   /** Its end: none after it. */
   until?: number
+  /** How many more its count of Occurrences allows after this one. */
+  left?: number
   snoozeMs?: number
   nagMs?: number
   quiet?: string
@@ -104,6 +106,7 @@ export function nativeRepeats(groups: readonly GroupRecord[], instants: readonly
       ...(gaps?.length ? { gaps: gaps.map(g => (minutes ? { choice: g.choice, ms: g.ms } : { choice: g.choice, at: next(g.ms) ?? at })) } : {}),
       ...(minutes && chain.ahead.length > 0 ? { ahead: chain.ahead.map(a => ({ at: a.inst.tsEpochMs, slot: a.slot, ...(a.skipped ? { skipped: true as const } : {}) })) } : {}),
       ...(until !== undefined ? { until } : {}),
+      ...(Number.isFinite(chain.left) ? { left: chain.left } : {}),
       ...(autoSnoozeMin(s) ? { nagMs: autoSnoozeMin(s)! * MINUTE } : {}),
       ...snoozeOf(s),
       ...quietOf(s),

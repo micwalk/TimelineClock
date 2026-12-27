@@ -206,7 +206,8 @@ Long-press the home screen › Widgets › TimelineClock:
   time the next time it opens). Ticking also stops that todo's alarm if it is ringing, takes down
   its notifications, chimes included, and keeps its later alarms from ringing, all without
   opening the app (each native alarm carries its `todoId`: `Alarms.todoDone`). The rest of the row opens it in the app; ＋ is quick add.
-  The widget shows what the app last wrote: open the app after changing todos elsewhere.
+  The widget shows what the app last wrote, with what was answered since on it or on a notification
+  (Done and which choice, a repeat's next one, a snoozed todo's new time: `TodoWidgetFilter.answered`).
 
 ## Updates
 

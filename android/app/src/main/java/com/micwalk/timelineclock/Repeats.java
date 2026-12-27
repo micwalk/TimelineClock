@@ -140,6 +140,17 @@ final class Repeats {
         return "";
     }
 
+    /** Whether `r` has had as many as its Occurrences allow (its `left`), with the next ones set here since the page last ran (`dones`). */
+    static boolean allMade(JSONObject r, JSONArray dones, String seriesId) {
+        if (!r.has("left")) return false;
+        int made = 0;
+        for (int k = 0; k < dones.length(); k++) {
+            JSONObject d = dones.optJSONObject(k);
+            if (d != null && seriesId.equals(seriesOf(d.optString("next")))) made++;
+        }
+        return made >= r.optInt("left");
+    }
+
     /** The next one's alarm at `at`, answered and ringing again like the one before it. */
     static AlarmSpec nextSpec(String seriesId, JSONObject r, long at, String ringText) {
         AlarmSpec s = new AlarmSpec();

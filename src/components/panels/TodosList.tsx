@@ -14,6 +14,7 @@
 // judgements (config/labels TODO_COPY): "since 7:00a", "passed", "31m · planned 20m"; no red for
 // open todos.
 import { NothingFound } from './AgendaSearch.tsx'
+import { useLastOne } from '../../hooks/useLastOne.ts'
 import { useAgendaSearch } from '../../hooks/useAgendaSearch.ts'
 import { TagPickRow } from '../common/TagPicker.tsx'
 import { HabitEmoji } from '../common/HabitEmoji.tsx'
@@ -403,6 +404,7 @@ function repeatLine(series: SeriesRecord, when: string) {
 function RepeatPick({ at }: { at: InstantRecord }) {
   const series = useEntities(s => (at.seriesId ? s.groups?.find(g => g.id === at.seriesId) : undefined))
   const dynamic = useDynamicRepeat(at, series)
+  const lastOne = useLastOne(series, at.tsEpochMs)
   const names = useNames()
   const when = clock(at.tsEpochMs)
   return (
@@ -413,7 +415,7 @@ function RepeatPick({ at }: { at: InstantRecord }) {
       <RepeatPicker value={series?.repeat ?? null} allowOnce anchor={dateKey(at.tsEpochMs)} onChange={r => (r ? act.repeatInstant(at.id, r) : act.stopRepeating(at.id))}
         time={series?.time ?? clockKey(at.tsEpochMs)}
         ends={series ? endsOf(series) : undefined} onEnds={series ? e => act.setSeriesEnds(series.id, e, series.endsBy?.since ?? at.tsEpochMs) : undefined}
-        start={at.tsEpochMs} from={series?.from} zone={series?.zone} dynamic={dynamic} next={series && <NextFrom series={series} />} />
+        start={at.tsEpochMs} from={series?.from} zone={series?.zone} dynamic={dynamic} next={series && <NextFrom series={series} />} lastOne={lastOne} />
       {series && <SnoozeLine series={series} />}
       {series && (
         <div className="todo-when__line">

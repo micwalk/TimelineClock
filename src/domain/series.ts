@@ -123,7 +123,8 @@ export interface SeriesRecord {
   /**
    * What its Ends options said, kept when Occurrences or Duration were ticked (they count from
    * `since`): `until`/`untilTs` above are the end they make, worked out again when its rule changes
-   * (`recountEnds`). Gone once it is ended outright (ended, deleted from an occurrence on, split).
+   * (`recountEnds`). Counted from done, Occurrences makes no end moment (how long they take depends
+   * on what is done): the ones made are counted (`chainOf` `left`). Gone once it is ended outright (ended, deleted from an occurrence on, split).
    */
   endsBy?: EndsBy
   /** Occurrences deleted on their own: their keys (dates; slots for a minutes repeat). */
@@ -746,6 +747,13 @@ export function lastGap(s: SeriesRecord, instants: readonly InstantRecord[], own
   return gapIn(s, last?.ownName)
 }
 
+/** How many of a repeat's occurrences there were before `since` (their todos: a plan, or the ✓ that took its place). */
+export function madeBefore(s: SeriesRecord, instants: readonly InstantRecord[], since: number): number {
+  const at = new Map<string, number>()
+  for (const i of instants) if (i.seriesId === s.id && i.occurrence && i.todo && !i.virtual) at.set(i.todo.id, Math.max(at.get(i.todo.id) ?? -Infinity, i.tsEpochMs))
+  return [...at.values()].filter(ts => ts < since).length
+}
+
 /** Where a repeat after done stands, from what is stored; null with nothing made yet. */
 export function chainOf(s: SeriesRecord, instants: readonly InstantRecord[], todos: readonly TodoRecord[]): Chain | null {
   const status = new Map<string, TodoRecord['status']>()
@@ -772,7 +780,7 @@ export function chainOf(s: SeriesRecord, instants: readonly InstantRecord[], tod
   const head = open[0] ?? latest
   const ahead = [...open.slice(1).map(inst => ({ inst, skipped: false, slot: slotOf(s, inst) })), ...skipped.filter(i => i.tsEpochMs > head.tsEpochMs).map(inst => ({ inst, skipped: true, slot: slotOf(s, inst) }))]
     .sort((a, b) => a.inst.tsEpochMs - b.inst.tsEpochMs)
-  return { head, ahead, gap: lastGap(s, instants, own), left: s.endsBy?.count !== undefined ? s.endsBy.count - made.size : Infinity }
+  return { head, ahead, gap: lastGap(s, instants, own), left: s.endsBy?.count !== undefined ? s.endsBy.count + (s.endsBy.before ?? 0) - made.size : Infinity }
 }
 
 /**
@@ -814,6 +822,34 @@ function* forecasts(s: SeriesRecord, chain: Chain, from: number, to: number, now
   if (!first || first.ts > to || late) return
   if (first.ts > from) yield { key: first.date, ts: first.ts }
   yield* occurrencesBetween(restartAfterDone(withGap(s, chain.gap), first.ts), Math.max(from, first.ts), to)
+}
+
+/**
+ * The last one of a repeat after done, as its forecasts go (each done on time, with what was done
+ * last), and how many there are in all with it. Null when it runs on; no `ts` when that can't be
+ * told (one is overdue, or it is too far off).
+ */
+export function lastAfterDone(s: SeriesRecord, instants: readonly InstantRecord[], todos: readonly TodoRecord[], now: number): { ts?: number; count: number } | null {
+  if (s.endsBy?.count === undefined && s.untilTs === undefined && !s.until) return null
+  const chain = chainOf(s, instants, todos)
+  if (!chain) return null
+  const made = new Set(instants.filter(i => i.seriesId === s.id && i.occurrence && i.todo && !i.virtual).map(i => i.todo!.id)).size - (s.endsBy?.before ?? 0)
+  const stored = chain.ahead[chain.ahead.length - 1]?.inst.tsEpochMs ?? chain.head.tsEpochMs
+  const most = Math.min(chain.left, MAX_ENDS_COUNT + 1 - made)
+  let ts = stored
+  let n = 0
+  if (most > 0) for (const f of forecasts(s, chain, -Infinity, Infinity, now)) { ts = Math.max(ts, f.ts); if (++n >= most) break }
+  const all = s.endsBy?.count
+  // None ahead though its count allows more: one is overdue, or another end comes first.
+  const open = s.untilTs === undefined && !s.until
+  return all !== undefined && open ? { count: all, ...(n >= chain.left ? { ts } : {}) } : { count: made + n, ts }
+}
+
+/** Whether a repeat after done has had all its Occurrences: as many as it counts to, none of them left to do. */
+export function allDone(s: SeriesRecord, instants: readonly InstantRecord[], todos: readonly TodoRecord[]): boolean {
+  if (!nextAfterDone(s) || s.endsBy?.count === undefined) return false
+  const chain = chainOf(s, instants, todos)
+  return !!chain && chain.left <= 0 && todos.find(t => t.id === chain.head.todo?.id)?.status !== 'open'
 }
 
 /** What a repeat after done does next, once one was done (or let go) at `ts`. */
@@ -1283,7 +1319,11 @@ export interface RepeatEnds {
 }
 
 /** A series' Ends options and the occurrence (epoch ms) Occurrences and Duration count from. */
-export interface EndsBy extends RepeatEnds { since: number }
+export interface EndsBy extends RepeatEnds {
+  since: number
+  /** Counted from done: how many there were before `since`, which its Occurrences don't count. */
+  before?: number
+}
 
 /** Just the options given (no empty fields). */
 function cleanEnds(e: RepeatEnds): RepeatEnds {
@@ -1298,12 +1338,16 @@ function cleanEnds(e: RepeatEnds): RepeatEnds {
 /** Whether any end is given. */
 export const hasEnds = (e: RepeatEnds): boolean => Object.keys(cleanEnds(e)).length > 0
 
-/** The end `ends` make for `s` counted from `since`: whichever comes first, as a last date (Until a date) or a last moment. */
+/**
+ * The end `ends` make for `s` counted from `since`: whichever comes first, as a last date (Until a
+ * date) or a last moment. Counted from done, Occurrences makes none: what is done sets how far apart
+ * they are, so a moment worked out from its usual gap would end it early or late (`chainOf` counts them).
+ */
 export function endsFrom(s: SeriesRecord, ends: RepeatEnds, since: number): Pick<SeriesRecord, 'until' | 'untilTs'> {
   const e = cleanEnds(ends)
   const zone = seriesZone(s)
   const at: { ts: number; date?: string }[] = []
-  if (e.count !== undefined) { const ts = nthOccurrenceTs(s, e.count, since); if (ts !== null) at.push({ ts }) }
+  if (e.count !== undefined && !nextAfterDone(s)) { const ts = nthOccurrenceTs(s, e.count, since); if (ts !== null) at.push({ ts }) }
   if (e.lengthMs !== undefined) at.push({ ts: since + e.lengthMs })
   if (e.untilTs !== undefined) at.push({ ts: e.untilTs })
   if (e.until) { const [y, m, d] = parseKey(nextDateKey(e.until)); at.push({ ts: wallToEpoch(y, m, d, 0, 0, 0, 0, zone) - 1, date: e.until }) }
@@ -1313,18 +1357,18 @@ export function endsFrom(s: SeriesRecord, ends: RepeatEnds, since: number): Pick
 }
 
 /** `s` ending as `ends` say (from `since`); Occurrences or Duration ticked are kept (`endsBy`) to count again when its rule changes. */
-export function withEnds(s: SeriesRecord, ends: RepeatEnds, since: number): SeriesRecord {
+export function withEnds(s: SeriesRecord, ends: RepeatEnds, since: number, before?: number): SeriesRecord {
   const { until: _u, untilTs: _t, endsBy: _e, ...rest } = s
   void _u
   void _t
   void _e
   const e = cleanEnds(ends)
   const counts = e.count !== undefined || e.lengthMs !== undefined
-  return { ...rest, ...endsFrom(rest, e, since), ...(counts ? { endsBy: { ...e, since } } : {}) }
+  return { ...rest, ...endsFrom(rest, e, since), ...(counts ? { endsBy: { ...e, since, ...(before ? { before } : {}) } } : {}) }
 }
 
 /** Its end worked out again (its rule, time or zone changed) when Occurrences or Duration set it. */
-export const recountEnds = (s: SeriesRecord): SeriesRecord => (s.endsBy ? withEnds(s, s.endsBy, s.endsBy.since) : s)
+export const recountEnds = (s: SeriesRecord): SeriesRecord => (s.endsBy ? withEnds(s, s.endsBy, s.endsBy.since, s.endsBy.before) : s)
 
 /** Its end set outright (ended, deleted from an occurrence on): what its Ends options said goes. */
 export function fixEnds(s: SeriesRecord): SeriesRecord {
@@ -1335,7 +1379,7 @@ export function fixEnds(s: SeriesRecord): SeriesRecord {
 
 /** What its Ends options show: what was ticked, else its end as it is. */
 export function endsOf(s: Pick<SeriesRecord, 'until' | 'untilTs' | 'endsBy'>): RepeatEnds {
-  if (s.endsBy) { const { since: _s, ...e } = s.endsBy; void _s; return e }
+  if (s.endsBy) return cleanEnds(s.endsBy)
   return { ...(s.until ? { until: s.until } : {}), ...(s.untilTs !== undefined ? { untilTs: s.untilTs } : {}) }
 }
 
@@ -1365,8 +1409,16 @@ export function endsLengthText(ms: number): string {
 /** "Dec 12" for a date key. */
 const dayText = (date: string) => { const [, m, d] = parseKey(date); return `${MONTH_NAMES[m - 1]} ${d}` }
 
-/** When a series ends, in words: "until 2:00p" (today), "until Dec 12 4:00p", "until Dec 12"; '' when it doesn't. */
-export function endsText(s: Pick<SeriesRecord, 'until' | 'untilTs' | 'zone'>, now: number): string {
+/**
+ * When a series ends, in words: "until 2:00p" (today), "until Dec 12 4:00p", "until Dec 12"; '' when
+ * it doesn't. Counted from done with Occurrences, how many: "8 times", "8 times, until 2:00p".
+ */
+export function endsText(s: Pick<SeriesRecord, 'until' | 'untilTs' | 'zone' | 'endsBy' | 'todo'>, now: number): string {
+  const count = nextAfterDone(s) ? s.endsBy?.count : undefined
+  return [count === undefined ? '' : count === 1 ? 'once' : `${count} times`, untilText(s, now)].filter(Boolean).join(', ')
+}
+
+function untilText(s: Pick<SeriesRecord, 'until' | 'untilTs' | 'zone'>, now: number): string {
   const zone = seriesZone(s)
   if (s.untilTs !== undefined) {
     const date = dateKey(s.untilTs, zone)
@@ -1490,7 +1542,8 @@ function sanitizeEndsBy(v: unknown): EndsBy | null {
     count: num(r.count), lengthMs: num(r.lengthMs), untilTs: num(r.untilTs),
     until: typeof r.until === 'string' && DATE_KEY.test(r.until) ? r.until : undefined,
   })
-  return e.count !== undefined || e.lengthMs !== undefined ? { ...e, since } : null
+  const before = num(r.before)
+  return e.count !== undefined || e.lengthMs !== undefined ? { ...e, since, ...(before !== undefined && before > 0 ? { before: Math.round(before) } : {}) } : null
 }
 
 export function sanitizeGroups(data: unknown, defaultZone: string = displayZone()): GroupRecord[] {
@@ -1513,7 +1566,7 @@ export function sanitizeGroups(data: unknown, defaultZone: string = displayZone(
     const untilTs = ms(r.untilTs)
     const fromTs = ms(r.fromTs)
     const endsBy = sanitizeEndsBy(r.endsBy)
-    return [{
+    const made: SeriesRecord = {
       id: r.id,
       kind: 'series',
       ownName: readOwnName(r),
@@ -1533,6 +1586,8 @@ export function sanitizeGroups(data: unknown, defaultZone: string = displayZone(
       ...(typeof r.collectionId === 'string' && r.collectionId && r.collectionId !== 'default' ? { collectionId: r.collectionId } : {}),
       ...(r.todo && typeof r.todo === 'object' ? { todo: sanitizeSeriesTodo(r.todo as Record<string, unknown>) } : {}),
       ...(sanitizeTag(r.tag) ? { tag: sanitizeTag(r.tag) } : {}),
-    }]
+    }
+    // Counted from done, one saved before 0.16.0 may have an end moment made from its Occurrences.
+    return [nextAfterDone(made) ? recountEnds(made) : made]
   })
 }

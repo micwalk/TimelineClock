@@ -44,7 +44,7 @@ public class TodoListWidget extends AppWidgetProvider {
         for (int id : ids) TodoWidgetStore.forget(c, id);
     }
 
-    /** Redraws every list widget (the page wrote new todos, or one was ticked). */
+    /** Redraws every list widget (the page wrote new todos, or one was ticked, or answered on its notification). */
     static void refreshAll(Context c) {
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
         int[] ids = manager.getAppWidgetIds(new ComponentName(c, TodoListWidget.class));
@@ -66,7 +66,7 @@ public class TodoListWidget extends AppWidgetProvider {
             alarms.cancel(redraw);
             return;
         }
-        long at = TodoWidgetFilter.nextChange(TodoWidgetStore.snapshot(c), System.currentTimeMillis(), ZoneId.systemDefault());
+        long at = TodoWidgetFilter.nextChange(TodoWidgetStore.shown(c), System.currentTimeMillis(), ZoneId.systemDefault());
         // A second late, so the todo's time has surely come when the rows are worked out.
         if (alarms.canScheduleExactAlarms()) alarms.setExact(AlarmManager.RTC, at + 1000, redraw);
         else alarms.setWindow(AlarmManager.RTC, at + 1000, 60_000, redraw);
@@ -82,7 +82,7 @@ public class TodoListWidget extends AppWidgetProvider {
         int statuses = TodoWidgetStore.statuses(c, widgetId);
         int days = TodoWidgetStore.days(c, widgetId);
         List<TodoWidgetFilter.Row> rows = TodoWidgetFilter.rows(
-            TodoWidgetStore.snapshot(c), statuses, days, System.currentTimeMillis(), TodoWidgetStore.pendingDone(c), ZoneId.systemDefault());
+            TodoWidgetStore.shown(c), statuses, days, System.currentTimeMillis(), ZoneId.systemDefault());
 
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_todo_list);
         v.setTextViewText(R.id.widget_todo_title, c.getString(R.string.todo_widget_title));

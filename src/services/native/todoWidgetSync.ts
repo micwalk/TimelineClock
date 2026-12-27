@@ -49,7 +49,10 @@ export async function drainTodoWidget() {
     act.showTodosTab()
     ui.setTodoDraft(text)
   } else if (inbox.open !== null) {
-    if (inbox.open && entities.getTodo(inbox.open)) act.openTodoFromWidget(inbox.open)
+    // The next one the app set by itself: by now, its repeat's one to do.
+    const next = parseNativeNext(inbox.open)
+    const id = next ? act.dueTodoOf(next.seriesId) : inbox.open
+    if (id && entities.getTodo(id)) act.openTodoFromWidget(id)
     else act.showTodosTab()
   }
 }

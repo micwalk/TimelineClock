@@ -2,7 +2,10 @@ package com.micwalk.timelineclock;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -80,6 +83,20 @@ final class TodoWidgetStore {
         }
     }
 
+    /** What was done on a widget or a notification that the page hasn't shown done yet. */
+    static JSONArray dones(Context c) {
+        return array(prefs(c), DONES);
+    }
+
+    /** The snapshot as the list widgets show it: with what was answered on them or on notifications since (TodoWidgetFilter.answered). */
+    static JSONObject shown(Context c) {
+        Map<String, Long> moved = new HashMap<>();
+        synchronized (AlarmStore.LOCK) {
+            for (AlarmSpec s : AlarmStore.alarms(c).values()) if (s.movedTodo()) moved.put(s.todoId, s.at);
+        }
+        return TodoWidgetFilter.answered(snapshot(c), array(prefs(c), DONES), moved, ZoneId.systemDefault());
+    }
+
     // --- The inbox
 
     /** Text from quick add (dictated or typed), for the page to read and show. */
@@ -115,12 +132,29 @@ final class TodoWidgetStore {
         }
     }
 
+    /** What `id`, done, brought: its repeat's next one, whose alarm the app set (`key`, Repeats.nextKey), for the widgets to show. */
+    static void setNext(Context c, String id, String key, long at, String title) {
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(c);
+            JSONArray dones = array(p, DONES);
+            try {
+                for (int k = 0; k < dones.length(); k++) {
+                    JSONObject d = dones.optJSONObject(k);
+                    if (d != null && id.equals(d.optString("id"))) d.put("next", key).put("nextAt", at).put("title", title);
+                }
+            } catch (JSONException e) {
+                return;
+            }
+            p.edit().putString(DONES, dones.toString()).apply();
+        }
+    }
+
     /** A todo to open ("" for the Todos tab), from a tap on a widget. */
     static void setOpen(Context c, String id) {
         prefs(c).edit().putString(OPEN, id == null ? "" : id).apply();
     }
 
-    /** Todos ticked on a widget that the page hasn't shown done yet (drawn ticked meanwhile). */
+    /** Todos done on a widget or a notification that the page hasn't shown done yet: their alarms stay quiet. */
     static Set<String> pendingDone(Context c) {
         Set<String> out = new HashSet<>();
         JSONArray dones = array(prefs(c), DONES);

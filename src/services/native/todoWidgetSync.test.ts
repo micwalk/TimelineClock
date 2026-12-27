@@ -38,6 +38,25 @@ describe('todo widgets', () => {
     expect(useUi.getState().listTab).toBe('todos')
   })
 
+  it('a tap on the next one the app set by itself opens the real one', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 27, 9, 0, 30).getTime() })
+    try {
+      const act = await import('../../store/actions.ts')
+      const { useView } = await import('../../store/view.ts')
+      act.addTodo('Water every 5 min')
+      const series = useEntities.getState().groups![0].id
+      act.setTodoRepeatAfter(series, 'done')
+      const first = useEntities.getState().instants.find(i => i.todo?.role === 'at')!
+      vi.setSystemTime(first.tsEpochMs + 20_000)
+      const at = first.tsEpochMs + 5 * 60_000
+      fake.inbox = { dones: [{ id: first.todo!.id, at: Date.now() }], open: `next:${series}:${at}` }
+      await drainTodoWidget()
+      const next = useEntities.getState().instants.find(i => i.todo?.role === 'at')!
+      expect(next.tsEpochMs).toBe(at)
+      expect(useView.getState().focusedInstantId).toBe(next.id)
+    } finally { vi.useRealTimers() }
+  })
+
   it.each(['due', 'done'] as const)('Done on a repeat’s notification counts though its next one had come before the page woke (counted from %s)', async after => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 27, 9, 0, 30).getTime() })
     try {

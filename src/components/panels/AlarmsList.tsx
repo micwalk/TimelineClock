@@ -73,9 +73,10 @@ export function AlarmsList() {
   const names = useNames()
   const instants = storedInstants(useEntities(s => s.instants))
   const groups = useEntities(s => s.groups ?? [])
+  const todos = useEntities(s => s.todos)
   // The lists change as alarms come due; a minute is fine-grained enough (times are live below).
   const minute = useFrameValue(byMinute)
-  const all = useMemo(() => alarmList(instants, groups, minute * 60_000), [instants, groups, minute])
+  const all = useMemo(() => alarmList(instants, groups, minute * 60_000, todos), [instants, groups, minute, todos])
   const empty = all.repeating.length === 0 && all.upcoming.length === 0 && all.recent.length === 0
   const instFound = (i: InstantRecord) => search.has(names.of(i), search.habit(i.tag), i.note)
   const list = !search.on ? all : {
@@ -193,8 +194,9 @@ function SeriesRow({ series, next, when, groups = false }: { series: SeriesRecor
 export function RepeatsList() {
   const instants = storedInstants(useEntities(s => s.instants))
   const groups = useEntities(s => s.groups ?? [])
+  const todos = useEntities(s => s.todos)
   const minute = useFrameValue(byMinute)
-  const rows = useMemo(() => repeatList(instants, groups, minute * 60_000), [instants, groups, minute])
+  const rows = useMemo(() => repeatList(instants, groups, minute * 60_000, todos), [instants, groups, minute, todos])
   const search = useAgendaSearch()
   const names = useNames()
   const collections = useEntities(s => s.collections)

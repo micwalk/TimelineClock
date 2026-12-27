@@ -220,7 +220,7 @@ final class Alarms {
         String series = Repeats.seriesOfTodo(repeats, todoId);
         if (series.isEmpty()) return;
         JSONObject r = repeats.optJSONObject(series);
-        long at = Repeats.nextAt(r, choice, done);
+        long at = Repeats.allMade(r, TodoWidgetStore.dones(c), series) ? 0 : Repeats.nextAt(r, choice, done);
         if (at <= 0) {
             Diag.log(c, "done outside: no next one to set");
             return;
@@ -230,6 +230,7 @@ final class Alarms {
             AlarmStore.put(c, s);
             schedule(c, s);
         }
+        TodoWidgetStore.setNext(c, todoId, Repeats.nextKey(series, at), at, r.optString("title", ""));
         Diag.log(c, "done outside: the next one at " + clock(c, at));
     }
 
@@ -321,6 +322,7 @@ final class Alarms {
             NotificationViews.post(c, NotificationViews.TAG_LIVE, liveId,
                 NotificationViews.live(c, liveId, true, s.title, "Rings at " + clock(c, at), at, s.instantId));
         }
+        TodoListWidget.refreshAll(c);
         AlarmsPlugin.announceActions();
     }
 

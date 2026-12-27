@@ -66,6 +66,11 @@ final class AlarmSpec {
     /** Ringing without sound: its notification was tapped, or Silence in the app. */
     boolean silenced;
 
+    /** Snoozed from its notification, the page not having heard yet: its todo is at `at` now (a todo's Snooze moves it; a warning's doesn't). */
+    boolean movedTodo() {
+        return done && snoozes > 0 && !todoId.isEmpty() && !DISMISSED.equals(state);
+    }
+
     /**
      * When an alarm on local time rings in `zone`: its wall-clock date and time there, less its
      * offset (a time the clocks skip lands an hour later, as on the page). 0 for a fixed moment.

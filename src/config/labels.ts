@@ -255,6 +255,8 @@ export const REPEAT_UI = {
   endsFor: 'for',
   endsOn: 'until',
   lastOne: (when: string, count: number | null) => `Last one ${when}${count === null ? '' : count > 999 ? ' · 999+ times' : ` · ${count === 1 ? 'once' : `${count} times`}`}`,
+  /** Counted from done: when the last one is depends on what is done and when (`when` '': can't be told now). */
+  lastAbout: (when: string, count: number) => `${when ? `Last one about ${when} · ` : ''}${count > 999 ? '999+ times' : count === 1 ? 'once' : `${count} times`}`,
   noneLeft: 'None left before it ends',
   /** A typed clock time it can't read. */
   badTime: 'Type a time: 10, 10p, 22:00',

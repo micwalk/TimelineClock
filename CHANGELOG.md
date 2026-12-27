@@ -20,6 +20,11 @@ Reminders: a better next time for repeating todos, mostly those whose **Next fro
   and so does the row over its chip. A choice is a word in the name ("Med A 4"); a number is also the
   entry's number, for its chart. Pick another on the ✓ and the next one comes sooner or later, even one
   you already gave a choice; it lands on the nearest minute (done at 8:50:10, two minutes on is 8:52).
+- **Occurrences on a repeat counted from Done is a count again.** "8 times" is 8 whatever you do in between; it used
+  to become an end time worked out from the usual gap, so longer gaps got fewer. Its line says "8 times", the picker
+  about when the last one is, ticking it later counts from there, and raising it once they are all done goes on.
+- **The Todos widget follows notifications.** With the app closed, Done there now shows which choice it was and the
+  next one, and Snooze moves the todo to its new time (it showed the old one until the app was opened).
 - **The next one always rings.** Move a ✓ back in time (or log one late) and the next may already be overdue:
   it rings right away, keeping its time, where it stayed silent and the repeat went quiet with it. While one is
   overdue, those after it are drawn only until the first of them would have come: they wait for you to do it.

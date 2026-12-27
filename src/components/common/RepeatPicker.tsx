@@ -63,7 +63,9 @@ const QUIET_HINT = { from: '22:00', to: '07:00' }
 /** Interval's first pick: every hour (often enough to be an interval, not so often it chimes). */
 const FIRST_INTERVAL: MinutesRepeat = { kind: 'minutes', every: 60 }
 
-export function RepeatPicker({ value, onChange, allowOnce = false, anchor = dateKey(Date.now()), time, ends, onEnds, start, from, zone, dynamic, next }: {
+export type LastOne = (ends: RepeatEnds) => { ts?: number; count: number } | null
+
+export function RepeatPicker({ value, onChange, allowOnce = false, anchor = dateKey(Date.now()), time, ends, onEnds, start, from, zone, dynamic, next, lastOne }: {
   /** null: once (no repeat). */
   value: Repeat | null
   onChange: (r: Repeat | null) => void
@@ -86,6 +88,8 @@ export function RepeatPicker({ value, onChange, allowOnce = false, anchor = date
   dynamic?: DynamicMode
   /** Under how often (not for Dynamic): what a todo's next one counts from. */
   next?: ReactNode
+  /** Counted from done: the last one with these ends, and how many there are (domain/series lastAfterDone). */
+  lastOne?: LastOne
 }) {
   const [ay, am, ad] = parse(anchor)
   const pick = (r: Repeat) => onChange(anchorRepeat(r, anchor))
@@ -239,7 +243,7 @@ export function RepeatPicker({ value, onChange, allowOnce = false, anchor = date
         </>
       )}
       {value && onEnds && (
-        <EndsRows ends={ends ?? {}} onEnds={onEnds} start={start}
+        <EndsRows ends={ends ?? {}} onEnds={onEnds} start={start} lastOne={lastOne}
           probe={{ id: '', kind: 'series', ownName: '', time: startTime, ...(zone ? { zone } : {}), repeat: value, alarms: [], from: from ?? anchor }} />
       )}
     </div>
@@ -330,7 +334,7 @@ function QuietRow({ repeat, onChange }: { repeat: MinutesRepeat; onChange: (r: R
  * first one reached ends it, none ticked runs on. What the ticked ones need shows under them, and
  * where it ends beside the title ("Last one Sat 9:40p · 10 times").
  */
-function EndsRows({ ends, onEnds, start, probe }: { ends: RepeatEnds; onEnds: (e: RepeatEnds) => void; start?: number; probe: SeriesRecord }) {
+function EndsRows({ ends, onEnds, start, probe, lastOne }: { ends: RepeatEnds; onEnds: (e: RepeatEnds) => void; start?: number; probe: SeriesRecord; lastOne?: LastOne }) {
   const zone = seriesZone(probe)
   const first = start ?? nthOccurrenceTs(probe, 1, Date.now()) ?? Date.now()
   // Duration ticked with nothing typed yet: its box shows, nothing ends it.
@@ -369,7 +373,9 @@ function EndsRows({ ends, onEnds, start, probe }: { ends: RepeatEnds; onEnds: (e
   const now = Date.now()
   const whenText = (ts: number) => `${dateKey(ts, zone) === dateKey(now, zone) ? '' : `${formatMonthDay(ts, now)} `}${formatClockCompact(ts, false, zone)}`
   const endDay = (date: string) => { const [y, m, d] = parse(date); return formatMonthDay(wallToEpoch(y, m, d, 12, 0, 0, 0, zone), now) }
+  const after = has ? lastOne?.(ends) : null
   const note = !has ? REPEAT_UI.never
+    : after ? REPEAT_UI.lastAbout(after.ts !== undefined ? whenText(after.ts) : '', after.count)
     : count === 0 ? REPEAT_UI.noneLeft
     : last !== null ? REPEAT_UI.lastOne(whenText(last), count)
     : REPEAT_UI.lastOne(effective.untilTs !== undefined ? whenText(effective.untilTs) : effective.until ? endDay(effective.until) : '', count)

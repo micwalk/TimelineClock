@@ -1,14 +1,15 @@
 package com.micwalk.timelineclock;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -57,7 +58,7 @@ public class TodoWidgetFilterTest {
 
     @Test
     public void defaultShowsNowTodayAndTheList() throws Exception {
-        List<TodoWidgetFilter.Row> rows = TodoWidgetFilter.rows(sample(), TodoWidgetFilter.DEFAULT_STATUSES, 1, NOW, Collections.emptySet(), ZONE);
+        List<TodoWidgetFilter.Row> rows = TodoWidgetFilter.rows(sample(), TodoWidgetFilter.DEFAULT_STATUSES, 1, NOW, ZONE);
         assertEquals(List.of(
             "[ ] counting | ▶ counting",
             "[ ] waiting | since 7:00a",
@@ -73,17 +74,66 @@ public class TodoWidgetFilterTest {
             "[ ] later today | 4:00p · 20m",
             "[ ] tomorrow | Tomorrow 9:00a ⟳",
             "[x] dropped | won't do",
-            "[x] done today | ✓ done"), lines(TodoWidgetFilter.rows(sample(), scheduledAndDone, 3, NOW, Collections.emptySet(), ZONE)));
-        assertEquals(3, TodoWidgetFilter.rows(sample(), TodoWidgetFilter.SCHEDULED, 0, NOW, Collections.emptySet(), ZONE).size());
+            "[x] done today | ✓ done"), lines(TodoWidgetFilter.rows(sample(), scheduledAndDone, 3, NOW, ZONE)));
+        assertEquals(3, TodoWidgetFilter.rows(sample(), TodoWidgetFilter.SCHEDULED, 0, NOW, ZONE).size());
     }
 
     @Test
     public void aTickedTodoShowsDoneUntilThePageSaysSo() throws Exception {
-        Set<String> ticked = new HashSet<>(List.of("list"));
-        assertEquals(List.of("[ ] paused | ⏸ paused · 1h 30m"),
-            lines(TodoWidgetFilter.rows(sample(), TodoWidgetFilter.UNSCHEDULED, 1, NOW, ticked, ZONE)));
-        assertEquals("[x] list | ✓ done",
-            lines(TodoWidgetFilter.rows(sample(), TodoWidgetFilter.DONE, 1, NOW, ticked, ZONE)).get(0));
+        JSONObject shown = TodoWidgetFilter.answered(sample(), new JSONArray().put(done("list", NOW, "")), Map.of(), ZONE);
+        assertEquals(List.of("[ ] paused | ⏸ paused · 1h 30m"), lines(TodoWidgetFilter.rows(shown, TodoWidgetFilter.UNSCHEDULED, 1, NOW, ZONE)));
+        assertEquals("[x] list | ✓ done", lines(TodoWidgetFilter.rows(shown, TodoWidgetFilter.DONE, 1, NOW, ZONE)).get(0));
+    }
+
+    private static JSONObject done(String id, long at, String choice) throws Exception {
+        return new JSONObject().put("id", id).put("at", at).put("choice", choice);
+    }
+
+    /** One with two choices, due at 11:55, its plan saying `label`. */
+    private static JSONObject dynamic(String label) throws Exception {
+        JSONArray gaps = new JSONArray().put(new JSONObject().put("choice", "Short")).put(new JSONObject().put("choice", "Long"));
+        return snapshot(todo("t1", "open").put("label", label).put("at", at(25, 11, 55)).put("clock", "11:55a").put("repeats", true))
+            .put("repeats", new JSONObject().put("s1", new JSONObject().put("todo", "t1").put("title", "Water").put("gaps", gaps)));
+    }
+
+    @Test
+    public void doneOnItsNotificationSaysWhichAndShowsTheNextOne() throws Exception {
+        int all = TodoWidgetFilter.DEFAULT_STATUSES | TodoWidgetFilter.DONE;
+        String next = Repeats.nextKey("s1", at(25, 12, 4));
+        JSONArray dones = new JSONArray().put(done("t1", NOW, "Long").put("next", next).put("nextAt", at(25, 12, 4)).put("title", "Water"));
+        for (String label : List.of("Water", "Water Short")) {
+            JSONObject shown = TodoWidgetFilter.answered(dynamic(label), dones, Map.of(), ZONE);
+            assertEquals(List.of("[ ] Water | 12:04p ⟳", "[x] Water Long | ✓ done"), lines(TodoWidgetFilter.rows(shown, all, 1, NOW, ZONE)));
+            // It moves to Now when it comes.
+            assertEquals(at(25, 12, 4), TodoWidgetFilter.nextChange(shown, NOW, ZONE));
+        }
+        // That one done too, the app still closed.
+        long later = at(25, 12, 5);
+        dones.put(done(next, later, "Short").put("next", Repeats.nextKey("s1", at(25, 12, 7))).put("nextAt", at(25, 12, 7)).put("title", "Water"));
+        assertEquals(List.of("[ ] Water | 12:07p ⟳", "[x] Water Short | ✓ done", "[x] Water Long | ✓ done"),
+            lines(TodoWidgetFilter.rows(TodoWidgetFilter.answered(dynamic("Water"), dones, Map.of(), ZONE), all, 1, later, ZONE)));
+    }
+
+    @Test
+    public void snoozedOnItsNotificationItIsAtItsNewTime() throws Exception {
+        AlarmSpec s = new AlarmSpec();
+        s.todoId = "t1";
+        s.done = true;
+        assertFalse(s.movedTodo());
+        s.snoozes = 1;
+        assertTrue(s.movedTodo());
+        // A warning's snooze is only a reminder.
+        s.done = false;
+        assertFalse(s.movedTodo());
+        JSONObject shown = TodoWidgetFilter.answered(dynamic("Water"), new JSONArray(), Map.of("t1", at(25, 12, 5)), ZONE);
+        assertEquals(List.of("[ ] Water | 12:05p ⟳"), lines(TodoWidgetFilter.rows(shown, TodoWidgetFilter.DEFAULT_STATUSES, 1, NOW, ZONE)));
+    }
+
+    @Test
+    public void clockReadsAsThePageWritesIt() {
+        assertEquals("12:05a", TodoWidgetFilter.clock(at(25, 0, 5), ZONE));
+        assertEquals("12:00p", TodoWidgetFilter.clock(at(25, 12, 0), ZONE));
+        assertEquals("10:39p", TodoWidgetFilter.clock(at(25, 22, 39), ZONE));
     }
 
     @Test

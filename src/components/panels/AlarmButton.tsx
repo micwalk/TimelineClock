@@ -24,6 +24,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { BellAlertIcon } from '@heroicons/react/24/solid'
+import { useLastOne } from '../../hooks/useLastOne.ts'
 import { useLongPress } from '../../hooks/useLongPress.ts'
 import { XMarkIcon } from '@heroicons/react/20/solid'
 import type { RecentAlarm } from '../../domain/alarmPicker.ts'
@@ -208,8 +209,9 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
   // Where it ends, as it would be set now (the first of the Ends options reached, counted from its first one).
   const endZone = zone ?? editing?.zone ?? displayZone()
   const endsNow = shown && time && ring !== null && hasEnds(ends)
-    ? endsFrom({ id: '', kind: 'series', ownName: '', time, zone: endZone, repeat: shown, alarms: [], from: startFrom ?? editing?.from ?? dateKey(ring, seriesZone({ zone: endZone })) }, ends, ring)
+    ? endsFrom({ id: '', kind: 'series', ownName: '', time, zone: endZone, repeat: shown, alarms: [], from: startFrom ?? editing?.from ?? dateKey(ring, seriesZone({ zone: endZone })), ...(editing?.todo ? { todo: editing.todo } : {}) }, ends, ring)
     : {}
+  const lastOne = useLastOne(editing, ring ?? now)
   const sound = picked ?? (editing?.sound ?? defaultSoundFor(shown ?? editing?.repeat, ringDefaults))
   const when = ring !== null ? `${dayText(ring, now)} ${formatClockCompact(ring, false)}` : ''
   const otherMs = parseWarning(other)
@@ -308,7 +310,7 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
       )}
       <div className={`alarm-pick__lands${ring === null ? ' is-hint' : ''}`} aria-live="polite">
         {ring !== null
-          ? `${shown ? `${[describeRepeat(shown), endsText({ ...endsNow, zone: endZone }, now)].filter(Boolean).join(', ')} · first ` : ''}${when} · ${formatRelativeShort(ring - now)}`
+          ? `${shown ? `${[describeRepeat(shown), endsText({ ...endsNow, zone: endZone, todo: editing?.todo, endsBy: { ...ends, since: now } }, now)].filter(Boolean).join(', ')} · first ` : ''}${when} · ${formatRelativeShort(ring - now)}`
           : sunWord && !sunLoc ? 'Set where you are in Settings › Places and zones for sunrise and sunset'
           : onDate && (typed || sunWord) ? 'That has passed: pick a later date or time'
           : typed || sunWord ? 'Never, on these days' : 'Type a time: 7, 730, 7:30, 1730 or 7p'}
@@ -322,7 +324,7 @@ export function AlarmButton({ style }: { style?: CSSProperties }) {
           dynamic={editing && todo && isDynamic(editing) ? {
             on: !plain, onPick: () => { setPlain(false); setRepeat(editing.repeat) }, onLeave: () => setPlain(true),
             body: <p className="repeat-picker__note">{describeSeries({ todo: editing.todo, repeat: { kind: 'interval', every: 1 } })}. {REPEAT_UI.dynamicElsewhere}</p>,
-          } : undefined} />
+          } : undefined} lastOne={lastOne} />
         {(repeat || editing) && !sun && <ZoneTimeChoice value={zone} onChange={setZone} />}
       </>)}
       {section('Rings', (
